@@ -62,7 +62,7 @@ const GATE_OF_THE_PLAN = '/^select \* from "communities" where .* for (update|no
 const GATED_ACTS = [
     'a new program', 'a new program with a path', 'a program from a course', 'a publication', 'a publication of a program that was a draft again', 'a publication of an archived program', 'one more step', 'one more step, with the words',
     'a program goes back to draft', 'a program goes to the archive', 'a transfer', 'a copy of an event',
-    'a space', 'a private community', 'a community that becomes private', 'a community that becomes by invitation', 'a person who joins', 'a person who accepts an invitation', 'a person who joins through a link',
+    'a space', 'a private community', 'a new community by invitation', 'a new community that is open', 'a personal community', 'a community that becomes private', 'a community that becomes by invitation', 'a private community that stays private', 'a community by invitation that stays it', 'a private community that becomes public', 'a community that opens', 'a person who joins', 'a person who accepts an invitation', 'a person who joins through a link',
     'a member who becomes a moderator', 'an invitation with a role', 'a file of invitations that is sent', 'an event in a live room', 'an event that gets a room', 'a draft event that is published', 'an event that is over and gets a new day', 'an event that gets a new time', 'a cancelled event that comes back', 'a live room that opens',
 ];
 
@@ -90,7 +90,8 @@ beforeEach(function () {
 });
 
 /**
- * Each act: `asks` the plan, `later` (its gate comes with another slice of #1910, which then says `asks` here), or why it never asks
+ * Each act: `asks` the plan, `asks the first plan` (a new community has no row to lock, and starts on the first plan of the file), `later`
+ * (its gate comes with another slice of #1910, which then says `asks` here), or why it never asks
  *
  * @return array<string, array{string, Closure(): mixed}>
  */
@@ -99,6 +100,12 @@ function gatedActs(): array
     $c = test()->c;
     $owner = fn (): User => User::query()->findOrFail($c['owner']->id);
     $community = fn (): Community => Community::query()->findOrFail($c['community']->id);
+    // The community as it was before the act
+    $with = function (array $values) use ($community): Community {
+        DB::table('communities')->where('id', $community()->id)->update($values);
+
+        return $community();
+    };
     $program = fn (): Program => Program::query()->findOrFail(test()->program->id);
     $event = fn (): Event => Event::query()->findOrFail(test()->event->id);
     $oneMore = [['cuid' => test()->stage->cuid, 'steps' => [['cuid' => test()->step->cuid], ['target' => ['type' => 'page', 'cuid' => test()->lesson->cuid]]]]];
@@ -127,9 +134,16 @@ function gatedActs(): array
         'a copy of an event' => ['never: the copy is a draft, and its publication asks', fn () => app(DuplicatesEvents::class)->duplicate($owner(), $event())],
 
         'a space' => ['asks', fn () => app(CreatesSpaces::class)->create($owner(), $community(), ['name' => 'One more', 'type' => 'discussion', 'visibility' => 'members', 'posting_policy' => 'members', 'space_group_cuid' => test()->group->cuid])],
-        'a private community' => ['later', fn () => app(CreatesCommunities::class)->create($owner(), ['name' => 'Night Readers', 'visibility' => 'private'])],
-        'a community that becomes private' => ['later', fn () => app(UpdatesCommunities::class)->update($owner(), $community(), ['visibility' => 'private'])],
-        'a community that becomes by invitation' => ['later', fn () => app(UpdatesCommunityJoinPolicy::class)->update($owner(), $community(), ['join_policy' => 'invitation'])],
+        'a private community' => ['asks the first plan', fn () => app(CreatesCommunities::class)->create($owner(), ['name' => 'Night Readers', 'visibility' => 'private'])],
+        'a new community by invitation' => ['asks the first plan', fn () => app(CreatesCommunities::class)->create($owner(), ['name' => 'Night Readers', 'visibility' => 'public'])],
+        'a new community that is open' => ['never: every plan has it', fn () => app(CreatesCommunities::class)->create($owner(), ['name' => 'Night Readers', 'visibility' => 'public', 'join_policy' => 'open'])],
+        'a personal community' => ['never: it is for one person', fn () => app(CreatesCommunities::class)->create($owner(), ['name' => 'My notes', 'visibility' => 'personal'])],
+        'a community that becomes private' => ['asks', fn () => app(UpdatesCommunities::class)->update($owner(), $community(), ['visibility' => 'private'])],
+        'a community that becomes by invitation' => ['asks', fn () => app(UpdatesCommunityJoinPolicy::class)->update($owner(), $community(), ['join_policy' => 'invitation'])],
+        'a private community that stays private' => ['never: it keeps what it has', fn () => app(UpdatesCommunities::class)->update($owner(), $with(['visibility' => 'private']), ['name' => 'Quiet Readers', 'visibility' => 'private'])],
+        'a community by invitation that stays it' => ['never: it keeps what it has', fn () => app(UpdatesCommunityJoinPolicy::class)->update($owner(), $with(['join_policy' => 'invitation']), ['join_policy' => 'invitation'])],
+        'a private community that becomes public' => ['never: the way out', fn () => app(UpdatesCommunities::class)->update($owner(), $with(['visibility' => 'private']), ['visibility' => 'public'])],
+        'a community that opens' => ['never: the way out', fn () => app(UpdatesCommunityJoinPolicy::class)->update($owner(), $with(['join_policy' => 'invitation']), ['join_policy' => 'open'])],
         'a person who joins' => ['later', fn () => app(JoinsCommunities::class)->join($c['outsider']->fresh(), $community())],
         'a person who accepts an invitation' => ['later', fn () => app(AcceptsCommunityInvitations::class)->accept($c['outsider']->fresh(), test()->invitation->fresh())],
         'a person who joins through a link' => ['later', fn () => app(JoinsCommunitiesThroughInviteLinks::class)->join($c['outsider']->fresh(), test()->link->token)],
@@ -186,8 +200,10 @@ function gateAndWrites(Closure $act, array &$strengths = [], array &$steps = [])
 
 test('each act that a plan gives takes the gate before its first row, and a small plan refuses it', function (string $name) {
     [$what, $act] = gatedActs()[$name];
+    $isNew = $what === 'asks the first plan';
 
     DB::table('communities')->update(['plan_key' => 'forest']);
+    config()->set('plans.plans.0.private', $isNew);
     $steps = gateAndWrites($act);
     // The act does what its name says, or this test sees nothing
     expect(array_diff($steps, ['gate', 'end']))->not->toBe([]);
@@ -202,18 +218,19 @@ test('each act that a plan gives takes the gate before its first row, and a smal
     }
 
     DB::table('communities')->update(['plan_key' => 'acorn']);
+    config()->set('plans.plans.0.private', false);
     $isRefused = false;
     [$strengths, $refused] = [[], []];
     try {
         gateAndWrites($act, $strengths, $refused);
     } catch (PlanRefusalException) {
         $isRefused = true;
-        // It asked before it wrote something: the last step is the gate
-        expect(end($refused))->toBe('gate', $name);
+        // It asked before it wrote something: the last step is the gate, or there is none for a new community
+        expect($isNew ? $refused : end($refused))->toBe($isNew ? [] : 'gate', $name);
     } catch (Throwable) {
         // Another rule stops it
     }
-    expect($isRefused)->toBe($what === 'asks', "{$name}: {$what}");
+    expect($isRefused)->toBe($isNew || $what === 'asks', "{$name}: {$what}");
 })->with(GATED_ACTS);
 
 test('without plans, no act waits for the end of a plan', function (array $setting) {

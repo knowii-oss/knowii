@@ -211,6 +211,17 @@ test('each route that asks the plan for a live room documents it, with both reas
     expect($found)->toBe(['patch /{event}', 'post ', 'post /{event}/room/sessions', 'put /{event}/state']);
 });
 
+test('each route that can make a community private documents the answer of the plan (#1910)', function () {
+    $paths = openApiDocument()['paths'];
+    $refusal = static fn (string $path, string $method): string => (string) json_encode($paths[$path][$method]['responses']['403'] ?? null);
+
+    foreach ([['/v1/communities/{community}', 'visibility'], ['/v1/communities/{community}/join-policy', 'join_policy']] as [$path, $field]) {
+        expect($refusal($path, 'patch'))->toContain('its plan has no private community')->toContain('"plan_required"')->toContain('"not_available"')->toContain('"'.$field.'"');
+    }
+    expect($refusal('/v1/communities', 'post'))->toContain('open to everybody with an account')->toContain('"not_available"')->not->toContain('plan')
+        ->and($paths['/v1/communities']['post']['requestBody']['content']['application/json']['schema']['required'])->toBe(['name', 'visibility']);
+});
+
 test('the join routes are documented (#1486)', function () {
     $paths = openApiDocument()['paths'];
 

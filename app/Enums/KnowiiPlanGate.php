@@ -28,4 +28,14 @@ enum KnowiiPlanGate: string
      * An event in a live room, in the form of an event
      */
     case Rooms = 'rooms';
+
+    /**
+     * A community that becomes private
+     */
+    case Private = 'private';
+
+    /**
+     * A community that people join by invitation only from now on
+     */
+    case Invitation = 'invitation';
 }

@@ -15,6 +15,7 @@ use App\Support\PublicCommunity;
 use App\Traits\ApiResponses;
 use Dedoc\Scramble\Attributes\BodyParameter;
 use Dedoc\Scramble\Attributes\QueryParameter;
+use Dedoc\Scramble\Attributes\Response as OpenApiResponse;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -26,6 +27,11 @@ use Illuminate\Validation\ValidationException;
 class CommunityApiController extends Controller
 {
     use ApiResponses;
+
+    /**
+     * The end of a sentence about a 403. For the join policy too
+     */
+    public const string NOT_IN_THE_PLAN = 'its plan has no private community. `metadata.reason` then says it: `plan_required` for the owner and the admins (a token needs `communities:read` too), with the `plan` that has it, or null, and `plan_url` when there is one, and `not_available` for a token without `communities:read`';
 
     /**
      * List the communities of the current member: the ones they own and the ones they belong to, by name (#828).
@@ -79,20 +85,24 @@ class CommunityApiController extends Controller
     /**
      * Create a community that you own. One account owns at most `COMMUNITY_MAX_OWNED` shared communities (private or
      * public; 10 by default, ADR 0077): at the limit a shared one is refused (400 on `visibility`), and a personal one
-     * is still created.
+     * is still created. On some instances everybody with an account can join a new shared community: send
+     * `visibility: public` and `join_policy: open` there. Any other value, and a request without `join_policy`, is a 403
+     * with `metadata.reason` `not_available`: nothing becomes open without your word.
      *
      * @throws AuthenticationException
      */
     #[BodyParameter('name', description: 'Name of the community (3 to 64 characters: letters, digits, spaces, dashes, apostrophes, @)', required: true, type: 'string', example: 'Knowledge Builders')]
     #[BodyParameter('description', description: 'Short description (up to 255 characters)', required: false, type: 'string')]
     #[BodyParameter('visibility', description: 'personal, private or public', required: true, type: 'string', example: 'public')]
+    #[BodyParameter('join_policy', description: 'Who can join: invitation (the default) or open. Never for a personal community (400)', required: false, type: 'string', example: 'open')]
+    #[OpenApiResponse(403, 'A token without the ability `communities:write`. Or a new shared community of this instance is open to everybody with an account, and the request asks for another one or does not say it: `metadata.reason` is then `not_available`, and nothing is created', type: 'array{message: string, errors?: array{visibility?: list<string>, join_policy?: list<string>}, metadata: array{reason: "not_available"}|null}')]
     final public function store(Request $request): JsonResponse
     {
         Log::info('Processing API request to create a new community.');
         Log::debug('User: ', [$request->user()]);
 
         // Filter the input to only include the fields that are needed/accepted
-        $input = $request->only(['name', 'description', 'visibility']);
+        $input = $request->only(['name', 'description', 'visibility', 'join_policy']);
         Log::debug('Input', [$input]);
 
         $creator = app(CreatesCommunities::class);
@@ -123,7 +133,8 @@ class CommunityApiController extends Controller
 
     /**
      * Change the name, the description or the visibility of a community (owner only, #1129). The slug stays the same.
-     * The visibility changes between private and public only.
+     * The visibility changes between private and public only. A community can become private when its plan has it: else a
+     * 403 with `metadata.reason` `plan_required`. One that is private stays it on every plan.
      *
      * @throws AuthenticationException
      */
@@ -131,6 +142,7 @@ class CommunityApiController extends Controller
     #[BodyParameter('description', description: 'Description of the community (can be empty)', required: false, type: 'string')]
     #[BodyParameter('visibility', description: 'private or public (a personal community stays personal)', required: false, type: 'string', example: 'private')]
     #[BodyParameter('direct_messages_enabled', description: 'false: nobody starts a conversation or sends a direct message; the members still read theirs (#1186). A personal community has no direct messages: 400 on `community`', required: false, type: 'boolean', example: true)]
+    #[OpenApiResponse(403, 'Not the owner, or a token without the ability `communities:write`. Or the community would become private, and '.self::NOT_IN_THE_PLAN, type: 'array{message: string, errors?: array{visibility: list<string>}, metadata: array{reason: "plan_required"|"not_available", feature?: "private", plan?: string|null, plan_url?: string}|null}')]
     final public function update(Request $request, Community $community): JsonResponse
     {
         $community = app(UpdatesCommunities::class)->update($request->user() ?? throw new AuthenticationException, $community, $request->only(['name', 'description', 'visibility', 'direct_messages_enabled']));

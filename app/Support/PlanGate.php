@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Constants;
+use App\Enums\KnowiiCommunityJoinPolicy;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiFeature;
 use App\Enums\KnowiiLimit;
@@ -11,6 +12,7 @@ use App\Exceptions\PlanRefusalException;
 use App\Models\Community;
 use App\Models\Program;
 use App\Models\User;
+use App\Support\Plans\Plans;
 use Closure;
 use Illuminate\Support\Facades\Gate;
 
@@ -27,7 +29,10 @@ use Illuminate\Support\Facades\Gate;
  */
 final readonly class PlanGate
 {
-    private function __construct(private Community $community) {}
+    /**
+     * @param  Community  $community  The row of now, which the lock holds: an action that changes the community changes this one
+     */
+    private function __construct(public Community $community) {}
 
     /**
      * The community, locked until the end of the transaction: first, before each other row. With plans, the end of a plan and this
@@ -102,6 +107,57 @@ final readonly class PlanGate
         $full = self::fullSpaces($this->community);
         if ($full !== null) {
             throw PlanRefusals::spaces($this->community, $person, $full['used'], $full['most']);
+        }
+    }
+
+    /**
+     * The community becomes private. One that is private stays it on every plan, so it asks nothing
+     *
+     * @throws PlanRefusalException
+     */
+    public function private(User $person): void
+    {
+        if ($this->community->visibility !== KnowiiCommunityVisibility::Private && ! Features::canBePrivate($this->community)) {
+            throw PlanRefusals::private($this->community, $person);
+        }
+    }
+
+    /**
+     * People need an invitation to join from now on. A community where they need one already asks nothing
+     *
+     * @throws PlanRefusalException
+     */
+    public function byInvitation(User $person): void
+    {
+        if ($this->community->joinPolicy() !== KnowiiCommunityJoinPolicy::Invitation && ! Features::canBePrivate($this->community)) {
+            throw PlanRefusals::byInvitation($this->community, $person);
+        }
+    }
+
+    /**
+     * What a new shared community is on this instance, or null: the person chooses. A new community starts on the first plan of the file,
+     * so this asks no community and needs no lock
+     *
+     * @return array{visibility: string, join_policy: string}|null
+     */
+    public static function newCommunity(): ?array
+    {
+        return ! Features::exists(KnowiiFeature::Plans) || Plans::first()->private ? null
+            : ['visibility' => KnowiiCommunityVisibility::Public->value, 'join_policy' => KnowiiCommunityJoinPolicy::Open->value];
+    }
+
+    /**
+     * A new shared community. The request says itself that everybody can join it: nothing becomes open in silence
+     *
+     * @param  string|null  $joinPolicy  Null: the request does not say who can join
+     *
+     * @throws PlanRefusalException
+     */
+    public static function forNewCommunity(string $visibility, ?string $joinPolicy): void
+    {
+        $only = self::newCommunity();
+        if ($only !== null && ['visibility' => $visibility, 'join_policy' => $joinPolicy] !== $only) {
+            throw PlanRefusals::newCommunity($visibility === $only['visibility'] ? 'join_policy' : 'visibility');
         }
     }
 
@@ -201,6 +257,11 @@ final readonly class PlanGate
         if ($gate === KnowiiPlanGate::Rooms) {
             return self::isOnlyInALargerPlan($community, KnowiiFeature::Rooms) ? PlanRefusals::noticeOf(PlanRefusals::room($community, $reader)) : null;
         }
+        // Also for a community that is private, or by invitation, and stays it: the question before it opens says that there is no way back
+        if ($gate === KnowiiPlanGate::Private || $gate === KnowiiPlanGate::Invitation) {
+            return Features::canBePrivate($community) ? null
+                : PlanRefusals::noticeOf($gate === KnowiiPlanGate::Private ? PlanRefusals::private($community, $reader) : PlanRefusals::byInvitation($community, $reader));
+        }
 
         return self::isOnlyInALargerPlan($community, KnowiiFeature::Programs) ? PlanRefusals::notice($community, $reader, $gate) : null;
     }
@@ -239,6 +300,9 @@ final readonly class PlanGate
             KnowiiPlanGate::Programs, KnowiiPlanGate::Steps => Gate::forUser($reader)->allows('manage', [Program::class, $community]),
             // No plan limits a personal community
             KnowiiPlanGate::Spaces => $community->visibility !== KnowiiCommunityVisibility::Personal && Gate::forUser($reader)->allows('manageSpaces', $community),
+            // A personal community stays personal, and nobody joins it
+            KnowiiPlanGate::Private => $community->visibility !== KnowiiCommunityVisibility::Personal && Gate::forUser($reader)->allows('update', $community),
+            KnowiiPlanGate::Invitation => $community->visibility !== KnowiiCommunityVisibility::Personal && Gate::forUser($reader)->allows('manageJoinPolicy', $community),
             // The form of an event is for the people who can save it, and its controller knows which of them needs the notice
             KnowiiPlanGate::Rooms => true,
         };

@@ -4,7 +4,9 @@ namespace App\Actions\Communities;
 
 use App\Constants;
 use App\Contracts\Communities\CreatesCommunities;
+use App\Enums\KnowiiCommunityJoinPolicy;
 use App\Enums\KnowiiCommunityVisibility;
+use App\Exceptions\PlanRefusalException;
 use App\Exceptions\TechnicalException;
 use App\Models\Community;
 use App\Models\User;
@@ -13,6 +15,7 @@ use App\Support\CommunityPlan;
 use App\Support\LegalPages;
 use App\Support\OwnedCommunities;
 use App\Support\PlainText;
+use App\Support\PlanGate;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -25,8 +28,10 @@ use Illuminate\Validation\ValidationException;
 class CreateCommunity implements CreatesCommunities
 {
     /**
-     * Validate and create a new community for the given user.
+     * Validate and create a new community for the given user. The request can say who joins a shared one: by invitation (the default) or
+     * open. Where the first plan has no private communities (#1910), it has to say that the new one is public and open.
      *
+     * @throws PlanRefusalException
      * @throws TechnicalException
      * @throws AuthorizationException
      * @throws ValidationException
@@ -51,6 +56,7 @@ class CreateCommunity implements CreatesCommunities
             // Reference: https://laravel.com/docs/11.x/validation#a-note-on-optional-fields
             'description' => ['nullable', 'string', 'max:'.Constants::MAX_LENGTH_COMMUNITY_DESCRIPTION],
             'visibility' => ['required', Rule::enum(KnowiiCommunityVisibility::class)],
+            'join_policy' => ['sometimes', 'required', Rule::enum(KnowiiCommunityJoinPolicy::class)],
         ]);
 
         // A shared community needs a name that no other shared community has (ADR 0033, #1136). The reserved names
@@ -61,7 +67,7 @@ class CreateCommunity implements CreatesCommunities
 
         $validator->validate();
 
-        /** @var array{name: string, description?: string|null, visibility: string|null} $input */
+        /** @var array{name: string, description?: string|null, visibility: string, join_policy?: string} $input */
         $input = $validator->validated();
 
         Log::debug('Input validated');
@@ -74,6 +80,11 @@ class CreateCommunity implements CreatesCommunities
         // text of the agreement shows none in the dialog (#1653): the community is created, and no agreement is recorded
         $shared = $input['visibility'] !== KnowiiCommunityVisibility::Personal->value;
         $acceptsDpa = $shared && LegalPages::exists('dpa');
+        if ($shared) {
+            PlanGate::forNewCommunity($input['visibility'], $input['join_policy'] ?? null);
+        } elseif (isset($input['join_policy'])) {
+            throw ValidationException::withMessages(['join_policy' => 'Nobody joins a personal community']);
+        }
 
         return DB::transaction(static function () use ($user, $input, $communityName, $shared, $acceptsDpa): Community {
             // The most shared communities that one account owns (ADR 0077). The row of the account is locked, so that two
@@ -92,6 +103,7 @@ class CreateCommunity implements CreatesCommunities
                     // Slug is generated automatically
                     'description' => $input['description'] ?? null,
                     'visibility' => $input['visibility'],
+                    'join_policy' => $input['join_policy'] ?? KnowiiCommunityJoinPolicy::Invitation->value,
                     'dpa_accepted_at' => $acceptsDpa ? now() : null,
                     'dpa_version' => $acceptsDpa ? LegalPages::updated('dpa') : null,
                 ]);

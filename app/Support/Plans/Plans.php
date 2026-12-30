@@ -62,6 +62,14 @@ final class Plans
     }
 
     /**
+     * The smallest plan whose communities can be private, or null
+     */
+    public static function smallestPrivate(): ?Plan
+    {
+        return array_find(self::all(), static fn (Plan $plan): bool => $plan->private);
+    }
+
+    /**
      * The line of the file that exempts this community today, or null. The last day counts in full, in UTC
      *
      * @return ExemptRow|null

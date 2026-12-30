@@ -1,6 +1,8 @@
 <?php
 
 use App\Contracts\Communities\TransfersCommunityOwnership;
+use App\Contracts\Communities\UpdatesCommunities;
+use App\Contracts\Communities\UpdatesCommunityJoinPolicy;
 use App\Contracts\Events\CreatesEvents;
 use App\Contracts\Events\SetsEventStates;
 use App\Contracts\Events\UpdatesEvents;
@@ -8,6 +10,7 @@ use App\Contracts\Programs\CreatesPrograms;
 use App\Contracts\Programs\PublishesPrograms;
 use App\Contracts\Programs\SavesProgramPaths;
 use App\Contracts\Rooms\RunsRooms;
+use App\Enums\KnowiiCommunityJoinPolicy;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiEventState;
@@ -108,6 +111,61 @@ test('a publication that waits for a transfer is refused in the words of the new
             '/from "communities" .* for no key update$/',
         );
         expect($answer)->toBe('No plan of this site has programs. The owner can write to the team of this site.')->and($program->fresh()->isDraft())->toBeTrue();
+    });
+});
+
+/**
+ * A public and open community on this plan, without a program, and the act that closes it: nothing but this act needs a plan
+ *
+ * @param  Closure(Community, Closure(): string): void  $test
+ */
+function planPrivateRace(?string $plan, string $what, Closure $test): void
+{
+    planRace('oak', function (Community $community, User $owner) use ($plan, $what, $test): void {
+        DB::table('communities')->update(['plan_key' => $plan, 'visibility' => 'public', 'join_policy' => 'open']);
+        Program::query()->delete();
+        $test($community, fn (): string => planRaceAnswer(fn () => $what === 'private'
+            ? app(UpdatesCommunities::class)->update($owner->fresh(), Community::query()->findOrFail($community->id), ['visibility' => 'private'])
+            : app(UpdatesCommunityJoinPolicy::class)->update($owner->fresh(), Community::query()->findOrFail($community->id), ['join_policy' => 'invitation'])));
+    });
+}
+
+const PLAN_LOCK = '/from "communities" .* for no key update$/';
+
+dataset('the two ways to close a community', ['private', 'by invitation']);
+
+test('a community that closes and waits for the end of its plan reads the plan of after it', function (string $what) {
+    planPrivateRace('oak', $what, function (Community $community, Closure $close) use ($what): void {
+        $answer = changesAtTheSameMoment(fn () => DB::table('communities')->where('id', $community->id)->update(['plan_key' => 'birch']), $close, PLAN_LOCK);
+
+        expect($answer)->toStartWith($what === 'private' ? 'A private community is in the plan' : 'A community by invitation only is in the plan')
+            ->and($community->fresh()->visibility)->toBe(KnowiiCommunityVisibility::Public)->and($community->fresh()->join_policy)->toBe(KnowiiCommunityJoinPolicy::Open);
+    });
+})->with('the two ways to close a community');
+
+test('a community that closes before the first run of the plans keeps everything, and one that comes after it is refused', function (string $what) {
+    $settle = fn (Community $community): Closure => fn (): bool => CommunityPlan::settle(Community::query()->findOrFail($community->id));
+    planPrivateRace(null, $what, function (Community $community, Closure $close) use ($settle): void {
+        $answer = null;
+        changesAtTheSameMoment(function () use ($close, &$answer): void {
+            $answer = $close();
+        }, $settle($community), PLAN_LOCK);
+        expect($answer)->toBe('done')->and($community->fresh()->only(['plan_key', 'kept_plan_key']))->toBe(['plan_key' => 'acorn', 'kept_plan_key' => 'all']);
+    });
+    planPrivateRace(null, $what, function (Community $community, Closure $close) use ($settle): void {
+        expect(changesAtTheSameMoment($settle($community), $close, PLAN_LOCK))->toContain(' is in the plan')
+            ->and($community->fresh()->only(['plan_key', 'kept_plan_key']))->toBe(['plan_key' => 'acorn', 'kept_plan_key' => null]);
+    });
+})->with('the two ways to close a community');
+
+test('a community that opens at the moment when another person closes it: the second one asks with the community of now', function () {
+    planPrivateRace('birch', 'by invitation', function (Community $community, Closure $close): void {
+        // The request reads a community by invitation, which would ask nothing
+        DB::table('communities')->update(['join_policy' => 'invitation']);
+        expect($close())->toBe('done');
+        $open = fn () => app(UpdatesCommunityJoinPolicy::class)->update(User::query()->findOrFail($community->owner_id), Community::query()->findOrFail($community->id), ['join_policy' => 'open']);
+        expect(changesAtTheSameMoment($open, $close, PLAN_LOCK))->toStartWith('A community by invitation only is in the plan')
+            ->and($community->fresh()->join_policy)->toBe(KnowiiCommunityJoinPolicy::Open);
     });
 });
 

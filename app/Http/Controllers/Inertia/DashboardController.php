@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Support\AccountPlaces;
 use App\Support\GettingStarted;
 use App\Support\OwnedCommunities;
+use App\Support\PlanGate;
 use App\Support\UserPrograms;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -40,6 +41,8 @@ class DashboardController extends Controller
             // The account owns the most shared communities that one account can own here (ADR 0077): the words that the
             // create dialog shows before the person types. Null while one more can be created
             'sharedCommunityLimit' => $request->user() === null ? null : OwnedCommunities::messageFor($request->user()),
+            // What a new shared community is here, when nobody can choose it (#1910). Else the page has no such prop
+            ...($newCommunity = PlanGate::newCommunity()) === null ? [] : ['new_community' => $newCommunity],
             // The "Getting started" card of the newest membership that has an open one, with its community, or null (#1398).
             // A closure: a reload of other props neither reads the steps nor finishes the card
             'gettingStarted' => static fn (): ?GettingStartedResource => self::gettingStarted($request->user()),
