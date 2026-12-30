@@ -1,6 +1,6 @@
-# The image of the media programs of Knowii (#1938, ADR 0094): the recorder of the live rooms, and what the film maker
-# needs (#1939): FFmpeg and the fonts of the names. compose.media.yaml runs it, beside the media server. It holds nothing else: no shell,
-# no package.
+# The image of the media programs of Knowii (#1938, ADR 0094): the recorder of the live rooms, and the film maker, which makes the
+# film of a recorded session (#1939). compose.media.yaml runs them, beside the media server. It holds the two programs, FFmpeg and the
+# fonts of the names, and nothing else: no shell, no package.
 #
 # Build:  docker build -t knowii-media:local media
 # The version of the image is in media/VERSION. A change of what the image holds needs a new one.
@@ -42,9 +42,9 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download && go mod verify
 COPY . .
-RUN CGO_ENABLED=0 go build -trimpath -ldflags '-s -w' -o /out/ ./cmd/recorder && mkdir /out/media-work
+RUN CGO_ENABLED=0 go build -trimpath -ldflags '-s -w' -o /out/ ./cmd/recorder ./cmd/films && mkdir /out/media-work /out/media-films
 # The licences of the packages that are in the programs
-RUN go list -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Dir}}{{end}}{{end}}' ./cmd/recorder | sort -u | while read -r path folder; do \
+RUN go list -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Dir}}{{end}}{{end}}' ./cmd/recorder ./cmd/films | sort -u | while read -r path folder; do \
         mkdir -p "/out/licenses/$path" \
         && find "$folder" -maxdepth 1 -type f \( -iname 'licen[cs]e*' -o -iname 'notice*' -o -iname 'copying*' \) -exec cp {} "/out/licenses/$path/" \; \
         && [ -n "$(ls "/out/licenses/$path")" ] || { echo "No licence in $path"; exit 1; }; \
@@ -65,9 +65,11 @@ COPY --from=fonts --chmod=644 /fonts /fonts
 COPY --from=ffmpeg /out/ffmpeg /ffmpeg
 # A new volume gets the owner of these folders
 COPY --from=build --chown=1000:1000 /out/media-work /media-work
-COPY --from=build /out/recorder /recorder
+COPY --from=build --chown=1000:1000 /out/media-films /media-films
+COPY --from=build /out/recorder /out/films /
 
 # The user of the image of the application: both write and delete in the volumes that they share
 USER 1000:1000
-EXPOSE 8090
+EXPOSE 8090 8091
+# The film maker is the other program of the image: its service has the entrypoint /films
 ENTRYPOINT ["/recorder"]
