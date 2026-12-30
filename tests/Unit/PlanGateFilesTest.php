@@ -243,6 +243,13 @@ test('a full community has the same words before a press and after it', function
     }
 });
 
+test('the page takes the way to more places out of a message where the server puts it', function () {
+    $words = dirname(__DIR__, 2).'/apps/knowii/src/Components/Communities/plan-refusal-words.ts';
+
+    expect((string) file_get_contents(dirname(__DIR__, 2).'/app/Support/PlanRefusals.php'))->toContain(' For more, ')
+        ->and((string) file_get_contents($words))->toContain("const FOR_MORE = ' For more, ';");
+});
+
 test('the page "Plan" and a refusal say the same thing to do', function () {
     $ofTheServer = (string) file_get_contents(dirname(__DIR__, 2).'/app/Support/PlanRefusals.php');
     $ofThePage = (string) file_get_contents(dirname(__DIR__, 2).'/apps/knowii/src/Components/Communities/plan-words.ts');

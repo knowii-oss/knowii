@@ -1,7 +1,7 @@
 import type { PlanNotice } from '@knowii/common';
 import type { CalloutTone } from '@/Components/ui';
 import { Callout, cn, LinkButton } from '@/Components/ui';
-import { PLAN_REFUSAL_WORDS } from './plan-refusal-words';
+import { inOneNotice, PLAN_REFUSAL_WORDS } from './plan-refusal-words';
 
 export interface PlanRefusalProps {
   notice: PlanNotice;
@@ -44,6 +44,25 @@ export function PlanRefusal({ notice, inForm = false, tone, id, className }: Pla
       <p id={id}>{notice.message}</p>
       {notice.plan_url !== undefined && <SeePlans href={notice.plan_url} inForm={inForm} className="mt-2" />}
     </Callout>
+  );
+}
+
+/**
+ * More than one limit of the plan at one place, such as the members and the team: one box, one line for each, and one way to the plans
+ */
+export function PlanRefusals({ notices, className }: { notices: readonly (PlanNotice | undefined)[]; className?: string }) {
+  const { messages, planUrl } = inOneNotice(notices.filter((notice) => notice !== undefined));
+  return (
+    messages.length > 0 && (
+      <Callout className={className}>
+        <div className="flex flex-col gap-1">
+          {messages.map((message) => (
+            <p key={message}>{message}</p>
+          ))}
+        </div>
+        {planUrl !== undefined && <SeePlans href={planUrl} className="mt-2" />}
+      </Callout>
+    )
   );
 }
 

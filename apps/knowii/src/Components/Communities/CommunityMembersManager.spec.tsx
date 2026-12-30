@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type {
@@ -177,6 +177,118 @@ describe('CommunityMembersManager', () => {
     expect(await screen.findByText('No pending invitations')).toBeInTheDocument();
     expect(screen.queryByText(INVITATION_WORDS.pendingFull)).toBeNull();
     expect(screen.queryByRole('link', { name: 'See the plans' })).toBeNull();
+  });
+
+  describe('a team without a free place (#1910)', () => {
+    const words = 'All 3 places for admins and moderators are in use. Everybody keeps the role. For more, you need a larger plan.';
+    const refusal = { ok: false as const, status: 403, message: words, isOfPlan: true as const, planUrl: '/tests/plan' };
+    const choose = async (list: string, role: string) => {
+      await userEvent.click(screen.getByRole('button', { name: list }));
+      await userEvent.click(await screen.findByRole('option', { name: role }));
+    };
+
+    it('stands in one box with the members, over the form', async () => {
+      const members = 'All 5 places for members are in use. Nobody new can join, and everybody who is in stays.';
+      renderManager('owner', allRights, {
+        full: { message: `${members} For more, you need a larger plan.`, plan_url: '/tests/plan' },
+        fullTeam: { message: words, plan_url: '/tests/plan' },
+      });
+      await screen.findByText('grace@example.com');
+      const part = within(screen.getByRole('region', { name: 'Members' }));
+      expect(part.getByText(members)).toBeInTheDocument();
+      expect(part.getByText(words)).toBeInTheDocument();
+      expect(part.getAllByRole('link', { name: 'See the plans' })).toHaveLength(1);
+      expect(part.getByRole('button', { name: 'Invite' })).toBeEnabled();
+    });
+
+    it('says at the invitations with a role what the person gets, and nothing when all of them are for members', async () => {
+      const list = vi.spyOn(knowiiApiClient.communities.invitations, 'list');
+      const withRole = (role: CommunityInvitation['role']) =>
+        list.mockResolvedValue({
+          ok: true,
+          message: '',
+          data: page([
+            { ...invitation, role: 'member' },
+            { ...invitation, cuid: 'i2', email: 'edsger@example.com', role },
+          ]),
+        });
+      withRole('moderator');
+      renderManager('owner', allRights, { fullTeam: { message: words } });
+      await screen.findByText('edsger@example.com');
+      expect(within(screen.getByRole('region', { name: 'Pending invitations' })).getByText(INVITATION_WORDS.fullTeam)).toBeInTheDocument();
+      expect(screen.queryByText(INVITATION_WORDS.pendingFull)).toBeNull();
+      cleanup();
+
+      renderManager('owner');
+      await screen.findByText('edsger@example.com');
+      expect(screen.queryByText(INVITATION_WORDS.fullTeam)).toBeNull();
+      cleanup();
+
+      withRole('member');
+      renderManager('owner', allRights, { fullTeam: { message: words } });
+      await screen.findByText('edsger@example.com');
+      expect(screen.queryByText(INVITATION_WORDS.fullTeam)).toBeNull();
+    });
+
+    it('keeps the role after a refusal, and leads to the plans', async () => {
+      const onPlacesChanged = vi.fn();
+      const update = vi
+        .spyOn(knowiiApiClient.communities.members, 'updateRole')
+        .mockResolvedValue({ ...refusal, errors: { role: [words] } });
+      renderManager('owner', allRights, { onPlacesChanged });
+      await screen.findByText('Ursula');
+      await choose('Role of Ursula: Member', 'Moderator');
+
+      expect(await screen.findByText(words)).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'See the plans' })).toHaveAttribute('href', '/tests/plan');
+      expect(screen.getByRole('button', { name: 'Role of Ursula: Member' })).toBeInTheDocument();
+      // The page is older than the last place
+      expect(onPlacesChanged).toHaveBeenCalledTimes(1);
+
+      // Another refusal is not about the places
+      update.mockResolvedValue({ ok: false, status: 403, message: 'Not your right', errors: {} });
+      await choose('Role of Ursula: Member', 'Moderator');
+      expect(await screen.findByText('Not your right')).toBeInTheDocument();
+      expect(screen.getAllByRole('link', { name: 'See the plans' })).toHaveLength(1);
+      expect(onPlacesChanged).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks for the places again after a new role', async () => {
+      const onPlacesChanged = vi.fn();
+      vi.spyOn(knowiiApiClient.communities.members, 'updateRole').mockImplementation(async (_community, cuid, role) => ({
+        ok: true,
+        message: '',
+        data: { ...(members.find((one) => one.cuid === cuid) as CommunityMember), role },
+      }));
+      renderManager('owner', allRights, { onPlacesChanged });
+      await screen.findByText('Ursula');
+      await choose('Role of Ursula: Member', 'Moderator');
+      expect(await screen.findByRole('button', { name: 'Role of Ursula: Moderator' })).toBeInTheDocument();
+      expect(onPlacesChanged).toHaveBeenCalledTimes(1);
+    });
+
+    it('names the list of the roles in the form as the place of the refusal, and keeps the address', async () => {
+      const onPlacesChanged = vi.fn();
+      const create = vi
+        .spyOn(knowiiApiClient.communities.invitations, 'create')
+        .mockResolvedValue({ ...refusal, errors: { role: [words] } });
+      renderManager('owner', allRights, { onPlacesChanged });
+      await userEvent.type(screen.getByLabelText('Invite by email'), 'edsger@example.com');
+      await userEvent.click(screen.getByRole('button', { name: 'Invite' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(words);
+      const list = screen.getByLabelText('Role');
+      expect(list).toHaveAccessibleDescription(expect.stringContaining(words));
+      expect(list).toBeInvalid();
+      expect(screen.getByLabelText('Invite by email')).toHaveValue('edsger@example.com');
+      expect(onPlacesChanged).toHaveBeenCalledTimes(1);
+
+      create.mockResolvedValue({ ok: false, status: 400, message: '', errors: { email: ['Already invited'] } });
+      await userEvent.click(screen.getByRole('button', { name: 'Invite' }));
+      expect(await screen.findByText('Already invited')).toBeInTheDocument();
+      expect(screen.getByLabelText('Role')).toBeValid();
+      expect(onPlacesChanged).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('asks for the places again after a removal, and not after one that failed', async () => {

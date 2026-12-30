@@ -484,6 +484,13 @@ describe('the plan in the community settings (#1910)', () => {
     await screen.findByText('No pending invitations');
 
     expect(within(screen.getByRole('region', { name: 'Members' })).getByText(words)).toBeInTheDocument();
+    // The team is another number of the plan
+    const team = 'All 3 places for admins and moderators are in use. Everybody keeps the role. For more, you need a larger plan.';
+    rerender(page({ team: { message: team, plan_url: '/atlas/plan' } }));
+    expect(within(screen.getByRole('region', { name: 'Members' })).getByText(team)).toBeInTheDocument();
+    expect(screen.queryByText(words)).toBeNull();
+    expect(screen.queryByText(INVITE_LINK_WORDS.fullCommunity)).toBeNull();
+    rerender(page({ members: { message: words, plan_url: '/atlas/plan' } }));
     expect(within(screen.getByRole('region', { name: 'Invite links' })).getByText(INVITE_LINK_WORDS.fullCommunity)).toBeInTheDocument();
 
     vi.mocked(router.reload).mockClear();
