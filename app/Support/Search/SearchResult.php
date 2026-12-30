@@ -2,7 +2,6 @@
 
 namespace App\Support\Search;
 
-use App\Http\Resources\SearchResultResource;
 use App\Models\Comment;
 use App\Models\Page;
 use App\Models\Post;
@@ -25,9 +24,4 @@ final readonly class SearchResult
      * @param  'lesson'|'page'|null  $pageType  The word of a page, or of the page of a comment
      */
     public function __construct(public Post|Page|Comment $item, public ?array $title, public array $extract, public array $space, public ?string $pageType) {}
-
-    public function toResource(): SearchResultResource
-    {
-        return new SearchResultResource($this);
-    }
 }
