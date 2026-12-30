@@ -144,6 +144,29 @@ test('an act that gives an event a live room, and waits for the end of a plan, r
     'a room that opens' => [KnowiiEventState::Published, 0.5, fn (User $owner, Event $event) => app(RunsRooms::class)->open($owner, $event), 'The room of this event cannot open: live rooms are in the plan'],
 ]);
 
+test('the end of a plan waits for a live room that came first, and the next one is refused', function (KnowiiEventState $state, float $hours, Closure $act) {
+    planRoomRace($state, $hours, function (Community $community, User $owner, Event $event) use ($act): void {
+        $first = null;
+        changesAtTheSameMoment(
+            function () use ($act, $owner, $event, &$first): void {
+                $first = planRaceAnswer(fn () => $act($owner->fresh(), Event::query()->findOrFail($event->id)));
+            },
+            fn (): bool => CommunityPlan::settle(Community::query()->findOrFail($community->id)),
+            '/from "communities" .* for no key update$/',
+        );
+        expect($first)->toBe('done')->and($community->fresh()->plan_key)->toBe('acorn');
+        // What the plan of before gives stops too
+        DB::table('communities')->update(['kept_plan_key' => null]);
+        $new = ['title' => 'One more', 'starts_at' => now()->addDays(4)->toIso8601String(), 'ends_at' => now()->addDays(4)->addHour()->toIso8601String(), 'time_zone' => 'UTC', 'has_room' => true];
+        expect(planRaceAnswer(fn () => app(CreatesEvents::class)->create($owner->fresh(), $event->space, $new)))->toStartWith('Live rooms are in the plan');
+    });
+})->with([
+    'a publication' => [KnowiiEventState::Draft, 24, fn (User $owner, Event $event) => app(SetsEventStates::class)->setState($owner, $event, ['state' => 'published'])],
+    'an event that is over and moves' => [KnowiiEventState::Published, -30, fn (User $owner, Event $event) => app(UpdatesEvents::class)->update($owner, $event, ['starts_at' => now()->addDay()->toIso8601String(), 'ends_at' => now()->addDay()->addHour()->toIso8601String(), 'time_zone' => 'UTC'])],
+    'a new event' => [KnowiiEventState::Published, 24, fn (User $owner, Event $event) => app(CreatesEvents::class)->create($owner, $event->space, ['title' => 'One more', 'starts_at' => now()->addDays(3)->toIso8601String(), 'ends_at' => now()->addDays(3)->addHour()->toIso8601String(), 'time_zone' => 'UTC', 'has_room' => true])],
+    'a room that opens' => [KnowiiEventState::Published, 0.5, fn (User $owner, Event $event) => app(RunsRooms::class)->open($owner, $event)],
+]);
+
 test('"no room" and "a room" on one event at the same moment: the second one asks with the event of now', function (KnowiiEventState $state) {
     planRoomRace($state, 24, function (Community $community, User $owner, Event $event): void {
         DB::table('communities')->update(['plan_key' => 'acorn']);
