@@ -15,7 +15,6 @@ use App\Support\InviteLinkTexts;
 use App\Support\JoinGrants;
 use App\Support\NewMemberGrants;
 use App\Support\PlanGate;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -43,9 +42,9 @@ class JoinCommunity implements JoinsCommunities
         }
 
         $join = static function () use ($user, $community): void {
-            // Two joins at once come one after the other, so the second one counts the member of the first one. Nobody passes a change of
-            // who can join, and a post does not wait
-            $gate = PlanGate::lockToCount($community);
+            // Two joins at once come one after the other, so nobody is added twice, and the second one counts the member of the first one.
+            // Nobody passes a removal or a change of who can join that happens now: the lock is the full one, with and without plans
+            $gate = PlanGate::lockForPlan($community, isAlone: true);
             $locked = $gate->community;
 
             if (! $locked->isOpen()) {
@@ -70,12 +69,8 @@ class JoinCommunity implements JoinsCommunities
             // The choice that an invitation carries applies at every way to join (#1396, ADR 0079)
             CarriedMemberListChoice::applyAtJoin($locked, $user);
         };
-        try {
-            DB::transaction($join);
-        } catch (UniqueConstraintViolationException) {
-            // The same person joined at the same moment by another way in (an invitation, an invite link): a member now
-            throw new BusinessException(InviteLinkTexts::ALREADY_MEMBER);
-        }
+        // 3 attempts, as each other way in: a deadlock or a serialization failure runs the join again
+        DB::transaction($join, 3);
 
         // The memberships and the access groups of this request are loaded again: the person is a member from now on, with
         // the groups that the join gave (#1398, design 3.11.1)
