@@ -46,8 +46,8 @@ const isControl = (classes: readonly string[]) => has(classes, /^(focus(-visible
 /** Round corners, a small space at the sides, and the height of one line or its small text: the shape of a label */
 const looksLikeLabel = (classes: readonly string[]) =>
   has(classes, /^rounded(-(sm|md|lg|xl|full))?$/) &&
-  has(classes, /^px?-(1|1\.5|2|2\.5|3|\[\d+px\])$/) &&
-  has(classes, /^(py-(px|0\.5|1)|h-(4|5|6)|text-xs)$/) &&
+  has(classes, /^p[xse]?-(1|1\.5|2|2\.5|3|\[\d+px\])$/) &&
+  has(classes, /^(py-(px|0\.5|1)|h-(4|5|6)|leading-(4|5|6)|text-xs)$/) &&
   !isControl(classes);
 
 // The current item that has another sign than `currentItemClasses`
@@ -134,8 +134,10 @@ describe('one label', () => {
       const f = <i className="rounded bg-overlay/10 px-1.5 text-xs hover:bg-overlay/15" />;
       const g = <i className="rounded-md p-1 text-xs" />;
       const h = <ul className="rounded-lg border p-1 shadow-lg" />;
+      const i = <i className="rounded border px-2 text-sm leading-5" />;
+      const j = <i className="rounded border py-1 ps-2 pe-2" />;
     `);
-    expect(found.map(({ line }) => line)).toEqual([2, 3, 4, 8, 9]);
+    expect(found.map(({ line }) => line)).toEqual([2, 3, 4, 8, 9, 11, 12]);
   });
 
   it('is not made by hand', () => {

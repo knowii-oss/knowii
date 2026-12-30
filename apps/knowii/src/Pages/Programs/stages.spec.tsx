@@ -143,7 +143,9 @@ describe('the path in stages, after a start', () => {
     // title when it is folded (#1602)
     const current = (name: string) => fold(name).closest('li');
     const title = (name: string) => fold(name).closest('.relative');
-    expect(current('Collect')).toHaveAttribute('aria-current', 'step');
+    // One of them has it, never the stage and its step together: a screen reader says it one time
+    expect(document.querySelectorAll('[aria-current="step"]')).toHaveLength(1);
+    expect(current('Collect')).not.toHaveAttribute('aria-current');
     expect(title('Collect')).not.toHaveClass('before:border-l-4');
     expect(
       row('Collect')
@@ -151,6 +153,7 @@ describe('the path in stages, after a start', () => {
         .closest('li'),
     ).toHaveClass(...currentItemClasses.split(' '));
     await userEvent.click(fold('Collect'));
+    expect(current('Collect')).toHaveAttribute('aria-current', 'step');
     expect(title('Collect')).toHaveClass(...currentItemClasses.split(' '));
     await userEvent.click(fold('Collect'));
     expect(current('Connect')).not.toHaveAttribute('aria-current');

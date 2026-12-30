@@ -173,18 +173,18 @@ describe('InviteLinksManager (#1391)', () => {
     renderManager();
 
     const row = await rowOf('Course buyers');
-    const toggle = within(row).getByRole('switch', { name: 'The link Course buyers: On' });
+    const toggle = within(row).getByRole('switch', { name: 'The link Course buyers: Allow joining' });
     expect(toggle).toHaveAttribute('aria-checked', 'true');
 
     await userEvent.click(toggle);
     expect(update).toHaveBeenCalledWith('c1', 'l1', { active: false });
     await waitFor(() => expect(within(row).getByRole('status')).toHaveTextContent('Saved: off'));
-    expect(within(row).getByRole('switch', { name: 'The link Course buyers: On' })).toHaveAttribute('aria-checked', 'false');
+    expect(within(row).getByRole('switch', { name: 'The link Course buyers: Allow joining' })).toHaveAttribute('aria-checked', 'false');
     expect(within(row).getByText('Off')).toBeInTheDocument();
 
-    await userEvent.click(within(row).getByRole('switch', { name: 'The link Course buyers: On' }));
+    await userEvent.click(within(row).getByRole('switch', { name: 'The link Course buyers: Allow joining' }));
     expect(await within(row).findByRole('alert')).toHaveTextContent('Failed to save the invite link.');
-    expect(within(row).getByRole('switch', { name: 'The link Course buyers: On' })).toHaveAttribute('aria-checked', 'false');
+    expect(within(row).getByRole('switch', { name: 'The link Course buyers: Allow joining' })).toHaveAttribute('aria-checked', 'false');
   });
 
   it('creates a link with the form, checks its fields first, and shows the address after the create', async () => {

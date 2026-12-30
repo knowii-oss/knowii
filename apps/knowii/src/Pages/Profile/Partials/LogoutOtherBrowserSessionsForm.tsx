@@ -8,7 +8,7 @@ import ActionSection from '@/Components/ActionSection';
 import ConfirmsPassword from '@/Components/ConfirmsPassword';
 import { EXPIRED_FORM_ERROR } from '@/Components/LostConnection';
 import { FaDesktop, FaLock, FaMobile } from 'react-icons/fa';
-import { Button, Dialog, InputError, MetaLine, PasswordInput, useFocusOnRefusal } from '@/Components/ui';
+import { Badge, Button, Dialog, InputError, MetaLine, PasswordInput, useFocusOnRefusal } from '@/Components/ui';
 import { inWords } from '@/visit-action';
 
 interface Props {
@@ -104,18 +104,15 @@ export default function LogoutOtherBrowserSessionsForm(props: Props) {
               </div>
 
               <div className="ml-3">
-                <div className="text-sm">
+                <div className="flex flex-wrap items-center gap-x-2 text-sm">
                   {session.agent.platform} - {session.agent.browser}
+                  {session.is_current_device && <Badge>This device</Badge>}
                 </div>
 
                 <div className="text-xs">
                   <MetaLine>
                     {session.ip_address}
-                    {session.is_current_device ? (
-                      <strong className="text-primary">This device</strong>
-                    ) : (
-                      `Last active ${session.last_active}`
-                    )}
+                    {!session.is_current_device && `Last active ${session.last_active}`}
                   </MetaLine>
                 </div>
               </div>
@@ -127,10 +124,16 @@ export default function LogoutOtherBrowserSessionsForm(props: Props) {
       <div className="mt-5 flex items-center">
         {props.proof && props.proof.kind !== 'password' ? (
           <ConfirmsPassword proof={props.proof} returnTo="profile" onConfirm={logoutWithProof}>
-            {(start) => <Button onClick={start}>Sign out of other browsers</Button>}
+            {(start) => (
+              <Button wraps onClick={start}>
+                Sign out of other browsers
+              </Button>
+            )}
           </ConfirmsPassword>
         ) : (
-          <Button onClick={confirmLogout}>Sign out of other browsers</Button>
+          <Button wraps onClick={confirmLogout}>
+            Sign out of other browsers
+          </Button>
         )}
       </div>
 

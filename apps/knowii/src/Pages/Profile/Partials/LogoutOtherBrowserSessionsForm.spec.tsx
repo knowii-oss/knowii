@@ -71,13 +71,13 @@ describe('LogoutOtherBrowserSessionsForm (ADR 0078)', () => {
     expect(screen.getByText(intro + advice)).toBeInTheDocument();
   });
 
-  it('names the browser of now in bold words, not in a color (#1602)', () => {
+  it('marks the browser of now with a badge (#1602)', () => {
     renderForm(withPassword, [linux, { ...linux, ip_address: '192.0.2.2', is_current_device: false }]);
 
     const now = screen.getByText('This device');
-    expect(now.closest('[data-slot="meta-line"]')).toHaveTextContent(/^192\.0\.2\.1 · This device$/);
-    expect(now.tagName).toBe('STRONG');
-    expect(now).toHaveClass('text-primary');
+    // Only one of the browsers has it, so it is a badge, beside the name of the browser
+    expect(now.parentElement).toHaveClass('rounded-md', 'border');
+    expect(screen.getByText('192.0.2.1').closest('[data-slot="meta-line"]')).toHaveTextContent(/^192\.0\.2\.1$/);
     expect(screen.getByText('Last active 1 second ago')).toBeInTheDocument();
   });
 
