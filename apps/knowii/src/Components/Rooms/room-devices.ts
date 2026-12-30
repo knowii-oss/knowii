@@ -142,6 +142,7 @@ export class RoomDevices extends Watched<RoomDevicesState> {
    * The room gets a copy of the microphone: a person who is muted is still heard here, to read "You are muted"
    */
   #copy: MediaStreamTrack | null = null;
+  #isHushed = false;
   // The last press wins: an answer of the browser that comes after "off" is thrown away
   readonly #presses: Record<RoomDeviceKind, number> = { microphone: 0, camera: 0 };
   // It was on, and the system took it while the page was away: a call, another application (design 6, 9). Only then does it come back by
@@ -193,6 +194,20 @@ export class RoomDevices extends Watched<RoomDevicesState> {
   }
 
   /**
+   * Nobody hears the microphone, also when it is on or comes on: the page says first that the person is connected again (#1934)
+   */
+  hush(isHushed: boolean): void {
+    this.#isHushed = isHushed;
+    this.#opensCopy(this.getState().microphone.on);
+  }
+
+  #opensCopy(isOpen: boolean): void {
+    if (this.#copy !== null) {
+      this.#copy.enabled = isOpen && !this.#isHushed;
+    }
+  }
+
+  /**
    * How loud the microphone is now, from 0 to 1. Not in the state: a bar reads it for each picture, and no component renders for it
    */
   readonly level = (): number => this.#meter?.read() ?? 0;
@@ -223,9 +238,7 @@ export class RoomDevices extends Watched<RoomDevicesState> {
     this.#takenAway[kind] = false;
     if (kind === 'microphone' && before.track?.readyState === 'live' && !before.held && id === before.chosen) {
       // It is open already, and it was not sent
-      if (this.#copy !== null) {
-        this.#copy.enabled = true;
-      }
+      this.#opensCopy(true);
       this.#change(kind, { on: true, asking: false, problem: null });
       if (isChoice) {
         this.#keep(kind);
@@ -292,9 +305,7 @@ export class RoomDevices extends Watched<RoomDevicesState> {
     this.#takenAway[kind] = false;
     if (keepsOpen && kind === 'microphone' && this.getState().microphone.track !== null) {
       // Silent from this moment on, also while the connection still does something else
-      if (this.#copy !== null) {
-        this.#copy.enabled = false;
-      }
+      this.#opensCopy(false);
       this.#change(kind, { on: false, asking: false });
     } else {
       this.#close(kind);
@@ -379,6 +390,7 @@ export class RoomDevices extends Watched<RoomDevicesState> {
     if (kind === 'microphone') {
       const copy = this.#copy;
       this.#copy = track.clone();
+      this.#opensCopy(true);
       this.#meter?.stop();
       this.#meter = meterOf(track);
       copy?.stop();

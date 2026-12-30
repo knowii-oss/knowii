@@ -25,6 +25,9 @@ export interface RoomScreenState {
 
 export interface RoomScreenWorld {
   ids: RoomIds;
+  /**
+   * Null while the page is "Connecting again": nothing is shared, asked for or ended then
+   */
   connection: () => RoomConnection | null;
   says: (words: string | null) => void;
   nameOf: (cuid: string) => string;
@@ -72,6 +75,10 @@ export class RoomScreen extends Watched<RoomScreenState> {
   // Each end begins a new turn: what is still on its way belongs to the turn of before
   #turn = 0;
   #hasRight = false;
+  // It ended while nothing could go out: the connection that goes on hears it first
+  #owesEnd = false;
+  // It is there and goes nowhere, until the person is connected again
+  #waits = false;
   // The calls of our server, in the order of the presses: a quick "stop, share" never ends as "stop"
   #calls: Promise<unknown> = Promise.resolve();
   #awayTimer: ReturnType<typeof setTimeout> | undefined;
@@ -89,7 +96,7 @@ export class RoomScreen extends Watched<RoomScreenState> {
   readonly press = (): void => {
     if (this.getState().step === 'on') {
       this.stop();
-    } else if (this.getState().step === 'off') {
+    } else if (this.getState().step === 'off' && this.#world.connection() !== null) {
       const holder = this.#other();
       if (holder === null) {
         void this.#choose(null);
@@ -125,17 +132,21 @@ export class RoomScreen extends Watched<RoomScreenState> {
    * The picture stops at once, then its right is free for somebody else
    */
   readonly stop = (): void => {
-    const connection = this.#world.connection();
     const hadRight = this.#hasRight;
     this.letGo();
+    this.#leaves();
+    if (hadRight && this.#world.connection() !== null) {
+      this.#turnOff();
+    }
+  };
+
+  #leaves(): void {
+    const connection = this.#world.connection();
     if (connection !== null) {
       const isOut = Promise.allSettled([connection.send('screen', null), connection.send('screen-sound', null)]);
       this.#calls = this.#calls.then(() => isOut);
-      if (hadRight) {
-        this.#turnOff();
-      }
     }
-  };
+  }
 
   /**
    * The connection says who shares. Our server can have given the place to somebody else, or a person of the team ended it
@@ -149,7 +160,7 @@ export class RoomScreen extends Watched<RoomScreenState> {
         this.#world.says(ROOM_WORDS.sharesNow(next.name));
       }
     }
-    if (this.getState().step !== 'on' || state?.status !== 'open') {
+    if (this.getState().step !== 'on' || this.#waits || state?.status !== 'open') {
       return;
     }
     if (state.people.some((one) => one.isMe && one.screen)) {
@@ -163,9 +174,41 @@ export class RoomScreen extends Watched<RoomScreenState> {
   };
 
   /**
+   * The connection broke. What this person was about to share is not shared. What they share waits for the connection
+   */
+  readonly breaks = (): void => {
+    if (this.getState().step === 'on') {
+      this.#waits = true;
+    } else {
+      this.letGo();
+    }
+    // An answer of before can take minutes: nothing waits for it
+    this.#calls = Promise.resolve();
+  };
+
+  /**
+   * The person is connected again, in the same connection or in a new one. A screen that is still there asks our server for its right again.
+   * Returns what the person reads when it does not go on
+   */
+  readonly comesBack = async (): Promise<string | null> => {
+    this.#waits = false;
+    if (this.#stream !== null && this.getState().step === 'on') {
+      return this.#ask(this.#stream, null, true);
+    }
+    if (this.#owesEnd) {
+      this.#owesEnd = false;
+      this.#leaves();
+      this.#turnOff();
+    }
+    return null;
+  };
+
+  /**
    * Nothing of this screen goes out any more. The session calls it too, when it ends
    */
   readonly letGo = (): void => {
+    this.#owesEnd ||= this.#hasRight && this.#world.connection() === null;
+    this.#waits = false;
     this.#turn += 1;
     clearTimeout(this.#awayTimer);
     this.#awayTimer = undefined;
@@ -234,23 +277,40 @@ export class RoomScreen extends Watched<RoomScreenState> {
     await this.#ask(stream, insteadOf);
   }
 
-  async #ask(stream: MediaStream, insteadOf: ScreenHolder | null): Promise<void> {
+  /**
+   * `isAgain`: after a lost connection. The person reads the returned words, and no question comes by itself
+   */
+  async #ask(stream: MediaStream, insteadOf: ScreenHolder | null, isAgain = false): Promise<string | null> {
     const turn = this.#turn;
+    this.#owesEnd = false;
     this.set({ step: 'asking' });
     const asked = this.#calls.then(() =>
       turn === this.#turn ? knowiiApiClient.communities.events.room.setScreen(...this.#world.ids, true, insteadOf?.cuid) : null,
     );
     this.#calls = asked;
     const answer = await asked;
+    // No answer, or a failure in the middle: our server can have given the right
+    const isGiven = answer !== null && (answer.ok || answer.status === 0 || answer.status >= 500);
     if (turn !== this.#turn) {
       // It ended meanwhile: the right goes back, unless the person chose another screen since, which needs it
-      if (answer?.ok && this.#stream === null && this.#world.connection() !== null) {
-        this.#turnOff();
+      if (isGiven && this.#stream === null) {
+        if (this.#world.connection() === null) {
+          this.#owesEnd = true;
+        } else {
+          this.#turnOff();
+        }
       }
-      return;
+      return null;
     }
     if (!answer?.ok) {
       const holder = answer === null ? null : holderOf(answer.metadata);
+      if (isGiven) {
+        this.#turnOff();
+      }
+      if (isAgain) {
+        this.letGo();
+        return holder === null ? ROOM_WORDS.screenStaysOff : ROOM_WORDS.sharesNow(holder.name);
+      }
       if (holder !== null) {
         // The screen that this person chose waits for the answer, and nobody sees it
         this.set({ holder });
@@ -258,7 +318,7 @@ export class RoomScreen extends Watched<RoomScreenState> {
         this.letGo();
         this.#world.says(answer?.message ?? ROOM_WORDS.notShared);
       }
-      return;
+      return null;
     }
     this.#hasRight = true;
     const connection = this.#world.connection();
@@ -280,5 +340,6 @@ export class RoomScreen extends Watched<RoomScreenState> {
         this.#world.says(ROOM_WORDS.notShared);
       }
     }
+    return null;
   }
 }

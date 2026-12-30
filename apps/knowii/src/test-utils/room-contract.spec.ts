@@ -15,6 +15,8 @@ function falseWorld(): ContractWorld {
     people: async (room) => server.people(room),
     remove: async (...who) => server.remove(...who),
     endRoom: async (room) => server.endRoom(room),
+    cut: (ms) => server.cut(ms),
+    restart: async () => server.restart(),
     track: (kind) => falseTrack(kind === 'microphone' || kind === 'screen-sound' ? 'microphone' : 'camera'),
     element: () => document.createElement('video'),
   };
@@ -22,10 +24,19 @@ function falseWorld(): ContractWorld {
 
 // The same cases run with the real connection in tools/test/rooms.sh
 describe('the false connection keeps the contract of the live room (#1933)', () => {
-  beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true, advanceTimeDelta: 100 }));
+  beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
   it.each(ROOM_CONTRACT)('$name', async ({ run }) => {
-    await run(falseWorld());
+    const running = run(falseWorld());
+    let isDone = false;
+    void running.then(
+      () => (isDone = true),
+      () => (isDone = true),
+    );
+    while (!isDone) {
+      await vi.advanceTimersByTimeAsync(1000);
+    }
+    await running;
   });
 });

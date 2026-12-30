@@ -484,7 +484,7 @@ describe('going in', () => {
       const expires_at = new Date(Date.now() + 120_000);
       await settle(5000);
       // Another device asks
-      await calls.join(...ROOM_IDS);
+      await calls.join(...ROOM_IDS, { device: 'another device' });
       session.toPage();
       await settle();
       expect(calls.giveBack).toHaveBeenCalledExactlyOnceWith(...ROOM_IDS, { expires_at });
@@ -903,12 +903,6 @@ describe('the end', () => {
 
   it('asks our server why a connection broke', async () => {
     await goIn();
-    api.connection.end('lost');
-    await settle();
-    expect(state().back).toBe('lost');
-
-    session.toDoor();
-    await session.join();
     api.name = '';
     api.connection.end('lost');
     await settle();
@@ -918,6 +912,7 @@ describe('the end', () => {
     await session.look();
     session.toDoor();
     await session.join();
+    api.next.join = [refused(404)];
     api.next.get = [refused(404)];
     api.connection.end('lost');
     await settle();

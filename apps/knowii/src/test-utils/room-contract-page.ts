@@ -59,6 +59,8 @@ const world: ContractWorld = {
   people: (room) => ask('people', room),
   remove: (...who) => ask('remove', ...who),
   endRoom: (room) => ask('endRoom', room),
+  cut: (ms) => ask('cut', ms),
+  restart: () => ask('restart'),
   track: (kind) => (kind === 'microphone' || kind === 'screen-sound' ? microphoneTrack() : cameraTrack()),
   element: () => {
     const video = document.createElement('video');

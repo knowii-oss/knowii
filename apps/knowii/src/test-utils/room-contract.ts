@@ -20,6 +20,14 @@ export interface ContractWorld {
   people: (room: string) => Promise<string[]>;
   remove: (room: string, cuid: string) => Promise<void>;
   endRoom: (room: string) => Promise<void>;
+  /**
+   * Nothing gets through between the media server and everybody for this time (#1934)
+   */
+  cut: (ms: number) => Promise<void>;
+  /**
+   * The media server starts again, and knows no room
+   */
+  restart: () => Promise<void>;
   track: (kind: RoomSource) => MediaStreamTrack;
   /**
    * A video element that is in the page
@@ -438,6 +446,67 @@ export const ROOM_CONTRACT: ContractCase[] = [
       await ada.send('microphone', world.track('microphone'));
       await ada.close();
       holds(ada.getState().closed === 'left' && ada.getState().people.length === 0, 'it stays closed');
+    },
+  },
+  {
+    name: 'a cut of a few seconds ends nothing (#1934)',
+    run: async (world) => {
+      const room = await world.openRoom();
+      const ada = await goIn(world, room, 'ada');
+      const ben = await goIn(world, room, 'ben');
+      await ada.send('microphone', world.track('microphone'));
+      await reaches(ben, 'Ben hears Ada', () => person(ben, 'ada')?.microphone === true);
+      let changes = 0;
+      const stop = ada.subscribe(() => (changes += ada.getState().status === 'open' ? 0 : 1));
+      await world.cut(6000);
+      await wait(4000);
+      stop();
+      holds(changes === 0 && ada.getState().status === 'open', 'Ada reads nothing about it');
+      holds(person(ada, 'ada')?.microphone === true && person(ben, 'ada')?.microphone === true, 'the microphone goes on');
+      await ada.close();
+      await ben.close();
+    },
+  },
+  {
+    name: 'a connection that broke never makes a new one by itself (#1934)',
+    run: async (world) => {
+      const room = await world.openRoom();
+      const ada = await goIn(world, room, 'ada');
+      await ada.send('microphone', world.track('microphone'));
+      const seen: ConnectionState['status'][] = [];
+      const stop = ada.subscribe(() => {
+        const { status } = ada.getState();
+        if (seen.at(-1) !== status) {
+          seen.push(status);
+        }
+      });
+      await world.cut(40_000);
+      await reaches(ada, 'it is closed', (state) => state.status === 'closed');
+      stop();
+      holds(seen.join() === 'again,closed' && ada.getState().closed === 'lost', `it says so (${seen.join()}, ${ada.getState().closed})`);
+      await wait(5000);
+      holds(!(await world.people(room)).includes('ada'), 'nobody came in by itself');
+      const again = await goIn(world, room, 'ada');
+      holds(again.getState().status === 'open' && person(again, 'ada')?.microphone === false, 'a new place opens a new one');
+      await again.close();
+    },
+  },
+  {
+    name: 'a media server that starts again closes each connection as lost (#1934)',
+    run: async (world) => {
+      const room = await world.openRoom();
+      const all = [await goIn(world, room, 'ada'), await goIn(world, room, 'ben')];
+      await all[0]?.send('microphone', world.track('microphone'));
+      const earlier = await world.sign(room, 'ada');
+      await world.restart();
+      for (const one of all) {
+        await reaches(one, 'it is closed', (state) => state.status === 'closed');
+        holds(one.getState().closed === 'lost', `it says why (${one.getState().closed})`);
+      }
+      await opensNothing(world, earlier);
+      const again = await goIn(world, await world.openRoom(), 'ada');
+      holds(again.getState().status === 'open', 'Ada is in another room');
+      await again.close();
     },
   },
 ];

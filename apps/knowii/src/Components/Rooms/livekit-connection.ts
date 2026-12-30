@@ -146,6 +146,10 @@ export class LiveKitConnection extends WatchedConnection implements RoomConnecti
           this.set({ status: 'again' });
         }
       })
+      .on(RoomEvent.Reconnecting, () => {
+        // The client would come in again by itself now, with the place of before and with everything that was on
+        void this.#room.disconnect(false);
+      })
       .on(RoomEvent.Disconnected, (reason) => {
         this.#voices.replaceChildren();
         this.#sounds.clear();

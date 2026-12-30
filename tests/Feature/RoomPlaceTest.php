@@ -219,6 +219,43 @@ test('a media server that lost the room gets a new one under another name, and n
     expect(roomPeople())->toBe(['member', 'other']);
 });
 
+test('two people who come back at the same moment after a restart are in one room (#1934)', function () {
+    $session = roomOpen();
+    foreach (['member', 'other'] as $person) {
+        $this->media->join(roomCall('POST', '/place', $person, ['device' => 'phone'])->assertCreated()->json('data.token'));
+    }
+    $before = $session->refresh()->room_name;
+    $this->media->restart();
+    $this->travel(1)->seconds();
+
+    // The first one read that the room is gone, and the second one is faster
+    $media = $this->media;
+    $second = null;
+    $mock = Mockery::mock(MediaServer::class);
+    foreach (['people', 'makeRoom', 'endRoom', 'removePerson', 'signPlace'] as $call) {
+        $mock->allows($call)->andReturnUsing($media->$call(...));
+    }
+    $mock->allows('rooms')->andReturnUsing(function () use ($media, &$second): array {
+        $rooms = $media->rooms();
+        if ($second === null) {
+            $second = '';
+            $second = roomCall('POST', '/place', 'other', ['device' => 'phone', 'again' => true])->assertCreated()->json('data.token');
+            $this->actingAs(User::query()->findOrFail($this->c['member']->id), 'web');
+        }
+
+        return $rooms;
+    });
+    app()->instance(MediaServer::class, $mock);
+    $first = roomCall('POST', '/place', 'member', ['device' => 'phone', 'again' => true])->assertCreated()->json('data.token');
+
+    expect($session->refresh()->room_name)->not->toBe($before)
+        ->and($media->rooms())->toHaveCount(1)
+        ->and($media->join($first))->toBe(101)
+        ->and($media->join($second))->toBe(101);
+    app()->instance(MediaServer::class, $media);
+    expect(roomPeople())->toEqualCanonicalizing(['member', 'other']);
+});
+
 test('without an answer of the media server there is no place', function () {
     roomOpen();
     $this->media->fail(100);

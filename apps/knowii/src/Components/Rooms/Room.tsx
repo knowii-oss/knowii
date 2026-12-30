@@ -59,6 +59,7 @@ function BarButton({ label, icon, look = 'plain', ...props }: BarButtonProps) {
       aria-label={label}
       className={cn(
         'flex h-13 min-w-13 grow basis-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-xs font-bold transition-colors',
+        'aria-disabled:cursor-not-allowed aria-disabled:opacity-50',
         'sm:h-15 sm:min-w-26 sm:grow-0 sm:basis-auto forced-colors:border',
         look === 'plain' && 'bg-overlay/10 hover:bg-overlay/20',
         look === 'off' && 'bg-primary text-background hover:bg-primary/85',
@@ -202,8 +203,10 @@ export interface RoomProps {
  * come from our server, the microphones, the cameras and the speech from the connection. The two meet here
  */
 export function Room({ session, connection, title, endsAt, me, backPresses }: RoomProps) {
-  const { room, named, notice } = useSyncExternalStore(session.subscribe, session.getState);
-  const { status, people, soundWaits } = useSyncExternalStore(connection.subscribe, connection.getState);
+  const { room, named, notice, isAway, kept } = useSyncExternalStore(session.subscribe, session.getState);
+  const { people: connected, soundWaits } = useSyncExternalStore(connection.subscribe, connection.getState);
+  // A connection that closed knows nobody any more, and the people stay on the screen while the page is "Connecting again" (#1934)
+  const people = kept ?? connected;
   const devices = useDevices(session.devices);
   const screen = useSyncExternalStore(session.screen.subscribe, session.screen.getState);
   // The names stay while a dialog closes
@@ -325,7 +328,7 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
       <DeviceStates devices={session.devices} />
       {/* Never over a picture. Always in the page, so that a screen reader reads what comes */}
       <div role="status" aria-live="polite" className="flex flex-col gap-1 empty:sr-only">
-        {status === 'again' && <Banner tone="warning">{ROOM_WORDS.again}</Banner>}
+        {isAway && <Banner tone="warning">{ROOM_WORDS.again}</Banner>}
         {sharer !== null && <p className="sr-only">{sharer.isMe ? ROOM_WORDS.youShare : ROOM_WORDS.shares(nameOf(sharer))}.</p>}
         {closes !== null && <Banner tone="warning">{closes}</Banner>}
         {devices.microphone.on && devices.microphone.held && <Banner tone="warning">{ROOM_WORDS.held}</Banner>}
@@ -344,7 +347,7 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
         ))}
         {notice !== null && <Banner tone="plain">{notice}</Banner>}
         {speaksMuted && <Banner tone="plain">{isTouch ? ROOM_WORDS.mutedTouch : ROOM_WORDS.muted}</Banner>}
-        {others.length === 0 && (
+        {others.length === 0 && !isAway && (
           <Banner tone="plain">
             {hadOthers ? ROOM_WORDS.aloneAgain : ROOM_WORDS.alone} {canRun && <span className="font-normal">{ROOM_WORDS.aloneHost}</span>}
           </Banner>
@@ -397,6 +400,8 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
           <BarButton
             label={ROOM_WORDS.share(screen.step === 'on')}
             aria-busy={screen.step === 'choosing' || screen.step === 'asking' || undefined}
+            // It keeps the focus: the connection can be back in a second
+            aria-disabled={(isAway && screen.step !== 'on') || undefined}
             look={screen.step === 'on' ? 'on' : 'plain'}
             icon={<FaDisplay />}
             onClick={session.screen.press}
