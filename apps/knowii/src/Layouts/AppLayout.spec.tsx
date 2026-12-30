@@ -377,6 +377,7 @@ describe('the header of a person who did not verify their address (#1580)', () =
     const menu = await openUserMenu();
     expect([...menu.querySelectorAll('[role="menuitem"]')].map((entry) => [entry.textContent, entry.getAttribute('href')])).toEqual([
       ['Account settings', '/profile.show'],
+      ['Help', '/help.show'],
       // It sends a request, it opens no page
       ['Log out', null],
     ]);
@@ -438,6 +439,7 @@ describe('the entries of the user menu (#1580)', () => {
     ['Your reports', '/user-reports.index'],
     ['Account settings', '/profile.show'],
     ['Notification settings', '/profile.notifications'],
+    ['Help', '/help.show'],
   ])('"%s" opens %s, and is the only marked entry there', async (name, href) => {
     page.user = ada;
     page.hasPrograms = true;
@@ -750,6 +752,7 @@ describe('AppLayout for a member (#1476)', () => {
       'Account settings',
       'Notification settings',
       expect.stringMatching(/^Use the (dark|light) theme$/),
+      'Help',
       '',
       'Log out',
     ]);

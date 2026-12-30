@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { buildFooterLinkGroups } from '@knowii/common';
 import { textsOf } from '@/test-utils/source-texts';
 import { PAGE_NAMES } from './page-names';
 import type { PageName } from './page-names';
@@ -26,6 +27,7 @@ const PAGES: Record<PageName, { file: string; path: boolean }> = {
   programs: { file: 'Pages/Programs/Mine.tsx', path: true },
   reports: { file: 'Pages/Reports/Index.tsx', path: true },
   contact: { file: 'Pages/Contact.tsx', path: false },
+  help: { file: 'Pages/Help.tsx', path: false },
 };
 
 // The same word for another thing. A line that matches nothing any more fails, so that this list only gets shorter
@@ -47,6 +49,22 @@ describe('the name of a page (#1580)', () => {
     // The open page is the last step of the path
     const steps = /breadcrumbItems(?:: BreadcrumbItem\[\])? ?=(?!\{breadcrumbItems\})[^]*?\]/.exec(source)?.[0] ?? '';
     expect([...steps.matchAll(/label: ([\w.]+)/g)].map((step) => step[1]).at(-1)).toBe(path ? `PAGE_NAMES.${name}` : undefined);
+  });
+
+  it('is the word of the footer too', () => {
+    const footer = buildFooterLinkGroups({
+      operator: '',
+      contactEmail: 'team@example.org',
+      publisher: null,
+      footerNote: null,
+      footerLinks: [],
+      socialLinks: [],
+    });
+
+    expect(footer.find(({ title }) => title === 'Community')?.links.map(({ label }) => label)).toEqual([
+      PAGE_NAMES.help,
+      PAGE_NAMES.contact,
+    ]);
   });
 
   it('is written in one place: every menu, link and page reads it there', () => {

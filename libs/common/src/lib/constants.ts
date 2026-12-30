@@ -34,6 +34,8 @@ export const USER_PROFILE_BIO_TEXTAREA_ROWS = 8;
 export const HOME_URL = '/';
 export const DASHBOARD_URL = 'dashboard';
 export const CONTACT_URL = '/contact';
+// The page Help (#1580): for everybody, also without an account
+export const HELP_URL = 'help.show';
 
 // Legal
 export const TERMS_OF_SERVICE_URL = 'terms-of-service.show';
@@ -181,6 +183,7 @@ export const PASSWORD_UPDATE_URL = 'password.update';
 export const FORGOT_PASSWORD_URL = 'password.request';
 // URL for sending email verification requests
 export const EMAIL_VERIFICATION_URL = 'verification.send';
+export const EMAIL_VERIFICATION_NOTICE_URL = 'verification.notice';
 // A change of the email address that waits for its confirmation (#1706): send the link again, cancel the change
 export const EMAIL_CHANGE_RESEND_URL = 'email-change.resend';
 export const EMAIL_CHANGE_CANCEL_URL = 'email-change.cancel';

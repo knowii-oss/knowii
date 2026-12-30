@@ -33,6 +33,7 @@ const screens = {
     ],
     ['forgot', '/forgot-password'],
     ['contact', '/contact'],
+    ['help', '/help'],
     ['legal', '/privacy-policy'],
     ['community-public', g],
     ['pages-space', g + '/space/welcome'],

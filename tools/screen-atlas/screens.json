@@ -53,6 +53,15 @@
     },
     {
       "area": "public",
+      "screen": "help",
+      "state": "full",
+      "name": "Help",
+      "path": "/help",
+      "roles": ["visitor", "member", "owner"],
+      "component": "Pages/Help.tsx"
+    },
+    {
+      "area": "public",
       "screen": "legal-terms-of-service",
       "state": "full",
       "name": "Terms of service",
@@ -2148,7 +2157,7 @@
       "area": "events",
       "screen": "my-events",
       "state": "full",
-      "name": "My events, upcoming",
+      "name": "Your events, upcoming",
       "path": "/events",
       "roles": ["member", "owner"],
       "component": "Pages/Events/Index.tsx",
@@ -2158,7 +2167,7 @@
       "area": "events",
       "screen": "my-events",
       "state": "past",
-      "name": "My events, past",
+      "name": "Your events, past",
       "path": "/events?scope=past",
       "roles": ["member", "owner"],
       "component": "Pages/Events/Index.tsx"
@@ -2167,7 +2176,7 @@
       "area": "events",
       "screen": "my-events",
       "state": "empty",
-      "name": "My events, empty",
+      "name": "Your events, empty",
       "path": "/events",
       "roles": ["new-member"],
       "component": "Pages/Events/Index.tsx"

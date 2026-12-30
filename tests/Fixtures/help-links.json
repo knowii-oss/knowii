@@ -1,0 +1,93 @@
+{
+  "visitor": [
+    "login",
+    "terms-of-service.show",
+    "privacy-policy.show",
+    "dpa.show",
+    "content-policy.show",
+    "imprint.show",
+    "security.show",
+    "content-policy.show#how-to-report-content",
+    "/"
+  ],
+  "unverified": [
+    "verification.notice",
+    "profile.show",
+    "terms-of-service.show",
+    "privacy-policy.show",
+    "dpa.show",
+    "content-policy.show",
+    "imprint.show",
+    "security.show",
+    "content-policy.show#how-to-report-content",
+    "/"
+  ],
+  "member of nothing": [
+    "profile.notifications",
+    "profile.show",
+    "terms-of-service.show",
+    "privacy-policy.show",
+    "dpa.show",
+    "content-policy.show",
+    "imprint.show",
+    "security.show",
+    "/"
+  ],
+  "member": [
+    "communities.about:community#team-title",
+    "profile.notifications",
+    "profile.show",
+    "events.index",
+    "user-reports.index",
+    "terms-of-service.show",
+    "privacy-policy.show",
+    "dpa.show",
+    "content-policy.show",
+    "imprint.show",
+    "security.show",
+    "/"
+  ],
+  "member of two": [
+    "dashboard",
+    "profile.notifications",
+    "profile.show",
+    "events.index",
+    "user-reports.index",
+    "terms-of-service.show",
+    "privacy-policy.show",
+    "dpa.show",
+    "content-policy.show",
+    "imprint.show",
+    "security.show",
+    "/"
+  ],
+  "owner": [
+    "communities.about:community#team-title",
+    "profile.notifications",
+    "profile.show",
+    "events.index",
+    "user-reports.index",
+    "communities.settings:community",
+    "terms-of-service.show",
+    "privacy-policy.show",
+    "dpa.show",
+    "content-policy.show",
+    "imprint.show",
+    "security.show",
+    "/"
+  ],
+  "owner of two": [
+    "dashboard",
+    "profile.notifications",
+    "profile.show",
+    "events.index",
+    "user-reports.index",
+    "terms-of-service.show",
+    "privacy-policy.show",
+    "dpa.show",
+    "content-policy.show",
+    "imprint.show",
+    "security.show",
+    "/"
+  ]
+}

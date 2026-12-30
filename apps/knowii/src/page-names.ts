@@ -12,6 +12,7 @@ export const PAGE_NAMES = {
   programs: 'Your programs',
   reports: 'Your reports',
   contact: 'Contact us',
+  help: 'Help',
 } as const;
 
 export type PageName = keyof typeof PAGE_NAMES;
