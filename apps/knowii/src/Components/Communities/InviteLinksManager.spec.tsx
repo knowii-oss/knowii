@@ -64,11 +64,15 @@ const use = (cuid: string, name: string): InviteLinkUse => ({
   joined_at: '2026-11-23T09:00:00.000000Z',
 });
 
-function renderManager() {
+function renderManager(isFull = false) {
   return render(
     <AppDataProvider>
       <AccountTimeZoneProvider value="Europe/Brussels">
-        <InviteLinksManager communityCuid="c1" permissions={{ canManageAccessGroupMembers: true, canAssignMemberTags: true }} />
+        <InviteLinksManager
+          communityCuid="c1"
+          permissions={{ canManageAccessGroupMembers: true, canAssignMemberTags: true }}
+          isFull={isFull}
+        />
       </AccountTimeZoneProvider>
       <Toaster />
     </AppDataProvider>,
@@ -99,6 +103,23 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe('the invite links of a full community (#1910)', () => {
+  it('say that nobody can join with one, and stay as they are', async () => {
+    renderManager(true);
+    await rowOf('Course buyers');
+
+    expect(screen.getByText(INVITE_LINK_WORDS.fullCommunity)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: INVITE_LINK_WORDS.newLink })).toBeEnabled();
+  });
+
+  it('say nothing of it when there is a place', async () => {
+    renderManager();
+    await rowOf('Course buyers');
+
+    expect(screen.queryByText(INVITE_LINK_WORDS.fullCommunity)).toBeNull();
+  });
 });
 
 describe('the words of a row (#1391)', () => {

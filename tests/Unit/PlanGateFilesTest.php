@@ -215,7 +215,7 @@ test('one class refuses, and one class has the words', function () {
         // An action that counts, or that changes the community itself, takes the lock that holds without plans too
         ->and($that('/\bPlanGate::lockToChange\(/'))->toBe(['app/Actions/Communities/UpdateCommunity.php', 'app/Actions/Communities/UpdateCommunityJoinPolicy.php'])
         ->and($that('/\bPlanGate::lockToCount\(/'))->toBe(['app/Actions/CommunityMembers/JoinCommunity.php', 'app/Actions/Spaces/CreateSpace.php'])
-        ->and($that('/\bPlanGate::closed\(/'))->toBe(['app/Http/Controllers/Inertia/CommunityController.php', 'app/Http/Controllers/Inertia/EventController.php', 'app/Http/Controllers/Inertia/ProgramController.php', 'app/Http/Controllers/Inertia/SpaceController.php'])
+        ->and($that('/\bPlanGate::closed\(/'))->toBe(['app/Http/Controllers/Inertia/CommunityController.php', 'app/Http/Controllers/Inertia/EventController.php', 'app/Http/Controllers/Inertia/InvitationImportController.php', 'app/Http/Controllers/Inertia/ProgramController.php', 'app/Http/Controllers/Inertia/SpaceController.php'])
         ->and($that('/\bPlanGate::newCommunity\(/'))->toBe(['app/Http/Controllers/Inertia/DashboardController.php'])
         // The door of a page or of an answer, and the email of an invitation
         ->and($that('/\bPlanGate::isFull\(/'))->toBe(['app/Mail/CommunityInvitation.php', 'app/Support/JoinDoor.php'])

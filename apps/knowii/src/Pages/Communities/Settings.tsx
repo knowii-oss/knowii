@@ -74,6 +74,12 @@ export default function CommunitySettingsPage(props: Props) {
 
   // The server refused a choice that the page still offers: the page is older than the end of a plan (#1910)
   const readGatesAgain = () => router.reload({ only: ['closed_gates'], onHttpException: () => false, onNetworkError: () => false });
+  // Somebody came or went. An instance without plans has no such prop, and no request for it
+  const readPlacesAgain = () => {
+    if (props.closed_gates !== undefined) {
+      readGatesAgain();
+    }
+  };
 
   // The person can have made the first space since the tab kept this page (#1575)
   useEffect(() => {
@@ -115,7 +121,10 @@ export default function CommunitySettingsPage(props: Props) {
       communityCuid: props.community.cuid,
     },
     event: 'community.members.changed',
-    callback: () => setMembersVersion((version) => version + 1),
+    callback: () => {
+      setMembersVersion((version) => version + 1);
+      readPlacesAgain();
+    },
   });
 
   const canManageMembers = props.permissions.canAddCommunityMembers;
@@ -270,6 +279,8 @@ export default function CommunitySettingsPage(props: Props) {
               refreshKey={membersVersion + membersTagsVersion}
               grantsRefreshKey={accessGroupsVersion + membersTagsVersion}
               onMemberTagsChanged={() => setMemberTagsVersion((version) => version + 1)}
+              full={props.closed_gates?.members}
+              onPlacesChanged={readPlacesAgain}
             />
           </>
         )}
@@ -284,6 +295,7 @@ export default function CommunitySettingsPage(props: Props) {
               communityCuid={props.community.cuid}
               permissions={props.permissions}
               refreshKey={accessGroupsVersion + memberTagsVersion + membersTagsVersion}
+              isFull={props.closed_gates?.members !== undefined}
             />
           </>
         )}

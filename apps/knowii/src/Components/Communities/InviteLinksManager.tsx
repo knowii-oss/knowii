@@ -35,6 +35,10 @@ export interface InviteLinksManagerProps {
    * Changes when the access groups or the tags changed elsewhere on the page: the choices of the form load again
    */
   refreshKey?: number;
+  /**
+   * The plan of the community has no free place for one more member (#1910): the part "Members" says why
+   */
+  isFull?: boolean;
 }
 
 /**
@@ -189,7 +193,7 @@ function InviteLinkRow({ communityCuid, link, onChanged, onEdit, onUses, onDelet
  * links, newest first, each with its state in words, how many people joined through it, its end, what it gives, and its
  * actions (copy, on and off, edit, who joined, delete).
  */
-export function InviteLinksManager({ communityCuid, permissions, refreshKey = 0 }: InviteLinksManagerProps) {
+export function InviteLinksManager({ communityCuid, permissions, refreshKey = 0, isFull = false }: InviteLinksManagerProps) {
   const { showToast } = useAppData();
   const [links, setLinks] = useState<InviteLink[]>([]);
   const [loading, setLoading] = useState(true);
@@ -301,6 +305,7 @@ export function InviteLinksManager({ communityCuid, permissions, refreshKey = 0 
       />
       <CardBody className="flex flex-col gap-4 @container">
         <p className="text-sm text-muted">{INVITE_LINK_WORDS.sectionDescription}</p>
+        {isFull && <p className="text-sm font-bold">{INVITE_LINK_WORDS.fullCommunity}</p>}
 
         {/* Without them, a new link gives no group and no tag, and its form does not offer them */}
         {choicesError !== '' && (

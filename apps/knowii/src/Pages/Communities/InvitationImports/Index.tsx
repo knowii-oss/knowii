@@ -1,6 +1,14 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, router } from '@inertiajs/react';
-import type { AssignableCommunityRole, Community, CommunityRole, InvitationAccessGroup, InvitationImport, MemberTag } from '@knowii/common';
+import type {
+  AssignableCommunityRole,
+  ClosedGates,
+  Community,
+  CommunityRole,
+  InvitationAccessGroup,
+  InvitationImport,
+  MemberTag,
+} from '@knowii/common';
 import {
   COMMUNITY_ROLE_LABELS,
   COMMUNITY_SETTINGS_URL,
@@ -35,6 +43,7 @@ import { formatFullDateTime, toDate } from '@knowii/common';
 import type { InvitationGrants } from '@/Components/Communities/InvitationGrantsPicker';
 import { InvitationGrantsPicker, NO_INVITATION_GRANTS } from '@/Components/Communities/InvitationGrantsPicker';
 import { INVITATION_WORDS } from '@/Components/Communities/invitation-words';
+import { PlanRefusal } from '@/Components/Communities/PlanRefusal';
 import { invitationImportCountsLine } from '@/Components/Communities/invitation-import-text';
 
 export interface InvitationImportPermissions {
@@ -51,6 +60,8 @@ export interface InvitationImportPageProps {
   accessGroups: InvitationAccessGroup[];
   memberTags: MemberTag[];
   userCuid: string;
+  // What the plan of the community does not give (#1910). An instance without plans has no such prop
+  closed_gates?: ClosedGates;
 }
 
 /**
@@ -187,6 +198,7 @@ export default function InvitationImportsIndexPage(props: InvitationImportPagePr
       <div className="flex flex-col gap-8">
         <PageHeading>{INVITATION_WORDS.importTitle}</PageHeading>
         <Stepper steps={INVITATION_WORDS.importSteps} currentStep={0} />
+        {props.closed_gates?.members && <PlanRefusal notice={props.closed_gates.members} />}
 
         <form
           onSubmit={(event) => void onSubmit(event)}

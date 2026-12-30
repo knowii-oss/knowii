@@ -14,6 +14,7 @@ import type {
   MemberRemovalInput,
   MemberTag,
   Pagination,
+  PlanNotice,
 } from '@knowii/common';
 import {
   canActOnRole,
@@ -58,6 +59,7 @@ import { RemoveMemberDialog } from './RemoveMemberDialog';
 import type { InvitationGrants } from './InvitationGrantsPicker';
 import { InvitationGrantsPicker, NO_INVITATION_GRANTS } from './InvitationGrantsPicker';
 import { daysError, daysOf } from './AccessEnd';
+import { PlanRefusal } from './PlanRefusal';
 import { INVITATION_EMAIL_ID, INVITATION_WORDS } from './invitation-words';
 import { wordsBesideFields } from '@/refusal-words';
 
@@ -83,6 +85,14 @@ export interface CommunityMembersManagerProps {
    * After a tag was put on a member or taken off (#1389): the section "Member tags" counts again
    */
   onMemberTagsChanged?: () => void;
+  /**
+   * The plan of the community has no free place for one more member (#1910). To invite somebody still works
+   */
+  full?: PlanNotice | undefined;
+  /**
+   * After a removal by this person: a place can be free again
+   */
+  onPlacesChanged?: () => void;
 }
 
 const SEARCH_DELAY_MS = 250;
@@ -103,6 +113,8 @@ export function CommunityMembersManager({
   refreshKey = 0,
   grantsRefreshKey = 0,
   onMemberTagsChanged,
+  full,
+  onPlacesChanged,
 }: CommunityMembersManagerProps) {
   const { showToast } = useAppData();
   const roles = grantableRoles(currentRole);
@@ -387,6 +399,7 @@ export function CommunityMembersManager({
     setMembers((current) => current.filter((item) => item.cuid !== pendingRemoval.cuid));
     setPendingRemoval(null);
     void loadJoinBlocks();
+    onPlacesChanged?.();
   };
 
   const afterRemovalDialog = () => {
@@ -445,6 +458,7 @@ export function CommunityMembersManager({
           icon={<FaUsers aria-hidden="true" />}
         />
         <CardBody className="flex flex-col gap-6">
+          {full && <PlanRefusal notice={full} />}
           {canInvite && (
             <form
               onSubmit={onInvite}
@@ -647,6 +661,7 @@ export function CommunityMembersManager({
             icon={<FaUserPlus aria-hidden="true" />}
           />
           <CardBody>
+            {full && invitations.length > 0 && <p className="mb-3 text-sm">{INVITATION_WORDS.pendingFull}</p>}
             {invitationsState === 'loading' ? (
               <Skeleton label="Loading the pending invitations" rows={INVITATIONS_SKELETON_ROWS} />
             ) : invitationsState !== 'ready' ? (
