@@ -200,6 +200,18 @@ test('an edit and a delete count at the next question; an answer below a deleted
     expect($find(KnowiiSearchKind::Comment, 'lemon'))->toBe([]);
 });
 
+test('an item that goes between the search and its read is left out (#123)', function () {
+    $post = searchApiPost('A walnut', 'text');
+    $kept = searchApiPost('A walnut that stays', 'text');
+    $comment = app(CreatesComments::class)->create(User::query()->findOrFail($this->c['admin']->id), $kept, ['body' => 'a walnut']);
+    // The marker, and the entry of a moment before
+    DB::table('posts')->where('id', $post->id)->update(['deleted_at' => now(), 'title' => 'A walnut']);
+    DB::table('comments')->where('id', $comment->id)->update(['deleted_at' => now()]);
+
+    expect(array_column(searchAsk($this->c['owner'], KnowiiSearchKind::Post, 'walnut')->assertOk()->json('data'), 'cuid'))->toBe([$kept->cuid])
+        ->and(searchAsk($this->c['owner'], KnowiiSearchKind::Comment, 'walnut')->assertOk()->json('data'))->toBe([]);
+});
+
 test('an author without an account has no name, and the texts of a deleted account that stay are found (#123)', function () {
     $post = searchApiPost('A walnut', 'text');
     DB::table('posts')->where('id', $post->id)->update(['author_id' => null]);

@@ -148,12 +148,15 @@ test('the order: every word in the title, then the exact words, then the newest 
 });
 
 test('a phrase that is not in the text is no result, also when its words are in the title (#123)', function () {
-    searchListsPosts([['Review: my weekly notes', 'nothing'], ['Other', 'a weekly review'], ...array_fill(0, 600, ['The weekly review', 'nothing'])]);
+    // The newest one has the two words in its title, and not side by side
+    searchListsPosts([['The weekly review', 'nothing'], ...array_fill(0, 600, ['Other', 'a weekly review']), ['Review: my weekly notes', 'nothing']]);
 
     [$ids] = searchListsFirst($this->c['member'], '"weekly review"', null);
-    expect($ids)->not->toContain(DB::table('posts')->where('title', 'Review: my weekly notes')->value('id'))->toHaveCount(500);
+    expect($ids)->not->toContain(DB::table('posts')->where('title', 'Review: my weekly notes')->value('id'))->toHaveCount(500)
+        ->and($ids[0])->toBe(DB::table('posts')->where('title', 'The weekly review')->value('id'));
+    // Without the quotes it is one, before the older title
     [$ids] = searchListsFirst($this->c['member'], 'review weekly', null);
-    expect($ids)->toHaveCount(500);
+    expect(DB::table('posts')->where('id', $ids[0])->value('title'))->toBe('Review: my weekly notes');
 });
 
 test('each way gives the first results of a plain read of what the reader can open (#123)', function () {
