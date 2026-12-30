@@ -27,7 +27,7 @@ final readonly class PlaceFolder
         clearstatcache(true, $this->root);
         $real = realpath($this->root);
         if ($real === false || ! is_dir($real)) {
-            return "its folder {$this->root} is not there. Is its disk mounted, and does your compose.production.yaml have the line for storage/places?";
+            return "its folder {$this->root} is not there. Is its disk mounted? With Docker, KNOWII_PLACES_DIR in .env is the whole path of the folder above the disk, and compose.production.yaml needs its lines for storage/places.";
         }
         foreach ($this->others() as $what => $folder) {
             $other = realpath($folder);
@@ -78,6 +78,22 @@ final readonly class PlaceFolder
         $names = @scandir($at);
 
         return $names !== false && ! in_array(explode('/', substr($full, strlen($at) + 1))[0], $names, true);
+    }
+
+    /**
+     * Whether the file at this path opens and gives its first byte. A disk that died can still have the name of a file in the memory of
+     * the server
+     */
+    public function gives(string $path): bool
+    {
+        $file = @fopen($this->root.'/'.$path, 'rb');
+        if ($file === false) {
+            return false;
+        }
+        $first = @fread($file, 1);
+        fclose($file);
+
+        return $first !== false;
     }
 
     public function freeBytes(): ?int

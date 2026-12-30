@@ -65,9 +65,15 @@ final class CheckPlace implements ChecksPlaces
      */
     private function tryPlace(string $place, bool $take): array
     {
+        $refused = static fn (string $problem): array => ['problem' => $problem, 'seconds' => 0.0];
+        if (! FilePlaces::has($place) && ! isset(PlacesInUse::all()[$place])) {
+            // A typing mistake: no file is lost
+            $names = array_keys(config()->array('filesystems.added_places', []));
+
+            return $refused("The place \"{$place}\" is not in the settings. ".($names === [] ? 'STORAGE_PLACES is empty.' : 'STORAGE_PLACES has: '.implode(', ', $names).'.'));
+        }
         $state = PlaceState::of($place);
         $folder = PlaceFolder::of($place);
-        $refused = static fn (string $problem): array => ['problem' => $problem, 'seconds' => 0.0];
         if (! FilePlaces::isAdded($place) || ! $state->opens || $folder === null) {
             return $refused($state->problem ?? "The place \"{$place}\" is one of the places that each instance has. It needs no check.");
         }
@@ -79,7 +85,7 @@ final class CheckPlace implements ChecksPlaces
         }
         // From here, the place is right, new, or the operator takes it
         if (! $state->writes && ! $folder->isADiskOfItsOwn()) {
-            return $refused("The place \"{$place}\" is not a disk of its own: it is on the disk of the server. The disk must be mounted at the folder of the place itself ({$folder->root}), not above it. With Docker, look at KNOWII_PLACES_DIR and at the line for storage/places in compose.production.yaml, and make the containers again after the disk is mounted.");
+            return $refused("The place \"{$place}\" is not a disk of its own: it is on the disk of the server. The disk must be mounted at the folder of the place itself ({$folder->root}), not above it. With Docker, KNOWII_PLACES_DIR is the folder above the disk: stop the containers (down), mount the disk, start them again (up).");
         }
         $other = $mark === null ? null : StoragePlace::query()->where('name', '!=', $place)->get(['name', 'mark'])->first(static fn (StoragePlace $other): bool => $mark->is($other->mark));
         if ($other !== null) {
@@ -87,7 +93,7 @@ final class CheckPlace implements ChecksPlaces
         }
         ['problem' => $problem, 'seconds' => $seconds] = PlaceTrial::run($folder, $this->trialBytes);
         if ($problem !== null) {
-            return $refused("The place \"{$place}\" does not work: {$problem}. ".self::whatToDo($folder));
+            return $refused("The place \"{$place}\" does not work: {$problem}. ".self::whatToDo($folder, $problem));
         }
         $problem = $state->writes ? null : self::open($place, $folder, $mark);
 
@@ -127,13 +133,13 @@ final class CheckPlace implements ChecksPlaces
         return config()->string("filesystems.added_places.{$place}.holds");
     }
 
-    private static function whatToDo(PlaceFolder $folder): string
+    private static function whatToDo(PlaceFolder $folder, string $problem = ''): string
     {
-        [$user, $group] = [posix_geteuid(), posix_getegid()];
+        if (str_contains($problem, 'Permission denied')) {
+            return 'The user of the application must be able to write there. On the server: sudo chown '.posix_geteuid().':'.posix_getegid().' <the folder where the disk is mounted>';
+        }
         $free = $folder->freeBytes();
 
-        return is_writable($folder->root)
-            ? ($free === null ? 'Look at the disk with df and dmesg.' : 'The disk has '.ByteSizes::inWords($free).' free. Look at it with df and dmesg.')
-            : "The user of the application must be able to write there. On the server: sudo chown {$user}:{$group} <the folder where the disk is mounted>";
+        return ($free === null ? '' : 'The disk has '.ByteSizes::inWords($free).' free. ').'Look at it with findmnt, df and dmesg.';
     }
 }

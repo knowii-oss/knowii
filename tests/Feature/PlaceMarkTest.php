@@ -12,7 +12,9 @@ use App\Models\Replay;
 use App\Models\Space;
 use App\Models\StoragePlace;
 use App\Support\Files\FilePlaces;
+use App\Support\Files\PlaceFolder;
 use App\Support\Files\PlaceMark;
+use App\Support\Files\PlaceState;
 use Illuminate\Filesystem\LocalFilesystemAdapter;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -177,6 +179,33 @@ test('each use of a file gives a true answer, whatever is with the disk', functi
     $folder = dirname((string) $this->file->path);
     Log::shouldHaveReceived('error')->withArgs(static fn (string $message, array $context): bool => $message === 'Files that a delete could not take are still on their disk' && $context['disk'] === 'disk2' && $context['path'] === $folder);
 })->with(array_keys(placeStates()));
+
+test('a file that is there and that the disk does not give is no empty answer, and not "not there"', function () {
+    // The name of a file can stay in the memory of the server after its disk died
+    $paths = [OtherDisk::root().'/'.$this->file->path, OtherDisk::root().'/'.$this->film->path];
+    array_map(static fn (string $path): bool => chmod($path, 0), $paths);
+    if (is_readable($paths[0])) {
+        $this->markTestSkipped('This user of the server reads every file.');
+    }
+
+    foreach ([placeMaterialPath($this->course, $this->file, '/download'), placeFilmPath($this->film)] as $path) {
+        $this->get($path, ['Accept' => 'application/json'])->assertStatus(503)->assertJsonPath('metadata.reason', 'storage_unavailable');
+    }
+    $this->artisan('communities:export', ['slug' => $this->c['community']->slug])
+        ->expectsOutputToContain('The place "disk2" does not give the file '.$this->file->path.'. Look at the place with php artisan storage:check disk2, then start the export again.')->assertFailed();
+    array_map(static fn (string $path): bool => chmod($path, 0600), $paths);
+});
+
+test('a disk that gives an error in place of the first byte gives no file', function () {
+    config()->set('filesystems.disks.disk2.root', '/proc/self');
+
+    expect(is_file('/proc/self/mem'))->toBeTrue()->and(PlaceFolder::of('disk2')->gives('mem'))->toBeFalse()->and(PlaceFolder::of('disk2')->gives('status'))->toBeTrue()->and(PlaceFolder::of('disk2')->gives('nothing'))->toBeFalse();
+});
+
+test('a mark that cannot be read is not called the mark of another place', function (string $text) {
+    file_put_contents(OtherDisk::root().'/'.PlaceMark::FILE, $text);
+    expect(PlaceState::of('disk2')->problem)->toContain('its mark (.knowii-place.json) cannot be read. Look at the disk')->not->toContain('another place');
+})->with(['', '{"mark":"abc', '{"mark":["a"],"address":7}']);
 
 test('a community takes the folder of its films with it at each place, and no other folder', function () {
     $folder = 'films/'.$this->c['community']->cuid;

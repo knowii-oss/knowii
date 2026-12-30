@@ -35,6 +35,14 @@ final readonly class PlaceMark
         return is_string($mark) && $mark !== '' && is_string($address) ? new self($mark, $address) : new self(null, null);
     }
 
+    /**
+     * Whether the file gave its words. A disk with an error does not, and a file that somebody changed has none
+     */
+    public function isWhole(): bool
+    {
+        return $this->mark !== null;
+    }
+
     public function is(string $mark): bool
     {
         return $this->mark !== null && hash_equals($this->mark, $mark);

@@ -8,7 +8,7 @@ interface ListsPlaces
      * Each place for the files of the members (#1943, ADR 0100): the ones of today, the added ones, and the ones that only a row still
      * names.
      *
-     * @return list<array{name: string, isAdded: bool, isOpen: bool, problem: ?string, files: int, bytes: int, communities: int, settings: list<string>, freeBytes: ?int, totalBytes: ?int, canGo: bool}> `settings`: the ones for new communities that name it. `canGo`: nothing names an added place
+     * @return list<array{name: string, isAdded: bool, state: 'open'|'only reads'|'closed', problem: ?string, files: int, bytes: int, communities: int, settings: list<string>, freeBytes: ?int, totalBytes: ?int, canGo: bool}> `settings`: the ones for new communities that send files there. `canGo`: nothing names an added place
      */
     public function list(): array;
 
