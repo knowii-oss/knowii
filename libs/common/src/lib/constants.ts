@@ -657,6 +657,8 @@ export const MEMBER_SEARCH_MAX_LENGTH = 100;
 export const SEARCH_PAGE_SIZE = 20;
 export const SEARCH_FIRST_RESULTS = 3;
 export const SEARCH_MOST = 500;
+// The signs of a question that its address holds. The server reads the first 100 of them, and a web server refuses an address of more than 8 KB
+export const SEARCH_QUESTION_MAX_LENGTH = 500;
 
 // Access groups (#1241, ADR 0025). WARNING: aligned with ApiRoutes.php and Constants.php
 export const COMMUNITY_ACCESS_GROUPS_API_PATH = `${COMMUNITY_API_PATH}/access-groups`;

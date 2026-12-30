@@ -692,7 +692,7 @@ The first block is the default server of port 443: it closes the connection for 
 
 The example serves `www.<YOUR_DOMAIN>` too. The simple way for a `www` name is a redirect to the main name in the web server: take the name out of the `server_name` of the application and redirect it to `<YOUR_DOMAIN>` in a `server` block of its own. To serve the application under both names, put the second name in `TRUSTED_HOSTS` and in `SANCTUM_STATEFUL_DOMAINS` in `.env` (`TRUSTED_HOSTS=www.<YOUR_DOMAIN>` and `SANCTUM_STATEFUL_DOMAINS=<YOUR_DOMAIN>,www.<YOUR_DOMAIN>`: the default of that value holds the host of `APP_URL` and no second name). Without one of the two ways, the application answers `400` for that name. A second name is served on the same port as `APP_URL`: a link that the application builds uses the host of `APP_URL`, or the name of `TRUSTED_HOSTS` that the request came by, with the port of `APP_URL` when it is not the default one. `ws.<YOUR_DOMAIN>` needs no entry: nginx sends it to Reverb.
 
-The access log of a web server can hold whole addresses, with their query. The address of the page "Search" and of the page "Members" holds what the person typed. Keep that log no longer than `LOG_DAILY_DAYS`, or write none (`access_log off;`).
+The access log of a web server can hold whole addresses, with their query. The address of the page "Search" and of the page "Members" holds what the person typed, and so do the addresses of the API behind them. Keep that log no longer than `LOG_DAILY_DAYS`, or write none (`access_log off;`).
 
 The `www-data` user (or the user of PHP-FPM) must be able to write to `storage/` and `bootstrap/cache/`.
 

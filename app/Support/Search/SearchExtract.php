@@ -20,7 +20,7 @@ final class SearchExtract
     public const int LENGTH = 240;
 
     /**
-     * The signs before the first word that matches
+     * The signs before the first word that matches. A wide sign counts as two
      */
     private const int BEFORE = 60;
 
@@ -28,6 +28,11 @@ final class SearchExtract
      * The same, when the text ends soon after this word. The page shows three lines on a phone, about 120 signs: the word is in them
      */
     private const int MOST_BEFORE = 100;
+
+    /**
+     * A sign with the room of two letters: Chinese, Japanese, Korean, an emoji
+     */
+    private const string WIDE = '/^[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}\x{3000}-\x{303F}\x{FF01}-\x{FF60}\x{1F000}-\x{1FAFF}]/u';
 
     /**
      * The signs of a text that are read at once, from its start to the first piece with a match
@@ -273,10 +278,10 @@ final class SearchExtract
      */
     private static function around(array $signs, int $place, array $found, bool $isStart, bool $isEnd): array
     {
-        $from = max(0, $place - self::BEFORE);
+        $from = self::before($signs, $place, self::BEFORE);
         if ($isEnd) {
             // The text ends soon after the match: some of the room that is left shows more of what comes before it
-            $from = min($from, max(0, count($signs) - self::LENGTH, $place - self::MOST_BEFORE));
+            $from = min($from, max(0, count($signs) - self::LENGTH, self::before($signs, $place, self::MOST_BEFORE)));
         }
         if ($from > 0 || ! $isStart) {
             $space = array_search(' ', array_slice($signs, $from, $place - $from), true);
@@ -298,6 +303,23 @@ final class SearchExtract
         }
 
         return $isCut ? self::join([...$parts, ['text' => '…', 'match' => false]]) : $parts;
+    }
+
+    /**
+     * The first sign of this much room before a place
+     *
+     * @param  list<string>  $signs
+     */
+    private static function before(array $signs, int $place, int $room): int
+    {
+        for ($from = $place; $from > 0; $from--) {
+            $room -= preg_match(self::WIDE, $signs[$from - 1]) === 1 ? 2 : 1;
+            if ($room < 0) {
+                break;
+            }
+        }
+
+        return $from;
     }
 
     /**

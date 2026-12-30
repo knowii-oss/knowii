@@ -90,6 +90,17 @@ test('a short text keeps its start, and a match at the end of a text stays in th
     'the room at the end counts first' => [300, 200, 58],
 ]);
 
+test('a wide sign has the room of two, so a match after Chinese or Japanese is in the lines of a phone too (#123)', function (int $before, int $after, int $left) {
+    $words = searchExtractOf('柑橘', '<p>'.str_repeat('知', $before).'柑橘'.str_repeat('識', $after).'</p>')[0];
+
+    expect(mb_strpos(ltrim($words, '…'), '[柑橘]'))->toBe($left)
+        ->and(str_starts_with($words, '…'))->toBe($before > $left);
+})->with([
+    'a short text' => [40, 2, 40],
+    'the end of a text' => [300, 0, 50],
+    'the middle of a text' => [300, 400, 30],
+]);
+
 test('the short way gives the start of the text, with the words that match in it (#123)', function (string $html, string $expected) {
     expect(searchWords(SearchExtract::ofStart($html, SearchText::parts(SearchText::question('kumquat')['wide']))))->toBe($expected);
 })->with([

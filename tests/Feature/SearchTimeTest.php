@@ -123,8 +123,10 @@ test('another error of the database keeps its code, and no word of the question 
     Log::listen(static function (MessageLogged $line) use (&$lines): void {
         $lines[] = $line->message.' '.json_encode(array_keys($line->context)).' '.($line->context['exception'] ?? '');
     });
+    // The line does not say who asked
+    $this->actingAs(User::factory()->create());
     report($error);
-    expect($lines)->toHaveCount(1);
+    expect($lines)->toHaveCount(1)->and($lines[0])->toContain(' ["exception"] ');
     for ($one = $error; $one !== null; $one = $one->getPrevious()) {
         $lines[] = $one->getMessage();
     }
