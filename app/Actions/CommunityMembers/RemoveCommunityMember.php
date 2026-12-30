@@ -33,9 +33,9 @@ class RemoveCommunityMember implements RemovesCommunityMembers
      * member reads a statement with the note. Without it, the removal is for another reason and makes none. A decision in
      * the queue (DecideModerationCase) gives no `ground` here: its case holds it.
      *
-     * The transaction locks the community as each way in does, so nobody comes in until the block is there, and reads the right and the
-     * member again: a removal comes after a change of a role, a transfer or a leave, or before it. The people who write in the community
-     * do not wait for it.
+     * The transaction locks the community, and an accepted invitation and an invite link take the same lock: nobody comes in until the
+     * block is there. It reads the right and the member again, with and without a `ground`: a removal comes after a change of a role, a
+     * transfer or a leave, or before it. The people who write in the community do not wait for it.
      *
      * @throws AuthorizationException
      * @throws ModelNotFoundException<Community|User>
@@ -49,16 +49,16 @@ class RemoveCommunityMember implements RemovesCommunityMembers
             TeamRemovals::assertMayDecide($user, $community, KnowiiReportItemKind::Profile, $target->id, null);
         }
         $reason = RemovalReason::forMember($input);
-        $remove = static function (User $member) use ($community): void {
-            $community->removeUser($member);
-            CommunityJoinBlock::query()->firstOrCreate(['community_id' => $community->id, 'user_id' => $member->id]);
+        $remove = function () use ($user, $community, $memberCuid): void {
+            $now = Community::query()->whereKey($community->id)->lock('for no key update')->firstOrFail();
+            $member = $this->memberToRemove($user, $now, $memberCuid, forUpdate: true);
+            $now->removeUser($member);
+            CommunityJoinBlock::query()->firstOrCreate(['community_id' => $now->id, 'user_id' => $member->id]);
         };
         if ($reason === null) {
-            DB::transaction(function () use ($user, $community, $memberCuid, $remove): void {
-                $now = Community::query()->whereKey($community->id)->lock('for no key update')->firstOrFail();
-                $remove($this->memberToRemove($user, $now, $memberCuid));
-            }, 3);
+            DB::transaction($remove, 3);
         } else {
+            // The right to decide is not the right to remove a member: the removal reads its own right again too
             TeamRemovals::remove($user, $community, KnowiiReportItemKind::Profile, $target, $reason, KnowiiModerationContentAction::Kept, true, $remove);
         }
 
@@ -70,12 +70,14 @@ class RemoveCommunityMember implements RemovesCommunityMembers
     /**
      * The member, when this person may remove them
      *
+     * @param  bool  $forUpdate  Locks the row of the member until the end of the transaction
+     *
      * @throws AuthorizationException
      */
-    private function memberToRemove(User $user, Community $community, string $memberCuid): User
+    private function memberToRemove(User $user, Community $community, string $memberCuid, bool $forUpdate = false): User
     {
         Gate::forUser($user)->authorize('removeCommunityMember', $community);
-        [$member, $role] = $this->findMember($community, $memberCuid);
+        [$member, $role] = $this->findMember($community, $memberCuid, $forUpdate);
         if (! CommunityRoles::canActOn($user, $community, $role)) {
             throw new AuthorizationException('You cannot remove this member');
         }
