@@ -97,7 +97,8 @@ export default function PageHeader(props: PropsWithChildren<Props>) {
               // Both words that can show, "Home" and the name of the logo, are in the name
               aria-label="Knowii home"
               aria-current={memberHome.isOpen ? 'page' : undefined}
-              className={cn('rounded-lg max-md:w-fit', markTarget)}
+              // As wide as what shows: the word that has no room would else hold the width
+              className={cn('rounded-lg max-md:w-fit max-md:max-w-[calc(100%+1rem)]', markTarget)}
             >
               {logoAndMark}
             </Link>

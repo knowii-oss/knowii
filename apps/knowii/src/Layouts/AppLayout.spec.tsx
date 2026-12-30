@@ -327,7 +327,7 @@ describe('the controls of the header of a member (#1580)', () => {
     expect(main).not.toHaveClass('max-md:flex-nowrap');
     // Only the mark counts for the row, not the word beside it, and the room beside the word is no part of the link
     expect(main.firstElementChild).toHaveClass('max-md:grow', 'max-md:basis-7', 'max-md:min-w-0');
-    expect(within(main).getByRole('link', { name: 'Knowii home' })).toHaveClass('max-md:w-fit');
+    expect(within(main).getByRole('link', { name: 'Knowii home' })).toHaveClass('max-md:w-fit', 'max-md:max-w-[calc(100%+1rem)]');
     // Each control goes to the second row alone
     expect(main.lastElementChild).toHaveClass('max-md:contents');
   });
