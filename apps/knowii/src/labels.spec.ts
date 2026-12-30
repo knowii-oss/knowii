@@ -51,6 +51,7 @@ const looksLikeLabel = (classes: readonly string[]) =>
 
 // The current item that has another sign than `currentItemClasses`
 const OTHER_SIGNS: Readonly<Record<string, string>> = {
+  './Layouts/AppLayout.tsx': 'none: on the page of the search, its title has the name of the button',
   './Components/PageHeader.tsx': 'the last part of a path: it is no link',
   './Components/ui/Breadcrumb.tsx': 'the last part of a path: it is no link',
   './Components/ui/LinkTabs.tsx': 'a line under the open view',
