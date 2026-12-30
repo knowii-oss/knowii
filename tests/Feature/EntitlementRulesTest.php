@@ -1,6 +1,7 @@
 <?php
 
 use App\ApiRoutes;
+use App\Contracts\Communities\TransfersCommunityOwnership;
 use App\Contracts\CommunityMembers\JoinsCommunities;
 use App\Contracts\Entitlements\RefreshesEntitlements;
 use App\Contracts\Entitlements\SyncsEntitlementRules;
@@ -590,6 +591,19 @@ test('a person who accepts an invitation to a community with rules gets the grou
     $this->actingAs($this->c['outsider'])->get(URL::temporarySignedRoute('community-invitations.accept', $invitation->expiresAt(), ['invitation' => $invitation]))->assertRedirect();
 
     expect(reasonsFor($this->group, $this->c['outsider']))->toBe(['rule']);
+});
+
+test('an owner who gives the community away and becomes a member gets the groups of their entitlements at once (#1910)', function () {
+    entRule($this->group, 'example.paid');
+    entGrant($this->provider, 'sub-owner', ['example.paid']);
+    entIdentity($this->c['owner'], 'sub-owner');
+    plansConfigured();
+    config()->set('plans.plans.1.limits.team', 0);
+    DB::table('communities')->update(['plan_key' => 'birch']);
+
+    app(TransfersCommunityOwnership::class)->transfer($this->c['owner'], $this->c['community'], ['member' => $this->c['member']->cuid, 'password' => 'password', 'accept_member_role' => true]);
+
+    expect(reasonsFor($this->group, $this->c['owner']))->toBe(['rule']);
 });
 
 test('joining reads nothing when the community has no rules, the person has no connected account, or the community is not listed (#1386)', function (string $case) {

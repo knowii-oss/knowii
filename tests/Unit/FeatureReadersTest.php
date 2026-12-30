@@ -83,6 +83,8 @@ test('a switch never decides who reads: only these files ask for one', function 
         // The two parts of the check `media`, for the operator (#1937, #1938)
         'app/Support/Films/FilmsCheck.php',
         'app/Support/GettingStarted.php',
+        // Whether "About" says that a person who leaves finds a place: only on an instance with plans (#1910)
+        'app/Support/JoinDoor.php',
         'app/Support/Landing.php',
         'app/Support/LegalPages.php',
         // Whether a person has the switch of the emails about the members: only on an instance with plans (#1910)
