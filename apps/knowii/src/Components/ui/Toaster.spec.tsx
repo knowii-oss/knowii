@@ -9,7 +9,7 @@ import {
   MAX_VISIBLE_TOASTS,
   useAppData,
 } from '@knowii/common';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Dialog } from './Dialog';
@@ -153,6 +153,16 @@ describe('a message about a failure', () => {
     expect(screen.getByRole('alert')).toContainElement(text);
     expect(screen.getAllByText(FAILURE)).toEqual([text]);
     expect(String(document.getSelection())).toBe('could not');
+  });
+
+  it('leaves no timer behind when the page goes away before its text is in the live region', () => {
+    say({ severity: 'error', summary: FAILURE });
+    say({ severity: 'success', summary: 'Link copied' });
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+
+    cleanup();
+
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('has a limit, the newest stay, and a message about a success pushes none away', () => {
