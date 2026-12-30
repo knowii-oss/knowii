@@ -41,7 +41,8 @@ export const communityVisibilityOptions: Array<{ name: string; visibility: Commu
 export const COMMUNITY_VISIBILITY_DESCRIPTIONS: Record<CommunityVisibility, string> = {
   personal: 'Only you. A place for your own notes and resources.',
   private: 'Not shown in a list of communities. Each space says who can read it, and "Who can join" says how people join.',
-  public: 'For a list of public communities, which comes later. Each space says who can read it, and "Who can join" says how people join.',
+  public:
+    'For a list of public communities, which comes later. When "Who can join" is "Open", a link to the community also shows its name and "Join" to anyone with an account. Each space says who can read it.',
 };
 
 /**
