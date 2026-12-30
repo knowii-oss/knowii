@@ -59,7 +59,8 @@ import { RemoveMemberDialog } from './RemoveMemberDialog';
 import type { InvitationGrants } from './InvitationGrantsPicker';
 import { InvitationGrantsPicker, NO_INVITATION_GRANTS } from './InvitationGrantsPicker';
 import { daysError, daysOf } from './AccessEnd';
-import { PlanRefusal } from './PlanRefusal';
+import { PLAN_REFUSAL_WORDS, planNoticeOf } from './plan-refusal-words';
+import { PlanRefusals } from './PlanRefusal';
 import { INVITATION_EMAIL_ID, INVITATION_WORDS } from './invitation-words';
 import { wordsBesideFields } from '@/refusal-words';
 
@@ -90,7 +91,11 @@ export interface CommunityMembersManagerProps {
    */
   full?: PlanNotice | undefined;
   /**
-   * After a removal by this person: a place can be free again
+   * The same for one more admin or moderator. Everybody keeps the role, and a new member still comes in
+   */
+  fullTeam?: PlanNotice | undefined;
+  /**
+   * After a removal, a new role or a refusal of the plan: a place can be free again, or the last one is taken
    */
   onPlacesChanged?: () => void;
 }
@@ -114,6 +119,7 @@ export function CommunityMembersManager({
   grantsRefreshKey = 0,
   onMemberTagsChanged,
   full,
+  fullTeam,
   onPlacesChanged,
 }: CommunityMembersManagerProps) {
   const { showToast } = useAppData();
@@ -354,6 +360,9 @@ export function CommunityMembersManager({
       if (beside !== null) {
         showToast({ severity: 'error', summary: beside });
       }
+      if (result.isOfPlan) {
+        onPlacesChanged?.();
+      }
       return;
     }
     // The form stays on the page: the focus goes back in the email field, for the next invitation (#1618). Before the
@@ -371,11 +380,20 @@ export function CommunityMembersManager({
     }
     const result = await knowiiApiClient.communities.members.updateRole(communityCuid, member.cuid, role);
     if (!result.ok) {
-      showToast({ severity: 'error', summary: result.message });
+      const { plan_url: planUrl } = planNoticeOf(result) ?? {};
+      showToast({
+        severity: 'error',
+        summary: result.message,
+        ...(planUrl === undefined ? {} : { action: { label: PLAN_REFUSAL_WORDS.seePlans, href: planUrl } }),
+      });
+      if (result.isOfPlan) {
+        onPlacesChanged?.();
+      }
       return;
     }
     setMembers((current) => current.map((item) => (item.cuid === member.cuid ? result.data : item)));
     showToast({ severity: 'success', summary: sentence`${member.name} is now ${COMMUNITY_ROLE_LABELS[role].toLowerCase()}` });
+    onPlacesChanged?.();
   };
 
   const confirmRemoval = async (reason: MemberRemovalInput | null): Promise<RemovalErrors | void> => {
@@ -458,7 +476,7 @@ export function CommunityMembersManager({
           icon={<FaUsers aria-hidden="true" />}
         />
         <CardBody className="flex flex-col gap-6">
-          {full && <PlanRefusal notice={full} />}
+          <PlanRefusals notices={[full, fullTeam]} />
           {canInvite && (
             <form
               onSubmit={onInvite}
@@ -498,10 +516,11 @@ export function CommunityMembersManager({
                       options={roleOptions}
                       value={field.value}
                       onChange={field.onChange}
+                      invalid={!!errors.role}
+                      aria-describedby={errors.role ? 'invitation-role-error' : undefined}
                     />
                   )}
                 />
-                <InputError className="mt-2" message={errors.role?.message} />
               </div>
               <InvitationGrantsPicker
                 className="sm:mt-7"
@@ -524,6 +543,8 @@ export function CommunityMembersManager({
               <Button type="submit" className="sm:mt-7" loading={form.formState.isSubmitting} leftIcon={<FaUserPlus aria-hidden="true" />}>
                 Invite
               </Button>
+              {/* Under the whole row: the sentence about the plan is longer than the list */}
+              <InputError id="invitation-role-error" className="basis-full" message={errors.role?.message} />
               {grantsError !== '' && <InputError className="basis-full" message={grantsError} />}
               {choicesError !== '' && (
                 <div className="basis-full">
@@ -662,6 +683,9 @@ export function CommunityMembersManager({
           />
           <CardBody>
             {full && invitations.length > 0 && <p className="mb-3 text-sm">{INVITATION_WORDS.pendingFull}</p>}
+            {fullTeam && invitations.some((invitation) => invitation.role !== 'member') && (
+              <p className="mb-3 text-sm">{INVITATION_WORDS.fullTeam}</p>
+            )}
             {invitationsState === 'loading' ? (
               <Skeleton label="Loading the pending invitations" rows={INVITATIONS_SKELETON_ROWS} />
             ) : invitationsState !== 'ready' ? (

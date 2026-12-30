@@ -8,7 +8,7 @@ import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import { Button, ConfirmDialog, PageHeading, Stepper, useAccountTimeZone, useFocusAfterRender } from '@/Components/ui';
 import { INVITATION_WORDS } from '@/Components/Communities/invitation-words';
 import { InvitationImportRowList } from '@/Components/Communities/InvitationImportRowList';
-import { PlanRefusal } from '@/Components/Communities/PlanRefusal';
+import { PlanRefusals } from '@/Components/Communities/PlanRefusal';
 import { invitationImportCountsLine, invitationImportProgress } from '@/Components/Communities/invitation-import-text';
 import type { InvitationImportPageProps } from './Index';
 import { invitationImportBreadcrumb } from './Index';
@@ -158,8 +158,10 @@ export default function InvitationImportShowPage(props: Props) {
           </p>
         </div>
 
-        {/* Nobody can come in with an invitation that goes out now (#1910) */}
-        {(isPreview || resendFrom !== null) && props.closed_gates?.members && <PlanRefusal notice={props.closed_gates.members} />}
+        {/* Nobody can come in with an invitation that goes out now (#1910). A row with a role is refused while the team has no free place */}
+        {(isPreview || resendFrom !== null) && (
+          <PlanRefusals notices={[props.closed_gates?.members, isPreview ? props.closed_gates?.team : undefined]} />
+        )}
 
         {sendError !== '' && (
           <p role="alert" className="rounded-md border border-danger px-3 py-2 text-sm text-danger-text">
@@ -214,6 +216,7 @@ export default function InvitationImportShowPage(props: Props) {
             {resendFrom !== null && toDate(resendFrom) > now && (
               <p className="text-sm">{INVITATION_WORDS.inviteAgainFrom(date(resendFrom))}</p>
             )}
+            {resendFrom !== null && props.closed_gates?.team && <p className="text-sm">{INVITATION_WORDS.fullTeam}</p>}
             {invitationImport.resent_at !== null && (
               <p className="text-sm">{INVITATION_WORDS.invitedAgainOn(date(invitationImport.resent_at))}</p>
             )}

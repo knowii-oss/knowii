@@ -110,6 +110,28 @@ describe('an import of invitations (#1390)', () => {
     expect(screen.queryByText(message)).toBeNull();
   });
 
+  it('says before the send that the team has no place, and at "Invite again" what a person with a role gets (#1910)', () => {
+    const message = 'All 3 places for admins and moderators are in use.';
+    const gates = { closed_gates: { team: { message, plan_url: '/tests/plan' } } };
+    const { unmount } = renderPage(importOf({}), gates);
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(screen.queryByText(INVITATION_WORDS.fullTeam)).toBeNull();
+    unmount();
+
+    const sent = { state: 'done' as const, counts: counts({ rows: 2, sent: 2 }) };
+    const { unmount: leave } = renderPage(importOf({ ...sent, can_resend_not_joined_from: '2020-01-01T00:00:00Z' }), gates);
+    expect(screen.getByText(INVITATION_WORDS.fullTeam)).toBeInTheDocument();
+    expect(screen.queryByText(message)).toBeNull();
+    leave();
+
+    // Nobody is invited again from here, or there is a place
+    const { unmount: go } = renderPage(importOf({ ...sent, can_resend_not_joined_from: null }), gates);
+    expect(screen.queryByText(INVITATION_WORDS.fullTeam)).toBeNull();
+    go();
+    renderPage(importOf({ ...sent, can_resend_not_joined_from: '2020-01-01T00:00:00Z' }), { closed_gates: null });
+    expect(screen.queryByText(INVITATION_WORDS.fullTeam)).toBeNull();
+  });
+
   it('shows a preview: the summary, the ignored columns, the refused rows first, then the rows to invite', async () => {
     renderPage(importOf({ counts: counts({ rows: 2, valid: 1, refused: 1 }), ignored_columns: ['name', 'phone'] }));
 

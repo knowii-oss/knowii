@@ -119,6 +119,12 @@ describe('the page "Invite from a file" (#1390)', () => {
     expect(screen.queryByRole('link', { name: 'See the plans' })).toBeNull();
     leave();
 
+    const team = 'All 3 places for admins and moderators are in use.';
+    const { unmount: goAway } = renderPage({ closed_gates: { members: { message }, team: { message: team } } });
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(screen.getByText(team)).toBeInTheDocument();
+    goAway();
+
     renderPage({ closed_gates: null });
     expect(screen.queryByText(message)).toBeNull();
   });
