@@ -143,6 +143,7 @@ export class RoomDevices extends Watched<RoomDevicesState> {
    */
   #copy: MediaStreamTrack | null = null;
   #isHushed = false;
+  #isGated = false;
   // The last press wins: an answer of the browser that comes after "off" is thrown away
   readonly #presses: Record<RoomDeviceKind, number> = { microphone: 0, camera: 0 };
   // It was on, and the system took it while the page was away: a call, another application (design 6, 9). Only then does it come back by
@@ -201,9 +202,21 @@ export class RoomDevices extends Watched<RoomDevicesState> {
     this.#opensCopy(this.getState().microphone.on);
   }
 
+  /**
+   * This person took back a yes, and the recorder has not confirmed it yet (#1939): silence, and a black picture, whatever they turn on
+   */
+  gate(isClosed: boolean): void {
+    this.#isGated = isClosed;
+    const { microphone, camera } = this.getState();
+    this.#opensCopy(microphone.on);
+    if (camera.track !== null) {
+      camera.track.enabled = !isClosed;
+    }
+  }
+
   #opensCopy(isOpen: boolean): void {
     if (this.#copy !== null) {
-      this.#copy.enabled = isOpen && !this.#isHushed;
+      this.#copy.enabled = isOpen && !this.#isHushed && !this.#isGated;
     }
   }
 
@@ -394,6 +407,8 @@ export class RoomDevices extends Watched<RoomDevicesState> {
       this.#meter?.stop();
       this.#meter = meterOf(track);
       copy?.stop();
+    } else {
+      track.enabled = !this.#isGated;
     }
     this.#change(kind, { on: true, asking: false, held: false, problem: null, track, chosen, name: track.label || null });
   }

@@ -47,6 +47,7 @@ $calls = [
     'mute' => static fn (string $room, string $person): bool => $server->mute($room, $person, KnowiiMediaSource::Microphone),
     'people' => static fn (string $room): array => array_column($server->people($room), 'identity'),
     'remove' => static fn (string $room, string $person) => $server->removePerson($room, $person),
+    'mark' => static fn (string $room, string $mark) => $server->markRoom($room, $mark),
     'endRoom' => static fn (string $room) => $server->endRoom($room),
 ];
 

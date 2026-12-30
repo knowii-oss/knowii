@@ -6,11 +6,13 @@ import { toDate } from '@knowii/common';
 import {
   FaArrowRightFromBracket,
   FaArrowUpRightFromSquare,
+  FaCircleDot,
   FaDisplay,
   FaEllipsis,
   FaRectangleXmark,
   FaEllipsisVertical,
   FaMicrophoneSlash,
+  FaStop,
   FaThumbtack,
   FaUserMinus,
   FaUsers,
@@ -34,6 +36,7 @@ import {
 import type { ConnectedPerson, RoomConnection } from './connection';
 import { DeviceControls, DeviceIcon, DeviceStates, useDevices } from './DeviceControls';
 import { LeaveRoomDialog } from './LeaveRoomDialog';
+import { OwnRecording, RecordDialog, RecordingLines, RecordingMark, RecordingQuestion, TALL, useRecording } from './Recording';
 import type { RoomDeviceKind, RoomDevices } from './room-devices';
 import { ROOM_DEVICE_KINDS } from './room-devices';
 import { canShareScreen } from './room-screen';
@@ -42,9 +45,6 @@ import { ROOM_WORDS, problemWords, roomBrowser, roomTime } from './room-words';
 import { RoomStage } from './RoomStage';
 import { useRoomKeys } from './use-room-keys';
 import type { RoomChoices } from './view';
-
-// For a finger, also on a phone that is turned
-const TALL = 'max-sm:h-11 [@media(height<30rem)]:h-11';
 
 interface BarButtonProps extends ComponentProps<'button'> {
   label: string;
@@ -157,7 +157,7 @@ function useScreenStaysOn(): void {
   }, []);
 }
 
-type Panel = 'people' | 'more' | 'leave';
+type Panel = 'people' | 'more' | 'leave' | 'record';
 
 /**
  * One panel at a time over the room. The focus comes back to the control that opened it
@@ -210,6 +210,13 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
   const people = kept ?? connected;
   const devices = useDevices(session.devices);
   const screen = useSyncExternalStore(session.screen.subscribe, session.screen.getState);
+  const { mark, isCovered, isPressed } = useRecording(session.recording);
+  // The people of the stage: while the own screen can be in the recording, it shows names in place of the pictures of the others (#1939)
+  const shown = useMemo(
+    () => (isCovered ? people.map((one) => (one.isMe ? one : { ...one, camera: false })) : people),
+    [isCovered, people],
+  );
+  const [isMine, setIsMine] = useState(false);
   // The names stay while a dialog closes
   const [holder, setHolder] = useState(screen.holder);
   if (screen.holder !== null && screen.holder !== holder) {
@@ -252,6 +259,19 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
   const authors = useMemo(() => new Map([[me.cuid, me], ...[...named].map(([cuid, one]) => [cuid, one.author] as const)]), [named, me]);
   const runners = useMemo(() => new Set([...named].filter(([, one]) => one.runs_room).map(([cuid]) => cuid)), [named]);
   const canRun = room?.can_run === true;
+  const canRecord = canRun && room?.recording !== undefined;
+  const isRecording = mark !== null;
+  const pressRecord = async () => {
+    if (!isRecording) {
+      setPanel('record');
+      return;
+    }
+    const refusal = await session.recording.stop();
+    if (refusal !== null) {
+      session.say(refusal);
+    }
+  };
+  const recordLabel = isRecording ? ROOM_WORDS.stopRecording : ROOM_WORDS.record;
   const nameOf = (one: ConnectedPerson) => (one.isMe ? ROOM_WORDS.isYou(me.name) : (authors.get(one.cuid)?.name ?? ROOM_WORDS.someone));
   const others = people.filter((one) => !one.isMe);
   const [hadOthers, setHadOthers] = useState(false);
@@ -309,6 +329,7 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
           </DialogTitle>
           <p className="mt-0.5 text-xs text-muted">{ROOM_WORDS.ends(roomTime(endsAt, zone))}</p>
         </div>
+        <RecordingMark recording={session.recording} />
         {canShowEverybody && !isPhone && (
           <Button variant="ghost" size="sm" className={TALL} onClick={toggleEverybody}>
             {everybodyLabel}
@@ -331,6 +352,7 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
       <div role="status" aria-live="polite" className="flex flex-col gap-1 empty:sr-only">
         {isAway && <Banner tone="warning">{ROOM_WORDS.again}</Banner>}
         {sharer !== null && <p className="sr-only">{sharer.isMe ? ROOM_WORDS.youShare : ROOM_WORDS.shares(nameOf(sharer))}.</p>}
+        <RecordingLines {...{ session, canRun, Banner }} onRecord={() => setPanel('record')} />
         {closes !== null && <Banner tone="warning">{closes}</Banner>}
         {devices.microphone.on && devices.microphone.held && <Banner tone="warning">{ROOM_WORDS.held}</Banner>}
         {ROOM_DEVICE_KINDS.filter((kind) => devices[kind].problem === 'gone').map((kind) => (
@@ -376,7 +398,8 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
       )}
 
       <RoomStage
-        {...{ connection, people, authors, choices, isPhone }}
+        {...{ connection, authors, choices, isPhone }}
+        people={shown}
         onPin={pin}
         onShowPeople={showPeople}
         hasSound={screen.hasSound}
@@ -406,6 +429,17 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
             look={screen.step === 'on' ? 'on' : 'plain'}
             icon={screen.step === 'on' ? <FaRectangleXmark /> : <FaDisplay />}
             onClick={session.screen.press}
+          />
+        )}
+        {canRecord && !isPhone && (
+          <BarButton
+            label={recordLabel}
+            aria-busy={isPressed || undefined}
+            aria-disabled={mark?.state === 'stopping' || undefined}
+            look={isRecording ? 'on' : 'plain'}
+            icon={isRecording ? <FaStop /> : <FaCircleDot />}
+            {...(isRecording ? {} : { 'aria-haspopup': 'dialog' as const })}
+            onClick={() => void pressRecord()}
           />
         )}
         <BarButton label={ROOM_WORDS.more} icon={<FaEllipsis />} aria-haspopup="dialog" onClick={() => setPanel('more')} />
@@ -507,6 +541,20 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
 
       <Dialog open={panel === 'more'} onClose={() => setPanel(null)} title={ROOM_WORDS.devices}>
         <div className="flex flex-col gap-4">
+          <OwnRecording session={session} onDone={() => setPanel(null)} />
+          {canRecord && isPhone && (
+            <Button
+              variant="secondary"
+              className="h-11"
+              disabled={mark?.state === 'stopping'}
+              onClick={() => {
+                setPanel(null);
+                void pressRecord();
+              }}
+            >
+              {recordLabel}
+            </Button>
+          )}
           <DeviceControls devices={session.devices} isAtDoor={false} />
           {canShowEverybody && isPhone && (
             <Button variant="secondary" className="h-11" onClick={toggleEverybody}>
@@ -569,6 +617,11 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
           return refusal ?? undefined;
         }}
       />
+
+      <RecordingQuestion session={session} isMine={isMine} />
+      {canRecord && (
+        <RecordDialog session={session} open={panel === 'record'} onClose={() => setPanel(null)} onStart={() => setIsMine(true)} />
+      )}
 
       <LeaveRoomDialog
         open={panel === 'leave'}

@@ -73,9 +73,13 @@ export interface ConnectionState {
    * The browser holds the sound back until a press
    */
   soundWaits: boolean;
+  /**
+   * What our server wrote on the room for everybody in it: the recording and its state (room-recording.ts). "": nothing
+   */
+  mark: string;
 }
 
-export const NEW_CONNECTION: ConnectionState = { status: 'new', closed: null, people: [], soundWaits: false };
+export const NEW_CONNECTION: ConnectionState = { status: 'new', closed: null, people: [], soundWaits: false, mark: '' };
 
 export interface RoomConnection {
   getState: () => ConnectionState;
@@ -95,6 +99,10 @@ export interface RoomConnection {
    * @throws {NotAllowed}
    */
   send: (source: RoomSource, track: MediaStreamTrack | null) => Promise<void>;
+  /**
+   * The name that the media server gave to what this person sends. Null: it is not there. The next one of the same kind has another name
+   */
+  trackId: (source: RoomSource) => string | null;
   /**
    * Shows the picture of a person in this element, also when a new one takes its place, until the returned stop
    */

@@ -10,14 +10,15 @@ import { CannotConnect, NotAllowed } from '@/Components/Rooms/connection';
 export interface ContractWorld {
   connection: () => RoomConnection;
   /**
-   * Our server: it makes a room, signs places, says what a person may send beside the microphone, turns a microphone off, says who is there, takes a
-   * person out and ends a room
+   * Our server: it makes a room, signs places, says what a person may send beside the microphone, turns a microphone off, says who is there, writes
+   * a mark on the room, takes a person out and ends a room
    */
   openRoom: () => Promise<string>;
   sign: (room: string, cuid: string, options?: { isOld?: boolean; isOurs?: boolean }) => Promise<ConnectionPlace>;
   allow: (room: string, cuid: string, what: readonly ('camera' | 'screen')[]) => Promise<void>;
   mute: (room: string, cuid: string) => Promise<void>;
   people: (room: string) => Promise<string[]>;
+  mark: (room: string, mark: string) => Promise<void>;
   remove: (room: string, cuid: string) => Promise<void>;
   endRoom: (room: string) => Promise<void>;
   /**
@@ -466,6 +467,44 @@ export const ROOM_CONTRACT: ContractCase[] = [
       holds(person(ada, 'ada')?.microphone === true && person(ben, 'ada')?.microphone === true, 'the microphone goes on');
       await ada.close();
       await ben.close();
+    },
+  },
+  {
+    name: 'everybody reads the mark of the room, also a person who comes later (#1939)',
+    run: async (world) => {
+      const room = await world.openRoom();
+      const ada = await goIn(world, room, 'ada');
+      holds(ada.getState().mark === '', 'a room has no mark');
+      await world.mark(room, '{"one":1}');
+      await reaches(ada, 'Ada reads it', (state) => state.mark === '{"one":1}');
+      const ben = await goIn(world, room, 'ben');
+      await reaches(ben, 'Ben reads it', (state) => state.mark === '{"one":1}');
+      await world.mark(room, '');
+      await reaches(ada, 'it goes', (state) => state.mark === '');
+      await reaches(ben, 'it goes for Ben too', (state) => state.mark === '');
+      await ada.close();
+      await ben.close();
+    },
+  },
+  {
+    name: 'each shared screen has a name of its own on the media server (#1939)',
+    run: async (world) => {
+      const room = await world.openRoom();
+      const ada = await goIn(world, room, 'ada');
+      holds(ada.trackId('screen') === null, 'what is not sent has no name');
+      await world.allow(room, 'ada', ['screen']);
+      await ada.send('screen', world.track('screen'));
+      await ada.send('screen-sound', world.track('screen-sound'));
+      const [first, sound] = [ada.trackId('screen'), ada.trackId('screen-sound')];
+      holds(
+        first !== null && /^TR_[A-Za-z0-9]+$/.test(first) && sound !== null && sound !== first,
+        `the picture and the sound (${first}, ${sound})`,
+      );
+      await ada.send('screen', null);
+      await reaches(ada, 'it is gone', () => ada.trackId('screen') === null);
+      await ada.send('screen', world.track('screen'));
+      holds(ada.trackId('screen') !== null && ada.trackId('screen') !== first, 'the next one has another name');
+      await ada.close();
     },
   },
   {

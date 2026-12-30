@@ -31,6 +31,18 @@ export interface RoomScreenWorld {
   connection: () => RoomConnection | null;
   says: (words: string | null) => void;
   nameOf: (cuid: string) => string;
+  /**
+   * What the person reads about the recording before they choose a screen (#1939). Null: nothing is recorded
+   */
+  beforeChoice: () => string | null;
+  /**
+   * The screen goes out after it: the pictures of the others are closed then, when the screen can be in the recording
+   */
+  covers: () => Promise<void>;
+  /**
+   * The picture is out, and its sound too. Also when the person shows something else in its place
+   */
+  isShown: () => void;
 }
 
 const OPTIONS = {
@@ -74,6 +86,7 @@ export class RoomScreen extends Watched<RoomScreenState> {
   #stream: MediaStream | null = null;
   // Each end begins a new turn: what is still on its way belongs to the turn of before
   #turn = 0;
+  #isGated = false;
   #hasRight = false;
   // It ended while the connection was lost: our server hears it after the return
   #owesEnd = false;
@@ -228,6 +241,22 @@ export class RoomScreen extends Watched<RoomScreenState> {
     }
   };
 
+  /**
+   * As RoomDevices.gate
+   */
+  gate(isClosed: boolean): void {
+    this.#isGated = isClosed;
+    this.#stream?.getTracks().forEach((track) => (track.enabled = !isClosed));
+  }
+
+  /**
+   * The person shares one tab, and not a window or the whole screen: they can choose another surface while they share
+   */
+  isTab(): boolean {
+    const settings: MediaTrackSettings & { displaySurface?: string } = this.#stream?.getVideoTracks()[0]?.getSettings() ?? {};
+    return settings.displaySurface === 'browser';
+  }
+
   #other(): ScreenHolder | null {
     const other = this.#world
       .connection()
@@ -251,7 +280,7 @@ export class RoomScreen extends Watched<RoomScreenState> {
     const turn = this.#turn;
     // What the room said about the screen of before
     this.#namesUntil = 0;
-    this.#world.says(null);
+    this.#world.says(this.#world.beforeChoice());
     this.set({ step: 'choosing' });
     let stream: MediaStream;
     try {
@@ -274,11 +303,17 @@ export class RoomScreen extends Watched<RoomScreenState> {
       return;
     }
     this.#stream = stream;
+    this.gate(this.#isGated);
     const [picture] = stream.getVideoTracks();
     if (picture) {
       picture.contentHint = 'detail';
       // "Stop sharing" of the browser, or the shared window closed
       picture.addEventListener('ended', () => this.#stream === stream && this.stop());
+      // The person chose another tab or window in the browser
+      picture.addEventListener(
+        'configurationchange',
+        () => this.#stream === stream && this.getState().step === 'on' && this.#world.isShown(),
+      );
     }
     await this.#ask(stream, insteadOf);
   }
@@ -330,6 +365,11 @@ export class RoomScreen extends Watched<RoomScreenState> {
     const connection = this.#world.connection();
     const [[picture], [sound]] = [stream.getVideoTracks(), stream.getAudioTracks()];
     try {
+      await this.#world.covers();
+      if (turn !== this.#turn) {
+        this.#turnOff();
+        return null;
+      }
       await connection?.send('screen', picture ?? null);
       if (turn === this.#turn) {
         // From here on somebody sees it: "Stop sharing" is there, and does not wait for the sound
@@ -339,6 +379,11 @@ export class RoomScreen extends Watched<RoomScreenState> {
       }
       if (sound && turn === this.#turn) {
         await connection?.send('screen-sound', sound);
+      }
+      // The client of the media server turns on what it sends
+      this.gate(this.#isGated);
+      if (turn === this.#turn) {
+        this.#world.isShown();
       }
     } catch {
       if (turn === this.#turn) {

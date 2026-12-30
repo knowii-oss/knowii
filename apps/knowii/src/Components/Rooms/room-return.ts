@@ -1,6 +1,7 @@
 import type { ApiMetadataResult, RoomPlace } from '@knowii/common';
 import { knowiiApiClient } from '@knowii/common';
 import type { ClosedBecause, MakesConnection, RoomConnection } from './connection';
+import type { RoomRecording } from './room-recording';
 import type { RoomIds } from './room-session';
 
 /*
@@ -58,6 +59,10 @@ export interface ReturnWorld {
   ids: RoomIds;
   device: string;
   makes: MakesConnection;
+  /**
+   * What this person said about the recording: a new place begins with it (#1939)
+   */
+  recording: Pick<RoomRecording, 'answer' | 'takesPlace'>;
   /**
    * The 15 seconds are over
    */
@@ -246,7 +251,11 @@ export class RoomReturn {
       // Without a network the question does not leave the browser
       this.#asked.push(performance.now());
     }
-    const place = await knowiiApiClient.communities.events.room.join(...this.#world.ids, { device: this.#world.device, again: true });
+    const place = await knowiiApiClient.communities.events.room.join(...this.#world.ids, {
+      device: this.#world.device,
+      again: true,
+      ...this.#world.recording.answer(),
+    });
     if (place.ok) {
       this.#gets(place.data, away);
     } else if (goesOn()) {
@@ -274,11 +283,12 @@ export class RoomReturn {
   /**
    * The answer can come after the person left, or after the next try
    */
-  #gets({ expires_at }: RoomPlace, away: Away): void {
+  #gets({ expires_at, id }: RoomPlace, away: Away): void {
     if (this.#away !== away) {
       void knowiiApiClient.communities.events.room.giveBack(...this.#world.ids, { expires_at });
     } else if (this.#place === null || expires_at > this.#place.expires_at) {
       this.#place = { expires_at };
+      this.#world.recording.takesPlace(id);
     }
   }
 

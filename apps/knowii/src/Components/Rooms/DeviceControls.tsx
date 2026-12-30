@@ -74,9 +74,9 @@ function LevelWords({ devices }: { devices: RoomDevices }) {
 let sound: AudioContext | null = null;
 
 /**
- * Three notes, in the press: a person who hears them hears the others too
+ * In a press: a person who hears them hears the others too. Without one, a browser that nobody pressed in plays nothing
  */
-function playNotes(): void {
+export function playNotes(pitches: readonly number[] = [523, 659, 784]): void {
   try {
     sound ??= new AudioContext();
   } catch {
@@ -84,7 +84,7 @@ function playNotes(): void {
   }
   const context = sound;
   void context.resume();
-  [523, 659, 784].forEach((pitch, at) => {
+  pitches.forEach((pitch, at) => {
     const note = context.createOscillator();
     const volume = context.createGain();
     const start = context.currentTime + 0.05 + at * 0.35;

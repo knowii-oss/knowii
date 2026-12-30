@@ -5,6 +5,7 @@ import type { ClosedBecause, ConnectedPerson, MakesConnection, RoomConnection } 
 import { CannotConnect } from './connection';
 import type { RoomDeviceKind } from './room-devices';
 import { ROOM_DEVICE_KINDS, RoomDevices } from './room-devices';
+import { RoomRecording, wantsAnswer } from './room-recording';
 import { COMES_BACK_MS, CutAtDoor, EVERYTHING_MS, RoomReturn } from './room-return';
 import { RoomScreen } from './room-screen';
 import { ROOM_WORDS } from './room-words';
@@ -199,6 +200,10 @@ class JoinRefused extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /**
+     * The door asks about the recording first
+     */
+    readonly wantsAnswer = false,
   ) {
     super(message);
     this.name = 'JoinRefused';
@@ -213,6 +218,7 @@ class WentBack extends Error {}
 export class RoomSession extends Watched<RoomSessionState> {
   readonly devices = new RoomDevices();
   readonly screen: RoomScreen;
+  readonly recording: RoomRecording;
   readonly #return: RoomReturn;
   readonly #ids: RoomIds;
   readonly #makes: MakesConnection;
@@ -258,6 +264,8 @@ export class RoomSession extends Watched<RoomSessionState> {
   #comingBack: RoomConnection | null = null;
   // The page did not say yet that the microphone is on again
   #isQuiet = false;
+  // This person took back a yes, and our server did not confirm it yet (#1939): what is not on its way waits
+  #isGated = false;
   #hasLostScreen = false;
   // The last mute by the team that the page had read when this person turned the microphone on: they know that one, and no later one
   #knownMute: number | null = null;
@@ -288,10 +296,21 @@ export class RoomSession extends Watched<RoomSessionState> {
       kept: null,
     });
     this.#ids = ids;
+    const connection = () => (this.getState().isAway ? null : this.getState().connection);
+    this.recording = new RoomRecording({
+      ids,
+      connection,
+      room: () => this.getState().room,
+      look: this.look,
+      says: (words) => this.say(words),
+      gate: this.#gate,
+      shares: () => (['asking', 'on'].includes(this.screen.getState().step) ? { isTab: this.screen.isTab() } : null),
+    });
     this.#return = new RoomReturn({
       ids,
       device: this.#device,
       makes,
+      recording: this.recording,
       isLong: () => {
         if (this.devices.getState().microphone.on || this.devices.getState().microphone.asking) {
           this.devices.turnOff('microphone', { keepsOpen: true, isChoice: false });
@@ -303,10 +322,17 @@ export class RoomSession extends Watched<RoomSessionState> {
     });
     this.screen = new RoomScreen({
       ids,
-      connection: () => (this.getState().isAway ? null : this.getState().connection),
+      connection,
       says: (words) => this.say(words),
       nameOf: (cuid) => this.nameOf(cuid),
+      beforeChoice: () => {
+        const { mark, said } = this.recording.getState();
+        return mark === null ? null : said === true ? ROOM_WORDS.picturesClosed : ROOM_WORDS.screenNotRecorded;
+      },
+      covers: this.recording.coversFirst,
+      isShown: this.recording.screenChanged,
     });
+    this.screen.subscribe(this.recording.screenSteps);
     this.#makes = makes;
   }
 
@@ -550,18 +576,23 @@ export class RoomSession extends Watched<RoomSessionState> {
   /**
    * Our server gave a place. It goes back when the person went away before the answer came
    */
-  #getsPlace({ expires_at }: RoomPlace): void {
+  #getsPlace({ expires_at, id }: RoomPlace): void {
     this.#place = { expires_at };
+    this.recording.takesPlace(id);
     const { step } = this.getState();
     if (step === 'page') {
       void this.#giveBack();
     }
   }
 
-  readonly join = async (): Promise<void> => {
+  /**
+   * `recorded`: what this person says about the recording, when the door asks for it (#1939)
+   */
+  readonly join = async (recorded: boolean | null = null): Promise<void> => {
     if (this.getState().step !== 'door') {
       return;
     }
+    this.recording.saysAtDoor(recorded);
     this.#stopWaiting();
     const turn = (this.#join += 1);
     // The door says what goes in, and nothing comes on after the press
@@ -609,6 +640,7 @@ export class RoomSession extends Watched<RoomSessionState> {
     this.#send();
     // It can have ended meanwhile
     this.#follow();
+    this.recording.connected();
   }
 
   #stopFollowing(): void {
@@ -716,7 +748,10 @@ export class RoomSession extends Watched<RoomSessionState> {
       await this.#goingOut;
       for (let tries = 1; ; tries += 1) {
         assertStays();
-        const place = await knowiiApiClient.communities.events.room.join(...this.#ids, { device: this.#device });
+        const place = await knowiiApiClient.communities.events.room.join(...this.#ids, {
+          device: this.#device,
+          ...this.recording.answer(),
+        });
         if (place.ok) {
           this.#getsPlace(place.data);
         }
@@ -736,7 +771,7 @@ export class RoomSession extends Watched<RoomSessionState> {
             error = failure;
           }
         } else {
-          error = new JoinRefused(place.status, place.message);
+          error = new JoinRefused(place.status, place.message, wantsAnswer(place));
         }
         const isOfNetwork = error instanceof CannotConnect ? error.why === 'network' : error instanceof JoinRefused && error.status === 0;
         if (isOfNetwork && cut.ms === null) {
@@ -745,7 +780,11 @@ export class RoomSession extends Watched<RoomSessionState> {
           assertStays();
         }
         const isCut = isOfNetwork && cut.ms !== null;
-        const getsBetter = error instanceof CannotConnect ? error.why === 'place' : error instanceof JoinRefused && error.status === 409;
+        // A question to this person is asked at the door, and not again by itself
+        const getsBetter =
+          error instanceof CannotConnect
+            ? error.why === 'place'
+            : error instanceof JoinRefused && error.status === 409 && !error.wantsAnswer;
         if (tries === TRIES || !(isCut || getsBetter)) {
           // The network of a person who was offline blocks nothing
           throw isOfNetwork && (isCut || !navigator.onLine) ? new JoinRefused(0, REFUSAL_WORDS.noAnswer) : error;
@@ -793,7 +832,14 @@ export class RoomSession extends Watched<RoomSessionState> {
     }
     let text: string = error instanceof JoinRefused ? error.message : ROOM_WORDS.notJoined;
     let isFull = false;
-    if (error instanceof JoinRefused && status === 422) {
+    if (error instanceof JoinRefused && error.wantsAnswer) {
+      // It is recorded since a moment, or the words changed: the door has them after this look
+      this.set({ step: 'door' });
+      await this.look();
+      if (turn !== this.#join) {
+        return;
+      }
+    } else if (error instanceof JoinRefused && status === 422) {
       // Full, or not open any more: the page of a closed room says so
       this.set({ step: 'door' });
       await this.look();
@@ -832,7 +878,7 @@ export class RoomSession extends Watched<RoomSessionState> {
   async #askForPlace(): Promise<void> {
     this.#stopWaiting();
     const turn = this.#join;
-    const place = await knowiiApiClient.communities.events.room.join(...this.#ids, { device: this.#device });
+    const place = await knowiiApiClient.communities.events.room.join(...this.#ids, { device: this.#device, ...this.recording.answer() });
     if (place.ok) {
       this.#getsPlace(place.data);
     }
@@ -846,8 +892,8 @@ export class RoomSession extends Watched<RoomSessionState> {
         this.set({ refusal: { text: ROOM_WORDS.placeWent, againAt: null } });
         void this.#giveBack();
       }, PLACE_MS);
-    } else if (place.status === 404) {
-      await this.#refuse(new JoinRefused(place.status, place.message), turn);
+    } else if (place.status === 404 || wantsAnswer(place)) {
+      await this.#refuse(new JoinRefused(place.status, place.message, wantsAnswer(place)), turn);
     } else {
       const { refusal } = this.getState();
       const text = place.status === 422 ? place.message : (refusal?.text ?? place.message);
@@ -855,6 +901,15 @@ export class RoomSession extends Watched<RoomSessionState> {
       this.#waitForPlace();
     }
   }
+
+  readonly #gate = (isClosed: boolean): void => {
+    this.devices.gate(isClosed);
+    this.screen.gate(isClosed);
+    this.#isGated = isClosed;
+    if (!isClosed && this.#stops.length > 0) {
+      this.#send();
+    }
+  };
 
   // What this person sends follows the devices, and nothing else
   readonly #send = (): void => {
@@ -864,7 +919,7 @@ export class RoomSession extends Watched<RoomSessionState> {
     }
     ROOM_DEVICE_KINDS.forEach((kind) => {
       const track = this.devices.outgoing(kind);
-      if (this.#sent[kind] === track || (kind === 'microphone' && track !== null && this.#isQuiet)) {
+      if (this.#sent[kind] === track || (track !== null && (this.#isGated || (kind === 'microphone' && this.#isQuiet)))) {
         return;
       }
       if (kind === 'microphone' && track !== null && !this.#sent.microphone) {
@@ -909,6 +964,8 @@ export class RoomSession extends Watched<RoomSessionState> {
         }
       }
       await connection.send(kind, track);
+      // The client of the media server turns on what it sends
+      this.devices.gate(this.#isGated);
       if (!isHere()) {
         return;
       }
@@ -965,6 +1022,7 @@ export class RoomSession extends Watched<RoomSessionState> {
     this.#learn(state.people.map((one) => one.cuid));
     const me = state.people.find((one) => one.isMe);
     this.screen.follow();
+    this.recording.follow();
     ROOM_DEVICE_KINDS.forEach((kind) => {
       // Somebody of the team turned it off, or our server took the right back. The button says so too
       const isAway = state.status === 'open' && me !== undefined && this.#arrived[kind] && !me[kind];
@@ -1025,6 +1083,7 @@ export class RoomSession extends Watched<RoomSessionState> {
     this.screen.letGo();
     this.devices.stop();
     this.devices.hush(false);
+    this.recording.ends();
     return this.getState().connection;
   }
 
