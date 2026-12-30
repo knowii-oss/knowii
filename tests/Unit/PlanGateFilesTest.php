@@ -208,8 +208,9 @@ test('one class refuses, and one class has the words', function () {
     expect($that('/new PlanRefusalException\(/'))->toBe(['app/Support/PlanRefusals.php'])
         ->and($that('/\bPlanRefusals::/'))->toBe(['app/Support/PlanGate.php'])
         // The actions that ask, and the pages that say it before a press
-        ->and($that('/\bPlanGate::lockForPlan\(/'))->toBe(['app/Actions/Communities/UpdateCommunity.php', 'app/Actions/Communities/UpdateCommunityJoinPolicy.php', 'app/Actions/Events/CreateEvent.php', 'app/Actions/Events/SetEventState.php', 'app/Actions/Events/UpdateEvent.php', 'app/Actions/Programs/CreateProgram.php', 'app/Actions/Programs/ProgramInputRules.php', 'app/Support/Rooms/RoomSessions.php'])
-        // An action that counts takes the lock that holds without plans too
+        ->and($that('/\bPlanGate::lockForPlan\(/'))->toBe(['app/Actions/Events/CreateEvent.php', 'app/Actions/Events/SetEventState.php', 'app/Actions/Events/UpdateEvent.php', 'app/Actions/Programs/CreateProgram.php', 'app/Actions/Programs/ProgramInputRules.php', 'app/Support/Rooms/RoomSessions.php'])
+        // An action that counts, or that changes the community itself, takes the lock that holds without plans too
+        ->and($that('/\bPlanGate::lockToChange\(/'))->toBe(['app/Actions/Communities/UpdateCommunity.php', 'app/Actions/Communities/UpdateCommunityJoinPolicy.php'])
         ->and($that('/\bPlanGate::lockToCount\(/'))->toBe(['app/Actions/Spaces/CreateSpace.php'])
         ->and($that('/\bPlanGate::closed\(/'))->toBe(['app/Http/Controllers/Inertia/CommunityController.php', 'app/Http/Controllers/Inertia/EventController.php', 'app/Http/Controllers/Inertia/ProgramController.php', 'app/Http/Controllers/Inertia/SpaceController.php'])
         ->and($that('/\bPlanGate::newCommunity\(/'))->toBe(['app/Http/Controllers/Inertia/DashboardController.php'])

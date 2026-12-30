@@ -23,8 +23,8 @@ class JoinPolicyApiController extends Controller
      * Change who can join the community (owner and admins): `invitation` (the default) or `open` (a signed-in person with
      * a verified email address joins by themselves, as a member). Never for a personal community. Returns the community
      * with its join policy. Read the current value with GET community (`join_policy`). On an instance with plans, a community
-     * can change to `invitation` when its plan has it: else a 403 with `metadata.reason` `plan_required`. One that is by
-     * invitation stays so on every plan.
+     * can change to `invitation` when its plan has it: else a 403 with `metadata.reason` `plan_required` (`not_available`
+     * for a token without `communities:read`). One that is by invitation stays so on every plan.
      *
      * @throws AuthenticationException
      */

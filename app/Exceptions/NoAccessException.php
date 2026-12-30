@@ -23,7 +23,8 @@ use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
  *
  * A community that is public and open offers "Join" at each page that its members read (#1910, ADR 0044, "Who can join", point 7), also
  * without a public page: the page then gets the four fields that "Join" needs, and nothing else. It is the same page for each of these
- * addresses, so it does not say whether there is something at this one. The pages of the managers and the direct messages never come here.
+ * addresses, so it does not say whether there is something at this one. The settings with their
+ * pages, the reports, the questions of the lessons and the direct messages never come here.
  *
  * The address of a program (`programs.show`, #1883) is a way in to every open community, also to a private one, with the same four
  * fields and its own words. The caller reads no program before: a published program, a draft and an unknown one give the same page.

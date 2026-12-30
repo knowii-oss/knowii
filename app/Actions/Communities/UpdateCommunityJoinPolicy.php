@@ -43,7 +43,7 @@ class UpdateCommunityJoinPolicy implements UpdatesCommunityJoinPolicy
 
         // The community of now: another person can have changed it since this request read it
         $community = DB::transaction(static function () use ($user, $community, $policy): Community {
-            $gate = PlanGate::lockForPlan($community);
+            $gate = PlanGate::lockToChange($community);
             // Its owner and its admins of now too
             Gate::forUser($user)->authorize('manageJoinPolicy', $gate->community);
             if ($policy === KnowiiCommunityJoinPolicy::Invitation) {

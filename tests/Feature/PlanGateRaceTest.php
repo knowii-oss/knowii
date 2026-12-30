@@ -27,6 +27,7 @@ use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
 use App\Support\CommunityPlan;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 
 /*
@@ -113,6 +114,26 @@ test('a publication that waits for a transfer is refused in the words of the new
         expect($answer)->toBe('No plan of this site has programs. The owner can write to the team of this site.')->and($program->fresh()->isDraft())->toBeTrue();
     });
 });
+
+test('a change of the details that waits for a transfer has the right of the new role, with and without plans', function (bool $hasPlans) {
+    planRace('oak', function (Community $community, User $owner, User $admin) use ($hasPlans): void {
+        $hasPlans || config()->set('plans', null);
+        $answer = changesAtTheSameMoment(
+            fn () => app(TransfersCommunityOwnership::class)->transfer($owner->fresh(), $community->fresh(), ['member' => $admin->cuid, 'password' => 'password']),
+            function () use ($owner, $community): string {
+                try {
+                    app(UpdatesCommunities::class)->update($owner->fresh(), Community::query()->findOrFail($community->id), ['name' => 'Renamed']);
+                } catch (AuthorizationException) {
+                    return 'not the owner any more';
+                }
+
+                return 'done';
+            },
+            '/from "communities" .* for no key update$/',
+        );
+        expect($answer)->toBe('not the owner any more')->and($community->fresh()->only(['owner_id', 'name']))->toBe(['owner_id' => $admin->id, 'name' => $community->name]);
+    });
+})->with(['with plans' => true, 'without plans' => false]);
 
 /**
  * A public and open community on this plan, without a program, and the act that closes it: nothing but this act needs a plan
