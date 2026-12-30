@@ -3,7 +3,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Community } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
-import { Toaster } from '@/Components/ui';
+import { AccountTimeZoneProvider, Toaster } from '@/Components/ui';
 import { JoinCommunity } from './JoinCommunity';
 import { HIDDEN_FROM_MEMBER_LIST, MEMBER_LIST_SETTING_LINK } from './membership-texts';
 
@@ -55,15 +55,19 @@ const community = (changes: Partial<Community> = {}) =>
 const JOIN_NOTE = 'Members see your name and profile. You can leave at any time.';
 const BY_INVITATION = 'This community is by invitation. Ask the team for an invitation.';
 
+const UNTIL = '2031-01-06T13:05:27Z';
+const PAUSED = 'Nobody new can join Atlas Garden until Mon 6 Jan 2031, 14:05 Central European Standard Time.';
 const FULL = 'Atlas Garden is full at the moment. You can join when there is a place.';
 
 const pageOf = (props: Partial<Parameters<typeof JoinCommunity>[0]> = {}) => (
   <AppDataProvider>
-    <main>
-      <h1>The page</h1>
-      <JoinCommunity community={community()} {...props} />
-    </main>
-    <Toaster />
+    <AccountTimeZoneProvider value="Europe/Brussels">
+      <main>
+        <h1>The page</h1>
+        <JoinCommunity community={community()} {...props} />
+      </main>
+      <Toaster />
+    </AccountTimeZoneProvider>
   </AppDataProvider>
 );
 
@@ -116,6 +120,46 @@ describe('JoinCommunity (#1486)', () => {
     expect(screen.queryByText(JOIN_NOTE)).toBeNull();
   });
 
+  it.each([
+    ['a visitor', null],
+    ['a signed-in person', { cuid: 'u9' }],
+  ])('during a pause of the joins, %s reads until when, with no button and no way to make an account (#1910)', (_, user) => {
+    page.user = user;
+    renderJoin({ community: community({ joins_paused_until: UNTIL }), label: 'Join to comment' });
+
+    expect(screen.getByText(PAUSED)).toBeInTheDocument();
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.queryByText(JOIN_NOTE)).toBeNull();
+    expect(document.body).toHaveFocus();
+  });
+
+  it('a pause started while the page was open: its end stands in the place of the button, in the time zone of the account (#1910)', async () => {
+    page.user = { cuid: 'u9' };
+    vi.spyOn(knowiiApiClient.communities.members, 'join').mockResolvedValue({
+      ok: false,
+      status: 422,
+      message: 'Nobody new can join until 6 January 2031, 13:05.',
+      errors: {},
+      pausedUntil: UNTIL,
+    });
+    const { rerender } = renderJoin();
+    await userEvent.click(screen.getByRole('button', { name: 'Join Atlas Garden' }));
+
+    expect(await screen.findByText(PAUSED)).toHaveFocus();
+    expect(screen.queryByRole('button', { name: 'Join Atlas Garden' })).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(router.visit).not.toHaveBeenCalled();
+    expect(router.reload).toHaveBeenCalledTimes(1);
+    rerender(pageOf({ community: community({ joins_paused_until: UNTIL }) }));
+    expect(screen.getAllByText(PAUSED)).toHaveLength(1);
+    expect(screen.getByText(PAUSED)).toHaveFocus();
+    // A page that loads again later knows more than this refusal
+    rerender(pageOf({ community: community({ is_full: true }) }));
+    expect(screen.getByText(FULL)).toBeInTheDocument();
+    expect(screen.queryByText(PAUSED)).toBeNull();
+  });
+
   it('keeps a name that goes from right to left apart from the sentence of a full community (#1910)', () => {
     page.user = { cuid: 'u9' };
     renderJoin({ community: community({ name: 'חורש', is_full: true }) });
@@ -154,6 +198,13 @@ describe('JoinCommunity (#1486)', () => {
     rerender(pageOf({ community: community({ is_full: true }) }));
     expect(screen.getAllByText(FULL)).toHaveLength(1);
     expect(screen.getByText(FULL)).toHaveFocus();
+
+    // The page of now has the last word: somebody left, and people can join
+    act(() => reloadOptions().onSuccess?.());
+    expect(screen.getByText(FULL)).toBeInTheDocument();
+    rerender(pageOf({ community: community() }));
+    expect(screen.queryByText(FULL)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Join Atlas Garden' })).toBeInTheDocument();
   });
 
   it('the sentence of a full community takes no focus from a field where the person writes (#1910)', async () => {

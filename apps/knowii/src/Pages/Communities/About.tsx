@@ -16,11 +16,13 @@ import {
   COMMUNITY_VISIBILITY_DESCRIPTIONS,
   communityVisibilityOptions,
   DASHBOARD_URL,
+  formatEventStart,
   MEMBER_URL,
   MODERATOR_PERMISSIONS,
   moderatorPermissionLabels,
   useFeature,
   useSocket,
+  useTypedPage,
 } from '@knowii/common';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
@@ -45,11 +47,13 @@ interface Props {
   // An open community without a free place on its plan (#1910). The key is there on an instance with plans: a part of the page that loads
   // again keeps a prop that the answer does not have, so a free place needs a value too
   is_full?: boolean;
+  // Until when nobody new can join an open community by themselves (#1910), or null. Always there, for the same reason
+  joins_paused_until?: string | null;
 }
 
 // "Your access" follows when a group comes or goes, with the navigation. The role of the reader ends their live connection when
 // it shrinks: the event of the members does not come then, and the shell loads what it would change
-const TREE_PROPS = ['access', 'team', 'permissions', 'currentRole', 'is_full'];
+const TREE_PROPS = ['access', 'team', 'permissions', 'currentRole', 'is_full', 'joins_paused_until'];
 
 /**
  * What the current role can do, in the words of the roles and permissions page (ADR 0017)
@@ -103,11 +107,11 @@ export default function CommunityAboutPage(props: Props) {
     callback: () => router.visit(route(DASHBOARD_URL), { preserveState: false }),
   });
 
-  // A role changed or a member joined: the team, the count and the free places load again
+  // A role changed or a member joined: the team, the count, the free places and the pause load again
   useSocket({
     channel: { type: 'community', communityCuid: community.cuid },
     event: ['community.members.changed', 'community.updated'],
-    callback: () => router.reload({ only: ['community', 'team', 'permissions', 'currentRole', 'is_full'] }),
+    callback: () => router.reload({ only: ['community', 'team', 'permissions', 'currentRole', 'is_full', 'joins_paused_until'] }),
   });
 
   const breadcrumbItems: BreadcrumbItem[] = [
@@ -119,6 +123,14 @@ export default function CommunityAboutPage(props: Props) {
   ];
 
   const visibility = communityVisibilityOptions.find((option) => option.visibility === community.visibility);
+  // The layout gives the time zone to what is inside it, and not to this page
+  const zone = useTypedPage().props.auth.user?.time_zone ?? null;
+  // Whether the member can come back by themselves (#1578, #1910)
+  const comeBack = comeBackSentence(
+    community.join_policy,
+    props.is_full,
+    props.joins_paused_until ? formatEventStart(props.joins_paused_until, zone) : null,
+  );
   const hasAccessOnce = props.access.some(({ once, state }) => once && (state === 'holds' || state === 'starts'));
   const canOpenSettings = permissions.canManageCommunity || permissions.canManageSpaces || permissions.canAddCommunityMembers;
 
@@ -277,15 +289,13 @@ export default function CommunityAboutPage(props: Props) {
                   <CardBody>
                     <p className="text-sm text-muted">
                       You lose access to the community and to your course progress. {LEAVE_GROUP_CONVERSATIONS} What you wrote stays.{' '}
-                      {/* Whether the member can come back by themselves depends on who can join (#1578) */}
-                      {comeBackSentence(community.join_policy, props.is_full)}
+                      {comeBack}
                       {hasAccessOnce && ` ${ACCESS_ONCE}`}
                     </p>
                     <LeaveCommunityButton
                       communityCuid={community.cuid}
                       communityName={community.name}
-                      joinPolicy={community.join_policy}
-                      isFull={props.is_full === true}
+                      comeBack={comeBack}
                       hasAccessOnce={hasAccessOnce}
                       className="mt-4"
                     />

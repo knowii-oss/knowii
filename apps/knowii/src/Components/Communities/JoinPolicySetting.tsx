@@ -3,6 +3,7 @@ import type { Community, CommunityJoinPolicy, PlanNotice } from '@knowii/common'
 import { COMMUNITY_OPEN_JOIN_DESCRIPTION, knowiiApiClient } from '@knowii/common';
 import { FaDoorOpen } from 'react-icons/fa6';
 import { Card, CardBody, CardHeader, cn, ConfirmDialog, Radio, SaveStatus, useInstantSave } from '@/Components/ui';
+import { JoinPauseControl } from './JoinPauseControl';
 import { PLAN_REFUSAL_WORDS, planNoticeOf } from './plan-refusal-words';
 import { PlanRefusal, PlanRefusalAlert } from './PlanRefusal';
 import { usePlanRefusal } from './use-plan-refusal';
@@ -33,6 +34,8 @@ const OPTIONS: Array<{ value: CommunityJoinPolicy; name: string; description: st
  * "Open". A person whom a manager removed cannot join again by themselves, even when it is open. Saved at once, with
  * its status (#1569). "Open" lets anyone with an account in, so a question asks first, and nothing is saved before the
  * yes; "By invitation" saves at once.
+ *
+ * Under the choice, "Nobody new for 7 days" (#1910): it stops the invite links too, so it is there for both choices.
  *
  * On a plan without "By invitation" (#1910), an open community reads why the choice is off, and one by invitation reads in the question
  * that there is no way back.
@@ -113,6 +116,7 @@ export function JoinPolicySetting({ community, onSaved, closed, onRefusedByPlan 
           <PlanRefusalAlert notice={refused} id={PLAN_ID} className="mt-4" />
         )}
         <SaveStatus state={isOfPlan ? { status: 'idle' } : setting.saveState} />
+        <JoinPauseControl community={community} onSaved={onSaved} />
       </CardBody>
 
       {/* Cancel, Escape and a click outside keep "By invitation"; the dialog gives the focus back to the choice */}
@@ -120,7 +124,7 @@ export function JoinPolicySetting({ community, onSaved, closed, onRefusedByPlan 
         open={asking}
         onClose={() => setAsking(false)}
         title="Open this community to anyone with an account?"
-        description={`Anyone with an account can then join without an invitation. ${
+        description={`${community.joins_paused_until === undefined ? 'Anyone with an account can then join' : 'After the pause, anyone with an account can join'} without an invitation. ${
           closed === undefined ? 'If you change it back later, the people who joined stay members.' : PLAN_REFUSAL_WORDS.noWayBack
         }`}
         confirmLabel="Open the community"

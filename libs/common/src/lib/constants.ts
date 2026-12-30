@@ -586,6 +586,11 @@ export const MAX_ENDED_ACCESS_REASONS = 20;
 export const COMMUNITY_MEMBERSHIP_ACCESS_API_PATH = `${COMMUNITY_MEMBERSHIP_API_PATH}/access`;
 // Who can join the community, and the people whom a manager removed (#1486). WARNING: aligned with ApiRoutes.php
 export const COMMUNITY_JOIN_POLICY_API_PATH = `${COMMUNITY_API_PATH}/join-policy`;
+// Nobody new for some days (#1910): PUT starts it, DELETE ends it. WARNING: aligned with ApiRoutes.php and Constants::JOIN_PAUSE_DAYS
+export const COMMUNITY_JOIN_PAUSE_API_PATH = `${COMMUNITY_API_PATH}/join-pause`;
+export const JOIN_PAUSE_DAYS = 7;
+// The `metadata.reason` of a join during a pause. WARNING: aligned with JoinPausedException::REASON
+export const JOINS_PAUSED_REASON = 'joins_paused';
 // The setting "New members" (#1398, ADR 0083): the access groups of every new member and the landing space. WARNING: aligned with ApiRoutes.php
 export const COMMUNITY_ONBOARDING_API_PATH = `${COMMUNITY_API_PATH}/onboarding`;
 // How much the files of the community take (#1909)

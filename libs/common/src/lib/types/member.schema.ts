@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { ApiResult } from '../api/api-result';
 import type { Community } from './community.schema';
 import { memberTagSchema } from './member-tag.schema';
-import { MAX_ACCESS_GROUPS_PER_COMMUNITY, MAX_MEMBER_TAGS_PER_MEMBER } from '../constants';
+import { JOINS_PAUSED_REASON, MAX_ACCESS_GROUPS_PER_COMMUNITY, MAX_MEMBER_TAGS_PER_MEMBER } from '../constants';
 
 /**
  * What a member shows to the other members of a community. WARNING: aligned with MemberProfileResource.php
@@ -169,9 +169,15 @@ export interface CommunityJoin {
 
 /**
  * What a press on "Join" gives. A refusal with `landing` says that the person is a member already, and which page to open
- * (#1883): the answer of a join can get lost
+ * (#1883): the answer of a join can get lost. One with `pausedUntil` says until when nobody new can join (#1910)
  */
-export type CommunityJoinResult = ApiResult<CommunityJoin> | (Extract<ApiResult<CommunityJoin>, { ok: false }> & { landing: string });
+type JoinRefusal = Extract<ApiResult<CommunityJoin>, { ok: false }>;
+export type CommunityJoinResult = ApiResult<CommunityJoin> | (JoinRefusal & { landing: string }) | (JoinRefusal & { pausedUntil: string });
+
+/**
+ * The `metadata` of a join that a pause refuses (#1910). WARNING: aligned with JoinPausedException.php
+ */
+export const joinPausedMetadataSchema = z.object({ reason: z.literal(JOINS_PAUSED_REASON), until: z.string() });
 
 export const communityInvitationFormSchema = z.object({
   email: z.email({ error: 'Enter a valid email address' }).max(255),

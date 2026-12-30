@@ -18,11 +18,11 @@ export function noAccessReason(kind: Exclude<NoAccessKind, 'open' | 'program'>, 
 
 /**
  * The reason at the door of a public and open community (#1910), with the words of the setting "Who can join". It is the same for every
- * address, also for one of nothing, so it speaks of a page and never of a space. Without a free place, nobody can join now: the
- * sentence in the place of "Join" says it
+ * address, also for one of nothing, so it speaks of a page and never of a space. Without a free place, and during a pause of the
+ * joins, nobody can join now: the sentence in the place of "Join" says it
  */
-export const openCommunityReason = (communityName: string, isFull = false): string =>
-  `${noAccessReason('community', communityName)}${isFull ? '' : ` ${COMMUNITY_OPEN_JOIN_DESCRIPTION}`}`;
+export const openCommunityReason = (communityName: string, isClosed = false): string =>
+  `${noAccessReason('community', communityName)}${isClosed ? '' : ` ${COMMUNITY_OPEN_JOIN_DESCRIPTION}`}`;
 
 /**
  * The reason, when the page may name nothing of the community
@@ -55,7 +55,7 @@ export const programLinkTitle = (communityName: string): string => `This link le
  * What to do, with the words of the setting "Who can join"
  */
 export const PROGRAM_LINK_REASON = `Join the community to open it. ${COMMUNITY_OPEN_JOIN_DESCRIPTION}`;
-export const PROGRAM_LINK_FULL_REASON = 'Only the members of the community can open it.';
+export const PROGRAM_LINK_CLOSED_REASON = 'Only the members of the community can open it.';
 
 /**
  * After a join from a link to a program that the new member does not see: the same words for a draft and for an address of

@@ -8,7 +8,11 @@ import { Toaster } from '@/Components/ui';
 import { INVITE_LINK_WORDS } from '@/Components/InviteLinks/invite-link-words';
 import InviteLinkPage from './Show';
 
-const page = vi.hoisted(() => ({ user: null as { cuid: string } | null, title: '', errors: {} as Record<string, string> }));
+const page = vi.hoisted(() => ({
+  user: null as { cuid: string; time_zone?: string } | null,
+  title: '',
+  errors: {} as Record<string, string>,
+}));
 const router = vi.hoisted(() => ({ visit: vi.fn(), reload: vi.fn(), post: vi.fn() }));
 
 vi.mock('@inertiajs/react', () => ({
@@ -110,7 +114,7 @@ describe('The page of an invite link of a full community (#1910)', () => {
     'the last place of %s went while the page was open: one sentence, with the focus',
     (name) => {
       const { rerender } = renderPage('join');
-      page.errors = { full: REFUSED.replace('Harbour of Links', name) };
+      page.errors = { closed: REFUSED.replace('Harbour of Links', name) };
       rerender(
         <AppDataProvider>
           <InviteLinkPage community={{ ...community, name }} state="join" is_full />
@@ -127,10 +131,51 @@ describe('The page of an invite link of a full community (#1910)', () => {
   );
 
   it('a place got free after the refusal: the reason stands under "Join", which works again', () => {
-    renderPage('join', true, { full: REFUSED });
+    renderPage('join', true, { closed: REFUSED });
 
     expect(screen.getByRole('alert')).toHaveTextContent('is full at the moment');
     expect(screen.getByRole('button', { name: 'Join' })).toHaveAccessibleDescription(/is full at the moment/);
+  });
+});
+
+describe('The page of an invite link during a pause of the joins (#1910)', () => {
+  const paused = (signedIn: boolean, errors: Record<string, string> = {}) => {
+    page.user = signedIn ? { cuid: 'u1' } : null;
+    page.errors = errors;
+    return (
+      <AppDataProvider>
+        <InviteLinkPage community={community} state="join" joins_paused_until="2031-01-06T13:05:27Z" />
+      </AppDataProvider>
+    );
+  };
+  const PAUSED = /^Nobody new can join Harbour of Links until Mon 6 Jan 2031, \d\d:\d\d .+\.$/;
+
+  it('a visitor reads until when, with no way to make an account for nothing, and a member signs in', () => {
+    render(paused(false));
+
+    expect(screen.getByText(PAUSED)).toBeInTheDocument();
+    expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(['Sign in']);
+    expect(screen.queryByText(INVITE_LINK_WORDS.visitorHint)).toBeNull();
+  });
+
+  it('the end is in the time zone of the account', () => {
+    const view = paused(true);
+    page.user = { cuid: 'u1', time_zone: 'Asia/Tokyo' };
+    render(view);
+    expect(screen.getByText(PAUSED)).toHaveTextContent('until Mon 6 Jan 2031, 22:05 Japan Standard Time.');
+  });
+
+  it('a signed-in person reads it in the place of "Join", one time, with the focus after a press', () => {
+    const { unmount } = render(paused(true));
+    expect(screen.getByText(PAUSED)).toBeInTheDocument();
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(document.body).toHaveFocus();
+    unmount();
+
+    render(paused(true, { closed: 'Nobody new can join Harbour of Links until 6 January 2031, 14:05.' }));
+    expect(screen.getAllByText(/Nobody new can join/)).toHaveLength(1);
+    expect(screen.getByText(PAUSED)).toHaveFocus();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
 

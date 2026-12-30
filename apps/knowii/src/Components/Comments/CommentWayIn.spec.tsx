@@ -105,6 +105,18 @@ describe('the way to comment of a person who is not a member (#1578)', () => {
     expect(screen.queryByRole('button', { name: /^Join/ })).toBeNull();
   });
 
+  it('during a pause of the joins (#1910): a visitor reads until when and can sign in as a member, and a signed-in person has no button', () => {
+    const paused = /^Nobody new can join Atlas Garden until Mon 6 Jan 2031, /;
+    const { unmount } = renderSection({ visitor: true, community: community({ joins_paused_until: '2031-01-06T13:05:27Z' }) });
+    expect(screen.getByText(paused)).toBeInTheDocument();
+    expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(['Sign in to reply']);
+    unmount();
+
+    renderSection({ visitor: false, community: community({ joins_paused_until: '2031-01-06T13:05:27Z' }) });
+    expect(screen.getByText(paused)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Join/ })).toBeNull();
+  });
+
   it('after the join, the focus goes to the comment field of the page that loads again', async () => {
     vi.spyOn(knowiiApiClient.communities.members, 'join').mockResolvedValue({
       ok: true,

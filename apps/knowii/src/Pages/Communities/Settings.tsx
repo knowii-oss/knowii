@@ -297,6 +297,7 @@ export default function CommunitySettingsPage(props: Props) {
               permissions={props.permissions}
               refreshKey={accessGroupsVersion + memberTagsVersion + membersTagsVersion}
               isFull={props.closed_gates?.members !== undefined}
+              pausedUntil={props.community.joins_paused_until}
             />
           </>
         )}
