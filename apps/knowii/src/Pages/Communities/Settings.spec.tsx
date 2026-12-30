@@ -643,7 +643,10 @@ describe('the plan in the community settings (#1910)', () => {
     expect(router.reload).toHaveBeenLastCalledWith(again);
 
     rerender(page({ closed_gates: { private: { message } } }));
-    expect(screen.getAllByRole('alert').map((alert) => alert.textContent)).toEqual([message, 'By invitation is in the plan Oak.']);
+    expect(screen.getAllByRole('alert').map((alert) => alert.textContent)).toEqual([
+      `Your changes are not saved. ${message}`,
+      'By invitation is in the plan Oak.',
+    ]);
   });
 
   it('has the card above the storage for the people who read the plan, and no word and no request without the key', async () => {
