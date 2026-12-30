@@ -371,15 +371,19 @@ final class Recordings
     /**
      * Somebody took their yes back, or their place is over: true only when the recorder said that it does not store them, for each
      * recording of the session that is not over. It tries for some seconds. Then our server takes the recorder out of the room, and the
-     * next question can be the one that is answered
+     * next question can be the one that is answered. The row keeps the moment of the first no that nobody could confirm: the film ends
+     * there (ADR 0101)
      */
     public static function confirmNo(RoomSession $session): bool
     {
         $isConfirmed = true;
+        // The moment of the no, and not the end of the tries. The column has whole seconds: it is never later than the no
+        $saidAt = now()->startOfSecond();
         // Read after the answer was written: a recording that comes later reads the answer
         foreach (Recording::query()->active()->where('room_session_id', $session->id)->get() as $recording) {
             if (! self::sendUntilSettled($recording, $session)) {
                 $isConfirmed = false;
+                Recording::query()->whereKey($recording->id)->whereNull('unconfirmed_at')->update(['unconfirmed_at' => $saidAt]);
                 self::mark($recording, KnowiiRecordingEnd::Answer);
                 self::takeOut($recording);
             }
@@ -436,11 +440,12 @@ final class Recordings
     }
 
     /**
-     * What everybody in the room reads: the name of the recording and its state. Our server says the rest (GET /room)
+     * What everybody in the room reads: the name of the recording, and `starting` or `running`. No mark says that it stops: while the
+     * recorder can store, the room says "Recorded". Our server says the rest (GET /room)
      */
-    public static function markOf(Recording $recording, ?KnowiiRecordingState $as = null): string
+    private static function markOf(Recording $recording, bool $isRunning): string
     {
-        return $recording->ended_at === null ? json_encode(['recording' => ['id' => $recording->cuid, 'state' => ($as ?? $recording->state)->value]], JSON_THROW_ON_ERROR) : '';
+        return json_encode(['recording' => ['id' => $recording->cuid, 'state' => ($isRunning ? KnowiiRecordingState::Running : KnowiiRecordingState::Starting)->value]], JSON_THROW_ON_ERROR);
     }
 
     /**
@@ -482,7 +487,7 @@ final class Recordings
     private static function enter(Recording $recording, RoomSession $session): void
     {
         try {
-            throw_if(! app(MediaServer::class)->markRoom($recording->room_name, self::markOf($recording)), new RecordingException(self::DID_NOT_START_MESSAGE));
+            throw_if(! app(MediaServer::class)->markRoom($recording->room_name, self::markOf($recording, false)), new RecordingException(self::DID_NOT_START_MESSAGE));
             app(Recorder::class)->start(new RecorderStart(
                 $recording->cuid,
                 app(MediaServer::class)->signRecorder($recording->room_name, $recording->cuid),
@@ -517,7 +522,7 @@ final class Recordings
             return;
         }
         try {
-            if (! app(MediaServer::class)->markRoom($recording->room_name, self::markOf($recording, KnowiiRecordingState::Running))) {
+            if (! app(MediaServer::class)->markRoom($recording->room_name, self::markOf($recording, true))) {
                 self::mark($recording, KnowiiRecordingEnd::NotStarted);
 
                 return;

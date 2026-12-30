@@ -39,6 +39,8 @@ return new class extends Migration
             $table->timestamp('started_at')->nullable();
             $table->timestamp('ended_at')->nullable();
             $table->string('stop_reason', 16)->nullable();
+            // When somebody took their yes back for the first time and nobody could confirm it. No name. The film ends here
+            $table->timestamp('unconfirmed_at')->nullable();
             // Since when the recorder does not answer. Null: it did at the last look
             $table->timestamp('unanswered_since')->nullable();
             $table->unsignedInteger('stored_seconds')->default(0);
@@ -67,13 +69,16 @@ return new class extends Migration
             $table->foreignId('recording_id')->constrained()->cascadeOnDelete();
             // Null: the account was deleted. The proof stays as long as the recording
             $table->foreignId('user_id')->nullable()->index()->constrained()->nullOnDelete();
-            $table->timestamp('agreed_at');
+            // To the millisecond: a second yes after a no is another proof
+            $table->timestamp('agreed_at', 3);
             $table->string('notice_version', 16);
+            // The first and the last list that held the person by this yes: a track is kept only when its list is one of them, or between
+            // them. A row never grows, however often people come and go
+            $table->unsignedBigInteger('first_list')->default(0);
+            $table->unsignedBigInteger('last_list')->default(0);
             $table->timestamps();
             $table->unique(['recording_id', 'user_id', 'agreed_at', 'notice_version']);
         });
-        // The numbers of the lists that held the person by this yes: a track is kept only when its list is one of them
-        DB::statement("ALTER TABLE recording_people ADD COLUMN lists bigint[] NOT NULL DEFAULT '{}'");
 
         Schema::create('recording_tracks', static function (Blueprint $table): void {
             $table->id();

@@ -142,7 +142,7 @@ final class RoomAnswers
                 $stored['number'],
                 is_bool($stored['yes'] ?? null) ? $stored['yes'] : null,
                 is_string($stored['notice'] ?? null) ? $stored['notice'] : '',
-                is_int($at) ? CarbonImmutable::createFromTimestampUTC($at) : null,
+                is_int($at) ? CarbonImmutable::createFromTimestampMsUTC($at) : null,
                 is_string($recording) && is_string($track) ? new RecordedScreen($recording, $track, is_string($sound) ? $sound : null) : null,
                 array_filter(is_array($stored['before'] ?? null) ? $stored['before'] : [], static fn ($number, $place): bool => is_int($number) && is_string($place), ARRAY_FILTER_USE_BOTH),
             );
@@ -190,7 +190,7 @@ final class RoomAnswers
             'number' => $answer->number,
             'yes' => $answer->isYes,
             'notice' => $answer->notice,
-            'at' => $answer->agreedAt?->getTimestamp(),
+            'at' => $answer->agreedAt?->getTimestampMs(),
             'before' => array_slice($answer->before, -self::MOST_PLACES, null, true),
             'screen' => $answer->screen === null ? null : [$answer->screen->recording, $answer->screen->track, $answer->screen->sound],
         ], RoomNote::MINUTES * 60);

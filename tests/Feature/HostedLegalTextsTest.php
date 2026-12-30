@@ -547,12 +547,13 @@ test('the legal texts tell about the recordings of live sessions, on an instance
         '/privacy-policy' => [
             'unless the session is recorded and you said yes: point 11 says what we keep then. While a live session runs',
             '<strong>We record your voice, your camera and your shared screen only after you said yes.</strong> Without an answer, you are not recorded. If you say no, you take part like everybody else.',
-            'We do not keep a no after the session, and we do not tell the team who said no. The team sees before the publication who is in the replay.',
+            'Recordings of live sessions. The host of an event, or the team of the community, can record a session, so that members who could not come can watch it.',
+            'We do not keep a no after the session, and we do not tell the team who said no. The recording only keeps that somebody was left out, and the time when it ended because of a no. It never says who, or how many. The team sees before the publication who is in the replay.',
             'How you take your yes back: with &quot;Stop recording me&quot; in the room, at any time.',
             'No voice and no picture is used to recognize a person.',
             'To record a live session: your consent (art. 6(1)(a)), which the community asks for before. You can say no without a disadvantage in the session, and take your yes back at any time.',
             'Recordings of live sessions: the raw files, 17 days at most after the end of the session, and they are never in a backup.',
-            'When you delete your account, your raw files go at once',
+            'The time of your yes: until the event is deleted. When you delete your account, your raw files go at once, or when a session that is still recorded ends, and a replay that is ready stays',
             'We answer within one month. For a recording of a session, you do it yourself in the room or on the replay (section 2, point 11).',
             // The link of the notice opens this section (Recording.tsx)
             '<h2 id="the-data-we-collect">',

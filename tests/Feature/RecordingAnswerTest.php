@@ -54,27 +54,31 @@ test('only a yes is in the list, after its proof is written', function () {
     recordingAnswer('other', true)->assertOk()->assertJsonPath('data.in_recording', true);
     $list = array_last($this->recorder->calls);
     expect(recordedPeople())->toBe(['member', 'other'])
-        ->and(array_keys($proofs[$list[2]]))->toEqualCanonicalizing([$this->c['member']->cuid, $this->c['other']->cuid])
+        ->and(array_map(fn (string $name): bool => RecorderList::isProven($proofs, $this->c[$name]->cuid, $list[2]), ['member', 'other', 'host']))->toBe([true, true, false])
         ->and($number)->toBeLessThan($list[2]);
 
     $yes = RecordingPerson::query()->where('user_id', $this->c['other']->id)->sole();
-    expect($yes->notice_version)->toBe(RecordingNotice::version())->and($yes->agreed_at->equalTo(now()->startOfSecond()))->toBeTrue()
+    expect($yes->notice_version)->toBe(RecordingNotice::version())->and($yes->agreed_at->equalTo(now()->startOfMillisecond()))->toBeTrue()
         // The no of the host is in no table
         ->and(RecordingPerson::query()->pluck('user_id')->unique()->values()->all())->toEqualCanonicalizing([$this->c['member']->id, $this->c['other']->id]);
 });
 
-test('a no is confirmed by the recorder, and a yes after it begins a second proof', function () {
+test('a no is confirmed by the recorder, and a yes after it begins a second proof', function (int $pause) {
     $recording = recordingRuns();
-    recordingAnswer('member', true)->assertOk();
-    $this->travel(5)->seconds();
-    recordingAnswer('member', false)->assertOk()->assertJsonPath('data.in_recording', false);
-    expect(recordedPeople())->toBe([]);
+    $say = function (bool $isYes) use ($pause): int {
+        $this->travel($pause)->milliseconds();
+        recordingAnswer('member', $isYes)->assertOk()->assertJsonPath('data.in_recording', $isYes);
+        expect(recordedPeople())->toBe($isYes ? ['member'] : []);
 
-    $this->travel(5)->seconds();
-    recordingAnswer('member', true)->assertOk()->assertJsonPath('data.in_recording', true);
-    expect(recordedPeople())->toBe(['member'])
+        return array_last($this->recorder->calls)[2];
+    };
+    $lists = [$say(true), $say(false), $say(true)];
+
+    // The list between the two holds no yes
+    $proofs = RecorderList::proofsOf($recording);
+    expect(array_map(fn (int $list): bool => RecorderList::isProven($proofs, $this->c['member']->cuid, $list), $lists))->toBe([true, false, true])
         ->and($recording->people()->count())->toBe(2);
-});
+})->with(['some seconds between them' => 5000, 'all in one second' => 20]);
 
 test('the highest number of a place counts, in whatever order the answers arrive', function () {
     recordingRuns();
@@ -244,9 +248,16 @@ test('a person who was taken out of the room still takes the yes back, and says 
 test('a no without an answer of the recorder is not confirmed, and the recorder goes out of the room', function () {
     $recording = recordingRuns();
     recordingAnswer('member', true)->assertOk();
+    // The row keeps the moment of the no, and not the one after the tries: the film ends there
+    Sleep::fake(syncWithCarbon: true);
+    $this->travel(7)->seconds();
+    $saidAt = now()->startOfSecond();
     $this->recorder->fail(1000);
 
     recordingAnswer('member', false)->assertServiceUnavailable()->assertJsonPath('message', 'We could not take you out of the recording yet.');
+    expect($recording->refresh()->unconfirmed_at?->equalTo($saidAt))->toBeTrue();
+    $this->travel(9)->seconds();
+    recordingAnswer('member', false)->assertServiceUnavailable();
     expect(collect($this->media->people($this->session->room_name))->where('isHidden', true)->all())->toBe([])
         ->and($recording->refresh()->state->value)->toBe('stopping')
         ->and($recording->stop_reason->value)->toBe('answer')
@@ -258,7 +269,9 @@ test('a no without an answer of the recorder is not confirmed, and the recorder 
     $this->recorder->fail(0);
     recordingAnswer('member', false)->assertOk();
     RoomSessions::settle($this->session->refresh());
-    expect($recording->refresh()->ended_at)->not->toBeNull()->and(recordingMark())->toBeNull();
+    expect($recording->refresh()->ended_at)->not->toBeNull()->and(recordingMark())->toBeNull()
+        // The first one counts
+        ->and($recording->unconfirmed_at?->equalTo($saidAt))->toBeTrue();
 });
 
 test('a no is confirmed after a short silence of the recorder, and the recording goes on', function () {
@@ -267,7 +280,7 @@ test('a no is confirmed after a short silence of the recorder, and the recording
     $this->recorder->fail(2);
 
     recordingAnswer('member', false)->assertOk();
-    expect($recording->refresh()->state->value)->toBe('running')->and(recordedPeople())->toBe([]);
+    expect($recording->refresh()->state->value)->toBe('running')->and($recording->unconfirmed_at)->toBeNull()->and(recordedPeople())->toBe([]);
 });
 
 test('a recorder that does not know the recording confirms a no', function () {
@@ -525,18 +538,21 @@ test('a no from the room counts before a yes at another door', function () {
         ->and(RoomAnswers::of($this->session, $this->c['member']->cuid)?->mayBeRecorded())->toBeFalse();
 });
 
-test('a person who comes and goes is stored with the newest connection only, with one proof', function () {
+test('a person who comes and goes is stored with the newest connection only, with one proof that does not grow', function () {
     $recording = recordingRuns();
     recordingAnswer('member', true)->assertOk();
+    $sizeOf = static fn (): int => DB::selectOne('SELECT pg_column_size(recording_people.*) AS bytes FROM recording_people')->bytes;
+    $size = $sizeOf();
     foreach (range(1, 9) as $time) {
         $this->travel(6)->seconds();
         recordingEnter('member', true, isAgain: true);
         RoomSessions::settle($this->session->refresh());
         $connection = array_find($this->media->people($this->session->room_name), fn (MediaPerson $person): bool => $person->identity === $this->c['member']->cuid)?->session;
         $list = array_last(array_filter($this->recorder->calls, static fn (array $call): bool => $call[0] === 'people'));
-        expect(array_column($list[3], 'session'))->toBe([$connection], "time {$time}");
+        expect(array_column($list[3], 'session'))->toBe([$connection], "time {$time}")
+            ->and(RecorderList::isProven(RecorderList::proofsOf($recording), $this->c['member']->cuid, $list[2]))->toBeTrue();
     }
-    expect($recording->people()->count())->toBe(1);
+    expect($recording->people()->count())->toBe(1)->and($sizeOf())->toBe($size);
 });
 
 test('the recorder goes out of the room before the mark does, also when the operator takes it away', function () {

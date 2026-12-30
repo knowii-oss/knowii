@@ -109,7 +109,8 @@ final class RecorderList
     }
 
     /**
-     * One row for each yes, with the number of this list. An account that is gone gets none, and is in no list
+     * One row for each yes, with the first and the last list that held it. A yes that was taken back never comes again: the next one is
+     * another row. So the person had said yes for every list between the two. An account that is gone gets none, and is in no list
      *
      * @param  list<array{person: MediaPerson, answer: RoomAnswer}>  $allowed
      * @return list<string> The accounts with a proof
@@ -119,10 +120,10 @@ final class RecorderList
         $proven = [];
         foreach ($allowed as ['person' => $person, 'answer' => $answer]) {
             $written = DB::affectingStatement(
-                'INSERT INTO recording_people (cuid, community_id, recording_id, user_id, agreed_at, notice_version, lists, created_at, updated_at) '
-                .'SELECT ?, recordings.community_id, recordings.id, users.id, ?, ?, ARRAY[?::bigint], ?, ? FROM recordings CROSS JOIN users WHERE recordings.id = ? AND users.cuid = ? '
-                .'ON CONFLICT (recording_id, user_id, agreed_at, notice_version) DO UPDATE SET lists = recording_people.lists || excluded.lists, updated_at = excluded.updated_at',
-                [(new Cuid2)->toString(), $answer->agreedAt, $answer->notice, $number, now(), now(), $recording->id, $person->identity],
+                'INSERT INTO recording_people (cuid, community_id, recording_id, user_id, agreed_at, notice_version, first_list, last_list, created_at, updated_at) '
+                .'SELECT ?, recordings.community_id, recordings.id, users.id, ?, ?, ?::bigint, ?::bigint, ?, ? FROM recordings CROSS JOIN users WHERE recordings.id = ? AND users.cuid = ? '
+                .'ON CONFLICT (recording_id, user_id, agreed_at, notice_version) DO UPDATE SET first_list = LEAST(recording_people.first_list, excluded.first_list), last_list = GREATEST(recording_people.last_list, excluded.last_list), updated_at = excluded.updated_at',
+                [(new Cuid2)->toString(), $answer->agreedAt?->format('Y-m-d H:i:s.v'), $answer->notice, $number, $number, now(), now(), $recording->id, $person->identity],
             );
             if ($written === 1) {
                 $proven[] = $person->identity;
@@ -133,20 +134,30 @@ final class RecorderList
     }
 
     /**
-     * The proofs of a recording: which account said yes for which list
+     * The proofs of a recording: for which lists each account had said yes
      *
-     * @return array<int, array<string, true>> By the number of the list, the accounts
+     * @return array<string, list<array{int, int}>> By the account, the first and the last list of each yes
      */
     public static function proofsOf(Recording $recording): array
     {
         $proofs = [];
-        /** @var list<object{cuid: string, list: int}> $rows */
-        $rows = DB::select('SELECT users.cuid, unnest(recording_people.lists) AS list FROM recording_people JOIN users ON users.id = recording_people.user_id WHERE recording_id = ?', [$recording->id]);
+        /** @var list<object{cuid: string, first_list: int, last_list: int}> $rows */
+        $rows = DB::select('SELECT users.cuid, first_list, last_list FROM recording_people JOIN users ON users.id = recording_people.user_id WHERE recording_id = ? AND first_list > 0', [$recording->id]);
         foreach ($rows as $row) {
-            $proofs[$row->list][$row->cuid] = true;
+            $proofs[$row->cuid][] = [$row->first_list, $row->last_list];
         }
 
         return $proofs;
+    }
+
+    /**
+     * Whether this account had said yes for this list
+     *
+     * @param  array<string, list<array{int, int}>>  $proofs
+     */
+    public static function isProven(array $proofs, string $cuid, int $list): bool
+    {
+        return array_any($proofs[$cuid] ?? [], static fn (array $yes): bool => $yes[0] <= $list && $list <= $yes[1]);
     }
 
     /**
