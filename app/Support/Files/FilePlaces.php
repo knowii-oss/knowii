@@ -26,6 +26,16 @@ final class FilePlaces
     public const string PUBLIC = 'public';
 
     /**
+     * The places that each instance has, with the kinds of files (KnowiiFileKind) that each one holds. WARNING: aligned with the disks of
+     * config/filesystems.php and with the defaults of the columns of `communities`
+     */
+    public const array OF_TODAY = [
+        self::PUBLIC => ['images', 'pictures'],
+        'local' => ['course_files'],
+        'replays' => ['films'],
+    ];
+
+    /**
      * The folders that a delete takes: the one of an item (a file of a course, an article or its images, a web page, an account), and
      * the one of the films of a community. A folder goes with all that is in it, so no other one ever does
      */
@@ -94,8 +104,9 @@ final class FilePlaces
      */
     private static function places(): array
     {
+        // During an update, the stored configuration can be the one of the release before, which has no list
         /** @var array<string, list<string>> $places */
-        $places = config()->array('filesystems.places');
+        $places = config('filesystems.places', self::OF_TODAY);
 
         return $places;
     }

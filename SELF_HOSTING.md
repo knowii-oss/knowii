@@ -127,7 +127,7 @@ Copy `.env.example` to `.env`, then change the values below. The other values in
 | `COMMUNITY_MAX_OWNED`                                               | Optional: the most shared communities that one account owns (default `10`; only `0` means no limit, and an empty or wrong value gives `10`, ADR 0077). Personal communities do not count, and the accounts of `COMMUNITY_RESERVED_NAMES_OWNERS` have no limit. A transfer of a community to an account at the limit is refused.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `COMMUNITY_STORAGE_GB`, `PERSONAL_STORAGE_GB`                       | Optional: how many gigabytes the files of one community take at most, and the files of all the personal communities of one account together (default: empty, no limit). A number above 0, for example `10` or `0.5`. See [Storage of a community](#storage-of-a-community)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `PLANS_FILE`                                                        | Optional: the path of the file of your [plans](#plans) (default: empty, `storage/app/instance/plans.json`). A path that names no file stops the start. With Docker it is a path in the container, in a volume that every service has                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `COURSE_MATERIALS_DISK`, `COURSE_MATERIALS_MAX_MB`                  | Optional: the disk of the files that course managers attach to courses and lessons, and the maximum size of a file in megabytes (default `local` and `50`). The disk must be private: `local` (`storage/app`, never served by the web server) or an S3-compatible disk of `config/filesystems.php`, never `public`. Members download the files through the application, which checks their access (ADR 0037). Raise `upload_max_filesize` and `post_max_size` of PHP and `client_max_body_size` of nginx to the same size, and include the disk in your backups                                                                                                                                                                                                                                                                       |
+| `COURSE_MATERIALS_MAX_MB`                                           | Optional: the maximum size of a file that course managers attach to courses and lessons, in megabytes (default `50`). The files are under `storage/app`, which the web server never serves: members download them through the application, which checks their access (ADR 0037). Raise `upload_max_filesize` and `post_max_size` of PHP and `client_max_body_size` of nginx to the same size, and include the folder in your backups                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `REPLAYS_SENT_BY`                                                   | Optional: `web-server` when nginx sends the stored films of replays, with the location `/_films/` of step 7. Not set: PHP sends them, in short parts. The production image needs nothing. See ["Films of replays"](#films-of-replays)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `LOG_STACK`, `LOG_DAILY_DAYS`                                       | `daily` and `14`: one log file per day in `storage/logs`, deleted after 14 days (the period of the privacy policy). With `stderr`, rotate the logs of your process manager the same way                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
@@ -199,19 +199,16 @@ Retention (ADR 0030): `config/retention.php` holds the retention periods of the 
 | `RETENTION_EMAIL_SOFT_BOUNCES_DAYS`                                                | Days a count of temporary failures of an address that stopped nothing stays after the last failure (default `90`). The stop of the notification emails after a report has no period: it lasts while the address stays                           |
 | `RETENTION_BACKUPS_DAILY`, `RETENTION_BACKUPS_WEEKLY`, `RETENTION_BACKUPS_MONTHLY` | The snapshots your backup script keeps (default `7`, `4` and `12`). Knowii does not run the backups: use the same numbers in your script (`restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 12`)                                     |
 
-Members upload images for their posts and comments. By default the files go to the `public` disk (`storage/app/public`). The address of an image is `/files/...` on your instance ([ADR 0098](documentation/adr/0098-a-file-has-one-address-and-its-row-says-where-it-is.md)), and it stays the same when the image is on another disk. Run `php artisan storage:link` after the installation: it makes the link `public/files`, and your web server then sends the images alone (the location `/files/` of [step 7](#7-configure-nginx)). Without the link the application sends them, which is about ten times slower. With `UPLOADS_DISK` you can name another disk of `config/filesystems.php` with the driver `local`, for example a folder on another volume: the application sends the images of that disk. Include the upload storage in your backups.
-
-A change of `UPLOADS_DISK` is for new images only: each image stays on its disk. Keep the disk of before in `config/filesystems.php` as long as images are on it. The migrations stop with a clear message when `UPLOADS_DISK` names a disk that `config/filesystems.php` does not have.
+Members upload images for their posts and comments. The files go to `storage/app/public`. The address of an image is `/files/...` on your instance ([ADR 0098](documentation/adr/0098-a-file-has-one-address-and-its-row-says-where-it-is.md)), and it stays the same wherever the image is. Run `php artisan storage:link` after the installation: it makes the link `public/files`, and your web server then sends the images alone (the location `/files/` of [step 7](#7-configure-nginx)). Without the link the application sends them, which is about ten times slower. Include the folder in your backups.
 
 The Content Security Policy (`config/secure-headers.php`) lists every origin that the browser may load from or connect to. It never accepts a whole scheme such as `https:`. It allows the Reverb WebSocket origin from the `REVERB_*` values automatically. A form may send its data to the instance only, and to the origin of `OIDC_ISSUER` when it is set (the sign-in provider). These optional values add origins:
 
-| Key                  | Value                                                                              |
-| -------------------- | ---------------------------------------------------------------------------------- |
-| `UPLOADS_PUBLIC_URL` | One more origin for images. The images of your instance need none                  |
-| `CSP_IMG_SRC`        | Comma-separated extra origins for images, for example `https://images.example.com` |
-| `CSP_MEDIA_SRC`      | Comma-separated extra origins for audio and video files                            |
-| `CSP_FRAME_SRC`      | Comma-separated extra origins for embedded frames                                  |
-| `CSP_CONNECT_SRC`    | Comma-separated extra origins for API calls and WebSockets                         |
+| Key               | Value                                                                              |
+| ----------------- | ---------------------------------------------------------------------------------- |
+| `CSP_IMG_SRC`     | Comma-separated extra origins for images, for example `https://images.example.com` |
+| `CSP_MEDIA_SRC`   | Comma-separated extra origins for audio and video files                            |
+| `CSP_FRAME_SRC`   | Comma-separated extra origins for embedded frames                                  |
+| `CSP_CONNECT_SRC` | Comma-separated extra origins for API calls and WebSockets                         |
 
 Bare schemes (`https:`) and `*` in these values are ignored. In the `local` environment, the policy also allows the Vite dev server (`http://localhost:<VITE_PORT>`, or `VITE_DEV_SERVER_URL`).
 
@@ -772,6 +769,7 @@ git checkout <new release tag>
 composer install --no-dev --optimize-autoloader --no-interaction
 npm ci
 npm run build
+php artisan config:clear     # the migrations read the configuration of the new release
 php artisan migrate --force
 php artisan optimize
 php artisan plans:settle     # only with a file of plans: without one it does nothing
@@ -821,6 +819,55 @@ php artisan files:addresses --back
 ```
 
 It stops, and changes nothing, when an image is on another disk than `public`: the release before finds no image there. Run it just before the change of the release, because the new release writes the new address in each new text. When you update again later, run `php artisan files:addresses` after the migration.
+
+### The places of the files
+
+From the release in which each community has a place for its files (#1943, [ADR 0100](documentation/adr/0100-a-community-has-a-place-for-each-kind-of-file-and-a-move-goes-file-by-file.md)), three settings are gone: `UPLOADS_DISK`, `COURSE_MATERIALS_DISK` and `UPLOADS_PUBLIC_URL`. So is the disk `s3` of `config/filesystems.php`. **An instance with the values of the examples (`public`, `local` and an empty one) does nothing: its files stay where they are.**
+
+On any other instance, `php artisan migrate` stops before it changes something for the places, and says what it found. Your files are where they were, and the release before still runs with them. With Docker, the container `app` stops with this message in its log, and `knowii-update.sh` goes back to the image of before. **Run the migrations with your `.env` as it is, and change it after the message**: an older instance needs the value of `UPLOADS_DISK` once more, to write into each row where its image is. Then do the steps that the message names, and run `php artisan config:clear` and the migrations again:
+
+1. **A setting with a value of its own.** Take the line out of `.env`. The new files go to the folders of the instance from now on: images to `storage/app/public`, files of courses to `storage/app/course-materials`, films to `storage/app/replays`. Look at the space there first. The origin of `UPLOADS_PUBLIC_URL` goes to `CSP_IMG_SRC`, and to `CSP_MEDIA_SRC` when audio or video comes from there.
+2. **Files on a disk that you added to `config/filesystems.php`, or on `s3`.** They stay there. Keep the disk in the list `disks`, and write its name in the list `places` with the kinds that it holds: `images` and `pictures`, or `course_files` and `films`, and never of both groups.
+
+   ```php
+   'places' => [
+       ...FilePlaces::OF_TODAY,
+       'archive' => ['course_files'],
+   ],
+   ```
+
+   The application then sends these files itself. Laravel has a disk `s3` of its own that reads the same `AWS_*` values: for files there, keep the values and the package, and write `s3` in the list `places`.
+
+3. **Files of courses on the disk `public`.** They belong to `local`. Copy them, change the rows, look at one file on the page of its course, then delete the folder of before:
+
+   ```bash
+   cp -a storage/app/public/course-materials storage/app/
+   ```
+
+   ```sql
+   UPDATE course_materials SET disk = 'local' WHERE disk = 'public';
+   ```
+
+   ```bash
+   rm -r storage/app/public/course-materials
+   ```
+
+4. **Images on the disk `local`.** They belong to `public`. Copy the folders that are there, open them for the web server, and change the rows:
+
+   ```bash
+   cp -a storage/app/{uploads,avatars,resources,community-resources} storage/app/public/
+   chmod -R a+rX storage/app/public
+   ```
+
+   ```sql
+   UPDATE uploads SET disk = 'public' WHERE disk = 'local';
+   UPDATE users SET avatar_disk = 'public' WHERE avatar_disk = 'local';
+   UPDATE resources SET cover_image_disk = 'public' WHERE cover_image_disk = 'local';
+   UPDATE resources SET favicon_disk = 'public' WHERE favicon_disk = 'local';
+   UPDATE community_resources SET captured_images_disk = 'public' WHERE captured_images_disk = 'local';
+   ```
+
+5. **At the end**, `php artisan storage:compare` says if each row has its file.
 
 ### Security fixes
 

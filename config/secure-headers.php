@@ -11,8 +11,6 @@ use App\Support\VideoEmbed;
 $cspReverb = Sources::reverbOrigin(env('REVERB_HOST'), env('REVERB_PORT'), env('REVERB_SCHEME'));
 // Vite dev server (local environment only): styles, fonts and images in hot mode, and the HMR WebSocket
 $cspViteDevServer = Sources::viteDevServerOrigins(env('APP_ENV'), env('VITE_DEV_SERVER_URL'), env('VITE_PORT'));
-// One more origin for images. The images of the instance are on the instance itself (/files/..., ADR 0098)
-$cspStorage = Sources::origin(env('UPLOADS_PUBLIC_URL'));
 // Plausible through a proxy (#1316): only when both values are set, like the prop of the page view (App\Support\Analytics).
 // The pages post their page views to the proxy and load no script of it (ADR 0064)
 $cspAnalytics = filled(env('PLAUSIBLE_DOMAIN')) ? Sources::origin(env('PLAUSIBLE_PROXY_URL')) : null;
@@ -619,7 +617,6 @@ return [
                 'blob:',
             ],
             'allow' => Sources::unique([
-                $cspStorage,
                 ...array_slice($cspViteDevServer, 0, 1),
                 ...Sources::list(env('CSP_IMG_SRC')),
             ]),
@@ -634,7 +631,6 @@ return [
         'media-src' => [
             'self' => true,
             'allow' => Sources::unique([
-                $cspStorage,
                 ...Sources::list(env('CSP_MEDIA_SRC')),
             ]),
         ],

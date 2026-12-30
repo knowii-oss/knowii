@@ -73,7 +73,8 @@ return new class extends Migration
 
     private static function diskOfTheSetting(): string
     {
-        $disk = config('filesystems.uploads_disk');
+        // The second name is the one of a stored configuration of before (`php artisan config:cache`)
+        $disk = config('filesystems.settings_of_before.UPLOADS_DISK') ?? config('filesystems.uploads_disk');
 
         return is_string($disk) && $disk !== '' ? $disk : 'public';
     }
