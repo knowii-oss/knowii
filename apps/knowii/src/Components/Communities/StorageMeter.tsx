@@ -39,7 +39,7 @@ export function StorageMeter({ storage, showsKinds = false }: StorageMeterProps)
           <span
             aria-hidden="true"
             data-testid="storage-bar"
-            className="flex h-3 gap-px overflow-hidden rounded-full bg-overlay/15 forced-colors:border"
+            className="flex h-3 gap-px overflow-hidden rounded-full bg-overlay/10 forced-colors:border"
           >
             {kinds
               .filter((one) => one.bytes > 0)

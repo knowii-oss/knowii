@@ -232,6 +232,10 @@ A label on an issue of the tracker gives its state:
   `secondary-text`, which passes WCAG AA on every surface of both themes.
   `contrast.spec.ts` checks the text tokens on their surfaces: a new token
   value must pass it.
+- A label is a `Badge`, never a box made by hand: a state, a mark that only
+  some items have, or a role. A fact that each item has is plain text
+  (`MetaLine`). A state takes its look from the map of its thing, as
+  `PROGRAM_STATE_BADGES` (`labels.spec.ts`).
 - What stands on the page is a `surface`, also a dialog with its dark layer.
   Only what floats over the page without a dark layer (a menu, a toast, a bar
   that stays in view) is `surface-elevated`, with a border and a shadow. Under the pointer, a row takes `hover:bg-overlay/5` and a card

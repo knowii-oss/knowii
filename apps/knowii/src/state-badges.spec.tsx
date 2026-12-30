@@ -43,9 +43,22 @@ describe('the states of a thing (#1602)', () => {
     expect(variantsOf(INVITE_LINK_STATE_BADGES)).toEqual({ Active: 'success', Off: 'neutral', Ended: 'neutral', Full: 'neutral' });
   });
 
-  it('shows the same state of two things in the same way', () => {
-    expect(lookOf(PROGRAM_STATE_BADGES.draft)).toEqual(lookOf(EVENT_STATE_BADGES.draft));
-    expect(lookOf(PROGRAM_STATE_BADGES.published)).toEqual(lookOf(REPLAY_BADGES.published));
-    expect(lookOf(PROGRAM_STATE_BADGES.draft).icon).toBeTruthy();
+  it('shows the same word in the same way, whatever the thing is', () => {
+    const maps: Readonly<Record<string, BadgeProps>>[] = [
+      PROGRAM_STATE_BADGES,
+      EVENT_STATE_BADGES,
+      EVENT_ANSWER_BADGES,
+      REPLAY_BADGES,
+      INVITE_LINK_STATE_BADGES,
+    ];
+    const looks = maps.flatMap((map) => Object.values(map).map(lookOf));
+    for (const word of ['Draft', 'Published']) {
+      expect(looks.filter((look) => look.word === word).length, word).toBe(2);
+    }
+    for (const look of looks) {
+      expect(look).toEqual(looks.find((other) => other.word === look.word));
+    }
+    // One sign for each kind of answer: a check says yes
+    expect(looks.filter((look) => look.variant !== 'neutral' && !look.icon)).toEqual([]);
   });
 });

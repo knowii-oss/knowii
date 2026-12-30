@@ -101,7 +101,7 @@ T1 gives these slices five things, and adds no column to an invitation.
 
 1. A new reader of the tags (a list, a resource, a prop) must go through `MemberTagsOfMembers`, and a new writer of the links through `MemberTagAssignments`. The leak tests of `MemberTagApiTest` scan every answer of a member, a moderator without the right, the tagged member and a person who is not a member for the name and the cuid of a tag of the managers.
 2. An entry of the member list has an eighth field, `tags`. The member list costs one more query per page, the same with 3 members and with 30.
-3. The eight color tokens are new brand tokens for labels only. A new token value must pass `contrast.spec.ts`.
+3. The eight color tokens are new brand tokens for labels only. A new token value must pass `contrast.spec.ts`. Amended on 2026-12-30 (#1602): and for the parts of the storage bar, one color for each kind of file.
 4. A change of the value lists of the color or the visibility needs a migration: the checks hold literals.
 
 ## Alternatives considered

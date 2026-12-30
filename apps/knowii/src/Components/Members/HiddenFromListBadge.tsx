@@ -14,9 +14,5 @@ export const HIDDEN_FROM_LIST_WORDS = {
  * decoration.
  */
 export function HiddenFromListBadge() {
-  return (
-    <Badge variant="neutral" icon={<FaEyeSlash aria-hidden="true" />}>
-      {HIDDEN_FROM_LIST_WORDS.marker}
-    </Badge>
-  );
+  return <Badge icon={<FaEyeSlash aria-hidden="true" />}>{HIDDEN_FROM_LIST_WORDS.marker}</Badge>;
 }
