@@ -3,6 +3,7 @@ import type { ApiResult } from '@knowii/common';
 import { EVENT_END, EVENT_START } from '@/test-utils/events';
 import { FalseMediaDevices } from '@/test-utils/false-devices';
 import { FalseRoomApi, RECORDING_NOTICE, ROOM_IDS, refused } from '@/test-utils/false-room-api';
+import { CannotConnect } from './connection';
 import { COUNTDOWN_SECONDS, markOf } from './room-recording';
 import { RoomSession } from './room-session';
 import { ROOM_WORDS } from './room-words';
@@ -297,6 +298,67 @@ describe('a lost connection (#1939)', () => {
     await settle(3000);
     expect(api.joins.at(-1)).toMatchObject({ again: true, recorded: true });
     expect(api.answers).toEqual([{ place: 'p2', number: 1, recorded: true, notice_version: RECORDING_NOTICE.version }]);
+    expect(recording()).toMatchObject({ said: true, isAsked: false });
+  });
+
+  it('says a no of the time of "Connecting again" with the next place, and nothing goes out before it is confirmed', async () => {
+    api.records({ is_planned: true });
+    await goIn(true);
+    await isRecorded();
+    api.isOffline = true;
+    api.connection.end('lost');
+    await settle(2000);
+    expect(session.getState().isAway).toBe(true);
+    session.recording.no();
+    const go = holdsAnswers();
+    api.isOffline = false;
+    await settle(8000);
+    expect(session.getState().isAway).toBe(false);
+    expect(api.joins.at(-1)).toMatchObject({ again: true, recorded: false });
+    expect([microphone()?.enabled, camera()?.enabled]).toEqual([false, false]);
+    go();
+    await settle(2000);
+    expect(api.answers.map(({ recorded }) => recorded)).not.toContain(true);
+    expect(recording()).toMatchObject({ said: false, isAsked: false, isHeld: false });
+  });
+
+  it('keeps the answer of the door for each try after a cut at the door', async () => {
+    api.records({ is_planned: true });
+    let isOnline = true;
+    vi.spyOn(navigator, 'onLine', 'get').mockImplementation(() => isOnline);
+    const network = (isThere: boolean) => {
+      isOnline = isThere;
+      window.dispatchEvent(new Event(isThere ? 'online' : 'offline'));
+    };
+    let breaks: () => void = () => undefined;
+    api.connectsAfter = new Promise<void>((_done, fail) => (breaks = () => fail(new CannotConnect('network'))));
+    api.connectsAfter.catch(() => undefined);
+    session.toDoor();
+    await settle();
+    void session.join(true);
+    await settle(700);
+    api.connectsAfter = Promise.resolve();
+    api.connection.waits = Promise.resolve();
+    network(false);
+    breaks();
+    await settle(5000);
+    network(true);
+    await settle(300);
+    expect(session.getState().step).toBe('in');
+    expect(api.joins.length).toBeGreaterThan(1);
+    expect(api.joins.map(({ recorded }) => recorded)).toEqual(api.joins.map(() => true));
+    expect(recording()).toMatchObject({ said: true, isAsked: false });
+  });
+
+  it('gives the answer with "Move it here"', async () => {
+    api.records({ is_planned: true });
+    await goIn(true);
+    api.connection.end('elsewhere');
+    await settle();
+    await goIn(false, []);
+    expect(session.getState().step).toBe('in');
+    expect(api.joins.at(-1)).toMatchObject({ recorded: false });
+    expect(recording()).toMatchObject({ said: false, isAsked: false });
   });
 
   it('comes back without an answer as a person who said nothing, and the question stays', async () => {

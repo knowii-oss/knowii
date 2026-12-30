@@ -152,7 +152,7 @@ test('the time of a yes stays when the page comes back by itself, and a second d
     expect($recording->people()->count())->toBe(2);
 });
 
-test('a connection that goes on by itself is stored only while the newest list has it', function () {
+test('after a cut nobody is asked twice, and the new connection is stored only when the newest list has it', function () {
     $recording = recordingRuns();
     $connection = fn (): string => array_find($this->media->people($this->session->room_name), fn ($one): bool => $one->identity === $this->c['member']->cuid)->session;
     $listed = fn (): array => array_column(array_last(array_filter($this->recorder->calls, static fn (array $call): bool => $call[0] === 'people'))[3], 'session');
@@ -160,21 +160,23 @@ test('a connection that goes on by itself is stored only while the newest list h
     $first = $connection();
     expect($listed())->toBe([$first]);
 
-    // The line of this person breaks and comes back: the page made no call, and the connection is the same one
+    // The page comes back by itself, with the yes of before. The list still has the connection that is gone
+    recordingEnter('member', true, isAgain: true);
+    expect($connection())->not->toBe($first)->and($listed())->toBe([$first]);
+    roomCall('GET', '', 'member')->assertOk()->assertJsonPath('data.recording.your_answer', true);
     RoomSessions::settle($this->session->refresh());
-    expect($connection())->toBe($first)->and($listed())->toBe([$first]);
+    expect($listed())->toBe([$connection()])->and($recording->people()->count())->toBe(1);
 
-    // A no that arrived meanwhile counts for the connection that goes on
-    recordingAnswer('member', false)->assertOk();
+    // A no in the time of the next cut: it comes with the new place, and nothing of before counts any more
+    $second = $connection();
+    recordingEnter('member', false, isAgain: true);
     RoomSessions::settle($this->session->refresh());
-    expect($connection())->toBe($first)->and($listed())->toBe([]);
+    expect($connection())->not->toBe($second)->and($listed())->toBe([])->and(recordedPeople())->toBe([]);
 
-    // The next connection is in no list until its own answer
-    recordingAnswer('member', true)->assertOk();
-    expect($listed())->toBe([$first]);
+    // Without a word the new connection is in no list, until its own answer
     recordingEnter('member', isAgain: true);
     RoomSessions::settle($this->session->refresh());
-    expect($connection())->not->toBe($first)->and($listed())->toBe([])->and(recordedPeople())->toBe([]);
+    expect($listed())->toBe([]);
     recordingAnswer('member', true)->assertOk();
     expect($listed())->toBe([$connection()])->and($recording->refresh()->ended_at)->toBeNull();
 });
