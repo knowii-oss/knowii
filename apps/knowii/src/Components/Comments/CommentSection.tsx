@@ -296,7 +296,7 @@ export function CommentSection(props: CommentSectionProps) {
   const isOfNow = useRef(!cameFromHistory());
   // They come in the field of a new comment, which says so
   const [hasMovedWords, setHasMovedWords] = useState(
-    () => canComment && !cameFromHistory() && wordsOfGone(props.initialComments, !props.initialPagination?.nextOffset).length > 0,
+    () => canComment && wordsOfGone(props.initialComments, !cameFromHistory() && !props.initialPagination?.nextOffset).length > 0,
   );
   // "Comment posted", for a screen reader: the focus stays in the field, and the new comment comes above it (#1585)
   const [postedText, setPostedText] = useState('');
@@ -660,9 +660,9 @@ export function CommentSection(props: CommentSectionProps) {
     }
   };
   const openWords = () => {
-    if (isOfNow.current) {
-      moveWordsOfGone();
-    } else if (wordsOfGone(latest.current.comments, true).length > 0) {
+    // The ones that a page saw go are known, also while the comments of now load
+    moveWordsOfGone();
+    if (!isOfNow.current && wordsOfGone(latest.current.comments, true).length > 0) {
       void bringWordsBack();
     }
   };
@@ -724,9 +724,27 @@ export function CommentSection(props: CommentSectionProps) {
   const notSaved = (result: Extract<ApiResult<Comment>, { ok: false }>): string => result.errors['body']?.[0] ?? result.message;
 
   /**
-   * `ends` closes the form of the words, when it is not the field of a new comment
+   * A save ends its own form only: the person can be in the reply or the edit of another comment by now
    */
-  const create = async (body: string, parentCuid: string | null, ends?: () => void): Promise<string | null> => {
+  const endReply = (target: Comment): boolean => {
+    const isOpen = latest.current.replying?.target.cuid === target.cuid;
+    if (isOpen) {
+      setReplying(null);
+    }
+    return isOpen;
+  };
+  const endEdit = (target: Comment): boolean => {
+    const isOpen = latest.current.editing?.cuid === target.cuid;
+    if (isOpen) {
+      setEditing(null);
+    }
+    return isOpen;
+  };
+
+  /**
+   * `ends` closes the form of the words, when it is not the field of a new comment, and says whether it was still open
+   */
+  const create = async (body: string, parentCuid: string | null, ends?: () => boolean): Promise<string | null> => {
     // Empty during the request: the same words again are then a change, which a screen reader says
     setPostedText('');
     const result = await knowiiApiClient.communities.comments.create(subject, { body, parent_cuid: parentCuid });
@@ -753,8 +771,9 @@ export function CommentSection(props: CommentSectionProps) {
     changeComments((threads, index) => (index === home ? withCreated(threads, created) : threads));
     if (ends) {
       // The form goes away: the focus goes to the new comment (#1624). The top-level form stays and keeps it (#1618).
-      ends();
-      focusAfterRender(() => commentElement(created.cuid));
+      if (ends()) {
+        focusAfterRender(() => commentElement(created.cuid));
+      }
     } else {
       setHasMovedWords(false);
       setPostedText('Comment posted');
@@ -824,13 +843,10 @@ export function CommentSection(props: CommentSectionProps) {
         ? { ...comment, body: result.data.body, body_html: result.data.body_html, edited_at: result.data.edited_at }
         : { ...comment, replies: comment.replies?.map(replace) };
     changeComments((threads) => threads.map(replace));
-    // A save ends its own edit only: the person can be in the edit of another comment by now
-    if (latest.current.editing?.cuid !== target.cuid) {
-      return null;
+    if (endEdit(target)) {
+      // The edit form goes away: the focus goes to the edited comment (#1624)
+      focusAfterRender(() => commentElement(target.cuid));
     }
-    setEditing(null);
-    // The edit form goes away: the focus goes to the edited comment (#1624)
-    focusAfterRender(() => commentElement(target.cuid));
     return null;
   };
 
@@ -954,7 +970,7 @@ export function CommentSection(props: CommentSectionProps) {
               initialBody={comment.body ?? ''}
               text={texts.edit(comment.cuid) ?? undefined}
               autoFocus={!editing.isBack}
-              onSubmit={(values) => (isDeleted ? create(values.body, null, () => setEditing(null)) : save(comment, values.body))}
+              onSubmit={(values) => (isDeleted ? create(values.body, null, () => endEdit(comment)) : save(comment, values.body))}
               onCancel={() => cancelEdit(comment)}
               onDraft={(has) => sayDraft(comment.cuid, has)}
               {...(isDeleted && lostPlace(GONE_WORDS.edited))}
@@ -1108,7 +1124,9 @@ export function CommentSection(props: CommentSectionProps) {
                                 startsWithName={replyStart(replying) !== ''}
                                 text={texts.reply(replying.target.cuid) ?? undefined}
                                 autoFocus={!replying.isBack}
-                                onSubmit={(values) => create(values.body, isThreadGone ? null : replying.thread, () => setReplying(null))}
+                                onSubmit={(values) =>
+                                  create(values.body, isThreadGone ? null : replying.thread, () => endReply(replying.target))
+                                }
                                 onCancel={() => cancelReply(replying.target)}
                                 onDraft={(has) => sayDraft('reply', has)}
                                 {...(isThreadGone
