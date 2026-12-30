@@ -421,7 +421,7 @@ test('a line names its community and the page that it opens, and nobody', functi
         ->and($line['community']['cuid'])->toBe($this->community->cuid)
         ->and($line['target']['member_alert_cuid'])->toBe(MemberAlert::query()->sole()->cuid)
         // The numbers of the rows are for the server alone
-        ->and(array_keys(MemberAlert::query()->sole()->toArray()))->not->toContain('id', 'community_id')
+        ->and(array_keys(MemberAlert::query()->sole()->toArray()))->not->toContain('id')->not->toContain('community_id')
         ->and(array_keys(Notification::query()->whereNotNull('member_alert_id')->firstOrFail()->toArray()))->not->toContain('member_alert_id')
         // Its email goes at once: no email about the lines that wait takes it a second time
         ->and(KnowiiNotificationKind::MemberPlaces->emailGroup())->toBeNull();
