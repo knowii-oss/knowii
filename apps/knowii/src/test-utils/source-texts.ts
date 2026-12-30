@@ -23,7 +23,9 @@ export function textsOf(source: string): SourceText[] {
       ts.isTemplateMiddle(node) ||
       ts.isTemplateTail(node) ||
       ts.isJsxText(node);
-    if (isText && node.text.trim() !== '') {
+    // `{ 'Home': 1 }`: a name of the code, not a text of a screen
+    const isKey = ts.isPropertyAssignment(node.parent ?? node) && (node.parent as ts.PropertyAssignment).name === node;
+    if (isText && !isKey && node.text.trim() !== '') {
       const text = node.text.replace(/\s+/g, ' ').trim();
       texts.push({ line: file.getLineAndCharacterOfPosition(node.getStart()).line + 1, text });
     }

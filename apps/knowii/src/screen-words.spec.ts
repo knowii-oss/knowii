@@ -100,7 +100,8 @@ describe('the words of the screens', () => {
     ).toEqual([]);
     // The walk found the sources
     expect(FILES.length).toBeGreaterThan(500);
-  });
+    // It reads the sources as code, which takes longer on a busy computer
+  }, 60_000);
 
   it.each([
     ["showToast({ severity: 'error', summary: 'Failed to save the post' });", 'Failed to'],

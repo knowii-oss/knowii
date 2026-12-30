@@ -40,9 +40,9 @@ const PAGES: Record<PageName, { file: string; path: boolean }> = {
 };
 
 // The same word for another thing. A line that matches nothing any more fails, so that this list only gets shorter
-const OTHER_THINGS: Record<string, { text: string; reason: string }> = {
-  'Components/Emoji/EmojiPicker.tsx': { text: 'Home', reason: 'a key of the keyboard' },
-  'Components/ui/MarkdownEditor.tsx': { text: 'Home', reason: 'a key of the keyboard' },
+const OTHER_THINGS: Record<string, { texts: string[]; reason: string }> = {
+  'Components/Emoji/EmojiPicker.tsx': { texts: ['Home'], reason: 'a key of the keyboard' },
+  'Components/ui/MarkdownEditor.tsx': { texts: ['Home'], reason: 'a key of the keyboard' },
 };
 
 const names = Object.keys(PAGE_NAMES) as PageName[];
@@ -131,8 +131,8 @@ describe('the name of a page (#1580)', () => {
       return textsOf(source)
         .filter(({ text }) => texts.has(text))
         .flatMap(({ line, text }) => {
-          if (OTHER_THINGS[file]?.text === text) {
-            used.add(file);
+          if (OTHER_THINGS[file]?.texts.includes(text)) {
+            used.add(`${file}: ${text}`);
             return [];
           }
           return [`${file}:${line} "${text}"`];
@@ -140,7 +140,11 @@ describe('the name of a page (#1580)', () => {
     });
 
     expect(again).toEqual([]);
-    expect([...used].sort()).toEqual(Object.keys(OTHER_THINGS).sort());
+    expect([...used].sort()).toEqual(
+      Object.entries(OTHER_THINGS)
+        .flatMap(([file, { texts: words }]) => words.map((word) => `${file}: ${word}`))
+        .sort(),
+    );
     // It reads many files as code, which takes longer on a busy computer
   }, 60_000);
 });
@@ -260,7 +264,8 @@ describe('the title of a tab (#1580)', () => {
       .filter(([page]) => !page.startsWith('Auth/'))
       .flatMap(([page, titles]) =>
         Object.keys(titles)
-          .filter((title) => !/^[\w.]+$/.test(title))
+          // A constant, or a title that the page computes
+          .filter((title) => !/^(?:[A-Z_]+|[a-z]\w*)(?:\.\w+)?$/.test(title))
           .map((title) => `${page}: ${title}`),
       );
 
