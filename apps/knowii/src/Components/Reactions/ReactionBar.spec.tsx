@@ -59,8 +59,13 @@ describe('ReactionBar', () => {
       { emoji: '', count: 9, reacted: false },
     ]);
     const group = screen.getByRole('group', { name: 'Reactions to this post' });
-    expect(within(group).getByRole('button', { name: '👍: 2 reactions, including yours' })).toHaveAttribute('aria-pressed', 'true');
-    expect(within(group).getByRole('button', { name: '😄: 1 reaction' })).toHaveAttribute('aria-pressed', 'false');
+    const mine = within(group).getByRole('button', { name: '👍: 2 reactions, including yours' });
+    const other = within(group).getByRole('button', { name: '😄: 1 reaction' });
+    expect(mine).toHaveAttribute('aria-pressed', 'true');
+    expect(other).toHaveAttribute('aria-pressed', 'false');
+    // Forced colors take the fill and the color of the line away: the line of your own is then thicker (#1602)
+    expect(mine).toHaveClass('border-secondary-text', 'forced-colors:border-2');
+    expect(other).not.toHaveClass('forced-colors:border-2');
     // The button that adds one comes first, so that the picker has its room
     expect(within(group).getAllByRole('button')[0]).toHaveAccessibleName('Add a reaction to this post');
   });

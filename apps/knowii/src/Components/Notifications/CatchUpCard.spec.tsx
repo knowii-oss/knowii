@@ -116,6 +116,8 @@ describe('the "Catch up" card (#1476, design 5.5 and 9.7)', () => {
     expect(links[0]).toHaveAttribute('href', '/posts.show/knowii/news/maintenance');
     expect(links[0]).toHaveTextContent('Maintenance on Sunday');
     expect(links[0]).toHaveTextContent('We move the servers.');
+    // A row under the pointer, as a row of a page (#1602)
+    expect(links[0]).toHaveClass('hover:bg-overlay/5');
     // Without a title the excerpt comes first and the space and the date come under it
     expect(links[1]).toHaveTextContent('Ben replied to your post');
     expect(links[1]).toHaveTextContent('News,');

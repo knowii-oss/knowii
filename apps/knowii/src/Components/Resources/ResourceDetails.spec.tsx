@@ -59,7 +59,7 @@ function resource(
 }
 
 function renderDetails(item: CommunityResource, onCaptureAgain?: () => void) {
-  render(
+  return render(
     <AppDataProvider>
       <ResourceDetails communitySlug="tests" resource={item} shareUrl="https://knowii.test/r" onCaptureAgain={onCaptureAgain} />
     </AppDataProvider>,
@@ -86,8 +86,15 @@ describe('ResourceDetails', () => {
   });
 
   it('keeps its buttons inside the page with large text on a phone', () => {
-    renderDetails(resource());
-    const buttons = [screen.getByRole('link', { name: 'Open the article' }), screen.getByRole('button', { name: 'Copy the link' })];
+    const { unmount } = renderDetails({ ...resource(), capture_status: 'captured' } as CommunityResource, vi.fn());
+    const buttons = [
+      screen.getByRole('link', { name: 'Open the article' }),
+      screen.getByRole('button', { name: 'Copy the link' }),
+      screen.getByRole('button', { name: 'Save a new copy of the page' }),
+    ];
+    unmount();
+    renderDetails({ ...resource(), capture_status: 'skipped', capture: null } as CommunityResource, vi.fn());
+    buttons.push(screen.getByRole('button', { name: 'Save a copy of the page' }));
     for (const button of buttons) {
       expect(button).toHaveClass('max-w-full', 'whitespace-normal');
     }
