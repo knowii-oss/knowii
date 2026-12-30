@@ -560,12 +560,8 @@ test('the legal texts tell about the recordings of live sessions, on an instance
     }
     recorderConfigured($media);
     foreach ($texts as $address => $sentences) {
-        $page = '';
-        $this->get($address)->assertInertia(fn ($shown) => $shown->where('html', function (string $html) use (&$page): bool {
-            $page = $html;
-
-            return ! str_contains($html, '{{');
-        }));
+        $page = $this->get($address)->inertiaProps('html');
+        expect($page)->not->toContain('{{');
         foreach ($sentences as $sentence) {
             expect(str_contains($page, $sentence) || str_contains($page, html_entity_decode($sentence)))->toBeTrue($sentence);
         }

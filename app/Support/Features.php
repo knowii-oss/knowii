@@ -57,8 +57,8 @@ final class Features
     {
         return match ($feature) {
             KnowiiFeature::Rooms => RoomsSettings::areSet(),
-            // The recorder (#1939). Without one, nothing is recorded
-            KnowiiFeature::Recordings => RecorderSettings::areSet(),
+            // The recorder, in the live rooms (#1939). A film of another tool cannot be stored yet
+            KnowiiFeature::Recordings => RecorderSettings::areSet() && self::exists(KnowiiFeature::Rooms),
             // The file of the plans (#1910). Without one, a community has everything that is on
             KnowiiFeature::Plans => Plans::exist(),
             default => true,

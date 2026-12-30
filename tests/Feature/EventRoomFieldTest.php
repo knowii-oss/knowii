@@ -156,9 +156,14 @@ test('the migration runs again after it stopped, and its way back takes the room
     $migration->up();
     expect(DB::table('events')->where('has_room', true)->count())->toBe(1);
 
+    // The recordings of the sessions (#1939) came after it, and go before it
+    $recordings = require database_path('migrations/2027_01_10_100000_create_recordings_table.php');
+    $recordings->down();
     $migration->down();
     expect(DB::getSchemaBuilder()->hasTable('room_sessions'))->toBeFalse()
         ->and(DB::getSchemaBuilder()->hasColumn('events', 'has_room'))->toBeFalse();
     $migration->up();
-    expect(DB::getSchemaBuilder()->hasTable('room_session_removals'))->toBeTrue();
+    $recordings->up();
+    expect(DB::getSchemaBuilder()->hasTable('room_session_removals'))->toBeTrue()
+        ->and(DB::getSchemaBuilder()->hasTable('recordings'))->toBeTrue();
 });

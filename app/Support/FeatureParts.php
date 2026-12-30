@@ -110,6 +110,8 @@ final readonly class FeatureParts
                     ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_PLACE,
                     ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_UNUSED_PLACE,
                     ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_PERSON,
+                    ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_RECORDING,
+                    ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_ANSWER,
                 ],
                 jobs: [CheckRoomPlaces::class],
                 alsoWhileOff: [EndRooms::class, RoomsIdleCommand::class, RoomsSettleCommand::class],

@@ -28,7 +28,7 @@ The sign-in provider of this site: {{sign_in_provider}}.
 6. Waitlist: at most {{retention.waitlist}}. Unconfirmed addresses: {{retention.inactive_contacts}}.
 7. Backups: {{retention.backups_daily}} daily, {{retention.backups_weekly}} weekly and {{retention.backups_monthly}} monthly, for up to {{retention.backups_longest}}.
 8. Notifications: {{retention.notifications_read}} after you read them, {{retention.notifications_unread}} when you never read them.
-9. Answers to events: {{retention.event_answers}} after the event. Who is in a live room: {{retention.room_places}} after they leave.
+9. Answers to events: {{retention.event_answers}} after the event. Who is in a live room: {{retention.room_places}} after they leave. The raw files of a recording: {{retention.recording_parts}}.
 10. A new email address that you asked for: until you confirm it or cancel it, or for {{retention.pending_email}} at most.
 11. Invitation emails that you send: the community and the time, kept {{retention.invitation_mails}}.
 12. Joins through an invite link: {{retention.invite_link_uses}} after you joined.

@@ -44,6 +44,7 @@ use App\Models\ProgramStep;
 use App\Models\Quiz;
 use App\Models\QuizResult;
 use App\Models\Reaction;
+use App\Models\Recording;
 use App\Models\Report;
 use App\Models\Space;
 use App\Models\SpaceGroup;
@@ -771,4 +772,21 @@ test('the export of a person who never gave a plan has no word about one, also o
     foreach (runUserExport($f['member']) as $name => $content) {
         expect(preg_match('/(?<![a-z0-9])plans?(?![a-z0-9])|_plan|plan_|\boak\b/i', $content))->toBe(0, $name);
     }
+});
+
+test('the export lists the recordings that the member said yes to, and none without one (#1939)', function () {
+    $f = userExportFixture();
+    foreach (runUserExport($f['member']) as $name => $content) {
+        expect(str_contains($content, 'recording'))->toBeFalse($name);
+    }
+
+    $yes = Recording::factory()->create();
+    $yes->people()->create(['community_id' => $yes->community_id, 'user_id' => $f['member']->id, 'agreed_at' => CarbonImmutable::parse('2027-01-12T18:00:05Z'), 'notice_version' => '1-30']);
+    $yes->people()->create(['community_id' => $yes->community_id, 'user_id' => $f['other']->id, 'agreed_at' => now(), 'notice_version' => '1-30']);
+    $notMine = Recording::factory()->create();
+    $notMine->people()->create(['community_id' => $notMine->community_id, 'user_id' => $f['other']->id, 'agreed_at' => now(), 'notice_version' => '1-30']);
+
+    $rows = json_decode(runUserExport($f['member'])['activity.json'], true)['recordings'];
+    expect($rows)->toHaveCount(1)
+        ->and($rows[0])->toMatchArray(['cuid' => $yes->cuid, 'event' => $yes->event->cuid, 'you_agreed_at' => '2027-01-12T18:00:05+00:00', 'notice_version' => '1-30']);
 });

@@ -85,7 +85,7 @@ test('the template of the privacy policy tells about the answers to events, with
 });
 
 test('the templates and the hosted texts have the same sentences about the recordings, in the blocks of the features (#1939)', function () {
-    foreach (['policy' => 5, 'terms' => 1, 'dpa' => 3] as $file => $count) {
+    foreach (['policy' => 6, 'terms' => 1, 'dpa' => 3] as $file => $count) {
         $blocks = static function (string $folder) use ($file): array {
             preg_match_all('/\{\{#feature recordings\}\}(.*?)\{\{\/feature\}\}/s', File::get("{$folder}/{$file}.md"), $found);
 
