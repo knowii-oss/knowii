@@ -169,6 +169,13 @@ function gradientStops(theme: Theme): Color[] {
   return gradient.split(',').map((stop) => parseColor(stop.trim()));
 }
 
+it('finds the fill of the open conversation in ConversationList.tsx', () => {
+  expect(
+    OPEN_CONVERSATION,
+    "Written in another way there? Change the pattern of OPEN_CONVERSATION: `active && 'bg-overlay/…'`",
+  ).toBeGreaterThan(0);
+});
+
 describe.each<Theme>(['dark', 'light'])('the contrast of the %s theme', (theme) => {
   it('reads the tokens from styles.css', () => {
     expect(tokens[theme].size).toBeGreaterThan(10);

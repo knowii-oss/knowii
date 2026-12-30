@@ -87,7 +87,12 @@ const RULES: Record<string, Rule> = {
   },
   floats: {
     says: 'What floats over the page (`z-30` or more) is raised: `bg-surface-elevated`, a border and a shadow',
-    isBroken: (classes) => has(classes, /(^|:)z-([3-9]\d|\d{3,})$/) && atRest(classes).some((one) => levelOf(one)) && !isRaised(classes),
+    // A view that fills the window hides the page: it is a page itself
+    isBroken: (classes) =>
+      has(classes, /(^|:)z-([3-9]\d|\d{3,})$/) &&
+      atRest(classes).some((one) => levelOf(one)) &&
+      !isRaised(classes) &&
+      !(classes.includes('fixed') && classes.includes('inset-0')),
     except: {},
   },
   active: {
@@ -133,6 +138,7 @@ describe('the levels of the page', () => {
     ['a raised bar that lets a little of the page through', 'sticky top-0 border bg-surface-elevated/95 shadow-lg'],
     ['a bar of a card that keeps its color', 'bg-surface hover:bg-surface'],
     ['a dark layer over the whole page', 'fixed inset-0 z-50 bg-black/60'],
+    ['a view that fills the window', 'fixed inset-0 z-50 bg-background text-primary'],
   ])('lets %s pass', (_, text) => {
     const refusedBy = Object.entries(RULES).filter(([, { isBroken }]) => isBroken(text.split(' ')));
     expect(refusedBy.map(([name]) => name)).toEqual([]);
