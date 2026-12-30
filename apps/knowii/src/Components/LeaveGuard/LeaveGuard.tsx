@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
 import { ConfirmDialog, letThePageGo, useAskBeforeReload } from '@/Components/ui';
 
@@ -147,11 +147,11 @@ export function LeaveGuard({ when, comesBack, onDiscard }: LeaveGuardProps) {
     });
   }, [when, comesBackTo]);
 
-  const discard = () => {
-    const visit = pending;
-    setPending(null);
+  const goOn = (visit: StoppedVisit | null, loses: boolean) => {
     if (visit !== null) {
-      onDiscard?.();
+      if (loses) {
+        onDiscard?.();
+      }
       leaving.current = true;
       // The page goes, also by a full load (the answer of "Log out" loads the next page in full), and the browser asks no second
       // question. A visit that ends without leaving (cancelled, or without an answer) keeps the page and its changes: the question
@@ -163,20 +163,33 @@ export function LeaveGuard({ when, comesBack, onDiscard }: LeaveGuardProps) {
         onNetworkError: stays,
         onFinish: () => {
           leaving.current = false;
+          setPending(null);
         },
       });
     }
   };
 
+  // The save that was on its way worked while the question was open: nothing can be lost any more, so the visit goes on
+  const goOnWhenSaved = useEffectEvent(() => goOn(pending, false));
+  const isSaved = pending !== null && !when;
+  useEffect(() => {
+    if (isSaved) {
+      goOnWhenSaved();
+    }
+  }, [isSaved]);
+
   return (
     <ConfirmDialog
-      open={pending !== null}
+      open={pending !== null && when}
       onClose={() => setPending(null)}
       title={LEAVE_GUARD_WORDS.title}
       description={LEAVE_GUARD_WORDS.description}
       cancelLabel={LEAVE_GUARD_WORDS.keep}
       confirmLabel={LEAVE_GUARD_WORDS.discard}
-      onConfirm={discard}
+      onConfirm={() => {
+        setPending(null);
+        goOn(pending, true);
+      }}
     />
   );
 }

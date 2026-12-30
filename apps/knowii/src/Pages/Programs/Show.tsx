@@ -42,7 +42,7 @@ function TheProgram({ community, spaceGroups, program: loaded }: Props) {
   const isAtItsEnd = Boolean(completedAt) || (Boolean(startedAt) && (program.progress?.done ?? 0) > 0 && nextStepOf(program) === null);
   return (
     <AppLayout
-      browserPageTitle={`${program.title} - ${community.name}`}
+      browserPageTitle={`${program.title} - ${PROGRAM_WORDS.title} - ${community.name}`}
       breadcrumbItems={[
         {
           label: community.name,

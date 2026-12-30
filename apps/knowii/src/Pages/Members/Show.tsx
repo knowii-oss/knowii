@@ -80,7 +80,7 @@ export default function MemberPage({ community, spaceGroups, member, memberTags 
 
   return (
     <AppLayout
-      browserPageTitle={`${member.name} - ${community.name}`}
+      browserPageTitle={`${member.name} - Members - ${community.name}`}
       breadcrumbItems={breadcrumbItems}
       breadcrumbHome={breadcrumbHome()}
       titleInContent

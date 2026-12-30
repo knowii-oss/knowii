@@ -299,6 +299,20 @@ describe('LeaveGuard (#1421, design 6.4 point 7)', () => {
     expect(to('put', '/user/password')).toBe(true);
   });
 
+  it('goes on by itself when the save works while the question is open: nothing is lost any more (#1580)', async () => {
+    const onDiscard = vi.fn();
+    const { rerender } = render(<LeaveGuard when onDiscard={onDiscard} />);
+    expect(startVisit()).toBe(true);
+    await screen.findByRole('button', { name: 'Discard' });
+    expect(inertia.visit).not.toHaveBeenCalled();
+
+    rerender(<LeaveGuard when={false} onDiscard={onDiscard} />);
+
+    await waitFor(() => expect(inertia.visit).toHaveBeenCalledTimes(1));
+    expect(onDiscard).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
   it('asks the standard question of the browser on a reload or a closed tab, only with changes', () => {
     const { rerender, unmount } = render(<LeaveGuard when={true} />);
     expect(unload()).toBe(true);
