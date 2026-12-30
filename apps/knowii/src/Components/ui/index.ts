@@ -36,6 +36,7 @@ export * from './LoadMoreButton';
 export * from './MarkdownContent';
 export * from './MarkdownEditor';
 export * from './markdown-format';
+export * from './MarkedText';
 export * from './MetaLine';
 export * from './NavItem';
 export * from './NewDot';

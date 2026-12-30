@@ -88,6 +88,10 @@ export const PAGE_URL = 'pages.show';
 export const MEMBER_URL = 'members.show';
 // The member directory of a community (#148)
 export const MEMBERS_URL = 'members.index';
+// The search of a community (#123, ADR 0099). WARNING: aligned with routes/web.php, and the parameters with SearchController.php
+export const SEARCH_URL = 'search.index';
+export const SEARCH_KIND_QUERY_PARAM = 'kind';
+export const SEARCH_SHOWN_QUERY_PARAM = 'shown';
 // The programs of a community and the page of one (#1862, ADR 0085). WARNING: aligned with routes/web.php
 export const PROGRAMS_URL = 'programs.index';
 export const PROGRAM_URL = 'programs.show';
@@ -648,6 +652,11 @@ export const COMMUNITY_MEMBERS_PAGE_SIZE = 20;
 // The search text of a member list: the server keeps its first characters (#148). WARNING: aligned with
 // MEMBER_SEARCH_MAX_LENGTH (Constants.php)
 export const MEMBER_SEARCH_MAX_LENGTH = 100;
+// The results that one "Load more" of the search adds, the results of each kind when the page shows them all (#123), and the most that
+// a question gives. WARNING: aligned with SEARCH_PAGE_SIZE and SEARCH_FIRST_RESULTS (Constants.php), and MOST (SearchLists.php)
+export const SEARCH_PAGE_SIZE = 20;
+export const SEARCH_FIRST_RESULTS = 3;
+export const SEARCH_MOST = 500;
 
 // Access groups (#1241, ADR 0025). WARNING: aligned with ApiRoutes.php and Constants.php
 export const COMMUNITY_ACCESS_GROUPS_API_PATH = `${COMMUNITY_API_PATH}/access-groups`;

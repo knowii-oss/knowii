@@ -27,6 +27,7 @@ const page = vi.hoisted(() => ({
   hasPrograms: undefined as boolean | undefined,
   hasApiFeatures: true,
   tab: '',
+  community: undefined as { slug: string; is_member?: boolean } | undefined,
   flash: {} as {
     banner?: string;
     bannerStyle?: 'success' | 'danger' | 'info';
@@ -75,6 +76,7 @@ vi.mock('@inertiajs/react', () => ({
     props: {
       auth: { user: page.user },
       catchUp: page.catchUp,
+      community: page.community,
       hasPrograms: page.hasPrograms,
       jetstream: { flash: page.flash, hasApiFeatures: page.hasApiFeatures, hasEmailVerification: page.hasEmailVerification },
       newsletter: { enabled: false, turnstileSiteKey: null },
@@ -307,18 +309,23 @@ const openUserMenu = async () => {
 describe('the controls of the header of a member (#1580)', () => {
   // At most three beside "Home": with a fourth, the header takes two rows at 320 px. A new entry goes in the user menu, or in the drawer
   // of the spaces of a community
-  const CONTROLS = ['Knowii home', 'Notifications', 'Open the user menu, A'];
+  const CONTROLS = ['Knowii home', 'Search', 'Notifications', 'Open the user menu, A'];
 
-  it('are "Home", the bell and the user menu', () => {
+  it.each([
+    ['in a community: the search too', { slug: 'garden', is_member: true }, CONTROLS],
+    ['on another page', undefined, CONTROLS.filter((name) => name !== 'Search')],
+  ])('are "Home", the bell and the user menu, %s', (_where, community, controlsOfThePage) => {
     page.user = ada;
+    page.community = community;
     // With everything that an account can have
     page.hasPrograms = true;
     renderLayout();
     page.hasPrograms = undefined;
+    page.community = undefined;
 
     const main = screen.getByRole('navigation', { name: 'Main' });
     const controls = [...main.querySelectorAll('a, button, input, select, textarea, [role="button"], [tabindex]')];
-    expect(controls.map((control) => control.getAttribute('aria-label'))).toEqual(CONTROLS);
+    expect(controls.map((control) => control.getAttribute('aria-label'))).toEqual(controlsOfThePage);
     expect(CONTROLS.length).toBeLessThanOrEqual(4);
   });
 
@@ -349,6 +356,47 @@ describe('the controls of the header of a member (#1580)', () => {
     );
 
     expect(files.map(([file]) => file)).toEqual(['../Components/Spaces/CommunityShell.tsx']);
+  });
+});
+
+describe('the search of a community in the header (#123)', () => {
+  const link = () => screen.queryByRole('link', { name: 'Search' });
+  afterEach(() => {
+    page.community = undefined;
+    page.url = '/community/tests';
+    page.user = ada;
+  });
+
+  it('opens the search of the community that shows, for its members only', () => {
+    page.user = ada;
+    page.community = { slug: 'garden', is_member: true };
+    renderLayout();
+    // On a phone, the magnifier alone, in a target of 44 px: the name stays
+    expect(link()).toHaveAttribute('href', '/search.index');
+    expect(link()).toHaveClass('max-md:size-11');
+    expect(within(link() as HTMLElement).getByText('Search')).toHaveClass('max-md:hidden');
+    expect(link()).not.toHaveAttribute('aria-current');
+  });
+
+  it('says on the search page that it is open', () => {
+    page.user = ada;
+    page.community = { slug: 'garden', is_member: true };
+    page.url = '/search.index?query=note';
+    renderLayout();
+    expect(link()).toHaveAttribute('aria-current', 'page');
+  });
+
+  it.each([
+    ['a visitor of a public community', null, { slug: 'garden', is_member: false }],
+    ['a person who is not a member', ada, { slug: 'garden', is_member: false }],
+    ['a member who did not verify their address', { ...ada, email_verified_at: null }, { slug: 'garden', is_member: true }],
+    ['a page of no community', ada, undefined],
+    ['a page that does not say who is a member', ada, { slug: 'garden' }],
+  ])('is not there for %s', (_who, user, community) => {
+    page.user = user;
+    page.community = community;
+    renderLayout();
+    expect(link()).toBeNull();
   });
 });
 

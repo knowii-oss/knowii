@@ -10,6 +10,7 @@ import { LESSON_QUESTIONS_WORDS } from '@/Components/LessonComments/lesson-quest
 import { MODERATION_WORDS } from '@/Components/Moderation/moderation-words';
 import { PROGRAM_WORDS } from '@/Components/Programs/program-words';
 import { MEMBER_DIRECTORY_WORDS } from '@/Pages/Members/Index';
+import { SEARCH_WORDS } from '@/Components/Search/search-words';
 import { attributesOf, linksOf, textsOf } from '@/test-utils/source-texts';
 import { PAGE_NAMES } from './page-names';
 import type { PageName } from './page-names';
@@ -196,6 +197,7 @@ const OF_A_COMMUNITY: Record<string, Record<string, string>> = {
   },
   'Members/Index': { '${MEMBER_DIRECTORY_WORDS.title} - ${community.name}': 'Members - [community]' },
   'Members/Show': { '${member.name} - Members - ${community.name}': '[member] - Members - [community]' },
+  'Search/Index': { '${SEARCH_WORDS.title} - ${community.name}': 'Search - [community]' },
   'Messages/Index': { "${people ?? ''}Messages - ${community.name}": '[people] - Messages - [community]' },
   'Moderation/Index': { '${MODERATION_WORDS.queueTitle} - ${community.name}': 'Reports - [community]' },
   'Moderation/Show': {
@@ -233,6 +235,7 @@ const WORDS_OF_A_TITLE: Record<string, string> = {
   'MODERATION_WORDS.queueTitle': MODERATION_WORDS.queueTitle,
   'PLAN_WORDS.title': PLAN_WORDS.title,
   'PROGRAM_WORDS.title': PROGRAM_WORDS.title,
+  'SEARCH_WORDS.title': SEARCH_WORDS.title,
   'STORAGE_WORDS.title': STORAGE_WORDS.title,
   'WORDS.title': LESSON_QUESTIONS_WORDS.title,
 };
