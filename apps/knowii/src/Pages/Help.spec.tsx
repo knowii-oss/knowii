@@ -250,7 +250,7 @@ describe('the page Help (#1580)', () => {
     show('visitor');
 
     expect(titles()).toEqual(['Take part in a community', 'A question about this site', 'The software behind this site']);
-    expect(screen.getByText('The people who run this site answer it. There is no address to write to here.')).toBeInTheDocument();
+    expect(screen.getByText('The people who run this site answer it. This site gives no address to write to.')).toBeInTheDocument();
     expect(addresses().filter(isOfThisSite)).toEqual(['login', '/']);
   });
 

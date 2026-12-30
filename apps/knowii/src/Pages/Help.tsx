@@ -222,7 +222,7 @@ export default function HelpPage({ onlyCommunitySlug, runsCommunity }: Props) {
             ) : (
               'The people who run this site answer it.'
             )}{' '}
-            {instance?.contactEmail ? 'Write to this address:' : 'There is no address to write to here.'}
+            {instance?.contactEmail ? 'Write to this address:' : 'This site gives no address to write to.'}
           </p>
           {instance?.contactEmail && (
             <div>
