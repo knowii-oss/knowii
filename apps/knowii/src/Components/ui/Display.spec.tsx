@@ -142,6 +142,29 @@ describe('Avatar', () => {
     expect(container.firstChild).toHaveAttribute('aria-hidden', 'true');
     expect(container).toHaveTextContent('AL');
   });
+
+  // The magenta says what to do and what is new. A person is neither (#1602)
+  it('is a neutral disc for each person without a picture, also for one who is not known', () => {
+    const { container } = render(
+      <>
+        <Avatar name="Ada Lovelace" />
+        <Avatar name="Grace Hopper" imageUrl="https://example.com/grace.webp" />
+        <Avatar name={null} />
+      </>,
+    );
+
+    expect(container).toHaveTextContent('AL?');
+    [...container.children].forEach((disc) => {
+      expect(disc).toHaveClass('bg-avatar', 'text-avatar-text');
+      expect(disc.className).not.toMatch(/secondary/);
+    });
+  });
+
+  // A contrast theme of the system takes the fill away: without a border, two letters stand alone
+  it('has a border in forced colors', () => {
+    const { container } = render(<Avatar name="Ada Lovelace" />);
+    expect(container.firstChild).toHaveClass('forced-colors:border');
+  });
 });
 
 describe('Card', () => {

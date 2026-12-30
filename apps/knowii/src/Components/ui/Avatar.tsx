@@ -31,8 +31,9 @@ interface AvatarProps {
 }
 
 /**
- * Round picture of a person, with initials when there is no image or when the image cannot load. Decorative: the name
- * must be given in text nearby or through the accessible name of the parent control.
+ * Round picture of a person, with initials when there is no image or when the image cannot load: one neutral color for
+ * everybody, because a color says something and a person without a picture has nothing to say with it (#1602). Decorative:
+ * the name must be given in text nearby or through the accessible name of the parent control.
  */
 export function Avatar({ name, imageUrl, size = 'md', className }: AvatarProps) {
   // The address of the picture that could not load (#1651): the initials show in its place, until the address changes
@@ -42,7 +43,9 @@ export function Avatar({ name, imageUrl, size = 'md', className }: AvatarProps) 
     <span
       aria-hidden="true"
       className={cn(
-        'inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-secondary font-bold text-white select-none',
+        'inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-avatar font-bold text-avatar-text select-none',
+        // Forced colors show no fill
+        'forced-colors:border',
         sizeClasses[size],
         className,
       )}

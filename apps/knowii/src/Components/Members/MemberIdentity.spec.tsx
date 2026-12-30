@@ -76,5 +76,7 @@ describe('MemberIdentity', () => {
     render(<MemberIdentity author={null} communitySlug="garden" />);
     expect(screen.queryByRole('link')).toBeNull();
     expect(identity()).toHaveTextContent('?Deleted member');
+    // The disc of each person without a picture: the words say what happened, not another grey (#1602)
+    expect(screen.getByText('?')).toHaveClass('bg-avatar', 'text-avatar-text');
   });
 });
