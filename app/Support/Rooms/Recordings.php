@@ -144,7 +144,7 @@ final class Recordings
     {
         $answers = RoomAnswers::ofAll($session, MediaPerson::counted($people));
 
-        return array_any($people, static fn (MediaPerson $person): bool => $person->place !== '' && ($answers[$person->identity] ?? null)?->place === $person->place && $answers[$person->identity]->mayBeRecorded());
+        return array_any($people, static fn (MediaPerson $person): bool => $person->place !== '' && ($answers[$person->identity] ?? null)?->for($person->place)?->mayBeRecorded() === true);
     }
 
     /**

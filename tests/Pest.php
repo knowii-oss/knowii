@@ -1323,6 +1323,14 @@ function recordingEnter(string $reader, ?bool $isYes = null, bool $isAgain = fal
 }
 
 /**
+ * This person answers at the door of another device, and does not go in
+ */
+function recordingDoor(string $reader, bool $isYes, string $device = 'two'): TestResponse
+{
+    return roomCall('POST', '/place', $reader, ['device' => $device, 'recorded' => $isYes, 'notice_version' => RecordingNotice::version()])->assertCreated();
+}
+
+/**
  * This person says yes or no in the room
  *
  * @param  array<string, mixed>  $more

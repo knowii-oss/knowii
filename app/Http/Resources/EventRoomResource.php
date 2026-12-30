@@ -47,6 +47,18 @@ class EventRoomResource extends AbstractKnowiiJsonResource
      */
     private ?array $cannotOpen = null;
 
+    private ?string $place = null;
+
+    /**
+     * The place that the reader asks from: their answer about the recording is the one of this place (#1939)
+     */
+    final public function forPlace(?string $place): static
+    {
+        $this->place = $place;
+
+        return $this;
+    }
+
     /**
      * @param  list<MediaPerson>|null  $people  Null: the media server does not answer
      * @param  array{message: string, plan_url?: string}|null  $cannotOpen  Why the room cannot open, in the words for this reader (PlanGate::cannotOpen)
@@ -119,6 +131,7 @@ class EventRoomResource extends AbstractKnowiiJsonResource
         $last = $this->session === null ? null : Recordings::lastOf($this->session);
         $active = $last?->ended_at === null ? $last : null;
         $answer = $this->session === null || $reader === null ? null : RoomAnswers::of($this->session, $reader->cuid);
+        $answer = $this->place === null ? $answer : $answer?->for($this->place);
 
         return [
             'id' => $active?->cuid,

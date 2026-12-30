@@ -115,6 +115,10 @@ export class FalseRoomApi {
    */
   counts: boolean | null = null;
   /**
+   * The place that the last question about the room came from
+   */
+  asksFrom: string | undefined;
+  /**
    * The recorder does not answer to a stop
    */
   isRecorderSilent = false;
@@ -248,7 +252,10 @@ export class FalseRoomApi {
     const { room } = knowiiApiClient.communities.events;
     const first = <T>(call: keyof FalseRoomApi['next'], answer: () => ApiResult<T>): Promise<ApiResult<T>> =>
       Promise.resolve(this.isOffline ? refused(0, 'No connection.') : (this.next[call]?.shift() ?? answer()));
-    vi.spyOn(room, 'get').mockImplementation(() => first('get', () => worked(this.answer())));
+    vi.spyOn(room, 'get').mockImplementation((_community, _space, _event, place) => {
+      this.asksFrom = place;
+      return first('get', () => worked(this.answer()));
+    });
     vi.spyOn(room, 'open').mockImplementation(() =>
       first('open', () => {
         if (this.name === '') {
@@ -301,7 +308,7 @@ export class FalseRoomApi {
       await this.answersAfter;
       return first('answer', () => {
         const { recording } = this.room;
-        if (given.recorded && given.notice_version !== recording?.notice.version) {
+        if (given.recorded && (given.notice_version !== recording?.notice.version || (given.again === true && this.counts !== true))) {
           return refused(409, 'This session is recorded.', { isRule: true, metadata: { notice_version: recording?.notice.version } });
         }
         this.counts = given.recorded;

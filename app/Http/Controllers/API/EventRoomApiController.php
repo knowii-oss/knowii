@@ -17,6 +17,7 @@ use App\Traits\AnswersWithRoom;
 use App\Traits\ApiResponses;
 use Closure;
 use Dedoc\Scramble\Attributes\BodyParameter;
+use Dedoc\Scramble\Attributes\QueryParameter;
 use Dedoc\Scramble\Attributes\Response as OpenApiResponse;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -63,18 +64,21 @@ class EventRoomApiController extends Controller
      *
      * `recording` is there only on an instance with a recorder. `state` is `starting` (a countdown of 5 seconds), `running`, `stopping` (the recorder
      * has not said yet that it stopped) or null. `notice` is what a person reads before they say yes, with its version. `is_planned` says that the
-     * event announces a replay. `your_answer` is what you said for the place that you have now, and nobody else reads it. The people who
+     * event announces a replay. `your_answer` is what counts now of what you said, and nobody else reads it. With `place`, the `id` of your place, it is about
+     * this place: null when nothing that you said counts for it. Without it, it is about the place that you got last. The people who
      * run the room also read `cannot_start`, `is_empty` (nobody said yes, so nothing is recorded), `has_no_answer` (we cannot reach the recorder at the
      * moment) and why the last recording ended.
      *
      * @throws AuthenticationException
      */
+    #[QueryParameter('place', description: 'On an instance with a recorder: the id of your place. your_answer is about this place then', required: false, type: 'string', example: 'q8v2m5n1c7x4z9b3k6j0h2g8')]
     final public function show(Request $request, Community $community, Space $space, Event $event): JsonResponse
     {
         $user = $request->user() ?? throw new AuthenticationException;
         RoomRights::assertKnows($user, $event);
+        $place = $request->query('place');
 
-        return self::success(self::MESSAGE, null, self::room($user, $event, RoomSessions::openOf($event)));
+        return self::success(self::MESSAGE, null, self::room($user, $event, RoomSessions::openOf($event))->forPlace(is_string($place) && $place !== '' ? $place : null));
     }
 
     /**

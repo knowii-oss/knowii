@@ -338,6 +338,9 @@ describe('the calls of events (#1514, ADR 0053)', () => {
       expect(read.ok && read.data.opened_at).toBeInstanceOf(Date);
       expect(read.ok && read.data.people?.[0]?.can_remove).toBe(false);
       expect(callOf(fetchMock)).toMatchObject({ url: base, options: { method: 'GET' } });
+      fetchMock = answer({ message: 'Room', data: room });
+      await client.get('c1', 's1', 'e1', 'p1');
+      expect(callOf(fetchMock)).toMatchObject({ url: `${base}?place=p1`, options: { method: 'GET' } });
 
       fetchMock = answer({ message: 'Room', data: { ...room, people: null } }, 201);
       expect(await client.open('c1', 's1', 'e1')).toMatchObject({ ok: true, data: { people: null } });

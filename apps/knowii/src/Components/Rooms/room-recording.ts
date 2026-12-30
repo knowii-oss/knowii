@@ -188,6 +188,11 @@ export class RoomRecording extends Watched<RoomRecordingState> {
     this.#canBeIn = this.#isYes();
   };
 
+  /**
+   * What our server says about the answer is about this place. Another device of this person can have one too
+   */
+  readonly place = (): string | undefined => this.#place ?? undefined;
+
   // A yes that this person is taking back is none
   readonly #isYes = (): boolean => this.getState().said === true && this.getState().step !== 'no';
 
@@ -239,8 +244,8 @@ export class RoomRecording extends Watched<RoomRecordingState> {
   readonly asks = (): number | null => (this.getState().step === 'still' ? this.#turn : null);
 
   /**
-   * What our server knows of the answer, for the question of `asks`. It can count a yes no more: this person went to another device that
-   * never came in, the words changed, or our server lost it. The recorder can have the list of before for some time, so the page asks our
+   * What our server knows of the answer, for the question of `asks`. It can count a yes no more: this person said no at the door of
+   * another device, the words changed, or our server lost it. The recorder can have the list of before for some time, so the page asks our
    * server to take them out first. Then it asks them again
    */
   readonly hears = (answer: boolean | null | undefined, asked: number | null): void => {
@@ -275,7 +280,7 @@ export class RoomRecording extends Watched<RoomRecordingState> {
     this.#version = this.notice()?.version ?? '';
     this.#asksAfter = false;
     this.set({ isAsked: false });
-    void this.#sends(true);
+    void this.#sends(true, true);
   };
 
   /**
@@ -409,8 +414,10 @@ export class RoomRecording extends Watched<RoomRecordingState> {
   /**
    * Until our server took it: the newest answer of this place counts. While the page is "Connecting again" it waits for the next place
    */
-  async #sends(recorded: boolean): Promise<void> {
+  async #sends(recorded: boolean, isPressed = false): Promise<void> {
     const turn = (this.#turn += 1);
+    // The page repeats a yes by itself. It never comes after a no that this person said on another device
+    const isAgain = recorded && !isPressed && this.getState().said === true;
     const isNow = () => turn === this.#turn;
     this.set({ step: recorded ? 'yes' : 'no', isLate: false });
     const timer = setTimeout(() => isNow() && this.set({ isLate: true }), SAYS_AFTER_MS);
@@ -429,6 +436,7 @@ export class RoomRecording extends Watched<RoomRecordingState> {
           number: this.#number,
           recorded,
           ...(recorded ? { notice_version: this.#version } : {}),
+          ...(isAgain ? { again: true } : {}),
           ...(screen === null ? {} : { screen }),
         });
         if (!isNow()) {
@@ -439,7 +447,7 @@ export class RoomRecording extends Watched<RoomRecordingState> {
           return;
         }
         if (recorded && wantsAnswer(answer)) {
-          // The words changed: this person reads them first
+          // The words changed, or the yes to repeat counts no more: this person is asked first
           await this.#world.look();
           if (isNow() && this.getState().mark !== null && (this.getState().said === true || count > 0)) {
             // The yes to the words of before can be in the list of the recorder

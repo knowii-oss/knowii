@@ -612,11 +612,120 @@ test('a second device that comes back without a word ends the yes of the first o
 
 test('the recording is empty when its only yes belongs to another place', function () {
     recordingRuns();
+    // This person is in the room without an answer, and says yes at the door of another device
+    recordingDoor('member', true);
+    roomCall('GET', '', 'host')->assertOk()->assertJsonPath('data.recording.is_empty', true);
+
     recordingAnswer('member', true)->assertOk();
     roomCall('GET', '', 'host')->assertOk()->assertJsonPath('data.recording.is_empty', false);
+});
 
-    roomCall('POST', '/place', 'member', ['device' => 'two', 'recorded' => true, 'notice_version' => RecordingNotice::version()])->assertCreated();
-    roomCall('GET', '', 'host')->assertOk()->assertJsonPath('data.recording.is_empty', true);
+test('a yes at another door leaves a person in the recording, and each place reads its own answer', function () {
+    $recording = recordingRuns();
+    recordingAnswer('member', true, ['number' => 5])->assertOk();
+    $says = fn (string $place): mixed => roomCall('GET', '?place='.$place, 'member')->assertOk()->json('data.recording.your_answer');
+    $first = $this->places['member'];
+    expect($says($first))->toBeTrue()->and($says('another'))->toBeNull();
+
+    // Two more devices ask for a place, and stay at the door
+    $this->travel(3)->seconds();
+    $second = recordingDoor('member', true);
+    $third = recordingDoor('member', true, 'three');
+    RoomSessions::settle($this->session->refresh());
+    expect(recordedPeople())->toBe(['member'])
+        ->and([$says($first), $says($second->json('data.id')), $says($third->json('data.id'))])->toBe([true, null, true])
+        ->and($recording->people()->count())->toBe(1);
+    roomCall('GET', '', 'host')->assertOk()->assertJsonPath('data.recording.is_empty', false);
+    // A no that is older than this yes
+    recordingAnswer('member', false, ['number' => 3])->assertConflict()->assertJsonMissingPath('metadata.elsewhere');
+
+    // The first one shares a screen: the time of its yes stays, and the ones at the door get out of the way
+    recordingAnswer('member', true, ['number' => 6, 'again' => true])->assertOk()->assertJsonPath('data.in_recording', true);
+    expect($recording->people()->count())->toBe(1);
+    $third = recordingDoor('member', true, 'three');
+
+    // The third one goes in, with its own yes and its own proof
+    $this->media->join($third->json('data.token'));
+    RoomSessions::settle($this->session->refresh());
+    expect(recordedPeople())->toBe(['member'])->and($recording->people()->count())->toBe(2);
+});
+
+test('a no at any place of a person ends the yes of each of them at once', function (Closure $no) {
+    recordingRuns();
+    recordingAnswer('member', true)->assertOk();
+    $first = $this->places['member'];
+    $second = recordingDoor('member', true);
+    expect(recordedPeople())->toBe(['member']);
+
+    $no->call($this, $second->json('data.id'));
+    expect(recordedPeople())->toBe([]);
+    roomCall('GET', '?place='.$first, 'member')->assertOk()->assertJsonPath('data.recording.your_answer', $this->first);
+    // The second device goes in all the same
+    $this->media->join($second->json('data.token'));
+    RoomSessions::settle($this->session->refresh());
+    expect(recordedPeople())->toBe([]);
+})->with([
+    'in the room' => [function (): void {
+        $this->first = false;
+        recordingAnswer('member', false)->assertOk()->assertJsonPath('data.in_recording', false);
+    }],
+    'at the second door' => [function (string $second): void {
+        $this->first = null;
+        $this->places['member'] = $second;
+        recordingAnswer('member', false)->assertOk()->assertJsonPath('data.in_recording', false);
+    }],
+    'at a third door' => [function (): void {
+        $this->first = null;
+        recordingDoor('member', false, 'three');
+    }],
+]);
+
+test('a yes that a page repeats by itself never comes after a no on another device', function () {
+    recordingRuns();
+    recordingAnswer('member', true)->assertOk();
+    // The page repeats it, for example for a shared screen
+    recordingAnswer('member', true, ['again' => true])->assertOk()->assertJsonPath('data.in_recording', true);
+    $second = recordingDoor('member', true);
+    recordingAnswer('member', false)->assertOk();
+
+    // The second device was on its way, and its page says the older yes
+    $this->media->join($second->json('data.token'));
+    $this->places['member'] = $second->json('data.id');
+    recordingAnswer('member', true, ['again' => true])->assertConflict()->assertJsonPath('metadata.notice_version', RecordingNotice::version());
+    expect(recordedPeople())->toBe([]);
+    // A press is a new word
+    recordingAnswer('member', true)->assertOk()->assertJsonPath('data.in_recording', true);
+    expect(recordedPeople())->toBe(['member']);
+});
+
+test('a page repeats a yes that the recorder did not get', function () {
+    recordingRuns();
+    recordingAnswer('member', true)->assertOk();
+    $this->recorder->fail(1);
+    recordingAnswer('member', true, ['again' => true])->assertServiceUnavailable();
+
+    recordingAnswer('member', true, ['again' => true])->assertStatus(200);
+    expect(recordedPeople())->toBe(['member']);
+});
+
+test('a no in the room takes the person out also while the media server is silent', function () {
+    recordingRuns();
+    recordingAnswer('member', true)->assertOk();
+    recordingDoor('member', true);
+    $this->media->fail(1000);
+
+    // Our server does not know whether the second device is in the room: it says no "out", and has no place of them in the list
+    recordingAnswer('member', false)->assertConflict()->assertJsonPath('metadata.elsewhere', true);
+    expect(recordedPeople())->toBe([]);
+});
+
+test('the connection of before is in no list when the page comes back by itself', function () {
+    recordingRuns();
+    recordingAnswer('member', true)->assertOk();
+    roomCall('POST', '/place', 'member', ['device' => 'one', 'again' => true, 'recorded' => true, 'notice_version' => RecordingNotice::version()])->assertCreated();
+    RoomSessions::settle($this->session->refresh());
+
+    expect(recordedPeople())->toBe([]);
 });
 
 test('the recorder stays in no room that nobody looks at', function () {
