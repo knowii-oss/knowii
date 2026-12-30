@@ -204,7 +204,7 @@ test('an event and its live room have the keys of today, for each reader', funct
             expect($props)->not->toHaveKey('closed_gates', message: $address)
                 ->and(array_keys($props['rooms']))->toBe(['max_people', 'longest_minutes', 'own_people']);
         }
-        expect(array_keys(roomCall('GET', '', $role, event: $event)->assertOk()->json('data')))->toBe(['open', 'opened_at', 'opens_at', 'closes_at', 'closes_because', 'ended_at', 'ended_because', 'max_people', 'can_join', 'can_run', 'can_moderate', 'people']);
+        expect(array_keys(roomCall('GET', '', $role, event: $event)->assertOk()->json('data')))->toBe(['open', 'opened_at', 'opens_at', 'closes_at', 'closes_because', 'ended_at', 'ended_because', 'max_people', 'can_join', 'can_run', 'can_moderate', 'turned_off', 'access_ends_at', 'people']);
     }
 })->with('no plans');
 
