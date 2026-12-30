@@ -138,7 +138,7 @@ export const EVENT_CREATE_URL = 'events.create';
 export const EVENT_EDIT_URL = 'events.edit';
 // The query parameter of the page of an events space that chooses "Upcoming" or "Past". WARNING: aligned with SpaceController.php
 export const EVENTS_SCOPE_QUERY_PARAM = 'scope';
-// The page "My events" of the member (#1515): the events that they answered Yes or Replay only, and the ones they host
+// The page "Your events" of the member (#1515): the events that they answered Yes or Replay only, and the ones they host
 export const MY_EVENTS_URL = 'events.index';
 
 // Authentication
@@ -396,7 +396,7 @@ export const USER_BLOCKS_API_PATH = `${API_BASE_PATH}/user/blocks`;
 // The provider accounts that the member connected (#1385, ADR 0045)
 export const USER_IDENTITIES_API_PATH = `${API_BASE_PATH}/user/identities`;
 export const USER_FREQUENT_EMOJI_API_PATH = `${API_BASE_PATH}/user/frequent-emoji`;
-// "My events" of the member, in all their communities (#1515). WARNING: aligned with ApiRoutes::USER_EVENTS
+// "Your events" of the member, in all their communities (#1515). WARNING: aligned with ApiRoutes::USER_EVENTS
 export const USER_EVENTS_API_PATH = `${API_BASE_PATH}/user/events`;
 // "Your programs" of the member, in all their communities (#1868). WARNING: aligned with ApiRoutes::USER_PROGRAMS
 export const USER_PROGRAMS_API_PATH = `${API_BASE_PATH}/user/programs`;

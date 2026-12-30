@@ -72,6 +72,9 @@ The names of things are in [naming.md](naming.md). These rules are for every tex
 16. What the field shows on two lines, people read on two lines: a single Enter is a new line (`tests/Unit/MarkdownTest.php`). A text whose line ends are only a wrap of its source has its own rule: `Markdown::render(..., newLines: false)`.
 17. Ctrl+Enter, or Cmd+Enter on a Mac, does what the button of a text does, and nothing when the button is off or the text is on its way (`sendWithKey`, `writing-fields.spec.tsx`). What is open takes the key first: a list of names, the help, a question. Enter alone is a new line, but in a chat with a mouse. The form of an event, the one of a resource and the lock screen have no such key.
 18. The field of a text says who can read it, in one sentence, before a person writes (`AudienceNotice`, `who-reads.spec.ts`). The sentence is the rule of the server (`tests/Fixtures/readers.json`), and it changes when the space changes. It names no access group and gives no number: "Only members with access to this space can read this." Nothing else on the screen says it again: each open field has its own line.
+19. A page has one name (#1580): the entry of the menu, the path, the tab of the browser and the title use the same words. The names of the pages of a person are in `page-names.ts`, and no other file writes one (`page-names.spec.ts`).
+20. Two pages never share a title of the tab. It names the page or the item, its space and its community: "My first rye - Loaves - Bread at home". An item with a date has its date in it.
+21. A link that a person sees opens for them. The header, the menu and the page "Help" show nothing that would send the reader to a refusal or to another page (`HelpPageTest`, `AppLayout.spec.tsx`). A new link of "Help" gets its row in `tests/Fixtures/help-links.json`.
 
 ## Definition of done
 

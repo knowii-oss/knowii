@@ -104,7 +104,7 @@ final class AuthorLinks
     }
 
     /**
-     * One query for the reader and the authors, also for the items of several communities ("My events")
+     * One query for the reader and the authors, also for the items of several communities ("Your events")
      *
      * @param  array<int, list<int>>  $authors  The accounts, by community
      */

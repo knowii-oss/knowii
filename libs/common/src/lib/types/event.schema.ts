@@ -108,7 +108,7 @@ export const eventSchema = z.object({
   // host. Null for the other readers, in a list, and when the account was deleted
   created_by: authorSchema.nullish(),
   space: z.object({ cuid: z.string(), slug: z.string(), name: z.string() }).optional(),
-  // The community of the event, when the read gives it (#1515): "My events" names it on its rows
+  // The community of the event, when the read gives it (#1515): "Your events" names it on its rows
   community: z.object({ cuid: z.string(), slug: z.string(), name: z.string() }).optional(),
   body: z.string().nullable(),
   body_html: z.string().nullable(),

@@ -18,7 +18,7 @@ interface Props {
 }
 
 /**
- * The page "My events" (#1515, design 6.8): the events that the member answered Yes or Replay only, and the events that
+ * The page "Your events" (#1515, design 6.8): the events that the member answered Yes or Replay only, and the events that
  * they host, in all their communities, with "Upcoming" and "Past". For a signed-in member: a visitor goes to the sign-in page.
  *
  * The page opens no live connection and sends no request when it renders: it shows what the server gave when it loaded,

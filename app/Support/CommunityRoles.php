@@ -59,7 +59,7 @@ final class CommunityRoles
 
     /**
      * The same for the members of several communities, with one query for all the communities and all the members: the
-     * communities of a page of "My events" (#1515), whatever their number.
+     * communities of a page of "Your events" (#1515), whatever their number.
      *
      * @template TReturn
      *

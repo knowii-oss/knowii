@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 
 /**
- * "My events" (#1515, design 6.8, ADR 0053 "The calendar file and My events"): the events of one member in all their
+ * "Your events" (#1515, design 6.8, ADR 0053 "The calendar file and My events"): the events of one member in all their
  * communities, for `GET user/events` and the page `/events`.
  *
  * Two ways in, one list: the events that the member answered Yes or Replay only (published or cancelled, never a draft),

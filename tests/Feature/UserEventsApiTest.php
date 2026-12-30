@@ -25,7 +25,7 @@ use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
 
 /*
- * "My events" (#1515, ADR 0053, "The calendar file and My events"): `GET user/events`, the events that the member
+ * "Your events" (#1515, ADR 0053, "The calendar file and My events"): `GET user/events`, the events that the member
  * answered Yes or Replay only and the events that they host, in all their communities, and only in the spaces that they
  * can read today. Mia is a member of two communities. The names, the titles and the times are fixed.
  */

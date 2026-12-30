@@ -1,6 +1,6 @@
 # Events design for the Knowii Platform (2026-11-16)
 
-Status: approved by the owner on 2026-11-16; his answers to the decisions of this design are in the comments of #1388 and in the build issues. Tracking issue: #1388, with the build slices #1513 to #1516. Slice E1 is built: the server part (#1513) and the screens (#1514), see [ADR 0053](../../adr/0053-events-a-space-type-with-its-own-table.md) and the [release test](release-test.md). The server part of slice E2 is built (#1515, part E2a: the answers of members, the limit of places, the Yes part of `going`, the API, retention, export and policy words; see "The answers and the places" in ADR 0053). The screens of the answers are built (#1515, part E2b: the answer group of the event page, the places, the list "Answers" of the host, the labels of the cards and the three fields of the form; see "The screens of the answers" in ADR 0053). The calendar file and "My events" are built (#1515, part E2c: `App\Support\IcsFile` and `GET .../events/{event}/calendar-file`, "Add to calendar", `GET user/events` and the page `/events`; see "The calendar file and My events" in ADR 0053): slice E2 is built. Slice E3 is built (#1516: the comments of an event with the comments of posts and resources, the notification of the host, the replay link and the notes after the event, and "cancel it first" before a delete; see "Comments and after the event" in ADR 0053). The later slices are not built.
+Status: approved by the owner on 2026-11-16; his answers to the decisions of this design are in the comments of #1388 and in the build issues. Tracking issue: #1388, with the build slices #1513 to #1516. Slice E1 is built: the server part (#1513) and the screens (#1514), see [ADR 0053](../../adr/0053-events-a-space-type-with-its-own-table.md) and the [release test](release-test.md). The server part of slice E2 is built (#1515, part E2a: the answers of members, the limit of places, the Yes part of `going`, the API, retention, export and policy words; see "The answers and the places" in ADR 0053). The screens of the answers are built (#1515, part E2b: the answer group of the event page, the places, the list "Answers" of the host, the labels of the cards and the three fields of the form; see "The screens of the answers" in ADR 0053). The calendar file and "Your events" are built (#1515, part E2c: `App\Support\IcsFile` and `GET .../events/{event}/calendar-file`, "Add to calendar", `GET user/events` and the page `/events`; see "The calendar file and My events" in ADR 0053): slice E2 is built. Slice E3 is built (#1516: the comments of an event with the comments of posts and resources, the notification of the host, the replay link and the notes after the event, and "cancel it first" before a delete; see "Comments and after the event" in ADR 0053). The later slices are not built.
 
 This design covers #1388 (events with answers, calendar file, reminders, replay). It touches #1444 (members host, drafts), #1443 (series, calendar view), #1413 (places, waitlist, public page, paid), #1412 (live rooms: out of the MVP), #1423 and #1476 (time zone), #1482 (notification slice 8), #1396 and #1431 (the move). Nothing here is approved. The owner approves section 13 point by point, then the build issues follow section 14.
 
@@ -40,7 +40,7 @@ Facts about `main` that shape the design (read in the repository, not run):
 2. Start and end with a time zone, shown in the member's zone (section 4).
 3. A meeting address or place, with a choice of who sees it (3.7). Markdown description, cover, one host, optional limit of places.
 4. The answers Yes, Replay only, No (3.6). "Add to calendar": one `.ics` file per event (6.5).
-5. The list of a space (Upcoming, Past), the event page, the host form, "Next events" on the community home, "My events" (section 6).
+5. The list of a space (Upcoming, Past), the event page, the host form, "Next events" on the community home, "Your events" (section 6).
 6. Comments, shared with posts (7.6). After the event: a replay link and notes (2.4).
 7. Kinds 25 to 29 (section 8). API with abilities, Bruno, Pest, Vitest, an ADR. "Duplicate" for weekly events (3.5).
 
@@ -308,9 +308,9 @@ The same moment: Tuesday 18 November 2026, 16:00 UTC = 17:00 in Brussels, 11:00 
 2. The "Catch up" card (notification design 5.5) ends with the next event, from `GET /communities/{community}/events?scope=upcoming&limit=1`. For a Yes it says "You said Yes". Nothing counts missed events.
 3. The public community page (#1485, `app/Support/PublicCommunity.php`) lists upcoming events of public events spaces (title and time) if the owner makes one public (decision 6). To check: the visibility of the three event spaces today.
 
-### 6.8 My events across communities
+### 6.8 Your events across communities
 
-1. Page "My events" (`/events`, in the user menu): upcoming events with my answer Yes or Replay only in all my communities, with the community name when I am in several (notification design 2.6, point 4), and "I host".
+1. Page "Your events" (`/events`, in the user menu): upcoming events with my answer Yes or Replay only in all my communities, with the community name when I am in several (notification design 2.6, point 4), and "I host".
 2. API `GET /user/events` with `answer` (`yes`, `replay`, `host`) and `scope`. Ability `events:read`.
 
 ## 7. Rules
@@ -583,7 +583,7 @@ Each slice gives something a member can use and fits one or two pull requests. T
 
 1. E0, "It knows my time zone": `users.time_zone`, its validation, browser fill, setting, and the question when the browser differs (#1476 part, #1423). Policy words of the notification design (decision 7, approved). Skip if decision 3 takes the alternative.
 2. E1, "A host publishes, members read". ADR (amends 0012, 0042 point 34, 0044), the case `events`, migration, model, policy with its matrix tests, actions (create, update, state, delete, duplicate), resource, API without answers and comments, abilities `events:read` and `events:write`, list, event page, host form, cover and its upload usage, "Next events", live updates, the default level and the line of kind 25 in the app. Needs decisions 1, 4, 5, 6. Two pull requests: server and API, then screens. No policy words yet.
-3. E2, "I answer and add it to my calendar": `event_answers`, `AnswerEvent` with places, the answer group, "places left", the host's list, `IcsFile` and its route, "My events", leave, block and deletion rules, the retention step and test, the member export, `event-answers:read`. Needs decisions 2, 7, 8, 13, 14 and the register of processing.
+3. E2, "I answer and add it to my calendar": `event_answers`, `AnswerEvent` with places, the answer group, "places left", the host's list, `IcsFile` and its route, "Your events", leave, block and deletion rules, the retention step and test, the member export, `event-answers:read`. Needs decisions 2, 7, 8, 13, 14 and the register of processing.
 4. E3, "Talk about it, and after the event": comments (`comments.event_id`, the check, routes, page), replay link, notes, `replay_expected`, delete and cancel rules. Needs decisions 11, 17 and the recording words.
 5. E4, "I am told in the app" (slice 8 part A, #1482): the kinds, `notifications.event_id`, reminders command and guards, pruning, fan-out and access tests. Needs E2.
 6. E5, "I am told by email" (slice 8 part B): emails of 8.2, 8.3, 8.5 with the `.ics`, zones from `users.time_zone`, the budget rule. Needs #1393 and decision 12.

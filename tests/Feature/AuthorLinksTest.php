@@ -268,7 +268,7 @@ test('the home of a community asks one query for the authors of its resources an
         ->and($queries)->toHaveCount(1);
 });
 
-test('"My events" answers for each community on its own, with one query for the hosts', function () {
+test('"Your events" answers for each community on its own, with one query for the hosts', function () {
     $other = communityWithMembers();
     $other['community']->users()->attach([$this->author->id, $this->c['member']->id], ['role' => 'member']);
     $space = Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $other['community']->id]))->create(['type' => KnowiiSpaceType::Events, 'visibility' => KnowiiSpaceVisibility::Members]);

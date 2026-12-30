@@ -12,7 +12,7 @@ export interface EventHostBadgeProps {
 }
 
 /**
- * "You host" (#1515): the label of an event that the reader hosts, on a row of "My events". Text, never a color alone.
+ * "You host" (#1515): the label of an event that the reader hosts, on a row of "Your events". Text, never a color alone.
  * Nothing for an event of another host, and for an event without a host (a deleted account).
  */
 export function EventHostBadge({ event, readerCuid }: EventHostBadgeProps) {

@@ -867,7 +867,7 @@ test('row 15: the notification levels of the member do not list a locked space',
         ->and((string) $this->actingAs(lockedReader($insider))->getJson($path)->assertOk()->getContent())->toContain($space->cuid);
 });
 
-test('row 16: an event of a locked events space stays out of "Next events", the events of the community and "My events"', function () {
+test('row 16: an event of a locked events space stays out of "Next events", the events of the community and "Your events"', function () {
     $community = $this->c['community'];
     $events = lockedSpaceIn($community, ['type' => KnowiiSpaceType::Events, 'name' => 'Paid events']);
     $event = EventModel::factory()->inSpace($events)->hostedBy($this->c['owner'])->create(['title' => 'Paid workshop']);

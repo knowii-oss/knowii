@@ -36,7 +36,7 @@ export interface MyEventListProps {
 }
 
 /**
- * The list of "My events" (#1515, design 6.8 and 11.3): two links "Upcoming" and "Past" (links, not the tabs of ARIA:
+ * The list of "Your events" (#1515, design 6.8 and 11.3): two links "Upcoming" and "Past" (links, not the tabs of ARIA:
  * each one loads a list) and a real list of rows. A row is the card of an event without its cover, with the space (and
  * the community, for a member of several) above the title, the labels, and "Add to calendar" on every event that is not
  * a draft. More events load 20 at a time: the focus goes to the title of the first new row and a status says how many

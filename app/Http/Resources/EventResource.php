@@ -102,7 +102,7 @@ class EventResource extends AbstractKnowiiJsonResource
                 ? self::authorOf($request, $event->community_id, $creator)
                 : null, null),
             'space' => $this->whenLoaded('space', fn (Space $space) => ['cuid' => $space->cuid, 'slug' => $space->slug, 'name' => $space->name]),
-            // The community of the event, when a read loaded it (#1515): "My events" names it. A reader of the event knows it
+            // The community of the event, when a read loaded it (#1515): "Your events" names it. A reader of the event knows it
             'community' => $this->whenLoaded('community', fn (Community $community) => ['cuid' => $community->cuid, 'slug' => $community->slug, 'name' => $community->name]),
             // The Markdown sources are needed to edit, by a member (sendsSource); every reader of the event gets the HTML
             'body' => $this->sendsSource($request, $event->community_id) ? $event->body : null,

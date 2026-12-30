@@ -18,7 +18,7 @@ use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
 
 /*
- * The page "My events" (#1515, ADR 0053, "The calendar file and My events"): `/events`, the first 20 events of the open
+ * The page "Your events" (#1515, ADR 0053, "The calendar file and My events"): `/events`, the first 20 events of the open
  * list with their pagination, the scope, and the name of the community on the rows of a member of several communities.
  */
 
@@ -85,7 +85,7 @@ test('a member of two communities gets the names of the communities', function (
     mevPage($this->owner)->assertOk()->assertInertia(fn (AssertableInertia $page) => $page->where('showCommunity', true));
 });
 
-test('the personal community of the account does not count as a second community while "My events" holds none of its events', function () {
+test('the personal community of the account does not count as a second community while "Your events" holds none of its events', function () {
     $personal = Community::factory()->create(['owner_id' => $this->mia->id, 'name' => 'Mia personal', 'visibility' => KnowiiCommunityVisibility::Personal]);
     // An events space with an event that Mia neither hosts nor answered
     $group = SpaceGroup::factory()->create(['community_id' => $personal->id, 'name' => 'Personal group']);

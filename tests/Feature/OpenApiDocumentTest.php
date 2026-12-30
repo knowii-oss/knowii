@@ -449,7 +449,7 @@ test('the list of the lesson comments is documented with its views, its filter a
         ->and($settled['put']['requestBody']['content']['application/json']['schema']['properties'] ?? [])->toHaveKey('last_comment');
 });
 
-test('the calendar file of an event and "My events" are documented, the file as text/calendar with its refusals (#1515)', function () {
+test('the calendar file of an event and "Your events" are documented, the file as text/calendar with its refusals (#1515)', function () {
     $paths = openApiDocument()['paths'];
     $file = $paths['/v1/communities/{community}/spaces/{space}/events/{event}/calendar-file']['get'] ?? [];
     $mine = $paths['/v1/user/events']['get'] ?? [];

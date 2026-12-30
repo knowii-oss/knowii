@@ -124,7 +124,7 @@ class HandleInertiaRequests extends Middleware
             $retVal['userProfile'] = $userProfile === null ? null : static fn () => UserProfileResource::make($userProfile)->resolve($request);
             // The bell shows the name of the community on each notification when the member is in more than one (#1484). The owner
             // of a community has no row of member there, and counts once also with one. The personal community of an account is
-            // its own place, not a community that it shares: it does not count, as in "My events"
+            // its own place, not a community that it shares: it does not count, as in "Your events"
             // The closure keeps the user of this moment: a later middleware can change who the request answers for
             $retVal['communityCount'] = static fn (): int => AccountPlaces::of($request, $user)->communities;
             // The entry "Your programs" of the user menu, for a person who started one (#1868): the same query
