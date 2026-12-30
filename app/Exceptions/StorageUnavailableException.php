@@ -39,6 +39,14 @@ final class StorageUnavailableException extends BusinessException implements Sho
     }
 
     /**
+     * The words as one line of plain text: one of the two texts of this class, and nothing of the request
+     */
+    public function line(): string
+    {
+        return ($this->getMessage() === self::CANNOT_STORE ? self::CANNOT_STORE : self::CANNOT_OPEN)."\n";
+    }
+
+    /**
      * An export stops at this place: a file that is there would be missing in it. The words are for the person who runs the export, and
      * they say what to do
      */

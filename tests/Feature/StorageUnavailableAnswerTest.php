@@ -35,7 +35,8 @@ test('an upload and a file that does not open answer 503 with their words and th
 test('a link to a file gets one line, and no page', function () {
     $answer = $this->get('/storage-test')->assertStatus(503)->assertHeader('Content-Type', 'text/plain; charset=UTF-8')->assertHeader('Retry-After', '300');
 
-    expect($answer->getContent())->toBe("We cannot open this file at the moment. Try again in a few minutes.\n");
+    expect($answer->getContent())->toBe("We cannot open this file at the moment. Try again in a few minutes.\n")
+        ->and(StorageUnavailableException::toStore('disk2', 'its folder is not there')->line())->toBe(StorageUnavailableException::CANNOT_STORE."\n");
 });
 
 test('the reason is the one of the client', function () {

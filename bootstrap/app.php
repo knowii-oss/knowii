@@ -426,7 +426,7 @@ return Application::configure(basePath: dirname(__DIR__))
             $headers = ['Cache-Control' => 'no-store', 'Retry-After' => '300'];
             if (! $request->expectsJson()) {
                 // A link to a file, or a player: one line, and no page
-                return response($e->getMessage()."\n", 503, [...$headers, 'Content-Type' => 'text/plain; charset=UTF-8']);
+                return response($e->line(), 503, [...$headers, 'Content-Type' => 'text/plain; charset=UTF-8']);
             }
 
             return (new class
