@@ -365,6 +365,9 @@ func TestAYesThatBecomesANo(t *testing.T) {
 				if state := s.r.State(); state.People != 0 {
 					t.Errorf("after the no: %+v", state)
 				}
+				if log := strings.Join(s.log, ","); log != "start ,store " {
+					t.Errorf("the log says %q", log)
+				}
 				if speaking := s.lines("speaking"); len(speaking) != 0 {
 					t.Errorf("the list says who spoke after the no: %v", speaking)
 				}
