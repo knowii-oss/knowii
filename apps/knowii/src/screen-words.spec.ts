@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
+import { textsOf } from '@/test-utils/source-texts';
+import type { SourceText } from '@/test-utils/source-texts';
 
 // The words that no screen says (`documentation/conventions/rules.md`, "Words on the screen", #1595). This reads every text of the
 // source: the strings, the templates and the words between two tags, never the comments. It does not see a text that the server
@@ -61,44 +62,11 @@ const ALLOWED: Record<string, { texts: string[]; reason: string }> = {
   },
 };
 
-interface Text {
-  line: number;
-  text: string;
-}
-
-/**
- * Every text of a source file: the strings and the templates, and the words between two tags. Not the name of a module, of a type or of
- * a property
- */
-function textsOf(source: string): Text[] {
-  const file = ts.createSourceFile('source.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  const texts: Text[] = [];
-  const visit = (node: ts.Node): void => {
-    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node) || ts.isLiteralTypeNode(node)) {
-      return;
-    }
-    const isText =
-      ts.isStringLiteral(node) ||
-      ts.isNoSubstitutionTemplateLiteral(node) ||
-      ts.isTemplateHead(node) ||
-      ts.isTemplateMiddle(node) ||
-      ts.isTemplateTail(node) ||
-      ts.isJsxText(node);
-    if (isText && node.text.trim() !== '') {
-      const text = node.text.replace(/\s+/g, ' ').trim();
-      texts.push({ line: file.getLineAndCharacterOfPosition(node.getStart()).line + 1, text });
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(file);
-  return texts;
-}
-
 // Most files hold none of the words, not even in a comment: only the others are read as code, which takes time
 const MAY_BREAK =
   /\b[Ff]ailed\s+to\b|\b[Pp]lease\b|\bsuccessfully\b|\bagain\s+later\b|\bSuccess\b|\bwent\s+wrong\b|\boccurred\b|\b[Uu]nable\s+to\b|\b[Oo]ops\b|\bnot\s+do\b|\b[Dd]ashboards?\b|\b[Mm]arkdown\b|\*\*\w|_[a-z ]+_|`[a-z ]+`|[#>-] (?:for |a )*(?:title|heading|quote|list|item)\b|\]\(https?:/;
 
-const broken = (source: string): (Text & { rule: string })[] =>
+const broken = (source: string): (SourceText & { rule: string })[] =>
   MAY_BREAK.test(source)
     ? textsOf(source).flatMap((found) =>
         Object.keys(RULES).flatMap((rule) => (RULES[rule]?.pattern.test(found.text) ? [{ ...found, rule }] : [])),

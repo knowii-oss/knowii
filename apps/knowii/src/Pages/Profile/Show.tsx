@@ -1,6 +1,6 @@
 import AppLayout from '@/Layouts/AppLayout';
 import type { AccountDeletionState, AccountEntitlements, ActionProofState, ConnectedAccount, Session } from '@knowii/common';
-import { useTypedPage } from '@knowii/common';
+import { API_TOKENS_URL, useTypedPage } from '@knowii/common';
 import UpdateProfileInformationForm from '@/Pages/Profile/Partials/UpdateProfileInformationForm';
 import UpdateAvatarForm from '@/Pages/Profile/Partials/UpdateAvatarForm';
 import OnlineStatusForm from '@/Pages/Profile/Partials/OnlineStatusForm';
@@ -12,10 +12,14 @@ import DeleteUserForm from '@/Pages/Profile/Partials/DeleteUserForm';
 import ConnectedAccountsForm from '@/Pages/Profile/Partials/ConnectedAccountsForm';
 import EntitlementsCard from '@/Pages/Profile/Partials/EntitlementsCard';
 import ActionProofNotice from '@/Components/ActionProofNotice';
-import type { BreadcrumbItem } from '@/Components/ui';
-import { Divider, PageHeading } from '@/Components/ui';
-import { breadcrumbHome } from '../../Components/BreadcrumbHome';
-import { FaUser } from 'react-icons/fa';
+import ActionSection from '@/Components/ActionSection';
+import { breadcrumbHome } from '@/Components/BreadcrumbHome';
+import { Divider, LinkButton, PageHeading } from '@/Components/ui';
+import { AccountTabs } from '@/Pages/Profile/Partials/AccountTabs';
+import { opensMemberPages } from '@/member-account';
+import { PAGE_NAMES } from '@/page-names';
+import { FaGear } from 'react-icons/fa6';
+import { useRoute } from 'ziggy-js';
 
 interface Props {
   confirmsTwoFactorAuthentication: boolean;
@@ -36,18 +40,18 @@ interface Props {
 
 export default function UserProfile(props: Props) {
   const page = useTypedPage();
-
-  const breadcrumbItems: BreadcrumbItem[] = [{ label: 'Edit profile', icon: <FaUser /> }];
+  const route = useRoute();
 
   return (
     <AppLayout
       contentWidth="form"
-      browserPageTitle="Profile"
-      breadcrumbItems={breadcrumbItems}
+      browserPageTitle={PAGE_NAMES.account}
+      breadcrumbItems={[{ label: PAGE_NAMES.account, icon: <FaGear /> }]}
       breadcrumbHome={breadcrumbHome()}
       titleInContent
     >
-      <PageHeading className="mb-6">Edit profile</PageHeading>
+      <PageHeading className="mb-3">{PAGE_NAMES.account}</PageHeading>
+      <AccountTabs />
       <ActionProofNotice proof={props.actionProof} />
       {page.props.auth.user && (
         <>
@@ -98,6 +102,18 @@ export default function UserProfile(props: Props) {
       <Divider className="my-10" />
 
       {page.props.jetstream.hasAccountDeletionFeatures && <DeleteUserForm deletion={props.accountDeletion} />}
+
+      {/* For the few people who write scripts: the last part, and not in the menu (#1580) */}
+      {page.props.jetstream.hasApiFeatures && opensMemberPages(page.props) && (
+        <>
+          <Divider className="my-10" />
+          <ActionSection title={PAGE_NAMES.apiTokens} description="For scripts and other tools that work with your account.">
+            <LinkButton href={route(API_TOKENS_URL)} variant="secondary" className="touch-target">
+              See your API tokens
+            </LinkButton>
+          </ActionSection>
+        </>
+      )}
     </AppLayout>
   );
 }

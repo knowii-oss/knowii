@@ -7,6 +7,7 @@ import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import { MAIL_STOP_WORDS } from '@/Components/Mail/mail-stop-words';
 import { MailStopActions } from '@/Components/Mail/MailStopActions';
 import { Button, LinkButton, PageHeading } from '@/Components/ui';
+import { PAGE_NAMES } from '@/page-names';
 
 export type MailStopState = 'confirm' | 'done' | 'undone' | 'invalid';
 
@@ -39,7 +40,7 @@ const nextOf = (body: unknown): string | null =>
  * "Undo" for 24 hours. The page names no person, no address and no community, because the link can be forwarded. The state is
  * in text, never only in a color or an icon. After an action, the heading of the new state gets the focus. A failed POST
  * shows an alert and keeps the focus on the button. A reader who is signed in to the account of the link also gets the pause
- * and the stop of the community (`MailStopActions`); every other reader gets "Email settings", which asks for a sign-in.
+ * and the stop of the community (`MailStopActions`); every other reader gets "Notification settings", which asks for a sign-in.
  */
 export default function MailStop({ state, groups, stopUrl, undoUrl, ownAccount, communityCuid }: Props) {
   const [busy, setBusy] = useState(false);
@@ -95,7 +96,7 @@ export default function MailStop({ state, groups, stopUrl, undoUrl, ownAccount, 
           : MAIL_STOP_WORDS.undoneTitle(groups);
   const settingsLink = (
     <LinkButton href={route(USER_NOTIFICATIONS_URL)} variant="secondary" className="touch-target">
-      {MAIL_STOP_WORDS.emailSettings}
+      {PAGE_NAMES.notificationSettings}
     </LinkButton>
   );
 

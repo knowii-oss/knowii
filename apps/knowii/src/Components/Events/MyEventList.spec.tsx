@@ -7,6 +7,7 @@ import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import type { ToolkitLinkProps } from '@/Components/ui';
 import { AccountTimeZoneProvider, Toaster, ToolkitProvider } from '@/Components/ui';
 import { EVENT_TEST_NOW, eventFixture, eventsPagination, eventsRoute } from '@/test-utils/events';
+import { PAGE_NAMES } from '@/page-names';
 import { EVENT_WORDS } from './event-words';
 import { MyEventList } from './MyEventList';
 
@@ -99,11 +100,11 @@ const rowOf = (title: string) => screen.getByRole('article', { name: title });
 // The items of the list of events (the two links are items of their own list)
 const rows = () => within(screen.getByRole('list', { name: /events$/ })).getAllByRole('listitem');
 const listStatus = () =>
-  within(screen.getByRole('region', { name: EVENT_WORDS.myEvents }))
+  within(screen.getByRole('region', { name: PAGE_NAMES.events }))
     .getAllByRole('status')
     .find((element) => element.tagName === 'P') as HTMLElement;
 
-describe('the list of "My events" (#1515, design 6.8 and 11.3)', () => {
+describe('the list of "Your events" (#1515, design 6.8 and 11.3)', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(EVENT_TEST_NOW);
@@ -114,10 +115,10 @@ describe('the list of "My events" (#1515, design 6.8 and 11.3)', () => {
     vi.restoreAllMocks();
   });
 
-  it('has the links "Upcoming" and "Past" in a navigation named "My events", the open one marked', async () => {
+  it('has the links "Upcoming" and "Past" in a navigation named "Your events", the open one marked', async () => {
     const { container, rerender } = render(tree());
 
-    const navigation = screen.getByRole('navigation', { name: EVENT_WORDS.myEvents });
+    const navigation = screen.getByRole('navigation', { name: PAGE_NAMES.events });
     expect(within(navigation).getByRole('link', { name: EVENT_WORDS.upcoming })).toHaveAttribute('href', '/events');
     expect(within(navigation).getByRole('link', { name: EVENT_WORDS.upcoming })).toHaveAttribute('aria-current', 'page');
     expect(within(navigation).getByRole('link', { name: EVENT_WORDS.past })).toHaveAttribute('href', '/events?scope=past');

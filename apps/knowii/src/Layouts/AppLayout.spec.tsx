@@ -361,12 +361,11 @@ describe('the entries of the user menu (#1580)', () => {
 
   it.each([
     ['Notifications', '/notifications.index'],
-    ['My events', '/events.index'],
+    ['Your events', '/events.index'],
     ['Your programs', '/my-programs.index'],
     ['Your reports', '/user-reports.index'],
-    ['Edit profile', '/profile.show'],
+    ['Account settings', '/profile.show'],
     ['Notification settings', '/profile.notifications'],
-    ['API tokens', '/api-tokens.index'],
   ])('"%s" opens %s, and is the only marked entry there', async (name, href) => {
     page.user = ada;
     page.hasPrograms = true;
@@ -397,12 +396,12 @@ describe('the entries of the user menu (#1580)', () => {
     expect(entry).toHaveAttribute('method', 'post');
   });
 
-  it.each([true, false])('"API tokens" is there only on an instance with the API features: %s', async (hasApiFeatures) => {
+  it('has no "API tokens", also on an instance with the API features: the account settings lead there', async () => {
     page.user = ada;
-    page.hasApiFeatures = hasApiFeatures;
+    page.hasApiFeatures = true;
     renderLayout();
 
-    expect(within(await openUserMenu()).queryAllByRole('menuitem', { name: 'API tokens' })).toHaveLength(hasApiFeatures ? 1 : 0);
+    expect(within(await openUserMenu()).queryByRole('menuitem', { name: 'API tokens' })).toBeNull();
   });
 });
 
@@ -664,7 +663,7 @@ describe('AppLayout for a member (#1476)', () => {
 
     await userEvent.click(screen.getByRole('button', { name: /^Open the user menu/ }));
 
-    const entry = await screen.findByRole('menuitem', { name: 'My events' });
+    const entry = await screen.findByRole('menuitem', { name: 'Your events' });
     expect(entry).toHaveAttribute('href', '/events.index');
     expect(entry).not.toHaveAttribute('aria-current');
     const menu = screen.getByRole('menu');
@@ -672,13 +671,12 @@ describe('AppLayout for a member (#1476)', () => {
       // Under the name of the person
       '',
       'Notifications',
-      'My events',
+      'Your events',
       'Your programs',
       'Your reports',
       '',
-      'Edit profile',
+      'Account settings',
       'Notification settings',
-      'API tokens',
       expect.stringMatching(/^Use the (dark|light) theme$/),
       '',
       'Log out',
@@ -702,14 +700,14 @@ describe('AppLayout for a member (#1476)', () => {
     expect(menu.querySelector('[data-slot="menu-header"]')).toHaveClass('max-w-72');
   });
 
-  it('gives "My events" to every account, and marks it on its page and on its past list (#1515)', async () => {
+  it('gives "Your events" to every account, and marks it on its page and on its past list (#1515)', async () => {
     page.user = member;
     vi.spyOn(knowiiApiClient.notifications, 'count').mockResolvedValue({ ok: true, message: '', data: { count: 0, messages: 0 } });
     for (const url of ['/events.index', '/events.index?scope=past']) {
       page.url = url;
       const { unmount } = render(
         <AppDataProvider>
-          <AppLayout browserPageTitle="My events">
+          <AppLayout browserPageTitle="Your events">
             <p>Content</p>
           </AppLayout>
         </AppDataProvider>,
@@ -717,11 +715,11 @@ describe('AppLayout for a member (#1476)', () => {
 
       await userEvent.click(screen.getByRole('button', { name: /^Open the user menu/ }));
 
-      const entry = await screen.findByRole('menuitem', { name: 'My events' });
+      const entry = await screen.findByRole('menuitem', { name: 'Your events' });
       expect(entry).toHaveAttribute('aria-current', 'page');
       // The look of the open page in every navigation (NavItem, #1579)
       expect(entry).toHaveClass('bg-overlay/15', 'font-bold');
-      expect(screen.getByRole('menuitem', { name: 'Edit profile' })).not.toHaveClass('font-bold');
+      expect(screen.getByRole('menuitem', { name: 'Account settings' })).not.toHaveClass('font-bold');
       unmount();
     }
     page.url = '/community/tests';

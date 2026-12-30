@@ -186,7 +186,7 @@ test('the list is paginated with limit and offset', function () {
 
     expect(array_column((array) $page->json('data'), 'title'))->toBe(['Study group', 'Replay session'])
         ->and($page->json('metadata.pagination'))->toBe(['limit' => 2, 'offset' => 2, 'previousOffset' => 0, 'nextOffset' => 4, 'currentPage' => 2, 'pageCount' => 5, 'totalCount' => 9])
-        ->and($page->json('message'))->toBe('My events');
+        ->and($page->json('message'))->toBe('Your events');
     // The default limit of the API
     expect(uevCall('mia')->json('metadata.pagination.limit'))->toBe(10);
 });

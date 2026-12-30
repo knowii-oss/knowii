@@ -47,7 +47,6 @@ export const MAIL_STOP_WORDS = {
   doneEveryCommunity: 'This counts for every community that you are in.',
   doneStillArrives: 'You still get sign-in links and the emails about your account. You still get the other emails that you chose.',
   undo: 'Undo',
-  emailSettings: 'Email settings',
 
   // The done state, for the reader who is signed in to the account of the link (#1393)
   moreTitle: 'Do you want less email?',
@@ -55,20 +54,20 @@ export const MAIL_STOP_WORDS = {
   pauseOneMonth: 'Pause all email for 1 month',
   stopCommunity: 'Stop all email from this community',
   communityStopped: 'You will not get notification emails from this community any more.',
-  changeInSettings: 'You can change this in your email settings.',
+  changeInSettings: 'You can change this in your notification settings.',
   noCommunity: 'You are not in this community any more, so it sends you no email.',
 
   // The undone state. The page does not know what the member chose before, so it never says that the emails are on
   undoneTitle: (groups: readonly NotificationEmailGroup[]): string =>
     isSummary(groups) ? 'The stop of the weekly summary is undone.' : `The stop of emails about ${emailGroupNames(groups)} is undone.`,
   undoneText:
-    'If you stopped these emails another time too, or turned them off in your settings, they can still be off. Your email settings show what is on.',
+    'If you stopped these emails another time too, or turned them off in your settings, they can still be off. Your notification settings show what is on.',
   // "Undo" more than 24 hours after the stop
-  undoTooLate: '"Undo" worked for 24 hours. Open your email settings to turn these emails on again.',
+  undoTooLate: '"Undo" worked for 24 hours. Open your notification settings to turn these emails on again.',
 
   // A link that is not valid
   invalidTitle: 'This link is not valid.',
-  invalidText: 'Sign in and open your email settings.',
+  invalidText: 'Sign in and open your notification settings.',
 
   // A failed POST of the page
   failed: 'We could not save this. Try again.',

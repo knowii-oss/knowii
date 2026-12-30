@@ -7,13 +7,14 @@ import ActionSection from '@/Components/ActionSection';
 import { FIRST_STEPS_WORDS } from '@/Components/Communities/first-steps-words';
 import { EMAIL_SETTINGS_WORDS } from '@/Components/Notifications/email-settings-words';
 import { EmailStatusBox } from '@/Components/Notifications/EmailStatusBox';
-import type { BreadcrumbItem } from '@/Components/ui';
 import { Divider, EmptyState, PageHeading, sentence } from '@/Components/ui';
+import { AccountTabs } from '@/Pages/Profile/Partials/AccountTabs';
 import { EmailSettingsForm } from '@/Pages/Profile/Partials/EmailSettingsForm';
 import { PopupsForm } from '@/Pages/Profile/Partials/PopupsForm';
 import { SpaceLevelsForm } from '@/Pages/Profile/Partials/SpaceLevelsForm';
 import { TimeZoneForm } from '@/Pages/Profile/Partials/TimeZoneForm';
-import { FaBell } from 'react-icons/fa';
+import { PAGE_NAMES } from '@/page-names';
+import { FaSliders } from 'react-icons/fa6';
 
 interface Props {
   // WARNING: aligned with NotificationSettingsController.php
@@ -56,17 +57,16 @@ export default function NotificationSettings({ communities }: Props) {
   // A person with only a personal community learns when the spaces come (#1589)
   const belongsToShared = communities.some((community) => community.visibility !== 'personal');
 
-  const breadcrumbItems: BreadcrumbItem[] = [{ label: 'Notifications', icon: <FaBell /> }];
-
   return (
     <AppLayout
       contentWidth="form"
-      browserPageTitle="Notifications"
-      breadcrumbItems={breadcrumbItems}
+      browserPageTitle={PAGE_NAMES.notificationSettings}
+      breadcrumbItems={[{ label: PAGE_NAMES.notificationSettings, icon: <FaSliders /> }]}
       breadcrumbHome={breadcrumbHome()}
       titleInContent
     >
-      <PageHeading className="mb-6">Notification settings</PageHeading>
+      <PageHeading className="mb-3">{PAGE_NAMES.notificationSettings}</PageHeading>
+      <AccountTabs />
       <div
         role="status"
         aria-live="polite"

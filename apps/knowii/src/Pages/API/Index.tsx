@@ -13,8 +13,9 @@ import {
   API_TOKENS_STORE_URL,
   API_TOKENS_UPDATE_URL,
   useAppData,
+  USER_PROFILE_URL,
 } from '@knowii/common';
-import { FaKey } from 'react-icons/fa6';
+import { FaGear, FaKey } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import ActionSection from '@/Components/ActionSection';
@@ -41,6 +42,7 @@ import {
   TextInput,
   useFocusAfterRemoval,
 } from '@/Components/ui';
+import { PAGE_NAMES } from '@/page-names';
 import { inWords } from '@/visit-action';
 
 interface Props {
@@ -146,7 +148,10 @@ export default function ApiTokensPage({ tokens, availablePermissions, defaultPer
     }
   };
 
-  const breadcrumbItems: BreadcrumbItem[] = [{ label: 'API tokens', icon: <FaKey /> }];
+  const breadcrumbItems: BreadcrumbItem[] = [
+    { label: PAGE_NAMES.account, href: route(USER_PROFILE_URL), icon: <FaGear /> },
+    { label: PAGE_NAMES.apiTokens, icon: <FaKey /> },
+  ];
 
   const create = () => {
     createForm.post(route(API_TOKENS_STORE_URL), {
@@ -237,12 +242,12 @@ export default function ApiTokensPage({ tokens, availablePermissions, defaultPer
   return (
     <AppLayout
       contentWidth="form"
-      browserPageTitle="API tokens"
+      browserPageTitle={PAGE_NAMES.apiTokens}
       breadcrumbItems={breadcrumbItems}
       breadcrumbHome={breadcrumbHome()}
       titleInContent
     >
-      <PageHeading className="mb-6">API tokens</PageHeading>
+      <PageHeading className="mb-6">{PAGE_NAMES.apiTokens}</PageHeading>
       <ActionProofNotice proof={actionProof} />
       <FormSection
         onSubmit={(event) => {

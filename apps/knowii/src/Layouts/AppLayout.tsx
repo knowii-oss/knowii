@@ -2,7 +2,6 @@ import type { ReactElement, ReactNode } from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
 import {
-  API_TOKENS_URL,
   DASHBOARD_URL,
   HOME_URL,
   LOGIN_URL,
@@ -21,9 +20,8 @@ import {
 } from '@knowii/common';
 import type { ToastMessage } from '@knowii/common';
 import { useRoute } from 'ziggy-js';
-import { FaBell, FaKey, FaRegCalendar, FaRegFlag, FaSignOutAlt, FaUser } from 'react-icons/fa';
-import { FaRoute, FaSliders } from 'react-icons/fa6';
-import { PROGRAM_WORDS } from '@/Components/Programs/program-words';
+import { FaBell, FaRegCalendar, FaRegFlag, FaSignOutAlt } from 'react-icons/fa';
+import { FaGear, FaRoute, FaSliders } from 'react-icons/fa6';
 import PageHeader from '@/Components/PageHeader';
 import Footer from '@/Components/Footer';
 import { NotificationBell } from '@/Components/Notifications/NotificationBell';
@@ -51,6 +49,7 @@ import {
   LinkButton,
   NavItem,
 } from '@/Components/ui';
+import { PAGE_NAMES } from '@/page-names';
 import { TitleBarEndContext } from './title-bar-end';
 import { visitInWords } from '@/visit-action';
 
@@ -197,10 +196,10 @@ export default function AppLayout(props: Props) {
                     icon={<FaBell />}
                     className={dropdownMenuItemClasses}
                   >
-                    Notifications
+                    {PAGE_NAMES.notifications}
                   </NavItem>
                 </DropdownMenuItem>
-                {/* "My events" (#1515): the events that the member answered and the ones they host, in all their communities */}
+                {/* "Your events" (#1515): the events that the member answered and the ones they host, in all their communities */}
                 <DropdownMenuItem>
                   <NavItem
                     href={route(MY_EVENTS_URL)}
@@ -209,7 +208,7 @@ export default function AppLayout(props: Props) {
                     icon={<FaRegCalendar />}
                     className={dropdownMenuItemClasses}
                   >
-                    My events
+                    {PAGE_NAMES.events}
                   </NavItem>
                 </DropdownMenuItem>
                 {page.props.hasPrograms && (
@@ -221,7 +220,7 @@ export default function AppLayout(props: Props) {
                       icon={<FaRoute />}
                       className={dropdownMenuItemClasses}
                     >
-                      {PROGRAM_WORDS.yourPrograms}
+                      {PAGE_NAMES.programs}
                     </NavItem>
                   </DropdownMenuItem>
                 )}
@@ -234,7 +233,7 @@ export default function AppLayout(props: Props) {
                     icon={<FaRegFlag />}
                     className={dropdownMenuItemClasses}
                   >
-                    Your reports
+                    {PAGE_NAMES.reports}
                   </NavItem>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
@@ -243,10 +242,10 @@ export default function AppLayout(props: Props) {
                     href={route(USER_PROFILE_URL)}
                     preserveState={true}
                     current={isCurrentUrl(route(USER_PROFILE_URL), page.url)}
-                    icon={<FaUser />}
+                    icon={<FaGear />}
                     className={dropdownMenuItemClasses}
                   >
-                    Edit profile
+                    {PAGE_NAMES.account}
                   </NavItem>
                 </DropdownMenuItem>
                 <DropdownMenuItem>
@@ -257,22 +256,9 @@ export default function AppLayout(props: Props) {
                     icon={<FaSliders />}
                     className={dropdownMenuItemClasses}
                   >
-                    Notification settings
+                    {PAGE_NAMES.notificationSettings}
                   </NavItem>
                 </DropdownMenuItem>
-                {page.props.jetstream.hasApiFeatures && (
-                  <DropdownMenuItem>
-                    <NavItem
-                      href={route(API_TOKENS_URL)}
-                      preserveState={true}
-                      current={isCurrentUrl(route(API_TOKENS_URL), page.url)}
-                      icon={<FaKey />}
-                      className={dropdownMenuItemClasses}
-                    >
-                      API tokens
-                    </NavItem>
-                  </DropdownMenuItem>
-                )}
                 <ThemeMenuItem />
                 <DropdownMenuSeparator />
                 <DropdownMenuItem>

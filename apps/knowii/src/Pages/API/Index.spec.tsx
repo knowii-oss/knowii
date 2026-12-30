@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type { ApiToken, Permission } from '@knowii/common';
 import { AppDataProvider } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
+import type { BreadcrumbItem } from '@/Components/ui';
 import { EXPIRED_FORM_ERROR } from '@/Components/LostConnection';
 import ApiTokensPage from './Index';
 
@@ -40,7 +41,18 @@ vi.mock('@inertiajs/react', async () => {
 const axiosGet = vi.fn((_url: string) => Promise.resolve({ data: { confirmed: true } }));
 vi.mock('axios', () => ({ default: { get: (url: string) => axiosGet(url), post: vi.fn() } }));
 vi.mock('ziggy-js', () => ({ useRoute: () => (name: string, params?: Record<string, unknown>) => `/${name}/${params?.['token'] ?? ''}` }));
-vi.mock('@/Layouts/AppLayout', () => ({ default: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
+vi.mock('@/Layouts/AppLayout', () => ({
+  default: ({ breadcrumbItems, children }: { breadcrumbItems: BreadcrumbItem[]; children: React.ReactNode }) => (
+    <div>
+      <ol aria-label="Path">
+        {breadcrumbItems.map((step) => (
+          <li key={step.label}>{step.href ? <a href={step.href}>{step.label}</a> : step.label}</li>
+        ))}
+      </ol>
+      {children}
+    </div>
+  ),
+}));
 
 beforeAll(() => {
   // breadcrumbHome() uses the global route() of Ziggy
@@ -68,6 +80,14 @@ function renderPage(props: Partial<React.ComponentProps<typeof ApiTokensPage>> =
 }
 
 describe('ApiTokensPage', () => {
+  it('stands under the account settings, the only page that leads to it (#1580)', () => {
+    renderPage();
+
+    const path = within(screen.getByRole('list', { name: 'Path' }));
+    expect(path.getAllByRole('listitem').map((step) => step.textContent)).toEqual(['Account settings', 'API tokens']);
+    expect(path.getByRole('link', { name: 'Account settings' })).toHaveAttribute('href', '/profile.show/');
+  });
+
   it('names scripts and other tools, not a tool that does not exist yet (#1594)', () => {
     renderPage();
 

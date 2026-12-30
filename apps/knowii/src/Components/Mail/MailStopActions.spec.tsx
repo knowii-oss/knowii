@@ -39,7 +39,7 @@ describe('the actions of the stop page for the reader of the account (#1393)', (
 
     expect(pause).toHaveBeenCalledExactlyOnceWith(duration);
     expect(screen.getByRole('status')).toHaveTextContent(
-      /^All notification email is paused until Friday 8 January 2027, 11:00 Central European (Standard )?Time\. You can change this in your email settings\.$/,
+      /^All notification email is paused until Friday 8 January 2027, 11:00 Central European (Standard )?Time\. You can change this in your notification settings\.$/,
     );
     expect(button(name)).toHaveFocus();
   });
@@ -56,7 +56,7 @@ describe('the actions of the stop page for the reader of the account (#1393)', (
 
     expect(stop).toHaveBeenCalledExactlyOnceWith('c1');
     expect(screen.getByRole('status')).toHaveTextContent(
-      'You will not get notification emails from this community any more. You can change this in your email settings.',
+      'You will not get notification emails from this community any more. You can change this in your notification settings.',
     );
     expect(container).not.toHaveTextContent('Garden people');
     expect(button('Stop all email from this community')).toHaveFocus();

@@ -52,7 +52,7 @@ describe('Online lists in a side panel (#1299)', () => {
 
     // jsdom has no layout: the classes are what a test can see
     expect(screen.getByRole('link', { name: 'Member 00' })).toHaveClass('max-md:size-11');
-    expect(screen.getByRole('link', { name: 'Change it in your profile' })).toHaveClass('touch-target');
+    expect(screen.getByRole('link', { name: 'Change it in your account settings' })).toHaveClass('touch-target');
   });
 
   it('shows no number while nobody is online (#1589)', () => {

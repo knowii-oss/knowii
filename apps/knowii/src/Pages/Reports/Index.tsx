@@ -29,6 +29,7 @@ import {
   useAccountTimeZone,
   useFocusAfterRender,
 } from '@/Components/ui';
+import { PAGE_NAMES } from '@/page-names';
 
 interface Props {
   // WARNING: aligned with UserReportsPageController::index
@@ -54,15 +55,15 @@ export default function UserReportsPage({ view, reports, decisions, nextOffset }
   const showsDecisions = view === 'decisions';
   return (
     <AppLayout
-      browserPageTitle={REPORT_WORDS.yourReports}
-      breadcrumbItems={[{ label: REPORT_WORDS.yourReports }]}
+      browserPageTitle={PAGE_NAMES.reports}
+      breadcrumbItems={[{ label: PAGE_NAMES.reports }]}
       breadcrumbHome={breadcrumbHome()}
       titleInContent
       contentWidth="form"
     >
       <div className="flex flex-col gap-6">
         <PageHeading id="your-reports-title" tabIndex={-1} className="w-fit">
-          {REPORT_WORDS.yourReports}
+          {PAGE_NAMES.reports}
         </PageHeading>
         <LinkTabs
           ariaLabel={REPORT_WORDS.viewsLabel}

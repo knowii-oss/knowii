@@ -221,7 +221,7 @@ describe('JoinCommunity says what joining does (#1578)', () => {
     await waitFor(() => expect(toast).toHaveTextContent('You joined Atlas Garden'));
     expect(toast).toHaveTextContent(HIDDEN_FROM_MEMBER_LIST);
     expect(HIDDEN_FROM_MEMBER_LIST).toBe(
-      'In the tool that this community used before, you chose to be hidden from its member list. So you are hidden from the member lists of all your communities here. You can change this in your profile.',
+      'In the tool that this community used before, you chose to be hidden from its member list. So you are hidden from the member lists of all your communities here. You can change this in your account settings.',
     );
     // A link to the switch of the profile (#1795)
     expect(screen.getByRole('link', { name: MEMBER_LIST_SETTING_LINK })).toHaveAttribute('href', '/profile.show#member-list');

@@ -22,7 +22,7 @@ final class NewReportMailWords
     /**
      * The footer: this email has no stop link of its own
      */
-    public const string STOP_NOTE = 'This email has no switch of its own. The pause of your emails and the stop of the emails of one community, in your email settings, apply to it.';
+    public const string STOP_NOTE = 'This email has no switch of its own. The pause of your emails and the stop of the emails of one community, in your notification settings, apply to it.';
 
     /**
      * The name of the button. With several reports, each one has the name of its report: a list of the links tells them apart

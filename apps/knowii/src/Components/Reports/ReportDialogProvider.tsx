@@ -3,10 +3,10 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import type { Community } from '@knowii/common';
 import { USER_REPORTS_URL, useAppData, useTypedPage } from '@knowii/common';
 import { focusInView } from '@/Components/ui';
+import { PAGE_NAMES } from '@/page-names';
 import type { ReportTarget } from './report-context';
 import { ReportContext } from './report-context';
 import { ReportDialog } from './ReportDialog';
-import { REPORT_WORDS } from './report-words';
 
 export interface ReportDialogProviderProps {
   community: Community;
@@ -77,7 +77,7 @@ export function ReportDialogProvider({ community, children }: ReportDialogProvid
             showToast({
               severity: 'success',
               summary: message,
-              action: { label: REPORT_WORDS.yourReports, href: route(USER_REPORTS_URL) },
+              action: { label: PAGE_NAMES.reports, href: route(USER_REPORTS_URL) },
             });
           }}
         />

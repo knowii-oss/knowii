@@ -198,7 +198,7 @@ test('the footer says that the pause and the stop of a community apply, gives th
     nrmWork();
 
     $email = nrmSent()[0];
-    $note = 'This email has no switch of its own. The pause of your emails and the stop of the emails of one community, in your email settings, apply to it.';
+    $note = 'This email has no switch of its own. The pause of your emails and the stop of the emails of one community, in your notification settings, apply to it.';
     expect((string) $email->getTextBody())->toContain($note."\nSettings: ".route('profile.notifications'))
         ->and((string) $email->getHtmlBody())->toContain('<p>'.$note.'</p>')->toContain('href="'.route('profile.notifications').'"')
         ->and($email->getHeaders()->has('List-Unsubscribe'))->toBeFalse()

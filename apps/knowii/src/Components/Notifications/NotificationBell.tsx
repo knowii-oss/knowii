@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { notificationBellName, useTypedPage } from '@knowii/common';
 import { FaBell } from 'react-icons/fa';
 import { Button, CountBadge, Drawer } from '@/Components/ui';
+import { PAGE_NAMES } from '@/page-names';
 import { NotificationsPanel } from './NotificationsPanel';
 import { useNotifications } from './NotificationsProvider';
 
@@ -117,7 +118,7 @@ export function NotificationBell() {
       data-autofocus
       className="rounded outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
     >
-      Notifications
+      {PAGE_NAMES.notifications}
     </span>
   );
 

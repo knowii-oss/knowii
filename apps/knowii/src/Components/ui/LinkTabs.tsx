@@ -19,7 +19,8 @@ export interface LinkTabsProps {
 }
 
 /**
- * A row of links to the views of one page, where each view has its own address ("Upcoming" and "Past" of the events).
+ * A row of links to the views of one page, where each view has its own address ("Upcoming" and "Past" of the events), or to pages
+ * that belong together (the settings of an account).
  * A navigation landmark with a list of links: the link of the open view has `aria-current="page"`, a line under it and
  * a heavier text, so the marker is never a color alone. On a narrow screen the links wrap to more lines, and each one
  * is 44 px high.
