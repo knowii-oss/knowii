@@ -215,10 +215,12 @@ describe('CourseMaterials', () => {
     expect(await screen.findByRole('link', { name: /Workbook/ })).toBeInTheDocument();
   });
 
-  it('keeps the form open with the sentence of the server when the community has no room for the file (#1909)', async () => {
+  it.each([
+    ['the community has no room for the file (#1909)', 409, 'This file needs 48 KB, and this community has 12 KB left.'],
+    ['the server cannot store files (#1943)', 503, 'We cannot store files at the moment. Your text is safe. Try again in a few minutes.'],
+  ])('keeps the form open with the sentence of the server when %s', async (_, status, message) => {
     vi.spyOn(knowiiApiClient.communities.materials, 'list').mockResolvedValue({ ok: true, message: '', data: [] });
-    const message = 'This file needs 48 KB, and this community has 12 KB left.';
-    vi.spyOn(knowiiApiClient.communities.materials, 'addFile').mockResolvedValue({ ok: false, status: 409, message, errors: {} });
+    vi.spyOn(knowiiApiClient.communities.materials, 'addFile').mockResolvedValue({ ok: false, status, message, errors: {} });
     renderMaterials(true, [{ pageCuid: 'lesson' }]);
 
     await userEvent.click(await screen.findByRole('button', { name: 'Add a material' }));

@@ -105,6 +105,7 @@ class FreePreviewApiController extends Controller
      * A file of this lesson only: each other file gives 404. The answer is the file as an attachment. A link has no
      * file: 404.
      */
+    #[OpenApiResponse(503, 'The place of this file does not answer. The file can be there, and `Retry-After` says when to ask again. `metadata.reason` is `storage_unavailable`', type: 'array{message: string, metadata: array{reason: string}}')]
     final public function download(Community $community, Page $previewPage, CourseMaterial $material): Response
     {
         return CourseMaterials::download($material);

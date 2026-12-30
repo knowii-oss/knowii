@@ -21,5 +21,5 @@ body:multipart-form {
 }
 
 docs {
-  Adds a file (multipart/form-data). Accepted: PDF, ZIP, EPUB, Markdown, text, CSV, JSON, Office and OpenDocument files, PNG, JPEG, WebP, up to the limit of the instance (50 MB by default). The type is read from the content of the file. Add the field page for a section or a lesson. The answer never holds the place of the file: use the download request. Rate limited like the image uploads.
+  Adds a file (multipart/form-data). Accepted: PDF, ZIP, EPUB, Markdown, text, CSV, JSON, Office and OpenDocument files, PNG, JPEG, WebP, up to the limit of the instance (50 MB by default). The type is read from the content of the file. Add the field page for a section or a lesson. The answer never holds the place of the file: use the download request. Rate limited like the image uploads. 503 with the reason `storage_unavailable`: nothing was stored, and the same request goes through later.
 }

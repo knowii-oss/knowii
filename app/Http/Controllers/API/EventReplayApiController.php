@@ -75,6 +75,7 @@ class EventReplayApiController extends Controller
     #[OpenApiResponse(206, 'A part of the film: `Content-Range` says which one', mediaType: 'video/mp4', type: 'string', format: 'binary')]
     #[OpenApiResponse(404, 'No film for this person, or another film than the one of the address', type: 'array{message: string}')]
     #[OpenApiResponse(416, 'The part begins after the end of the film', mediaType: 'video/mp4', type: 'string')]
+    #[OpenApiResponse(503, 'The place of this film does not answer. The film can be there, and `Retry-After` says when to ask again. `metadata.reason` is `storage_unavailable`', type: 'array{message: string, metadata: array{reason: string}}')]
     final public function film(Request $request, Community $community, Space $space, Event $event): SymfonyResponse
     {
         $user = $request->user() ?? throw new AuthenticationException;
