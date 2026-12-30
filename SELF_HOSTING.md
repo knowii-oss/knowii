@@ -1259,13 +1259,14 @@ sudo chown 1000:1000 /srv/knowii-places/disk2
 findmnt /srv/knowii-places/disk2
 ```
 
-The last command prints one line with your disk. No line: the disk is not mounted, so do not go on. The disk is mounted at the folder `disk2` itself, not at `knowii-places`. `nofail` lets the server start without the disk, `x-systemd.before` lets Docker wait for it, and `1000` is the user of the application in the container.
+The last command prints one line with your disk. No line: the disk is not mounted, so do not go on. `mount` says nothing when `/etc/fstab` has the number of another disk: look there for an older line with the same folder. The disk is mounted at the folder `disk2` itself, not at `knowii-places`. `nofail` lets the server start without the disk, `x-systemd.before` lets Docker wait for it, and `1000` is the user of the application in the container.
 
 **3. Tell the instance.** Add these lines to `.env`:
 
 ```bash
 # The whole path of the folder above the disk
 KNOWII_PLACES_DIR=/srv/knowii-places
+# Several disks: disk2,disk3, and a line with TYPE for each one
 STORAGE_PLACES=disk2
 STORAGE_DISK2_TYPE=local
 ```
@@ -1292,7 +1293,7 @@ docker compose -f compose.production.yaml up -d --wait
 docker compose -f compose.production.yaml exec app php artisan storage:places
 ```
 
-The list shows `disk2` as `open`, with `new ones (STORAGE_COURSE_FILES), new ones (STORAGE_FILMS)`. Make a community, add a file to a course in it, and ask for the list again: `disk2` has 1 file.
+The list shows `disk2` as `open`, with `new ones (STORAGE_COURSE_FILES), new ones (STORAGE_FILMS)`. The lines under the list about communities that send their files to another place are normal: these are the communities of before. Make a community, add a file to a course in it, and ask for the list again: `disk2` has 1 file.
 
 **5. Restart the server once**, when nobody works, and ask for the list again. `disk2` is still `open`.
 
@@ -1300,20 +1301,21 @@ The list shows `disk2` as `open`, with `new ones (STORAGE_COURSE_FILES), new one
 
 #### When the disk is away
 
-The site goes on, and nothing is written into the empty folder. Each added disk holds a small file, `.knowii-place.json`. Its words are also in the database, so the instance knows when another disk is there, or none. Never delete or copy this file by hand.
+The site goes on, and nothing is written into the empty folder. Each added disk holds a small file, `.knowii-place.json`: its mark. Its words are also in the database, so the instance knows when another disk is there, or none. Never delete or copy this file by hand.
 
 | Who                                  | What happens                                                                                              |
 | ------------------------------------ | --------------------------------------------------------------------------------------------------------- |
 | A person who adds a file to a course | Reads "We cannot store files at the moment. Your text is safe. Try again in a few minutes."               |
 | A person who opens a file or a film  | The answer 503, "We cannot open this file at the moment", and never "not found"                           |
 | A person who deletes something       | It is gone from the site. Its file stays on the disk                                                      |
+| A person who makes a community       | It works. Its files belong on the disk, so its courses take no file until the disk is back                |
 | `app:health`                         | A line `WARN storage` with the reason. It never stops a start or an update. `--only=storage` exits with 1 |
 | `storage:compare`, each night        | "Not compared", with exit code 1                                                                          |
 | `communities:export`                 | Stops, names the place and says what to do                                                                |
 
 **A disk with an error, or a full one,** refuses new files in the same way. The files on it still open, and a delete makes room.
 
-**Mount the disk again, or take it out.** A container keeps the folders that it saw at its start. So stop the containers first, and start them when the disk is there:
+**Mount the disk again, or take it out.** A container keeps the folders that it saw at its start, and `up` alone does nothing here. So stop the containers first, and start them when the disk is there:
 
 ```bash
 docker compose -f compose.production.yaml down
@@ -1323,11 +1325,18 @@ docker compose -f compose.production.yaml up -d --wait
 docker compose -f compose.production.yaml exec app php artisan storage:check disk2
 ```
 
-To take the disk out, `sudo umount /srv/knowii-places/disk2` in place of the second and third command. The site works without it, as in the table.
+To take the disk out, `sudo umount /srv/knowii-places/disk2` in place of the second and third command. The site works without it, as in the table. To send new communities to the disk of the server until it is back, empty `STORAGE_COURSE_FILES` and `STORAGE_FILMS`.
 
-**After a disk was away, or after a new `APP_URL`,** run `php artisan storage:compare` and delete what it lists under `Files without a row at the place "disk2"`: somebody deleted these files on the site while the disk could not follow. It leaves out what is younger than one day, so wait until the next day.
+**After a disk was away, or after a new `APP_URL`,** look for files that somebody deleted on the site while the disk could not follow, and delete them. The comparison leaves out what is younger than one day, so do it the next day:
 
-**A new address of the instance (`APP_URL`).** The file on the disk names the address, so that a copy of your instance on another server deletes nothing of the first one. After a change, the disk is only read until you say that it is yours:
+```bash
+docker compose -f compose.production.yaml exec app php artisan storage:compare
+sudo rm /srv/knowii-places/disk2/<a path under "Files without a row at the place disk2">
+```
+
+Only then: after an older database came back, the same list has the files that people added after the dump.
+
+**A new address of the instance (`APP_URL`).** The file on the disk names the address, so that a copy of your instance on another server deletes nothing of the first one. After a change, the disk is only read until you say that it is yours. The list says `only reads`, people open their files, and nobody adds one:
 
 ```bash
 docker compose -f compose.production.yaml exec app php artisan storage:check disk2 --take
@@ -1343,25 +1352,30 @@ First the dump of the database (["Backup"](#backup)), then the files. `test` loo
 test -f /srv/knowii-places/disk2/.knowii-place.json && sudo tar czf knowii-disk2-$(date +%F).tar.gz --exclude=./lost+found -C /srv/knowii-places/disk2 .
 ```
 
+The archive has the files of your members: keep it on another machine, and let only you read it (`sudo chmod 600`).
+
 `php artisan backup:run` leaves this disk out too. After a restore:
 
-| What came back                          | What to do                                                                                                                                                   |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| An older database, and the disk of now  | `storage:places`. When `disk2` is open, nothing. When it is closed because the database does not know its file, `storage:check disk2 --take`                 |
-| A new and empty disk                    | Mount it, unpack the archive of the disk with `sudo tar xzpf <archive> -C /srv/knowii-places/disk2`, make the containers again, then `storage:check disk2`   |
-| An archive without `.knowii-place.json` | The same, with `storage:check disk2 --take`                                                                                                                  |
-| A server with one disk only             | Unpack the archive with its `.knowii-place.json` at `/srv/knowii-places/disk2`. It works, and `app:health` says that the files are on the disk of the server |
+| What came back                          | What to do                                                                                                                                                                                                                                                            |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| An older database, and the disk of now  | `storage:places`. When `disk2` is open, nothing. When the database does not know its mark, `storage:check disk2 --take`. `storage:compare` lists the files that people added after the dump: keep them until you are sure that you stay with this database            |
+| A new and empty disk                    | Take the line of the old disk out of `/etc/fstab`, and do step 2 with the new one. When `findmnt` prints its line, unpack the archive with `sudo tar xzpf <archive> -C /srv/knowii-places/disk2`. Then stop the containers, start them, and run `storage:check disk2` |
+| An archive without `.knowii-place.json` | The same, with `storage:check disk2 --take`                                                                                                                                                                                                                           |
+| A server with one disk only             | Unpack the archive with its `.knowii-place.json` at `/srv/knowii-places/disk2`. It works, and `app:health` says that the files are on the disk of the server                                                                                                          |
 
 #### Without Docker
 
-1. The folder is `storage/places/disk2` in the folder of the application: mount the disk there, and write this path in `/etc/fstab`. `KNOWII_PLACES_DIR` is for Docker only.
+1. Leave out step 1. The folder is `storage/places/disk2` in the folder of the application: mount the disk there, and write this path in `/etc/fstab` and in the commands above, in place of `/srv/knowii-places/disk2`. The option `x-systemd.before=docker.service` goes away. `KNOWII_PLACES_DIR` is for Docker only.
 2. The owner is the user of PHP-FPM, for example `sudo chown www-data:www-data storage/places/disk2`.
 3. After a change of `.env`: `php artisan config:cache`, then start PHP-FPM and the workers of [step 6](#6-run-the-processes) again.
 4. Run the check as the same user: `sudo -u www-data php artisan storage:check disk2`.
+5. PHP sees at once that a disk is there again. You stop and start nothing for `mount` and `umount`.
 
 #### Stop using the disk
 
-Empty `STORAGE_COURSE_FILES` and `STORAGE_FILMS`: new communities use the disk of the server again. Keep the disk and the other settings while `storage:places` shows files or communities at `disk2`. When nothing names it, the list says that its name can go out of `STORAGE_PLACES`.
+1. Empty `STORAGE_COURSE_FILES` and `STORAGE_FILMS`, and make the containers again. New communities use the disk of the server.
+2. The communities of the disk still add their files there, and this version cannot move them. Keep the disk and the other settings while `storage:places` shows files or communities at `disk2`.
+3. When nothing names it, the list says that its name can go out of `STORAGE_PLACES`. Then stop the containers, `sudo umount /srv/knowii-places/disk2`, take its line out of `/etc/fstab`, and start the containers.
 
 ### Run an Artisan command
 
@@ -1387,7 +1401,14 @@ docker run --rm -v <project>_storage:/data:ro -v "$PWD":/backup alpine tar czf /
 
 [Another disk](#another-disk-for-the-files) needs [an archive of its own](#the-backup-of-the-disk).
 
-To restore, start an empty stack, then load the dump with `psql` in the `postgres` service and unpack the archive into the `storage` volume. Keep the snapshots as long as `RETENTION_BACKUPS_*` say.
+To restore, start the database alone with an empty volume (`up -d --wait postgres`), load the dump, unpack the archive into the volume `storage`, then start the rest (`up -d --wait`), which runs the migrations:
+
+```bash
+gunzip -c <dump> | docker compose -f compose.production.yaml exec -T postgres sh -c 'psql --username="$POSTGRES_USER" --dbname="$POSTGRES_DB"'
+docker run --rm -v <project>_storage:/data -v "$PWD":/backup alpine tar xzpf /backup/<archive> -C /data
+```
+
+Keep the snapshots as long as `RETENTION_BACKUPS_*` say.
 
 ### What the image changes compared to the host-based guide
 
