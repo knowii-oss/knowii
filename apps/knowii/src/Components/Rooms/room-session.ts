@@ -106,8 +106,11 @@ const TRIES = 4;
 // How often the door looks if the browser has a network again
 const LOOKS_FOR_NETWORK_MS = SECOND / 4;
 const SAYS_OFFLINE_MS = SECOND / 2;
-// The page says that the rooms do not answer, and that it tries again
+// The page says that the rooms do not answer, and that it tries again: soon in the first minute, then less often
 const NO_ANSWER_MS = 5 * SECOND;
+const NO_ANSWER_LATER_MS = 30 * SECOND;
+// Our server counts the requests of a minute
+const LIMIT_MS = MINUTE;
 // A host who only lost the line is back by then, most of the time. Until then nobody reads that the host left
 const HOST_COMES_BACK_MS = 20 * SECOND;
 // WARNING: aligned with RoomSessions::WITHOUT_HOST_MINUTES
@@ -128,17 +131,24 @@ const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(don
 
 /**
  * When the page asks for the room again, in milliseconds. Null: nothing can change any more
+ *
+ * @param noAnswerFor How long the rooms do not answer, in milliseconds
  */
 export function nextLookIn(
   { step, room, noAnswer }: Pick<RoomSessionState, 'step' | 'room' | 'noAnswer'>,
   times: EventTimes,
   now: number,
+  noAnswerFor = 0,
 ): number | null {
   if (step === 'in') {
     return 30 * SECOND;
   }
+  const isPast = now >= toDate(times.ends_at).getTime() + CLOSES_AFTER_MS;
   if (noAnswer) {
-    return NO_ANSWER_MS;
+    if (isPast && step !== 'joining') {
+      return null;
+    }
+    return noAnswerFor < MINUTE ? NO_ANSWER_MS : NO_ANSWER_LATER_MS;
   }
   if (step !== 'page') {
     return 10 * SECOND;
@@ -151,7 +161,7 @@ export function nextLookIn(
   if (now < opensAt) {
     return Math.min(opensAt - now, HOUR);
   }
-  if (now >= toDate(times.ends_at).getTime() + CLOSES_AFTER_MS) {
+  if (isPast) {
     return null;
   }
   // Each 10 seconds from 10 minutes before the start until it opens, else once a minute
@@ -237,6 +247,9 @@ export class RoomSession extends Watched<RoomSessionState> {
   // The people whose name was asked for: once for each
   readonly #strangers = new Set<string>();
 
+  // Since when the rooms do not answer, and until when our server wants no question, by the clock of the page
+  #noAnswerFrom: number | null = null;
+  #limitedUntil = 0;
   // Who was there before the connection broke
   #people: readonly ConnectedPerson[] = [];
   // When this connection came in, by the clock of the page
@@ -343,7 +356,8 @@ export class RoomSession extends Watched<RoomSessionState> {
     const answer = await knowiiApiClient.communities.events.room.get(...this.#ids);
     if (turn > this.#answered) {
       this.#answered = turn;
-      if (turn >= this.#freshFrom) {
+      // A 429 says nothing about who is there
+      if (turn >= this.#freshFrom && (answer.ok || answer.status !== 429)) {
         this.set({ isFresh: true });
       }
       this.#hears(answer);
@@ -353,6 +367,11 @@ export class RoomSession extends Watched<RoomSessionState> {
   };
 
   #hears(answer: ApiResult<EventRoom>): void {
+    this.#learnsFrom(answer);
+    this.#noAnswerFrom = this.getState().noAnswer ? (this.#noAnswerFrom ?? performance.now()) : null;
+  }
+
+  #learnsFrom(answer: ApiResult<EventRoom>): void {
     if (answer.ok) {
       const { people } = answer.data;
       const { named } = this.getState();
@@ -370,17 +389,35 @@ export class RoomSession extends Watched<RoomSessionState> {
           this.toPage();
         }
       }
-    } else if (answer.status === 404 || answer.status === 403) {
-      // 403: this person is no member any more, for example because their access ended
+    } else if (answer.status === 404 || answer.status === 403 || answer.status === 401) {
+      // 403: this person is no member any more, for example because their access ended. 401: they are signed out, and the words say so
       this.#place = null;
-      this.set({ room: null, isKnown: true, noAnswer: false, outWords: answer.isRule ? answer.message : null });
+      this.set({ room: null, isKnown: true, noAnswer: false, outWords: answer.isRule || answer.status === 401 ? answer.message : null });
       this.#end('out');
       if (this.getState().step === 'door') {
         this.toPage();
         this.set({ back: 'out' });
       }
+    } else if (answer.status === 429) {
+      // Our server answers, and wants to be asked later. What it said before about the media server holds
+      this.#limitedUntil = performance.now() + LIMIT_MS;
+      this.set({ noAnswer: this.getState().room?.people === null });
     } else {
       this.set({ noAnswer: true });
+    }
+  }
+
+  /**
+   * The rooms never answered, and the time of the event is over: no room is open any more, and the page does not say that it tries again
+   */
+  #asksNoMore(): void {
+    const { noAnswer, room, step } = this.getState();
+    if (noAnswer) {
+      this.#noAnswerFrom = null;
+      this.set({ noAnswer: false, room: room && { ...room, open: false } });
+      if (step === 'door') {
+        this.toPage();
+      }
     }
   }
 
@@ -402,12 +439,14 @@ export class RoomSession extends Watched<RoomSessionState> {
     if (this.#times === null) {
       return;
     }
-    const next = nextLookIn(this.getState(), this.#times, Date.now());
+    const now = performance.now();
+    const next = nextLookIn(this.getState(), this.#times, Date.now(), now - (this.#noAnswerFrom ?? now));
     if (next === null) {
+      this.#asksNoMore();
       return;
     }
-    const saysItIn = (this.#saysHostLeftAt ?? 0) - performance.now();
-    const delay = saysItIn > 0 ? Math.min(next, saysItIn) : next;
+    const saysItIn = (this.#saysHostLeftAt ?? 0) - now;
+    const delay = Math.max(saysItIn > 0 ? Math.min(next, saysItIn) : next, this.#limitedUntil - now);
     // Some seconds more for each page: 100 people do not ask at the same moment
     this.#lookTimer = setTimeout(
       () => {

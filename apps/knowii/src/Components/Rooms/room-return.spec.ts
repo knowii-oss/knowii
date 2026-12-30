@@ -1,3 +1,4 @@
+import type { MockInstance } from 'vitest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiMetadataResult, ApiResult, RoomPlace } from '@knowii/common';
 import { knowiiApiClient } from '@knowii/common';
@@ -14,6 +15,7 @@ let api: FalseRoomApi;
 let browser: FalseMediaDevices;
 let session: RoomSession;
 let stop: () => void;
+let onLine: MockInstance<() => boolean>;
 // Both lines on the page at one moment, or a microphone that is heard before the page says that it is on
 let wrong: string[];
 
@@ -42,6 +44,7 @@ beforeEach(async () => {
   vi.spyOn(Math, 'random').mockReturnValue(0);
   api = new FalseRoomApi().install();
   browser = new FalseMediaDevices().install();
+  onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
   api.openRoom();
   await api.comesIn('u2');
   session = new RoomSession(ROOM_IDS, api.makes);
@@ -86,14 +89,16 @@ async function goIn(kinds: readonly ('microphone' | 'camera' | 'screen')[] = ['m
 }
 
 /**
- * The network goes: the connection closes, and nothing gets through
+ * The network goes, and the browser knows it: the connection closes, and nothing gets through
  */
 function loses(): void {
+  onLine.mockReturnValue(false);
   api.isOffline = true;
   api.connection.end('lost');
 }
 
 function isBack(): void {
+  onLine.mockReturnValue(true);
   api.isOffline = false;
   window.dispatchEvent(new Event('online'));
 }
@@ -102,9 +107,9 @@ function isBack(): void {
  * The connection is closed, and nothing gets through for this time
  */
 async function cut(ms: number): Promise<void> {
-  api.isOffline = true;
-  api.connection.end('lost');
+  loses();
   await settle(ms);
+  onLine.mockReturnValue(true);
   api.isOffline = false;
 }
 
@@ -259,6 +264,15 @@ describe('what comes back after a lost connection, by the clock of the wall (#19
     expect(state()).toMatchObject({ step: 'in', isAway: false });
     expect(isHeard()).toBe(true);
     expect(other.getState()).toMatchObject({ status: 'closed', closed: 'elsewhere' });
+  });
+
+  it('ends at once when the person goes on with another device later than that', async () => {
+    await goIn(['microphone']);
+    await settle(10_100);
+    api.connection.end('elsewhere');
+    expect(state()).toMatchObject({ step: 'page', back: 'elsewhere' });
+    await settle(1000);
+    expect(calls.join).not.toHaveBeenCalled();
   });
 
   it('counts a page that stood still from its last sign of life', async () => {
@@ -423,6 +437,62 @@ describe('the tries (#1934)', () => {
     // Each second: some of them wait
     await comesAndGoes(1000, 60);
     expect(inOneMinute()).toBe(8);
+  });
+
+  it('count when they go out, also when the answers get lost', async () => {
+    await goIn(['microphone']);
+    vi.mocked(calls.join).mockResolvedValue(refused(0));
+    api.connection.end('lost');
+    // Each look at the page is a try at once
+    for (let look = 0; look < 20; look += 1) {
+      await settle(1000);
+      document.dispatchEvent(new Event('visibilitychange'));
+    }
+    await settle(20_000);
+    expect(times()).toBe(8);
+    expect(state()).toMatchObject({ step: 'in', isAway: true });
+  });
+
+  it('count nothing while the browser has no network', async () => {
+    await goIn(['microphone']);
+    loses();
+    for (let look = 0; look < 12; look += 1) {
+      await settle(1000);
+      document.dispatchEvent(new Event('visibilitychange'));
+    }
+    expect(times()).toBeGreaterThan(8);
+    isBack();
+    await settle(10);
+    expect(state().isAway).toBe(false);
+  });
+
+  it('never end the session after a 429: the person is back when our server takes a question again', async () => {
+    await goIn(['camera']);
+    const before = vi.mocked(calls.join).getMockImplementation();
+    vi.mocked(calls.join).mockResolvedValue(refused(429));
+    api.connection.end('lost');
+    await settle(50_000);
+    expect(times()).toBe(7);
+    expect(state()).toMatchObject({ step: 'in', isAway: true, back: null });
+    vi.mocked(calls.join).mockImplementation(async (...asked) => (await before?.(...asked)) ?? refused(0));
+    await settle(5000);
+    expect(state()).toMatchObject({ step: 'in', isAway: false });
+  });
+
+  it('do not come in the same moment for everybody, but for the first one', async () => {
+    vi.mocked(Math.random).mockReturnValue(0.9);
+    await goIn(['microphone']);
+    vi.mocked(calls.join).mockResolvedValue(refused(503));
+    api.connection.end('lost');
+    const seen: number[] = [];
+    for (let tenth = 0; tenth <= 160; tenth += 1) {
+      await settle(tenth === 0 ? 0 : 100);
+      if (times() > seen.length) {
+        seen.push(tenth / 10);
+      }
+    }
+    // One of them still comes just before the 15 seconds are over
+    expect(seen).toEqual([0, 1.9, 3.9, 7.9, 13.9]);
   });
 
   it('go on to the end of the minute when our server answers and the media server does not', async () => {

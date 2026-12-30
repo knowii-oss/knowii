@@ -65,8 +65,16 @@ describe('when the page asks for the room again (#1933)', () => {
     expect(nextLookIn({ step: 'page', noAnswer: false, room: roomOf({}) }, TIMES, now)).toBe(delay);
     // The same before the first answer
     expect(nextLookIn({ step: 'page', noAnswer: false, room: null }, TIMES, now)).toBe(delay);
-    // The page says "We try again"
-    expect(nextLookIn({ step: 'page', noAnswer: true, room: roomOf({}) }, TIMES, now)).toBe(5000);
+  });
+
+  it.each(['page', 'door'] as const)('asks each 5 seconds for a minute without an answer, then each 30 seconds: %s', (step) => {
+    const next = (silentFor: number, minutes = 5) =>
+      nextLookIn({ step, noAnswer: true, room: roomOf({ open: true }) }, TIMES, START + minutes * MINUTE, silentFor);
+    expect([next(0), next(59_000), next(MINUTE), next(60 * MINUTE)]).toEqual([5000, 5000, 30_000, 30_000]);
+    // The event lasts an hour. From 2 hours after it no room is open
+    expect([next(0, 179), next(0, 180), next(60 * MINUTE, 180)]).toEqual([5000, null, null]);
+    // A press on "Join" is on its way: its own answer ends it
+    expect(nextLookIn({ step: 'joining', noAnswer: true, room: null }, TIMES, START + 180 * MINUTE)).toBe(5000);
   });
 
   it('asks once a minute while it is open and after its end, and more often at the door and in the room', () => {
@@ -138,6 +146,70 @@ describe('what our server says about the room', () => {
     await session.look();
     await settle(5100);
     expect(state().noAnswer).toBe(false);
+  });
+
+  it('asks less often after a minute without an answer, and soon again the next time', async () => {
+    const asks = async (ms: number) => {
+      vi.mocked(calls.get).mockClear();
+      await settle(ms);
+      return vi.mocked(calls.get).mock.calls.length;
+    };
+    vi.mocked(calls.get).mockResolvedValue(refused(503));
+    await session.look();
+    expect(await asks(MINUTE)).toBe(12);
+    expect(await asks(MINUTE)).toBe(2);
+    vi.mocked(calls.get).mockResolvedValueOnce({ ok: true, message: '', data: api.answer() });
+    await session.look();
+    expect(state().noAnswer).toBe(false);
+    await session.look();
+    expect(await asks(20_000)).toBe(4);
+  });
+
+  it.each(['page', 'door'] as const)('says no more that it tries again 2 hours after the event: %s', async (step) => {
+    if (step === 'door') {
+      session.toDoor();
+      await settle();
+    }
+    vi.mocked(calls.get).mockResolvedValue(refused(503));
+    vi.setSystemTime(START + 179 * MINUTE);
+    await session.look();
+    expect(state()).toMatchObject({ step, noAnswer: true });
+    await settle(2 * MINUTE);
+    expect(state()).toMatchObject({ step: 'page', noAnswer: false, room: { open: false } });
+    vi.mocked(calls.get).mockClear();
+    await settle(60 * MINUTE);
+    expect(calls.get).not.toHaveBeenCalled();
+  });
+
+  it('waits a minute after a 429, and does not say that the rooms do not answer', async () => {
+    api.next.get = [refused(503)];
+    await session.look();
+    api.next.get = [refused(429)];
+    session.toDoor();
+    await settle();
+    expect(state()).toMatchObject({ step: 'door', noAnswer: false, isFresh: false, room: { open: true } });
+    vi.mocked(calls.get).mockClear();
+    await settle(59_000);
+    expect(calls.get).not.toHaveBeenCalled();
+    await settle(2000);
+    expect(calls.get).toHaveBeenCalledOnce();
+    expect(state().isFresh).toBe(true);
+  });
+
+  it('keeps the word of our server about the media server after a 429', async () => {
+    api.isAnswering = false;
+    await session.look();
+    api.next.get = [refused(429)];
+    await session.look();
+    expect(state()).toMatchObject({ noAnswer: true, room: { people: null } });
+  });
+
+  it('ends for a person who is signed out, and says so', async () => {
+    await goIn(['microphone']);
+    vi.mocked(calls.get).mockResolvedValue(refused(401, 'You are signed out.'));
+    await settle(31_000);
+    expect(state()).toMatchObject({ step: 'page', back: 'out', room: null, noAnswer: false, outWords: 'You are signed out.' });
+    expect(browser.live('microphone')).toEqual([]);
   });
 
   it.each([404, 403])('says nothing but the end when the access of this person ended: %s', async (status) => {

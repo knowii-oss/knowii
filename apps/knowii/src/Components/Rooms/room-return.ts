@@ -90,8 +90,8 @@ export class RoomReturn {
   #coming: RoomConnection | null = null;
   #wake: (() => void) | null = null;
   #isWoken = false;
-  // When our server gave a place, by the clock of the page
-  #given: number[] = [];
+  // When the page asked for a place, by its clock. Our server counts the question, also when the answer gets lost
+  #asked: number[] = [];
 
   constructor(world: ReturnWorld) {
     this.#world = world;
@@ -170,9 +170,11 @@ export class RoomReturn {
    */
   async tries(): Promise<void> {
     const away = this.#away;
+    // Many people can lose the media server at the same moment: from the second try on they do not ask in the same moment
+    const spread = Math.random() * SECOND;
     for (let count = 0; away !== null && this.#away === away; count += 1) {
       // What wakes it brings the next try forward, and the ones after it wait as long as before
-      await this.#waits(WAITS_MS[Math.min(count, WAITS_MS.length - 1)] ?? 0);
+      await this.#waits((WAITS_MS[Math.min(count, WAITS_MS.length - 1)] ?? 0) + (count === 1 ? spread : 0));
       if (this.#away === away) {
         await this.#waitsForPlaces(away);
       }
@@ -210,8 +212,8 @@ export class RoomReturn {
    * Nothing brings this one forward, only the end of the time
    */
   async #waitsForPlaces(away: Away): Promise<void> {
-    this.#given = this.#given.filter((at) => performance.now() - at < MINUTE);
-    const oldest = this.#given.at(-MOST_PLACES);
+    this.#asked = this.#asked.filter((at) => performance.now() - at < MINUTE);
+    const oldest = this.#asked.at(-MOST_PLACES);
     const until = oldest === undefined ? 0 : oldest + MINUTE;
     while (this.#away === away && performance.now() < until) {
       await this.#waits(until - performance.now());
@@ -240,9 +242,12 @@ export class RoomReturn {
 
   async #goesIn(away: Away, limit: { isOver: boolean }): Promise<RoomConnection | null> {
     const goesOn = () => this.#away === away && !limit.isOver;
+    if (navigator.onLine) {
+      // Without a network the question does not leave the browser
+      this.#asked.push(performance.now());
+    }
     const place = await knowiiApiClient.communities.events.room.join(...this.#world.ids, { device: this.#world.device, again: true });
     if (place.ok) {
-      this.#given.push(performance.now());
       this.#gets(place.data, away);
     } else if (goesOn()) {
       this.#isRefused(place);
@@ -287,7 +292,7 @@ export class RoomReturn {
       // The room is closed or full, or the sign-in ended: the page of the event says which
       this.#world.isOver('lost');
     }
-    // Else no answer, or one that gets better: the next try
+    // Else no answer, or one that gets better (409, 429, 503): the next try
   }
 
   async #closes(): Promise<void> {
