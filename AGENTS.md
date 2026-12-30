@@ -211,7 +211,7 @@ A label on an issue of the tracker gives its state:
 - Colors, fonts and breakpoints are the Knowii brand tokens defined with
   `@theme` in `apps/knowii/src/styles.css` (same names as store-website:
   `background`, `surface`, `surface-elevated`, `well`, `primary` (text),
-  `muted`, `secondary` (magenta), `secondary-text`, `border`,
+  `muted`, `secondary` (magenta), `secondary-text`, `avatar`, `border`,
   `border-strong`, `overlay`, `success`, `warning`, `danger`). The default
   Tailwind palette is disabled: never use raw hex values or Tailwind palette
   colors.
@@ -222,10 +222,21 @@ A label on an issue of the tracker gives its state:
   `text-primary` for text, `outline-primary` for focus. `text-white` is only
   for text on `secondary` or `danger` fills. Check every screen in both
   themes.
-- Pink text (links, mentions, labels) and a border that marks a state use
+- The accent color says one of five things: the main action, something new,
+  the current or the chosen item, a link in a text, the brand. Never a person,
+  the icon of a title, a bar for the look or a quantity
+  (`accent-color.spec.ts` lists its places). `secondary` is for fills and
+  buttons only. Pink text (links in a text, with an underline, and mentions)
+  and a border or a bar that marks the current or the chosen item use
   `secondary-text`, which passes WCAG AA on every surface of both themes.
-  `secondary` is for fills and buttons only. `contrast.spec.ts` checks the
-  text tokens on their surfaces: a new token value must pass it.
+  `contrast.spec.ts` checks the text tokens on their surfaces: a new token
+  value must pass it.
+- What stands on the page is a `surface`. Only what floats over it (a menu, a
+  toast, a bar that stays in view) is `surface-elevated`, with a border and a
+  shadow. Under the pointer, a row takes `hover:bg-overlay/5` and a card
+  `hover-layer` (`surface-levels.spec.ts`).
+- The icon of a main thing of the product (a community, a program, an event)
+  comes from `Components/product-icons.tsx`.
 - `<Button>` defaults to `type="button"`: set `type="submit"` explicitly. For
   navigation, use `<LinkButton>` (or `buttonClasses()` on a link), never a
   button inside a link.
