@@ -1,8 +1,10 @@
 <?php
 
+use App\Contracts\Search\SearchesCommunity;
 use App\Contracts\Search\SearchesTexts;
 use App\Enums\KnowiiSearchKind;
 use App\Exceptions\BusinessException;
+use App\Models\Community;
 use App\Models\Post;
 use App\Models\Space;
 use App\Models\SpaceGroup;
@@ -99,6 +101,26 @@ test('the server stops a search that takes too long, with the same words for eac
         // Inside a search it is the time that is left, in ms
         ->and(searchTimeOf(fn () => DB::scalar("select setting::int from pg_settings where name = 'statement_timeout'"))[1])->toBeGreaterThan(0)->toBeLessThanOrEqual(2000)
         ->and(DB::scalar("select current_setting('statement_timeout')"))->toBe('0');
+});
+
+test('each list of the members in a search gets the time that is left (#123)', function () {
+    $owner = User::factory()->withUserProfile()->create();
+    $community = Community::factory()->create(['owner_id' => $owner->id]);
+    $statements = [];
+    DB::listen(function ($query) use (&$statements): void {
+        $statements[] = $query->sql;
+    });
+
+    app(SearchesCommunity::class)->search($owner, $community, $owner->name, null, 0);
+
+    // The one small statement that is not a list says which index the search reads
+    $lists = array_values(array_filter($statements, static fn (string $sql): bool => ! str_contains($sql, 'search_builds')));
+    $ofMembers = array_keys(array_filter($lists, static fn (string $sql): bool => str_contains($sql, 'community_role')));
+    // The count, and the names
+    expect($ofMembers)->toHaveCount(2);
+    foreach ($ofMembers as $at) {
+        expect($lists[$at - 1])->toContain("set_config('statement_timeout'");
+    }
 });
 
 test('a search that is stopped leaves no word of its question in the log (#123)', function () {

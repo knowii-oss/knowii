@@ -275,6 +275,7 @@ export default function MembersPage({ community, spaceGroups, members, sort, que
     const source = members;
     setLoadingMore(true);
     setList((current) => (current.source === source ? { ...current, loaded: null, error: null } : current));
+    const pressed = document.activeElement;
     const result = await knowiiApiClient.communities.members.list(
       community.cuid,
       COMMUNITY_MEMBERS_PAGE_SIZE,
@@ -312,6 +313,10 @@ export default function MembersPage({ community, spaceGroups, members, sort, que
     );
     const first = added[0];
     const last = list.items[list.items.length - 1];
+    if (document.activeElement !== pressed) {
+      // The person went to another place while the names loaded
+      return;
+    }
     if (first) {
       // The button may go away with the last page: the reader continues on the first new name
       focusAfterRender(() => linkOf(first.cuid));

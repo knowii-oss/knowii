@@ -260,6 +260,7 @@ function EventCards({ community, space, initialEvents, scope, sectionRef, emptyA
     }
     setLoading(true);
     onStatus(scope, '');
+    const pressed = document.activeElement;
     const result = await knowiiApiClient.communities.events.list(community.cuid, space.cuid, scope, EVENTS_PER_PAGE, nextOffset);
     setLoading(false);
     if (!result.ok) {
@@ -273,7 +274,7 @@ function EventCards({ community, space, initialEvents, scope, sectionRef, emptyA
     setNextOffset(result.data.pagination.nextOffset);
     onStatus(scope, EVENT_WORDS.loaded(added.length));
     const first = added[0];
-    if (first) {
+    if (first && document.activeElement === pressed) {
       // The button may go away with the last page: the reader continues on the first new card
       focusAfterRender(() => linkOf(first.cuid));
     }

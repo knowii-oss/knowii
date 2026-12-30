@@ -8,7 +8,8 @@ export const SEARCH_WORDS = {
   // The name of the link in the header, of the search landmark and of its field
   open: 'Search',
   field: 'Search this community',
-  placeholder: 'Search posts, comments, lessons and members',
+  // Short enough for the field on a phone
+  placeholder: 'Posts, lessons and members',
   submit: 'Search',
   tabs: 'Results by kind',
   all: 'All',

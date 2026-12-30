@@ -120,6 +120,7 @@ function useProgramPages(first: Paginated<UserProgram>) {
       return;
     }
     setLoading(true);
+    const pressed = document.activeElement;
     const result = await knowiiApiClient.users.programs.list(pages.nextOffset);
     setLoading(false);
     if (!result.ok) {
@@ -135,7 +136,7 @@ function useProgramPages(first: Paginated<UserProgram>) {
       status: PROGRAM_WORDS.loaded(added.length),
     });
     const cuid = added[0]?.cuid;
-    if (cuid !== undefined) {
+    if (cuid !== undefined && document.activeElement === pressed) {
       // The button can go with the last page. "Completed" can be closed: its title then gets the focus
       focusAfterRender(() => {
         const row = [...document.querySelectorAll<HTMLElement>('[data-program-row]')].find((one) => one.dataset['programRow'] === cuid);

@@ -130,6 +130,7 @@ export default function InvitationImportsIndexPage(props: InvitationImportPagePr
       return;
     }
     setLoadingMore(true);
+    const pressed = document.activeElement;
     const result = await knowiiApiClient.communities.invitationImports.list(community.cuid, PAGE_SIZE, nextOffset);
     setLoadingMore(false);
     if (!result.ok) {
@@ -141,7 +142,7 @@ export default function InvitationImportsIndexPage(props: InvitationImportPagePr
     setNextOffset(result.data.pagination.nextOffset ?? null);
     setStatus(INVITATION_WORDS.loaded(added.length));
     const first = added[0];
-    if (first) {
+    if (first && document.activeElement === pressed) {
       focusAfterRender(() =>
         Array.from(listRef.current?.querySelectorAll<HTMLElement>('a[data-import]') ?? []).find(
           (link) => link.dataset['import'] === first.cuid,

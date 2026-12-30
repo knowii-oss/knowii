@@ -123,6 +123,7 @@ function MyEventRows({ initialEvents, scope, showCommunity, readerCuid, onStatus
     }
     setLoading(true);
     onStatus(scope, '');
+    const pressed = document.activeElement;
     const result = await knowiiApiClient.users.events.list(scope, EVENTS_PER_PAGE, nextOffset);
     setLoading(false);
     if (!result.ok) {
@@ -136,7 +137,7 @@ function MyEventRows({ initialEvents, scope, showCommunity, readerCuid, onStatus
     setNextOffset(result.data.pagination.nextOffset);
     onStatus(scope, EVENT_WORDS.loaded(added.length));
     const first = added[0];
-    if (first) {
+    if (first && document.activeElement === pressed) {
       // The button may go away with the last page: the reader continues on the first new row
       focusAfterRender(() => linkOf(first.cuid));
     }

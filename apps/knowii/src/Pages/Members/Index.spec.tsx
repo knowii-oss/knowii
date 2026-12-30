@@ -709,6 +709,19 @@ describe('the member directory (#148)', () => {
       expect(loadMoreButton()).toBeNull();
     });
 
+    it('leaves the focus with a person who went to another place while the entries loaded', async () => {
+      let answer: (value: ReturnType<typeof answerOf>) => void = () => undefined;
+      vi.spyOn(knowiiApiClient.communities.members, 'list').mockReturnValue(new Promise((done) => (answer = done)));
+      renderPage({ nextOffset: 20, totalCount: 6 });
+      await userEvent.click(loadMoreButton() as HTMLElement);
+
+      await userEvent.click(field());
+      await act(async () => answer(answerOf(next, null, 6)));
+
+      expect(names()).toContain('Niels Bohr');
+      expect(field()).toHaveFocus();
+    });
+
     it('asks for the text that the list shows, not for a text that waits in the field', async () => {
       const call = vi.spyOn(knowiiApiClient.communities.members, 'list').mockResolvedValue(answerOf([], null, 4));
       renderPage({ nextOffset: 20, totalCount: 25 });
