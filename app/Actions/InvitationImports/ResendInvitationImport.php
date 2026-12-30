@@ -68,7 +68,9 @@ class ResendInvitationImport implements ResendsInvitationImports
             }
             // `for no key update`, as the confirm: they come one after the other. An insert that refers to the community does not wait. It
             // asks the plan nothing (#1910): each row has its invitation already, and the acceptance asks
-            Community::query()->whereKey($community->id)->lock('for no key update')->firstOrFail(['id']);
+            // The right and the rank are read again on this row: a change of a role or a transfer can come first
+            $now = Community::query()->whereKey($community->id)->lock('for no key update')->firstOrFail();
+            Gate::forUser($user)->authorize('addCommunityMember', $now);
             InvitationMailCaps::lock($user, $community);
             if ($notJoined) {
                 if ($locked->resent_at !== null) {
@@ -92,14 +94,14 @@ class ResendInvitationImport implements ResendsInvitationImports
                 throw new BusinessException('No row to send');
             }
             foreach ($rows as $row) {
-                if ($row->role === null || ! CommunityRoles::canGrant($user, $community, $row->role)) {
+                if ($row->role === null || ! CommunityRoles::canGrant($user, $now, $row->role)) {
                     throw new AuthorizationException('You cannot give the role of every row');
                 }
             }
 
             InvitationImportMailChecks::assertCanSend($user, $community, count($rows));
 
-            $now = CarbonImmutable::now();
+            $queuedAt = CarbonImmutable::now();
             // The rows are locked: the next `queued_count` of each is its value plus one
             $ids = [];
             foreach ($rows as $row) {
@@ -107,15 +109,15 @@ class ResendInvitationImport implements ResendsInvitationImports
             }
             InvitationImportRow::query()->whereIn('id', array_keys($ids))->update([
                 'outcome' => KnowiiInvitationImportOutcome::Queued->value,
-                'queued_at' => $now,
+                'queued_at' => $queuedAt,
                 'queued_count' => DB::raw('queued_count + 1'),
-                'updated_at' => $now,
+                'updated_at' => $queuedAt,
             ]);
             InvitationMailCaps::record($user, $community, count($ids));
             $locked->forceFill([
                 'state' => KnowiiInvitationImportState::Sending,
                 'finished_at' => null,
-                ...($notJoined ? ['resent_at' => $now] : []),
+                ...($notJoined ? ['resent_at' => $queuedAt] : []),
             ])->save();
 
             return $ids;

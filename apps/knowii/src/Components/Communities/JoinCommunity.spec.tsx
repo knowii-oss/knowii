@@ -116,6 +116,15 @@ describe('JoinCommunity (#1486)', () => {
     expect(screen.queryByText(JOIN_NOTE)).toBeNull();
   });
 
+  it('keeps a name that goes from right to left apart from the sentence of a full community (#1910)', () => {
+    page.user = { cuid: 'u9' };
+    renderJoin({ community: community({ name: 'חורש', is_full: true }) });
+
+    expect(screen.getByText(/is full at the moment/).textContent).toBe(
+      '\u2068חורש\u2069 is full at the moment. You can join when there is a place.',
+    );
+  });
+
   it('the last place went while the page was open: the sentence stands in the place of the button, with the focus (#1910)', async () => {
     page.user = { cuid: 'u9' };
     vi.spyOn(knowiiApiClient.communities.members, 'join').mockResolvedValue({
