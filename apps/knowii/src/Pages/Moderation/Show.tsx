@@ -71,7 +71,7 @@ export default function ModerationShowPage({ community, spaceGroups, moderationC
 
   return (
     <AppLayout
-      browserPageTitle={`${title} - ${community.name}`}
+      browserPageTitle={`${title}, ${date(moderationCase.created_at)} - ${community.name}`}
       breadcrumbItems={breadcrumbItems}
       breadcrumbHome={breadcrumbHome()}
       titleInContent

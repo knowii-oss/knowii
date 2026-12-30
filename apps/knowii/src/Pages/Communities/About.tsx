@@ -28,7 +28,7 @@ import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { GettingStartedSection } from '@/Components/Communities/GettingStartedSection';
 import LeaveCommunityButton from '@/Components/Communities/LeaveCommunityButton';
 import { YourAccess } from '@/Components/Communities/AccessReasons';
-import { ACCESS_ONCE, comeBackSentence, LEAVE_GROUP_CONVERSATIONS } from '@/Components/Communities/membership-texts';
+import { ACCESS_ONCE, comeBackSentence, LEAVE_GROUP_CONVERSATIONS, TEAM_SECTION_ID } from '@/Components/Communities/membership-texts';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 import type { BreadcrumbItem } from '@/Components/ui';
 import { Avatar, buttonClasses, Card, CardBody, CardHeader, cn, PageHeading, RelativeTime } from '@/Components/ui';
@@ -186,10 +186,10 @@ export default function CommunityAboutPage(props: Props) {
 
           <div className={cn('grid gap-6', !isPersonal && '@3xl:grid-cols-2')}>
             {!isPersonal && (
-              <Card as="section" aria-labelledby="team-title">
-                <CardHeader title={<span id="team-title">Team</span>} icon={<FaUsers aria-hidden="true" />} />
+              <Card as="section" aria-labelledby={TEAM_SECTION_ID}>
+                <CardHeader title={<span id={TEAM_SECTION_ID}>Team</span>} icon={<FaUsers aria-hidden="true" />} />
                 <CardBody>
-                  <ul className="flex flex-col divide-y divide-border" aria-labelledby="team-title">
+                  <ul className="flex flex-col divide-y divide-border" aria-labelledby={TEAM_SECTION_ID}>
                     {team.map((member) => (
                       <li key={member.cuid} className="flex items-center gap-3 py-3">
                         <Avatar name={member.name} imageUrl={member.avatar_url} size="sm" />

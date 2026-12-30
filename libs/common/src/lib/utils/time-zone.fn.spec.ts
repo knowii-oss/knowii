@@ -4,6 +4,7 @@ import {
   currentTimeZoneName,
   formatEventRange,
   formatEventSoon,
+  formatEventDay,
   formatEventStart,
   formatFullDateTime,
   instantToZonedDateTime,
@@ -130,6 +131,14 @@ describe('the time zones (#1476)', () => {
     expect(formatEventStart(date, 'Asia/Singapore', now)).toBe(`${weekday('Asia/Singapore')} 19 Nov, 00:00 ${zoneName('Asia/Singapore')}`);
     expect(weekday('Asia/Singapore')).not.toBe(weekday('Europe/Brussels'));
     expect(formatEventStart(date, 'Europe/Brussels', now)).toMatch(/Central European/);
+  });
+
+  it('writes the day alone, in the zone, with the year when it is not the current one (#1580)', () => {
+    const now = new Date('2026-11-10T09:00:00Z');
+
+    expect(formatEventDay(new Date('2026-11-18T01:00:00Z'), 'Europe/Brussels', now)).toBe('Wed 18 Nov');
+    expect(formatEventDay('2026-11-18T01:00:00Z', 'America/New_York', now)).toBe('Tue 17 Nov');
+    expect(formatEventDay(new Date('2027-01-14T22:00:00Z'), 'Europe/Brussels', now)).toBe('Thu 14 Jan 2027');
   });
 
   it('writes the year in the short line when it is not the current year, like the long form (#1514)', () => {

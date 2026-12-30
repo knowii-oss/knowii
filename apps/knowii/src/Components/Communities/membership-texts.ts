@@ -76,3 +76,8 @@ export function comeBackSentence(joinPolicy: CommunityJoinPolicy | undefined): s
   }
   return null;
 }
+
+/**
+ * The id of the part "Team" of the page "About": the page Help leads there (`tests/Fixtures/help-links.json`)
+ */
+export const TEAM_SECTION_ID = 'team-title';

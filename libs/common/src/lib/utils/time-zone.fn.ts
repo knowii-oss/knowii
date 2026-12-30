@@ -302,6 +302,14 @@ export function formatEventSoon(value: DateInput, zone: string | null | undefine
 }
 
 /**
+ * The day of `formatEventStart` alone: "Tue 18 Nov", or "Thu 14 Jan 2027" in another year. For the title of a tab, which has
+ * little room (#1580)
+ */
+export function formatEventDay(value: DateInput, zone: string | null | undefined, now: Date = new Date()): string {
+  return formatEventStart(value, zone, now).split(',')[0] ?? '';
+}
+
+/**
  * A date and an hour in full, in the zone of the account when there is one (else in the zone of the browser), with the name
  * of the zone: "Nov 15, 2026, 10:00:00 AM CET"
  */

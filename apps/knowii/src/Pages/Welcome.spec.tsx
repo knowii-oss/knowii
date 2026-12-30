@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import WelcomePage from './Welcome';
 
-const page = vi.hoisted(() => ({ props: { auth: { user: null as { cuid: string } | null } } }));
+const page = vi.hoisted(() => ({
+  props: { auth: { user: null as { cuid: string; email_verified_at?: string | null } | null }, jetstream: { hasEmailVerification: true } },
+}));
 
 vi.mock('@inertiajs/react', () => ({
   Head: ({ title }: { title: string }) => <title>{title}</title>,
@@ -58,6 +60,16 @@ describe('The home page (#1574)', () => {
     expect(screen.getByRole('link', { name: 'Go to your communities' })).toHaveAttribute('href', '/dashboard');
     expect(screen.queryByRole('link', { name: 'Sign up' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Sign in' })).not.toBeInTheDocument();
+  });
+
+  it('a person who did not verify their address: the check of the address, the one page that opens for them (#1580)', () => {
+    page.props.auth.user = { cuid: 'u1', email_verified_at: null };
+    render(<WelcomePage canLogin={true} canRegister={true} />);
+
+    const main = within(screen.getByRole('main'));
+    expect(main.getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+      ['Verify your email address', '/verification.notice'],
+    ]);
   });
 
   it('registration closed: no "Sign up", one line, and "Sign in"', () => {

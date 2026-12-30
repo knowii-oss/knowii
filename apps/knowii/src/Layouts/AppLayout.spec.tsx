@@ -205,7 +205,7 @@ describe('the way home (#1580)', () => {
     // The word on a phone, with a target of 44 px
     expect(within(home).getByText('Home')).toHaveClass('md:hidden');
     expect(home).toHaveClass('max-md:min-h-11', 'max-md:min-w-11');
-    // With large text, the word shows whole or not at all, and the controls stay whole and in one row
+    // With large text, the word shows whole or not at all, and it makes room for the controls first
     expect(within(home).getByText('Home').parentElement).toHaveClass('max-md:h-7', 'max-md:flex-wrap', 'max-md:overflow-hidden');
     expect(screen.queryByRole('link', { name: 'Knowii home page' })).toBeNull();
   });

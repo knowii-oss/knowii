@@ -80,7 +80,7 @@ export default function DeleteUserForm({ deletion }: Props) {
     setConfirmingUserDeletion(true);
   };
 
-  // The answer of a deletion that worked is a full load of the home page of the site, and no other callback of the visit runs then
+  // The answer of a deletion that worked is a full load of the home page of the site, and `onSuccess` does not run then
   const isDeleting = useRef(false);
   const accountCuid = account?.cuid;
   useEffect(

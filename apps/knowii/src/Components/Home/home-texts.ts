@@ -25,6 +25,8 @@ export const HOME_SIGN_IN = 'Sign in';
  * In place of both, for a signed-in person
  */
 export const HOME_MEMBER_LINK = 'Go to your communities';
+// A person who did not verify their address: nothing else opens for them (#1580)
+export const HOME_UNVERIFIED_LINK = 'Verify your email address';
 
 /**
  * In place of "Sign up", when the instance does not take new accounts

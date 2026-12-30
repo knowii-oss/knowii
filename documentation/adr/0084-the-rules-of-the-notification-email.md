@@ -72,7 +72,7 @@ This record holds these rules, the settings, the page after a stop and the email
 
 28. The page has the same answer for every account. Its state comes from the signed address only, never from the choices of the account or from its existence. The link of an email shows the button that stops. The POST of the page answers with the address of the next state (`next`, JSON), a signed address with the result and its moment.
 29. The address of a result shows "stopped" or "undone" for 24 hours after its moment. Later it shows the button that stops again. A late undo answers 410. The undo of the page names the moment of its stop. "Undone" says that the emails can still be off, by another stop or by the settings, and sends the reader to the settings: the page does not say whether a group is on.
-30. One thing depends on the session. After a stop, the page learns whether the reader is signed in to the account of the link, with a verified address (`ownAccount`), and only then the community of the email. This reader gets the pause and the stop of the community, through the API of points 22 and 26. The page does not name the community. Every other reader gets the page of a visitor: "Undo" and "Email settings", which asks for a sign-in.
+30. One thing depends on the session. After a stop, the page learns whether the reader is signed in to the account of the link, with a verified address (`ownAccount`), and only then the community of the email. This reader gets the pause and the stop of the community, through the API of points 22 and 26. The page does not name the community. Every other reader gets the page of a visitor: "Undo" and "Notification settings", which asks for a sign-in.
 
 ### The settings on the screen
 

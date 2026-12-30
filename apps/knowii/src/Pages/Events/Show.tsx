@@ -15,6 +15,7 @@ import {
   COMMUNITY_URL,
   EVENT_EDIT_URL,
   EVENT_URL,
+  formatEventDay,
   SPACE_TYPE_LABELS,
   SPACE_URL,
   useAppData,
@@ -270,7 +271,7 @@ export default function EventPage({
 
   return (
     <AppLayout
-      browserPageTitle={`${event.title} - ${space.name} - ${community.name}`}
+      browserPageTitle={`${event.title}, ${formatEventDay(event.starts_at, user?.time_zone)} - ${space.name} - ${community.name}`}
       breadcrumbItems={breadcrumbItems}
       breadcrumbHome={breadcrumbHome()}
       titleInContent

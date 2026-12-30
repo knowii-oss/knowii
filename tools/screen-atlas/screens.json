@@ -57,7 +57,7 @@
       "state": "full",
       "name": "Help",
       "path": "/help",
-      "roles": ["visitor", "member", "owner"],
+      "roles": ["visitor", "new-member", "member", "owner"],
       "component": "Pages/Help.tsx"
     },
     {

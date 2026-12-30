@@ -8,7 +8,7 @@ import type {
   SpaceEvent,
   NavigationSpaceGroup,
 } from '@knowii/common';
-import { COMMUNITY_URL, EVENT_URL, SPACE_TYPE_LABELS, SPACE_URL, useTypedPage } from '@knowii/common';
+import { COMMUNITY_URL, EVENT_URL, formatEventDay, SPACE_TYPE_LABELS, SPACE_URL, useTypedPage } from '@knowii/common';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
@@ -76,7 +76,7 @@ export default function EventFormPage({
 
   return (
     <AppLayout
-      browserPageTitle={`${event ? `${title}: ${event.title}` : title} - ${space.name} - ${community.name}`}
+      browserPageTitle={`${event ? `${title}: ${event.title}, ${formatEventDay(event.starts_at, user?.time_zone)}` : title} - ${space.name} - ${community.name}`}
       breadcrumbItems={breadcrumbItems}
       breadcrumbHome={breadcrumbHome()}
       titleInContent

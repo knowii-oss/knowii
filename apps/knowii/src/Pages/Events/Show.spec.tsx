@@ -33,6 +33,7 @@ const shared = vi.hoisted(() => ({
   // The report dialog of the community page (#1394): who can report is a rule of its provider, tested in ReportDialog.spec.tsx
   canReport: vi.fn(() => false),
   report: vi.fn(),
+  tab: '',
 }));
 
 vi.mock('@inertiajs/react', () => ({
@@ -59,13 +60,16 @@ vi.mock('@/Layouts/AppLayout', async () => {
   const { VisitorProvider } = await import('@/Components/Reader/Reader');
   const { AccountTimeZoneProvider } = await import('@/Components/ui');
   return {
-    default: ({ children }: { children: React.ReactNode }) => (
-      <VisitorProvider value={shared.user === null}>
-        <AccountTimeZoneProvider value={shared.user?.time_zone ?? null}>
-          <main>{children}</main>
-        </AccountTimeZoneProvider>
-      </VisitorProvider>
-    ),
+    default: ({ children, browserPageTitle }: { children: React.ReactNode; browserPageTitle: string }) => {
+      shared.tab = browserPageTitle;
+      return (
+        <VisitorProvider value={shared.user === null}>
+          <AccountTimeZoneProvider value={shared.user?.time_zone ?? null}>
+            <main>{children}</main>
+          </AccountTimeZoneProvider>
+        </VisitorProvider>
+      );
+    },
   };
 });
 vi.mock('@/Components/Spaces/CommunityShell', async () => {
@@ -188,6 +192,17 @@ describe('the page of an event (#1514, design 6.2)', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+  });
+
+  it('has its day in the tab, in the zone of the reader: two weeks of one meeting have two titles (#1580)', () => {
+    const tab = (starts: string, zone: string) => {
+      renderPage(withBody({ starts_at: starts }), { zone }).unmount();
+      return shared.tab;
+    };
+
+    expect(tab('2026-11-18T01:00:00.000000Z', 'Europe/Brussels')).toMatch(/^Weekly review, Wed 18 Nov - .+ - .+$/);
+    expect(tab('2026-11-25T01:00:00.000000Z', 'Europe/Brussels')).toMatch(/^Weekly review, Wed 25 Nov - /);
+    expect(tab('2026-11-18T01:00:00.000000Z', 'America/New_York')).toMatch(/^Weekly review, Tue 17 Nov - /);
   });
 
   describe('the live room of the event (#1933)', () => {
