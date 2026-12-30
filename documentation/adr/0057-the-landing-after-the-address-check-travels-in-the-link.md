@@ -71,7 +71,7 @@ The destination (the "landing") travels inside the link that the person opens. T
     2. An open community with a public page: the public page or the public space page, with "Join".
     3. A community by invitation with a public page: the public page, without "Join".
     4. A members-only space of a community with a public page: the public page of the community.
-    5. A community without a public page: the page without access (403), with "Join" when the community is open, and the words about an invitation when it is not.
+    5. A community without a public page: the page without access (403), with "Join" when the community is public and open ([ADR 0044](0044-public-spaces-for-visitors.md), "Who can join", point 7), and the words about an invitation when it is not.
     6. A community that was deleted, or whose slug changed: the dashboard.
 18. A join on request does not exist. When it comes, its action shows on the same public page, and this decision needs no change.
 

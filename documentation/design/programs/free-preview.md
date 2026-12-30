@@ -442,12 +442,12 @@ A community with a public page gets the same page for this address, in the place
 
 ### 13.4 The code and the API
 
-1. `NoAccessException` gets the kind `program`, and builds the shape of 13.3, point 2, from an empty list, only when `join_policy` is `open` and the community is shared. For each other community the kind is `community`, the page without access of today.
+1. `NoAccessException` gets the kind `program`, and builds the shape of 13.3, point 2, from an empty list, only when `join_policy` is `open` and the community is shared. For each other community the kind is `community`, the page without access of today. Since 2026-12-30 (#1910), the other addresses of a community that is public and open have a door with the same four fields (the kind `open`, [ADR 0044](../../adr/0044-public-spaces-for-visitors.md), "Who can join", point 7).
 2. `Landing` gets a second list beside `ROUTES`: `JOIN_ROUTES`, with `programs.show`. The link of a sign-up and of an address check keeps such an address, and the target is the address itself when the person is a member or the community is open and shared, else the home rule of today. A sign-in link in another browser keeps it for a member only, as each landing. `LandingTest` goes on comparing `ROUTES` with the group `auth.optional`.
 3. `Landing::afterJoin` accepts a `from` of `JOIN_ROUTES`: the program when the new member passes `ProgramPolicy::view`, else the landing space, else the home.
 4. The sign-in page and the sign-up page show the line "Sign in, or create an account, to open this program." when the waiting address has the form of `programs.show`. It is the same line for every community and every program, also for one that does not exist.
 5. After the join, `JoinCommunity.tsx` decides the message: when the page has the kind `program` and `metadata.landing` is another address than the open one, it adds "We did not find the program of this link."
-6. Only `programs.show` changes. The catalog, the editor and "Continue" keep the page without access of today for a person outside.
+6. Only `programs.show` has these words. The catalog, the editor and "Continue" keep the page without access for a person outside: the door of point 1 in a community that is public and open.
 7. **The API does not change its answers before the join**: `GET /programs/{program}` is the same 404 for each program for a person who is not a member, and the membership is read before the program. `POST .../membership` with `from` returns the program as `metadata.landing`, and the text of `from` names the address of a program too.
 
 ### 13.5 The tests

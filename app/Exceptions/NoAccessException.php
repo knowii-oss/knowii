@@ -2,6 +2,7 @@
 
 namespace App\Exceptions;
 
+use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiNoAccessKind;
 use App\Models\Community;
 use App\Support\PublicCommunity;
@@ -20,10 +21,12 @@ use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
  * sends only the public shape of the community, as the public page does. Else the props hold nothing of the community.
  * Never the name of the space, the post, the page, the resource or a member.
  *
- * The address of a program (`programs.show`, #1883, ADR 0044, "Who can join", point 7) is a way in to an open community, also
- * without a public page: the page then gets the four fields that "Join" needs, and nothing else. The caller reads no program
- * before: a published program, a draft and an unknown one give the same page. A community that is not open answers as for its
- * other pages.
+ * A community that is public and open has a door at each of its addresses (#1910, ADR 0044, "Who can join", point 7), also without a
+ * public page: the page then gets the four fields that "Join" needs, and nothing else. It is the same page for every address, so it
+ * does not say whether there is something at this one.
+ *
+ * The address of a program (`programs.show`, #1883) is a way in to every open community, also to a private one, with the same four
+ * fields and its own words. The caller reads no program before: a published program, a draft and an unknown one give the same page.
  */
 final class NoAccessException extends AccessDeniedHttpException
 {
@@ -36,9 +39,11 @@ final class NoAccessException extends AccessDeniedHttpException
     {
         JsonResource::withoutWrapping();
 
+        $door = $this->door();
+
         // WARNING: The props passed here must remain aligned with NoAccessPageProps (community.schema.ts)
-        return Jetstream::inertia()->render($request, 'Communities/NoAccess', $this->offersJoin() ? [
-            'kind' => KnowiiNoAccessKind::Program->value,
+        return Jetstream::inertia()->render($request, 'Communities/NoAccess', $door !== null ? [
+            'kind' => $door->value,
             'community' => $this->joinShape(),
         ] : [
             'kind' => ($this->kind === KnowiiNoAccessKind::Program ? KnowiiNoAccessKind::Community : $this->kind)->value,
@@ -47,17 +52,23 @@ final class NoAccessException extends AccessDeniedHttpException
     }
 
     /**
-     * Whether the page is the way in of a link to a program: the community is shared and open
+     * The way in that the page offers, or null. The form of the address decides, and never what is there: a link to a program of an open
+     * community, or any address of a community that is public too. A private community without a public page stays without a name
      */
-    private function offersJoin(): bool
+    private function door(): ?KnowiiNoAccessKind
     {
-        return $this->kind === KnowiiNoAccessKind::Program && $this->community->isOpen();
+        return match (true) {
+            ! $this->community->isOpen() => null,
+            $this->kind === KnowiiNoAccessKind::Program => KnowiiNoAccessKind::Program,
+            $this->community->visibility === KnowiiCommunityVisibility::Public => KnowiiNoAccessKind::Open,
+            default => null,
+        };
     }
 
     /**
-     * What a person who is not a member reads of an open community on the way in of a link to a program. The list is built from
-     * nothing: a new field of the community is never in it by itself. No description, no picture, no count and no team: the
-     * managers of a community without a public page wrote them for its members
+     * What a person who is not a member reads of an open community at its door. The list is built from nothing: a new field of the
+     * community is never in it by itself. No description, no picture, no count and no team: the managers of a community without a
+     * public page wrote them for its members
      *
      * @return array{cuid: string, name: string, slug: string, join_policy: string}
      */

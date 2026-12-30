@@ -13,3 +13,8 @@ beforeEach(function () {
 test('a reader who cannot read a space gets the answer of a space or an item that does not exist, before any item is read', function (string $reader, string $kind) {
     hiddenReaderGetsTheAnswerOfMissing($reader, $kind);
 })->with(HIDDEN_READER_GROUPS['visitors'])->with(HIDDEN_KIND_NAMES);
+
+test('the same in a public community that everybody with an account can join, whose page without access offers "Join" (#1910)', function (string $reader, string $kind) {
+    $this->c['community']->forceFill(['visibility' => 'public', 'join_policy' => 'open'])->save();
+    hiddenReaderGetsTheAnswerOfMissing($reader, $kind);
+})->with(HIDDEN_READER_GROUPS['visitors'])->with(HIDDEN_KIND_NAMES);

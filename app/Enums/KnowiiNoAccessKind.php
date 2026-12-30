@@ -14,6 +14,8 @@ enum KnowiiNoAccessKind: string
     case Space = 'space';
     /** A page of the community itself: its home, its details page, the page of a member */
     case Community = 'community';
+    /** Any address of a public and open community (#1910): the page names the community and offers "Join", the same for each address */
+    case Open = 'open';
     /** The address of a program of an open community (#1883): the page names the community and offers "Join" */
     case Program = 'program';
 }
