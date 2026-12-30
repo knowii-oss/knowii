@@ -23,27 +23,31 @@ const NEXT_STEP_TARGET = 'touch-target';
  *
  * "Join" is a POST to the page (`invite-links.join`) with the cuid of the community of the page: when another tab opened a
  * newer link, the server refuses and the page shows the newer link with the reason. A refusal comes back in the errors
- * of the page.
+ * of the page: the one of a full community has a key of its own.
  */
 export default function InviteLinkPage({ community, state, is_full: full }: InviteLinkPageProps) {
   const isFull = full === true;
   const { props } = useTypedPage();
   const isVisitor = !props.auth.user;
-  // The refusal of the last "Join" (InviteLinkController::ERROR_KEY)
-  const joinError: unknown = props.errors?.join;
-  const error = typeof joinError === 'string' ? joinError : null;
+  // The refusal of the last "Join" (InviteLinkController::ERROR_KEY, and FULL_KEY for a community without a free place)
+  const refusalOf = (key: string): string | null => {
+    const words: unknown = props.errors?.[key];
+    return typeof words === 'string' ? words : null;
+  };
+  const refusedAsFull = refusalOf('full');
+  // The sentence in the place of "Join" says already that the community is full. Another refusal (a newer link in another tab) has its own alert
+  const error = refusalOf('join') ?? (isFull ? null : refusedAsFull);
   const [busy, setBusy] = useState(false);
   // A click that is in flight: a second click or Enter does nothing
   const running = useRef(false);
-  // The last place went while this page was open: the button that had the focus is gone, and the sentence in its place says why
+  // The last place went while this page was open: the button that had the focus is gone, and the sentence in its place gets it
   const fullSentence = useRef<HTMLParagraphElement>(null);
-  // Another refusal (a newer link in another tab) stays an alert of its own, also beside that sentence
-  const isRefusedAsFull = isFull && community !== null && error === fullInWords(community.name, true);
+  const lostItsButton = isFull && (error !== null || refusedAsFull !== null);
   useEffect(() => {
-    if (isRefusedAsFull) {
+    if (lostItsButton && document.activeElement === document.body) {
       fullSentence.current?.focus();
     }
-  }, [isRefusedAsFull]);
+  }, [lostItsButton]);
 
   if (state === 'unusable' || community === null) {
     return (
@@ -111,7 +115,7 @@ export default function InviteLinkPage({ community, state, is_full: full }: Invi
           </p>
         )}
 
-        {isFull && error !== null && !isRefusedAsFull && (
+        {isFull && error !== null && (
           <p role="alert" className="text-sm text-danger-text">
             {error}
           </p>

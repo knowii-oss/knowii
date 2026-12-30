@@ -6,6 +6,7 @@ use App\Contracts\InviteLinks\JoinsCommunitiesThroughInviteLinks;
 use App\Enums\KnowiiInviteLinkJoinState;
 use App\Exceptions\BusinessException;
 use App\Exceptions\InviteLinkUnusableException;
+use App\Exceptions\PlanRefusalException;
 use App\Models\InviteLink;
 use App\Models\User;
 use App\Support\AccessReasonFor;
@@ -36,9 +37,15 @@ class InviteLinkController extends Controller
     public const string SESSION_KEY = 'invite_link.token_hash';
 
     /**
-     * The key of the error of a join on the page
+     * The key of the error of a join on the page. WARNING: aligned with InviteLinkPage (Pages/InviteLinks/Show.tsx)
      */
     public const string ERROR_KEY = 'join';
+
+    /**
+     * The key of the error of a join when the community has no free place (#1910): the page says it in the place of "Join", and not a
+     * second time as an error. WARNING: aligned with InviteLinkPage (Pages/InviteLinks/Show.tsx)
+     */
+    public const string FULL_KEY = 'full';
 
     public function open(Request $request, string $inviteLinkToken): RedirectResponse
     {
@@ -109,6 +116,8 @@ class InviteLinkController extends Controller
             $joined = app(JoinsCommunitiesThroughInviteLinks::class)->joinWithTokenHash($user, $tokenHash);
         } catch (InviteLinkUnusableException) {
             return self::refused(InviteLinkTexts::UNUSABLE);
+        } catch (PlanRefusalException $e) {
+            return self::refused($e->getMessage(), self::FULL_KEY);
         } catch (BusinessException $e) {
             return self::refused($e->getMessage());
         }
@@ -146,8 +155,8 @@ class InviteLinkController extends Controller
         return $redirect->to($redirectTo);
     }
 
-    private static function refused(string $message): RedirectResponse
+    private static function refused(string $message, string $key = self::ERROR_KEY): RedirectResponse
     {
-        return redirect()->route('invite-links.show')->withErrors([self::ERROR_KEY => $message]);
+        return redirect()->route('invite-links.show')->withErrors([$key => $message]);
     }
 }

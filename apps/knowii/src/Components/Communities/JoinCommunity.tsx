@@ -61,22 +61,21 @@ function joinToast(communityName: string, hidden: boolean, programNotFound: bool
  * when the member now reads it, else the page after the join opens (#1398), and the focus goes to that page: the button
  * is not there anymore.
  *
- * When the plan of the community has no free place any more, the sentence of the server takes the place of the button (#1910): another
- * press would not help.
+ * When the plan of the community has no free place any more (#1910), `onFull` gets the sentence of the server.
  *
  * The button stays enabled while it works (aria-busy and a guard): a disabled button loses the keyboard focus.
  */
-function JoinButton({ community, label, focusAfterJoin, fromProgramLink = false }: JoinCommunityProps) {
+function JoinButton({
+  community,
+  label,
+  focusAfterJoin,
+  fromProgramLink = false,
+  onFull,
+}: JoinCommunityProps & { onFull: (words: string) => void }) {
   const { showToast } = useAppData();
   const id = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // The last place went while the page was open (#1910): the sentence stands in the place of the button, which had the focus
-  const [full, setFull] = useState<string | null>(null);
-  const fullSentence = useRef<HTMLParagraphElement>(null);
-  useEffect(() => {
-    fullSentence.current?.focus();
-  }, [full]);
   // The state of a click that is in flight: a second click or Enter does nothing
   const running = useRef(false);
   const noteId = `${id}-note`;
@@ -97,7 +96,7 @@ function JoinButton({ community, label, focusAfterJoin, fromProgramLink = false 
     setBusy(false);
     // The answer of a join can get lost: the next press learns that the person is a member, and goes on as after a join (#1883)
     if (!result.ok && !('landing' in result)) {
-      (result.isOfPlan ? setFull : setError)(result.message);
+      (result.isOfPlan ? onFull : setError)(result.message);
       return;
     }
     const { landing, hidden_from_member_list: hidden } = result.ok
@@ -129,14 +128,6 @@ function JoinButton({ community, label, focusAfterJoin, fromProgramLink = false 
     });
   };
 
-  if (full !== null) {
-    return (
-      <p ref={fullSentence} tabIndex={-1} className={FULL_SENTENCE}>
-        {full}
-      </p>
-    );
-  }
-
   return (
     <div className={cn('flex max-w-full flex-col items-start gap-2', fromProgramLink && 'max-sm:w-full')}>
       <Button
@@ -167,12 +158,22 @@ function JoinButton({ community, label, focusAfterJoin, fromProgramLink = false 
  * invitation, both read that it is by invitation, with no button: an account does not let them in (#1578), and a member
  * signs in with the "Sign in" of the top bar (#1594). Shows nothing for a member.
  *
- * A community without a free place (#1910) says so in the place of the buttons, so nobody makes an account for nothing.
+ * A community without a free place (#1910) says so in the place of the buttons, so nobody makes an account for nothing. When the last
+ * place goes while the page is open, the sentence of the refused join stands in the place of "Join", with its focus, and the page loads
+ * again: another way in and the text around then say the same.
  *
  * A person whom a manager removed also sees "Join"; the server refuses the join, and its message shows under the button.
  */
 export function JoinCommunity({ community, label, focusAfterJoin, fromProgramLink }: JoinCommunityProps) {
   const user = useTypedPage().props.auth.user;
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const fullSentence = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    // The button that had the focus is gone. A person who writes somewhere else by now stays there
+    if (refusal !== null && document.activeElement === document.body) {
+      fullSentence.current?.focus();
+    }
+  }, [refusal]);
 
   if ('is_member' in community && community.is_member === true) {
     return null;
@@ -182,8 +183,12 @@ export function JoinCommunity({ community, label, focusAfterJoin, fromProgramLin
     return <p className="text-sm">{NO_ACCESS_BY_INVITATION}</p>;
   }
 
-  if (community.is_full === true) {
-    return <p className={FULL_SENTENCE}>{fullInWords(community.name)}</p>;
+  if (refusal !== null || community.is_full === true) {
+    return (
+      <p ref={fullSentence} tabIndex={-1} className={FULL_SENTENCE}>
+        {refusal ?? fullInWords(community.name)}
+      </p>
+    );
   }
 
   if (!user) {
@@ -199,5 +204,12 @@ export function JoinCommunity({ community, label, focusAfterJoin, fromProgramLin
     );
   }
 
-  return <JoinButton community={community} label={label} focusAfterJoin={focusAfterJoin} fromProgramLink={fromProgramLink} />;
+  const showAsFull = (words: string) => {
+    setRefusal(words);
+    router.reload({ onHttpException: () => false, onNetworkError: () => false });
+  };
+
+  return (
+    <JoinButton community={community} label={label} focusAfterJoin={focusAfterJoin} fromProgramLink={fromProgramLink} onFull={showAsFull} />
+  );
 }

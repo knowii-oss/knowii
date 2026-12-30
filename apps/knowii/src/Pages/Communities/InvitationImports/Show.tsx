@@ -161,7 +161,7 @@ export default function InvitationImportShowPage(props: Props) {
         </div>
 
         {/* Nobody can come in with an invitation that goes out now (#1910). A row with a role is refused while the team has no free place */}
-        {(isPreview || canSendAgain) && (
+        {(isPreview || invitationImport.state === 'sending' || canSendAgain) && (
           <PlanRefusals notices={[props.closed_gates?.members, isPreview ? props.closed_gates?.team : undefined]} />
         )}
 
@@ -215,7 +215,7 @@ export default function InvitationImportShowPage(props: Props) {
                 </Button>
               )}
             </div>
-            {resendFrom !== null && toDate(resendFrom) > now && (
+            {resendFrom !== null && toDate(resendFrom) > now && counts.sent > 0 && (
               <p className="text-sm">{INVITATION_WORDS.inviteAgainFrom(date(resendFrom))}</p>
             )}
             {canSendAgain && props.closed_gates?.team && <p className="text-sm">{INVITATION_WORDS.fullTeam}</p>}
