@@ -24,6 +24,8 @@ use Illuminate\Testing\TestResponse;
  */
 
 beforeEach(function () {
+    // The same people each time: "Forest" is a name that a made person can get, and the scan reads it as the name of a plan
+    fake()->seed(1910);
     $this->withoutVite();
     roomsConfigured();
     $this->c = communityWithMembers(KnowiiCommunityVisibility::Public);
