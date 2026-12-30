@@ -1327,7 +1327,7 @@ docker compose -f compose.production.yaml exec app php artisan storage:check dis
 
 To take the disk out, `sudo umount /srv/knowii-places/disk2` in place of the second and third command. The site works without it, as in the table. To send new communities to the disk of the server until it is back, empty `STORAGE_COURSE_FILES` and `STORAGE_FILMS`.
 
-**After a disk was away, or after a new `APP_URL`,** look for files that somebody deleted on the site while the disk could not follow, and delete them. The comparison leaves out what is younger than one day, so do it the next day:
+**After a disk was away, or after `--take` for a new `APP_URL`** (below), look for files that somebody deleted on the site while the disk could not follow, and delete them. The comparison leaves out what is younger than one day, so do it the next day:
 
 ```bash
 docker compose -f compose.production.yaml exec app php artisan storage:compare
