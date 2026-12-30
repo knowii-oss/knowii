@@ -587,7 +587,7 @@ The scheduled tasks:
 9. `access:compare`, every day at 02:50 (#1452): compares the access of each member with its reasons. It repairs a difference and writes an error in the log. There is no difference when everything works.
 10. `access:remind`, every 5 minutes (#1452): the reminder before the end of an access, in the application and by email, at 08:00 in the time zone of the member. Each reminder goes once for each end, and none goes for an end that passed. The email needs the worker of the queue `mail`.
 11. `plans:settle`, every day at 00:10 (#1910): ends the plans whose last day is over, and gives each community the plan of its reasons ([Plans](#plans)). Without plans it does nothing.
-12. `storage:compare`, every day at 04:10 (#1909): compares the files of the communities with their rows in the database, and logs how many files are missing, have no row or have another size, with the first 10 paths of each. It leaves out what is younger than one day, and it changes nothing. Run `php artisan storage:compare` to see the numbers.
+12. `storage:compare`, every day at 04:10 (#1909): compares the files of the communities with their rows in the database, and logs how many files are missing, have no row or have another size, with the first 10 paths of each. It leaves out what is younger than one day, and it changes nothing. Run `php artisan storage:compare` to see the numbers. With [another disk](#another-disk-for-the-files), it also names the files without a row there, and it exits with 1 when a disk is away: it was not compared.
 13. `search:build`, every hour (#123): writes the words of the names that the lists of members search, and the words of the posts, the lessons, the pages and the comments, for the ones that do not have them (after an update). It works in small parts, and a run that stops goes on at the next hour. Until it is done, at most about an hour after the update, a search of the members finds a name only as it is written, with its accents. The first run after the update takes some seconds on a usual instance, and some minutes for 200,000 texts. A run with nothing to do takes some seconds at most. Run `php artisan search:build` to do it at once.
 
 The periods come from `config/retention.php` (see step 4).
@@ -1018,7 +1018,7 @@ Every service of `compose.production.yaml` writes its log with the `local` drive
 
 ### Health checks
 
-`/up` answers without touching the database: Docker and the proxy use it. `php artisan app:health` is the deep check: it tests the database, the migrations, the cache, the queue connection, the mail worker (`mail-queue`, with the `database` queue only: it fails when a job of the mail queue waits for more than 10 minutes and the worker ended no job of that queue in the same time, so a long backlog behind the rate limit is not a failure) and Reverb, prints one line per check and exits with 1 when one fails. With [live rooms](#live-rooms), it also tests the media server: a problem there is a line `WARN` and leaves the exit code alone, because the application works without it (`--only=rooms` exits with 1). Without live rooms there is no such line, and `--only=rooms` says that they are not set. The line `media` warns in the same way, about what your instance has: the disk of the [films](#films-of-replays), when it stores one, and the [recorder](#recordings-of-live-rooms), when it is set. An instance with neither has no such line. With [plans](#plans), the line `plans` warns when the file has no plan that a community needs, or when `plans:settle` did not end for 26 hours. `--json` prints one JSON object with the same results. It runs only on the command line, so it shows no detail to the internet.
+`/up` answers without touching the database: Docker and the proxy use it. `php artisan app:health` is the deep check: it tests the database, the migrations, the cache, the queue connection, the mail worker (`mail-queue`, with the `database` queue only: it fails when a job of the mail queue waits for more than 10 minutes and the worker ended no job of that queue in the same time, so a long backlog behind the rate limit is not a failure) and Reverb, prints one line per check and exits with 1 when one fails. With [live rooms](#live-rooms), it also tests the media server: a problem there is a line `WARN` and leaves the exit code alone, because the application works without it (`--only=rooms` exits with 1). Without live rooms there is no such line, and `--only=rooms` says that they are not set. The line `storage` warns in the same way about [another disk](#another-disk-for-the-files) that is away, wrong or nearly full, and an instance without one has no such line. The line `media` warns in the same way, about what your instance has: the disk of the [films](#films-of-replays), when it stores one, and the [recorder](#recordings-of-live-rooms), when it is set. An instance with neither has no such line. With [plans](#plans), the line `plans` warns when the file has no plan that a community needs, or when `plans:settle` did not end for 26 hours. `--json` prints one JSON object with the same results. It runs only on the command line, so it shows no detail to the internet.
 
 ### Live rooms
 
@@ -1223,6 +1223,146 @@ A recording holds the voices and the pictures of people. Before you set `RECORDE
 
 **Turn it off:** empty `RECORDER_URL` and `MEDIA_SECRET` in the `.env` of the application and start it again, then run `docker compose -f compose.media.yaml --profile recordings rm -sf recorder` in the media folder.
 
+### Another disk for the files
+
+Optional. A second disk of the same server can take the files of courses and the films of replays (#1943, [ADR 0100](documentation/adr/0100-a-community-has-a-place-for-each-kind-of-file-and-a-move-goes-file-by-file.md)). Images, the database and everything else stay where they are, and no address changes. Read these three facts first:
+
+1. **It is for new communities.** A community that exists keeps its files on the disk of the server. A later version moves a community.
+2. **It is a disk of this server**, with a line in `lsblk`. A folder of the disk that you have does not work, and a network folder is not supported.
+3. **This version makes no film yet**, so only files of courses arrive there today. A community that you make now already has the place of its films.
+
+In the commands, `disk2` is the name of your disk in the instance. You can choose another one: small letters and digits. It never changes after that.
+
+**1. Look at your Compose file.** It needs the lines of this version, and `knowii-update.sh` never changes this file:
+
+```bash
+grep -c '/app/storage/places' compose.production.yaml
+```
+
+The answer is `2`. With `0`, take the `compose.production.yaml` of the version that you run.
+
+**2. Prepare the disk.** Find it first. Its size says which one it is, and a new disk has nothing under `MOUNTPOINTS`:
+
+```bash
+lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS
+```
+
+In these commands it is `/dev/sdb`: write yours. **`mkfs` deletes everything on the disk that you name.**
+
+```bash
+sudo mkfs.ext4 /dev/sdb
+sudo mkdir -p /srv/knowii-places/disk2
+echo "UUID=$(sudo blkid -s UUID -o value /dev/sdb) /srv/knowii-places/disk2 ext4 defaults,nofail,x-systemd.device-timeout=30s,x-systemd.before=docker.service 0 2" | sudo tee -a /etc/fstab
+sudo systemctl daemon-reload
+sudo mount /srv/knowii-places/disk2
+sudo chown 1000:1000 /srv/knowii-places/disk2
+findmnt /srv/knowii-places/disk2
+```
+
+The last command prints one line with your disk. No line: the disk is not mounted, so do not go on. The disk is mounted at the folder `disk2` itself, not at `knowii-places`. `nofail` lets the server start without the disk, `x-systemd.before` lets Docker wait for it, and `1000` is the user of the application in the container.
+
+**3. Tell the instance.** Add these lines to `.env`:
+
+```bash
+# The whole path of the folder above the disk
+KNOWII_PLACES_DIR=/srv/knowii-places
+STORAGE_PLACES=disk2
+STORAGE_DISK2_TYPE=local
+```
+
+Then make the containers again, and check the disk:
+
+```bash
+docker compose -f compose.production.yaml config --quiet
+docker compose -f compose.production.yaml up -d --wait
+docker compose -f compose.production.yaml exec app php artisan storage:check disk2
+```
+
+The first command prints nothing when the file is right. The last one writes, reads and deletes a small file and one of 32 MB, and says for example `The place "disk2" is open: 1.8 TB, 1.7 TB free.` Look at the size: it is the one of the new disk. When something is wrong, it says what, and what to do. Nothing goes to the disk yet.
+
+**4. Send the files of new communities there.** Add these lines to `.env`, and make the containers again:
+
+```bash
+STORAGE_COURSE_FILES=disk2
+STORAGE_FILMS=disk2
+```
+
+```bash
+docker compose -f compose.production.yaml up -d --wait
+docker compose -f compose.production.yaml exec app php artisan storage:places
+```
+
+The list shows `disk2` as `open`, with `new ones (STORAGE_COURSE_FILES), new ones (STORAGE_FILMS)`. Make a community, add a file to a course in it, and ask for the list again: `disk2` has 1 file.
+
+**5. Restart the server once**, when nobody works, and ask for the list again. `disk2` is still `open`.
+
+**6. Add the disk to your backup** (below). The archive of the volume `storage` does not hold it.
+
+#### When the disk is away
+
+The site goes on, and nothing is written into the empty folder. Each added disk holds a small file, `.knowii-place.json`. Its words are also in the database, so the instance knows when another disk is there, or none. Never delete or copy this file by hand.
+
+| Who                                  | What happens                                                                                              |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| A person who adds a file to a course | Reads "We cannot store files at the moment. Your text is safe. Try again in a few minutes."               |
+| A person who opens a file or a film  | The answer 503, "We cannot open this file at the moment", and never "not found"                           |
+| A person who deletes something       | It is gone from the site. Its file stays on the disk                                                      |
+| `app:health`                         | A line `WARN storage` with the reason. It never stops a start or an update. `--only=storage` exits with 1 |
+| `storage:compare`, each night        | "Not compared", with exit code 1                                                                          |
+| `communities:export`                 | Stops, names the place and says what to do                                                                |
+
+**A disk with an error, or a full one,** refuses new files in the same way. The files on it still open, and a delete makes room.
+
+**Mount the disk again, or take it out.** A container keeps the folders that it saw at its start. So stop the containers first, and start them when the disk is there:
+
+```bash
+docker compose -f compose.production.yaml down
+sudo mount /srv/knowii-places/disk2
+findmnt /srv/knowii-places/disk2
+docker compose -f compose.production.yaml up -d --wait
+docker compose -f compose.production.yaml exec app php artisan storage:check disk2
+```
+
+To take the disk out, `sudo umount /srv/knowii-places/disk2` in place of the second and third command. The site works without it, as in the table.
+
+**After a disk was away, or after a new `APP_URL`,** run `php artisan storage:compare` and delete what it lists under `Files without a row at the place "disk2"`: somebody deleted these files on the site while the disk could not follow. It leaves out what is younger than one day, so wait until the next day.
+
+**A new address of the instance (`APP_URL`).** The file on the disk names the address, so that a copy of your instance on another server deletes nothing of the first one. After a change, the disk is only read until you say that it is yours:
+
+```bash
+docker compose -f compose.production.yaml exec app php artisan storage:check disk2 --take
+```
+
+It says first how many of the files of the database are on the disk, and asks.
+
+#### The backup of the disk
+
+First the dump of the database (["Backup"](#backup)), then the files. `test` looks for the file of the disk first, so an empty archive never takes the place of a good one:
+
+```bash
+test -f /srv/knowii-places/disk2/.knowii-place.json && sudo tar czf knowii-disk2-$(date +%F).tar.gz --exclude=./lost+found -C /srv/knowii-places/disk2 .
+```
+
+`php artisan backup:run` leaves this disk out too. After a restore:
+
+| What came back                          | What to do                                                                                                                                                   |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| An older database, and the disk of now  | `storage:places`. When `disk2` is open, nothing. When it is closed because the database does not know its file, `storage:check disk2 --take`                 |
+| A new and empty disk                    | Mount it, unpack the archive of the disk with `sudo tar xzpf <archive> -C /srv/knowii-places/disk2`, make the containers again, then `storage:check disk2`   |
+| An archive without `.knowii-place.json` | The same, with `storage:check disk2 --take`                                                                                                                  |
+| A server with one disk only             | Unpack the archive with its `.knowii-place.json` at `/srv/knowii-places/disk2`. It works, and `app:health` says that the files are on the disk of the server |
+
+#### Without Docker
+
+1. The folder is `storage/places/disk2` in the folder of the application: mount the disk there, and write this path in `/etc/fstab`. `KNOWII_PLACES_DIR` is for Docker only.
+2. The owner is the user of PHP-FPM, for example `sudo chown www-data:www-data storage/places/disk2`.
+3. After a change of `.env`: `php artisan config:cache`, then start PHP-FPM and the workers of [step 6](#6-run-the-processes) again.
+4. Run the check as the same user: `sudo -u www-data php artisan storage:check disk2`.
+
+#### Stop using the disk
+
+Empty `STORAGE_COURSE_FILES` and `STORAGE_FILMS`: new communities use the disk of the server again. Keep the disk and the other settings while `storage:places` shows files or communities at `disk2`. When nothing names it, the list says that its name can go out of `STORAGE_PLACES`.
+
 ### Run an Artisan command
 
 ```bash
@@ -1231,6 +1371,7 @@ docker compose -f compose.production.yaml exec app php artisan uploads:build-siz
 docker compose -f compose.production.yaml exec app php artisan uploads:measure
 docker compose -f compose.production.yaml exec app php artisan communities:export <community-slug>
 docker compose -f compose.production.yaml exec app php artisan plans:show
+docker compose -f compose.production.yaml exec app php artisan storage:places
 ```
 
 The export commands write under `storage/app`, which is the `storage` volume.
@@ -1243,6 +1384,8 @@ Back up the two named volumes: the database (`<project>_postgres-data`) and the 
 docker compose -f compose.production.yaml exec -T postgres sh -c 'pg_dump --username="$POSTGRES_USER" --dbname="$POSTGRES_DB"' | gzip > knowii-db-$(date +%F).sql.gz
 docker run --rm -v <project>_storage:/data:ro -v "$PWD":/backup alpine tar czf /backup/knowii-storage-$(date +%F).tar.gz -C /data .
 ```
+
+[Another disk](#another-disk-for-the-files) needs [an archive of its own](#the-backup-of-the-disk).
 
 To restore, start an empty stack, then load the dump with `psql` in the `postgres` service and unpack the archive into the `storage` volume. Keep the snapshots as long as `RETENTION_BACKUPS_*` say.
 
