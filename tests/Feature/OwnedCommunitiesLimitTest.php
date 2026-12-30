@@ -82,7 +82,8 @@ test('a community transferred out frees a place; one transferred in to an accoun
     $this->actingAs($c['owner'])
         ->postJson(ApiRoutes::path(ApiRoutes::COMMUNITY_OWNERSHIP, [ApiRoutes::PARAM_COMMUNITY => $c['community']->cuid]), ['member' => $c['admin']->cuid, 'password' => 'password'])
         ->assertStatus(422)
-        ->assertJsonPath('message', 'This member owns 10 communities, which is the most that one account can own here.');
+        // How many communities a person owns is a fact about their account
+        ->assertJsonPath('message', 'This member cannot own a community at the moment. Choose another new owner');
     expect($c['community']->refresh()->owner_id)->toBe($c['owner']->id);
 
     // One of the ten goes to another admin: the place is free

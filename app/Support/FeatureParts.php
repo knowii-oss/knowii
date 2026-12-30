@@ -19,6 +19,7 @@ use App\Jobs\CheckRoomPlaces;
 use App\Jobs\EndRooms;
 use App\Mail\PlanNotice;
 use App\Models\CommunityPlanGrant;
+use App\Models\MemberAlert;
 use App\Models\ProgramEnrolment;
 use App\Models\ProgramMark;
 use App\Models\Replay;
@@ -133,8 +134,9 @@ final readonly class FeatureParts
                 // The routes of the administrators of the instance: all of them are about the plans so far
                 abilities: InstanceAdministrators::ABILITIES,
                 words: ['plan', 'instance:'],
-                // Which administrator gave a plan or ended it, and the reasons that they wrote
-                holdsPersonalData: static fn (): bool => CommunityPlanGrant::query()->exists(),
+                // Which administrator gave a plan or ended it, and the reasons that they wrote. And the notifications about the members, with
+                // their emails: the messages stay while the plans are off
+                holdsPersonalData: static fn (): bool => CommunityPlanGrant::query()->exists() || MemberAlert::query()->exists(),
             ),
             KnowiiFeature::CommunityList, KnowiiFeature::CustomDomain, KnowiiFeature::Branding => new self,
         };

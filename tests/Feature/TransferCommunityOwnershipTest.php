@@ -224,7 +224,8 @@ test('a person who cannot own the community does not receive it (#1339, #1910)',
     Event::assertNotDispatched(CommunityMembersChanged::class);
 })->with([
     'the owner' => ['owner', TransferCommunityOwnership::OWNS_IT],
-    'a member whose address is not confirmed' => ['member', TransferCommunityOwnership::ADDRESS_NOT_CONFIRMED],
+    // Not the reason: it is a fact about the account of this person
+    'a member whose address is not confirmed' => ['member', 'This member cannot own a community at the moment. Choose another new owner'],
 ]);
 
 test('the field about the role of the former owner is a yes or a no (#1910)', function () {

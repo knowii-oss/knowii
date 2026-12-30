@@ -26,7 +26,8 @@ class CatchUpApiController extends Controller
      * a plain text `excerpt` built from the live content, the `space`, the `author`, the `date` and the `target` to open
      * the item, like a notification. A line about a decision on a report gives its whole text in `message` (null for the other
      * lines), for a session or a token with `reports:read`, and so does a line about a new report, for a session or a token
-     * with `moderation:read`. `has_more` is true when a source holds more than what is shown. The answer never holds a count of what the member missed. Only what the member may read shows, and nothing of a member whom they
+     * with `moderation:read`, and a line about the members of the community (nearly full, or full), for its owner and its admins, with
+     * `communities:read`. `has_more` is true when a source holds more than what is shown. The answer never holds a count of what the member missed. Only what the member may read shows, and nothing of a member whom they
      * blocked. `since` is required: a date `YYYY-MM-DD`, not in the future, at most 366 days back.
      *
      * @throws AuthenticationException

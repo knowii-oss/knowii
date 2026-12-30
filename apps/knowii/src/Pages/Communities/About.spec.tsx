@@ -43,6 +43,8 @@ vi.mock('@/Components/Spaces/CommunityShell', () => ({
   ),
 }));
 
+const listeners = new Map<string, () => void>();
+
 beforeAll(() => {
   Object.defineProperty(globalThis, 'route', {
     value: (name: string, params?: Record<string, string>) => `/${name}/${Object.values(params ?? {}).join('/')}`,
@@ -50,7 +52,12 @@ beforeAll(() => {
   });
   Object.defineProperty(window, 'Echo', {
     value: {
-      private: () => ({ listen: () => undefined, stopListening: () => undefined, error: () => undefined, subscribed: () => undefined }),
+      private: () => ({
+        listen: (event: string, handler: () => void) => listeners.set(event, handler),
+        stopListening: () => undefined,
+        error: () => undefined,
+        subscribed: () => undefined,
+      }),
       leaveChannel: () => undefined,
     },
     writable: true,
@@ -127,13 +134,22 @@ function renderPage(
         currentRole={currentRole}
         access={access}
         gettingStarted={gettingStarted}
-        {...(isFull ? { is_full: true as const } : {})}
+        is_full={isFull}
       />
     </AppDataProvider>,
   );
 }
 
 describe('CommunityAboutPage', () => {
+  it('reads the free places again when somebody joins or leaves, for the words about a way back (#1910)', () => {
+    renderPage('member', {}, { join_policy: 'open' });
+    for (const event of ['community.members.changed', 'community.updated']) {
+      vi.mocked(router.reload).mockClear();
+      [...listeners].find(([name]) => name.endsWith(event))?.[1]();
+      expect(router.reload).toHaveBeenCalledExactlyOnceWith({ only: ['community', 'team', 'permissions', 'currentRole', 'is_full'] });
+    }
+  });
+
   it.each([
     ['private', 'Private'],
     ['public', 'Public'],

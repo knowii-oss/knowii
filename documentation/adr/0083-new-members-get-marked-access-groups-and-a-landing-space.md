@@ -27,7 +27,7 @@ The owner decided the scope on 2026-12-19: the access groups of every new member
 ### What a join gives
 
 7. In each of the three joins, in its transaction, the marked groups without a rule are given with the groups of the invitation or of the invite link, through `JoinGrants::apply()`, by hand (`manual`). A group that the way in also gives counts once. A role does not change it.
-8. Only a join gives them: not an invitation accepted by a person who is already a member, not a transfer of the ownership, not a change of role, not an entitlement rule, never the owner. A hand removal holds for that membership. A person who leaves or is removed and comes back gets the marks of that moment.
+8. Only a join gives them: not an invitation accepted by a person who is already a member, not a transfer of the ownership that makes the former owner an admin, not a change of role, not an entitlement rule, never the owner. A hand removal holds for that membership. A person who leaves or is removed and comes back gets the marks of that moment. A former owner who becomes a member (2026-12-30, #1910, [ADR 0035](0035-ownership-transfer.md)) gets them too: an owner has no access group, and a member without one reads less than a person who joins today.
 9. A mark changes nothing for the members who joined before: added, it gives the group to nobody; removed, it takes it from nobody.
 10. Point 6 of "Who can join" of ADR 0044 becomes: "Joining gives the access groups that the managers marked for every new member, and no other group by itself."
 

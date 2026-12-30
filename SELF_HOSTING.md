@@ -408,12 +408,18 @@ Two things are not in this version: nobody can buy a plan, and the end of a plan
 People already use your instance: do these steps in this order.
 
 1. **Every service runs this version, or a later one.** An older version holds only some of the limits, or none. When [a new image can go back by itself](#update-by-itself-optional), the image that it goes back to is this version too.
-2. **Write the file and check it**, as the next two parts say. `plans:check` names the communities that reach a number of their plan, or are over it. Write to their owners before you go on. They keep what they have, and get nothing new of it.
+2. **Write the file under another name and check it**, as the next two parts say. Do not run their last command, `mv`, before step 5: each start of a service reads the file in its place, also a start that an update makes. `plans:check` names the communities that reach a number of their plan, or are over it. Write to their owners before you go on. They keep what they have, and get nothing new of it.
 3. **Exempt your own communities**, and each one to which you promised everything: the line `exempt` of the file. Check the file again after that.
-4. **Change your terms before the file is in its place.** From the first start with it, the managers read your plans and their prices on the page "Plan". Say in your terms that there are plans, that a plan can limit a community, that a new community is open when your first plan has no `private`, and what a plan costs. Change the date of the text. If your terms promise a message some days before a change, send it and wait these days: Knowii has no command that writes to every account.
-5. **Put the same file in its place for every service, and start them all again** ([below](#turn-it-on-and-after-each-change-of-the-file)). With Docker, all services read one volume. With several servers, copy the file to each one.
+4. **Change your terms and your privacy policy before the file is in its place.** From the first start with it, the managers read your plans and their prices on the page "Plan". Say in your terms that there are plans, that a plan can limit a community, that a new community is open when your first plan has no `private`, and what a plan costs. A privacy policy of your own needs the sentences between `{{#feature plans}}` and `{{/feature}}` of the template: who gave a plan, and the messages about the members. Change the date of both texts. If your terms promise a message some days before a change, send it and wait these days: Knowii has no command that writes to every account.
+5. **Put the same file in its place for every service** (now the command `mv`), **and start them all again** ([below](#turn-it-on-and-after-each-change-of-the-file)). With Docker, all services read one volume. With several servers, copy the file to each one.
 6. **Then give the plans by hand** ([below](#give-a-plan-by-hand)). Each one works at once, and it takes nothing away: the largest plan counts.
-7. **To go back to an older version, take the file out first**, with every service on this version: [point 5 below](#turn-it-on-and-after-each-change-of-the-file) says how. An older version reads the same file and holds other limits.
+7. **To go back to an older version, take the file out first**, with every service on this version: [point 5 below](#turn-it-on-and-after-each-change-of-the-file) says how. `plans` in `FEATURES_OFF` is not enough: an older version reads the same file and holds other limits. A version from before the messages about the members (point 6 there) cannot read what they left. With this version still in place, and no plans any more, take it out of the database:
+
+   ```sql
+   delete from notification_email_choices where "group" = 'member_places';
+   delete from mail_deliveries where kind = 'member_places';
+   delete from notifications where kind = 'member_places';
+   ```
 
 #### Write the file
 
@@ -478,6 +484,8 @@ With Docker, `up -d` alone does not see a file that changed:
 ```bash
 docker compose -f compose.production.yaml up -d --force-recreate --wait
 ```
+
+When [the server fetches a new image by itself](#update-by-itself-optional), write `KNOWII_IMAGE="$(cat <state>/deployed)"` before this command, as after [each other change of the settings](documentation/runbooks/deploy-and-roll-back-acceptance.md): without it, Compose can start an older image, with the file of plans in its place.
 
 1. `plans:settle` gives each community the plan of its reasons. The image runs it at each start, after the migrations, and the scheduler each night.
 2. A file with a mistake stops the start, with the text of `plans:check`. So does a `PLANS_FILE` that names no file. Without Docker, `php artisan optimize` stops with this text, and nothing runs until the file is right: correct it, or move it away, and run `optimize` again. With Docker, no container runs then, so `exec` does not work. Move the file away and start again:

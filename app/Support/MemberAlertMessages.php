@@ -31,10 +31,13 @@ final class MemberAlertMessages
      */
     public static function title(MemberAlert $alert, string $communityName): string
     {
+        // The same form as on the page "Plan": "1,500"
+        [$used, $most] = [number_format($alert->used), number_format($alert->most)];
+
         return match (true) {
-            $alert->percent < MemberAlert::FULL => "{$communityName} has {$alert->used} of {$alert->most} members",
-            $alert->used > $alert->most => "{$communityName} is full: it has {$alert->used} members, and the most is {$alert->most} now",
-            default => "{$communityName} is full: all {$alert->most} places are in use",
+            $alert->percent < MemberAlert::FULL => "{$communityName} has {$used} of {$most} members",
+            $alert->used > $alert->most => "{$communityName} is full: it has {$used} members, and the most is {$most} now",
+            default => "{$communityName} is full: all {$most} places are in use",
         };
     }
 

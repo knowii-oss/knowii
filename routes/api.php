@@ -187,7 +187,7 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
         Route::put(ApiRoutes::COMMUNITY_ONBOARDING, [OnboardingApiController::class, 'update'])->middleware('ability:communities:write');
         // Search engines may index the public spaces of the community (#1487)
         Route::patch(ApiRoutes::COMMUNITY_INDEXING, [IndexingApiController::class, 'update'])->middleware('ability:communities:write');
-        // The owner gives the community to an admin, with their password (#1339): rate limited against password guessing
+        // The owner gives the community to one of its members, with their password (#1339, #1910): rate limited against password guessing
         Route::post(ApiRoutes::COMMUNITY_OWNERSHIP, [CommunityApiController::class, 'transferOwnership'])->middleware('ability:communities:write')->middleware('throttle:ownership-transfers');
 
         // Space groups and spaces (#1173). scopeBindings: a space group or space of another community gives a 404

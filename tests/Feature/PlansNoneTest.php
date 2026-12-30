@@ -264,6 +264,7 @@ test('no community is full, however many people it has, and no answer has the ke
     expect(array_keys($props(route('members.index', $slug), $people[0])['community']))->toBe(['cuid', 'name', 'slug', 'join_policy']);
 
     app(JoinsCommunities::class)->join($people[0], $this->community->fresh());
+    expect($props(route('communities.about', $slug), $people[0]))->not->toHaveKey('is_full');
     app(JoinsCommunitiesThroughInviteLinks::class)->join($people[1], $link->token);
     $invitation = $this->community->communityInvitations()->create(['email' => $people[2]->email, 'role' => KnowiiCommunityMemberRole::Admin]);
     expect((new CommunityInvitationMail($invitation, $this->c['owner']))->render())->not->toContain('is full');

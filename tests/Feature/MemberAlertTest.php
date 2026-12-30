@@ -14,6 +14,7 @@ use App\Enums\KnowiiNotificationEmailGroup;
 use App\Events\Notifications\NotificationsChanged;
 use App\Exceptions\PlanRefusalException;
 use App\Jobs\TellAboutMembers;
+use App\Mail\MemberPlaces;
 use App\Models\Community;
 use App\Models\InviteLink;
 use App\Models\MailDelivery;
@@ -25,6 +26,7 @@ use App\Models\NotificationEmailSetting;
 use App\Models\User;
 use App\Support\CommunityPlan;
 use App\Support\CommunityUse;
+use App\Support\NotificationMailGate;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Mail\Transport\ArrayTransport;
@@ -248,6 +250,19 @@ test('"nearly full" leaves one place at least, and a community of one has no mes
     '9 places' => [9, [80 => 8, 100 => 9]],
 ]);
 
+test('a number that comes back is a new start, also when the larger one had no message', function (Closure $between) {
+    membersUntil(10);
+    $first = MemberAlert::query()->where('percent', 100)->sole()->cuid;
+    memberPlaces(20, 'oak');
+    $between->call($this);
+    memberPlaces(10);
+
+    expect(someoneTries())->toContain('is full')
+        ->and(MemberAlert::query()->where('percent', 100)->sole()->cuid)->not->toBe($first)
+        ->and(memberLines($this->owner))->toBe(['Writers Club is full: it has 15 members, and the most is 10 now. Nobody new can join, and everybody who is in stays.'])
+        ->and(memberMails())->toHaveCount(6);
+})->with(['15 of 20 members' => fn () => membersUntil(15)]);
+
 test('a community without a number has no message, and an exempt one neither', function (Closure $free) {
     $free->call($this);
     membersUntil(12);
@@ -262,23 +277,12 @@ test('a community without a number has no message, and an exempt one neither', f
     }],
 ]);
 
-test('two people at the same moment are one message', function () {
-    withoutTestTransaction(function (): void {
-        plansConfigured();
-        test()->c = communityWithMembers(KnowiiCommunityVisibility::Public);
-        test()->community = test()->c['community'];
-        test()->community->forceFill(['name' => 'Writers Club', 'join_policy' => KnowiiCommunityJoinPolicy::Open])->save();
-        memberPlaces(6);
-        $people = User::factory()->withUserProfile()->count(2)->create();
+test('the database holds one row for each message of a community', function () {
+    membersUntil(10);
 
-        // The second person comes in while the first one is at the message: they wait for the lock, and count after it
-        [$first, $second] = $people->all();
-        app(JoinsCommunities::class)->join($first, test()->community->fresh());
-        app(JoinsCommunities::class)->join($second, test()->community->fresh());
-        expect(MemberAlert::query()->orderBy('percent')->pluck('used', 'percent')->all())->toBe([80 => 5, 100 => 6]);
-        // The database holds the rule too
-        expect(fn () => MemberAlert::query()->create(['community_id' => test()->community->id, 'percent' => 100, 'used' => 6, 'most' => 6]))->toThrow(UniqueConstraintViolationException::class);
-    });
+    // PlanPlacesTest has the people who come at the same moment
+    expect(MemberAlert::query()->orderBy('percent')->pluck('used', 'percent')->all())->toBe([80 => 8, 100 => 10])
+        ->and(fn () => MemberAlert::query()->create(['community_id' => $this->community->id, 'percent' => 100, 'used' => 10, 'most' => 10]))->toThrow(UniqueConstraintViolationException::class);
 });
 
 test('a join that fails after the message leaves no message', function () {
@@ -467,6 +471,73 @@ test('the settings have the switch for a person who manages a community, and for
     expect(memberMails())->toBe([])->and(memberLines($this->owner))->toBe([NEARLY_FULL_LINE]);
 });
 
+test('an email that can be in the mailbox already has no second one, whatever its next try says', function (string $status) {
+    config()->set('queue.default', 'database');
+    membersUntil(8);
+    memberWork();
+    $mine = MailDelivery::query()->where('user_id', $this->owner->id);
+    expect(memberMails())->toHaveCount(2);
+
+    // The provider gave no answer, or the worker stopped: the same email comes back in the quiet hours, one time or two times
+    $mine->clone()->update(['status' => $status]);
+    NotificationEmailSetting::factory()->quiet('09:00', '11:30')->create(['user_id' => $this->owner->id]);
+    foreach ([1, 2] as $_) {
+        $mail = new MemberPlaces($this->owner, MemberAlert::query()->sole());
+        $mail->deliveryCuid = $mine->clone()->sole()->cuid;
+        $mail->skip(NotificationMailGate::QUIET_HOURS);
+    }
+    memberWork('2027-02-01T12:00:00Z');
+
+    expect($mine->clone()->count())->toBe(1)->and(memberMails())->toHaveCount(2);
+})->with(['sending', 'unsure', 'sent']);
+
+test('an email that waits is moved one time, also when its job runs two times', function () {
+    config()->set('queue.default', 'database');
+    NotificationEmailSetting::factory()->quiet('09:00', '11:30')->create(['user_id' => $this->owner->id]);
+    membersUntil(8);
+    memberWork();
+    $mine = MailDelivery::query()->where('user_id', $this->owner->id);
+    $mail = new MemberPlaces($this->owner, MemberAlert::query()->sole());
+    $mail->deliveryCuid = $mine->clone()->sole()->cuid;
+    foreach ([1, 2] as $_) {
+        $mail->skip(NotificationMailGate::QUIET_HOURS);
+    }
+
+    expect($mine->clone()->orderBy('id')->pluck('status')->all())->toBe([KnowiiMailDeliveryStatus::Skipped, KnowiiMailDeliveryStatus::Queued]);
+    memberWork('2027-02-01T11:30:00Z');
+    expect(array_values(array_filter(memberMails(), fn (string $line): bool => str_starts_with($line, $this->owner->email.':'))))->toHaveCount(1);
+});
+
+test('a message whose email had nothing to say at its moment goes when it is true again, one time', function (?Closure $meanwhile, int $count) {
+    config()->set('queue.default', 'database');
+    NotificationEmailSetting::factory()->quiet('09:00', '11:30')->create(['user_id' => $this->owner->id]);
+    $people = membersUntil(10);
+    memberWork();
+    app(LeavesCommunities::class)->leave($people[0], $this->community->fresh());
+    memberWork('2027-02-01T11:30:00Z');
+    $mine = fn (): array => array_values(array_filter(memberMails(), fn (string $mail): bool => str_starts_with($mail, $this->owner->email.':')));
+    expect($mine())->toBe([]);
+    $meanwhile?->call($this);
+
+    // The last place is taken again, then people leave and come, and somebody finds no place
+    foreach ([1, 2] as $_) {
+        [$person] = membersUntil(10);
+        memberWork();
+        someoneTries();
+        memberWork();
+        app(LeavesCommunities::class)->leave($person, $this->community->fresh());
+    }
+
+    expect($mine())->toBe(array_fill(0, $count, $this->owner->email.': Writers Club is full: all 10 places are in use'))
+        ->and(Notification::query()->where('user_id', $this->owner->id)->whereNotNull('member_alert_id')->count())->toBe(1)
+        // The admin read theirs at the first time
+        ->and(array_filter(memberMails(), fn (string $mail): bool => str_starts_with($mail, $this->c['admin']->email.':')))->toHaveCount(1);
+})->with([
+    'nobody saw the line' => [null, 1],
+    'the person saw the line' => [fn () => Notification::query()->whereNotNull('member_alert_id')->update(['seen_at' => now()]), 0],
+    'the group is off now' => [fn () => NotificationEmailChoice::query()->create(['user_id' => $this->owner->id, 'group' => KnowiiNotificationEmailGroup::MemberPlaces, 'state' => NotificationEmailChoice::STATE_OFF]), 0],
+]);
+
 test('an instance that takes its plans away has no line, no email and no switch any more', function () {
     config()->set('queue.default', 'database');
     NotificationEmailSetting::factory()->quiet('09:00', '11:30')->create(['user_id' => $this->owner->id]);
@@ -501,10 +572,17 @@ test('the way back and the way forward give the same tables, and a second run ch
         ...DB::table('pg_constraint')->whereRaw("conrelid::regclass::text IN ('member_alerts', 'notifications')")->orderBy('conname')->selectRaw("conname || ' ' || convalidated::text || ' ' || pg_get_constraintdef(oid) as definition")->pluck('definition')->all(),
     ];
     $before = $shape();
+    foreach ([KnowiiNotificationEmailGroup::MemberPlaces, KnowiiNotificationEmailGroup::DirectMessages] as $group) {
+        NotificationEmailChoice::query()->create(['user_id' => $this->owner->id, 'group' => $group, 'state' => NotificationEmailChoice::STATE_OFF]);
+    }
+    expect(MailDelivery::query()->count())->toBe(2);
 
     $migration->down();
     expect(Schema::hasTable('member_alerts'))->toBeFalse()->and(Schema::hasColumn('notifications', 'member_alert_id'))->toBeFalse()
-        ->and(DB::table('notifications')->where('kind', 'member_places')->count())->toBe(0);
+        // The code of before cannot read a kind, an email and a switch that it does not know
+        ->and(DB::table('notifications')->where('kind', 'member_places')->count())->toBe(0)
+        ->and(DB::table('mail_deliveries')->where('kind', 'member_places')->count())->toBe(0)
+        ->and(DB::table('notification_email_choices')->pluck('group')->all())->toBe(['direct_messages']);
     $migration->up();
     expect($shape())->toBe($before);
     $migration->up();

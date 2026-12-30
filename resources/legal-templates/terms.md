@@ -26,7 +26,7 @@ These documents are part of the terms:
 
 ## 3. Communities
 
-1. The owner of a community decides who can join it, which spaces it has, who moderates, and its own rules. The owner is responsible for the community and for the use of its members' data (see the data processing agreement).
+1. The owner of a community decides who can join it, which spaces it has, who moderates, and its own rules. [TODO: if your instance has plans, say that a plan can limit this] The owner is responsible for the community and for the use of its members' data (see the data processing agreement).
 2. Owners, administrators and moderators can delete content and remove members in their community, within the rights of their role.
 3. Each member must respect the rules of the community and the content policy.
 

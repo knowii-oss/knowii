@@ -373,11 +373,12 @@ test('a person who can leave an open community reads whether they find a place w
     $about = fn (): array => planPageProps(route('communities.about', ['communitySlug' => 'writers-club']), $this->c[$role]);
 
     $props = $about();
-    expect($props['is_full'] ?? null)->toBe($isSaid ? true : null)->and(array_key_exists('is_full', $props))->toBe($isSaid)->and($props['community'])->not->toHaveKey('is_full');
+    // The page loads this part of itself again: a key that is gone would change nothing there
+    expect($props)->toHaveKey('is_full', $isSaid)->and($props['community'])->not->toHaveKey('is_full');
 
     // By invitation, they need an invitation, whatever the places are
     $this->community->update(['join_policy' => KnowiiCommunityJoinPolicy::Invitation]);
-    expect($about())->not->toHaveKey('is_full');
+    expect($about())->toHaveKey('is_full', false);
 })->with([
     'a member of a full one' => ['member', 4, true],
     'a member of one over its number' => ['member', 2, true],

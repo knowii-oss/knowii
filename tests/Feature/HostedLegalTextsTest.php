@@ -3,6 +3,7 @@
 use App\Contracts\Programs\FollowsPrograms;
 use App\Models\Community;
 use App\Models\CommunityPlanGrant;
+use App\Models\MemberAlert;
 use App\Models\Program;
 use App\Support\LegalPages;
 use App\Support\Rooms\RoomNote;
@@ -520,6 +521,11 @@ test('the privacy policy tells about the messages that a community is nearly ful
         ->where('html', fn (string $html) => array_all($texts, static fn (string $text): bool => str_contains($html, $text) === $is)));
     $holds([...$sentences, 'number of members'], false);
     plansConfigured();
+    $holds($sentences, true);
+
+    // The notifications and the records of the emails stay when the file is gone, so the text does too
+    MemberAlert::query()->create(['community_id' => Community::factory()->create()->id, 'percent' => 80, 'used' => 8, 'most' => 10]);
+    config()->set('plans', null);
     $holds($sentences, true);
 });
 

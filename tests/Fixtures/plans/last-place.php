@@ -9,7 +9,8 @@
  * `with` or `without` plans.
  *
  * The rounds are a list in JSON, each one an act: its name, the person, and what it is about. Before each round the process waits for the
- * lock of the round, which the test holds until everybody is there. It writes one line per round: `done`, or the words of the refusal.
+ * lock of the round, which the test holds until everybody is there. It writes one line per round: `done`, the words of the refusal,
+ * `not allowed`, or `not there` for a row that is gone.
  */
 
 use App\Contracts\Communities\TransfersCommunityOwnership;
@@ -28,7 +29,9 @@ use App\Models\InvitationImport;
 use App\Models\InviteLink;
 use App\Models\User;
 use App\Support\Plans\PlansFile;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -69,5 +72,8 @@ foreach ($all as $round => ['act' => $act, 'person' => $person, 'about' => $abou
         echo "done\n";
     } catch (BusinessException|ValidationException $e) {
         echo $e->getMessage()."\n";
+    } catch (AuthorizationException|ModelNotFoundException $e) {
+        // The other act was over before this one read its first row
+        echo ($e instanceof ModelNotFoundException ? 'not there' : 'not allowed')."\n";
     }
 }

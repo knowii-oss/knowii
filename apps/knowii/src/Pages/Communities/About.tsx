@@ -42,8 +42,9 @@ interface Props {
   // The "Getting started" card that the member hid, or null (#1398)
   gettingStarted: GettingStarted | null;
   access: OwnAccess[];
-  // An open community without a free place on its plan (#1910). The key is not there when a person who leaves can come back
-  is_full?: true;
+  // An open community without a free place on its plan (#1910). The key is there on an instance with plans: a part of the page that loads
+  // again keeps a prop that the answer does not have, so a free place needs a value too
+  is_full?: boolean;
 }
 
 // "Your access" follows when a group comes or goes, with the navigation. The role of the reader ends their live connection when
@@ -102,11 +103,11 @@ export default function CommunityAboutPage(props: Props) {
     callback: () => router.visit(route(DASHBOARD_URL), { preserveState: false }),
   });
 
-  // A role changed or a member joined: the team and the count load again
+  // A role changed or a member joined: the team, the count and the free places load again
   useSocket({
     channel: { type: 'community', communityCuid: community.cuid },
     event: ['community.members.changed', 'community.updated'],
-    callback: () => router.reload({ only: ['community', 'team', 'permissions', 'currentRole'] }),
+    callback: () => router.reload({ only: ['community', 'team', 'permissions', 'currentRole', 'is_full'] }),
   });
 
   const breadcrumbItems: BreadcrumbItem[] = [
