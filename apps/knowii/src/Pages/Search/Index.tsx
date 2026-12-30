@@ -407,7 +407,7 @@ export default function SearchPage({ community, spaceGroups, search }: Props) {
             aria-live={isFocused ? 'off' : 'polite'}
             tabIndex={-1}
             onBlur={() => setIsFocused(false)}
-            className={open === null || isNone ? 'sr-only' : 'rounded text-sm wrap-anywhere text-muted'}
+            className={open === null || isNone ? 'sr-only' : 'scroll-mt-4 rounded text-sm wrap-anywhere text-muted'}
           >
             {open !== null && (isNone ? none : found(numberOf(open)))}
           </p>
