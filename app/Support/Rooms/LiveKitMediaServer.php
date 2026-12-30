@@ -91,13 +91,6 @@ final readonly class LiveKitMediaServer implements MediaServer
             if ($state === 'DISCONNECTED' || ($state === 'JOINING' && $joinedAt->lt(now()->subSeconds(MediaPerson::COMES_IN_SECONDS)))) {
                 continue;
             }
-            $attributes = [];
-            foreach (($row->attributes ?? null) instanceof stdClass ? get_object_vars($row->attributes) : [] as $name => $value) {
-                // The media server adds attributes of its own to the ones of the application
-                if (is_string($value) && ! str_starts_with((string) $name, 'lk.')) {
-                    $attributes[$name] = $value;
-                }
-            }
             $tracks = [];
             foreach ($this->rows($row, 'tracks') as $track) {
                 $source = KnowiiMediaSource::tryFrom(strtolower(self::text($track, 'source')));
@@ -110,7 +103,6 @@ final readonly class LiveKitMediaServer implements MediaServer
                 self::text($row, 'identity'),
                 self::text($row, 'sid'),
                 $joinedAt,
-                $attributes,
                 $tracks,
                 $permission instanceof stdClass && ($permission->hidden ?? false) === true,
                 self::sourcesOf($permission instanceof stdClass ? $permission : new stdClass),
@@ -165,15 +157,6 @@ final readonly class LiveKitMediaServer implements MediaServer
             'can_publish_data' => false,
             'can_update_metadata' => false,
         ]]) !== null;
-    }
-
-    public function setAttributes(string $room, string $identity, array $attributes): bool
-    {
-        MediaRoom::checkName($room);
-        MediaPerson::checkIdentity($identity);
-        MediaPerson::checkAttributes($attributes);
-
-        return $this->askAbout($room, 'UpdateParticipant', ['identity' => $identity, 'attributes' => (object) $attributes]) !== null;
     }
 
     public function signPlace(MediaPlace $place): string
