@@ -32,3 +32,23 @@ export function textsOf(source: string): SourceText[] {
   visit(file);
   return texts;
 }
+
+/**
+ * The values of the attributes of a source file that `wanted` takes, by the name of the tag and of the attribute, in their order: a
+ * text without its quotes, a template without its marks, another value as the code writes it
+ */
+export function attributesOf(source: string, wanted: (tag: string, name: string) => boolean): string[] {
+  const file = ts.createSourceFile('source.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const values: string[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isJsxAttribute(node) && node.initializer && wanted(node.parent.parent.tagName.getText(), node.name.getText())) {
+      const value = ts.isJsxExpression(node.initializer) ? node.initializer.expression : node.initializer;
+      if (value) {
+        values.push(ts.isStringLiteral(value) ? value.text : value.getText().replace(/^`([^]*)`$/, '$1'));
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return values;
+}

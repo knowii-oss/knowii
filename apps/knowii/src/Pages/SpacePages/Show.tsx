@@ -306,7 +306,7 @@ export default function SpacePage(props: Props) {
 
   return (
     <AppLayout
-      browserPageTitle={`${page.title} - ${space.name}`}
+      browserPageTitle={`${page.title} - ${space.name} - ${community.name}`}
       breadcrumbItems={breadcrumbItems}
       breadcrumbHome={breadcrumbHome()}
       titleInContent

@@ -71,7 +71,7 @@ export default function FreePreviewPage(props: Props) {
 
   return (
     <AppLayout
-      browserPageTitle={`${page.title} - ${community.name}`}
+      browserPageTitle={`${page.title} - ${space.name} - ${community.name}`}
       breadcrumbItems={breadcrumbItems}
       breadcrumbHome={breadcrumbHome()}
       titleInContent

@@ -124,7 +124,7 @@ export default function InvitationImportShowPage(props: Props) {
   return (
     <AppLayout
       contentWidth="form"
-      browserPageTitle={`${community.name} - ${INVITATION_WORDS.importTitle}`}
+      browserPageTitle={`${community.name} - ${INVITATION_WORDS.importTitle}, ${date(invitationImport.created_at)}`}
       breadcrumbItems={[...invitationImportBreadcrumb(community, indexHref), { label: date(invitationImport.created_at) }]}
       breadcrumbHome={breadcrumbHome()}
       titleInContent

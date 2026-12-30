@@ -46,7 +46,7 @@ export default function ResetPasswordPage(props: Props) {
 
   return (
     <>
-      <Head title="Reset Password" />
+      <Head title="Reset password" />
 
       <AuthenticationCard title="Reset password">
         <form ref={fields} onSubmit={submit}>
