@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Support\Search\SearchBuilds;
 use App\Support\Search\SearchLists;
 use App\Support\Search\SearchTime;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -68,6 +69,13 @@ test('the page is for the members: a visitor signs in, and another person gets t
         searchPageAsk($this->c[$who])->assertOk()->assertJsonPath('component', 'Search/Index');
     }
     previewAsk($this->c['member'], 'GET', route('search.index', ['communitySlug' => 'no-such-community']))->assertNotFound();
+});
+
+test('the search itself is for the members too, before it reads the question (#123)', function () {
+    app(BuildsSearch::class)->build();
+    foreach (['walnut', '%%'] as $question) {
+        expect(fn () => app(SearchesCommunity::class)->search(User::query()->findOrFail($this->c['outsider']->id), $this->community, $question, null, 20))->toThrow(AuthorizationException::class);
+    }
 });
 
 test('without a question the page makes no search, and counts none (#123)', function (array $query) {

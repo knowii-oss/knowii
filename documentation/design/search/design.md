@@ -292,7 +292,7 @@ A number counts what this reader can open. Above 500 it is "500+", and the list 
 
 The address also holds the number of loaded results (`&shown=60`, at most 500). "Back" from a result gives them again, at the same place, with the rights of now.
 
-**The way in** is "Search" with a magnifier in the header of each page of the community, for its members. Under 768 px it is the magnifier alone, with the name "Search".
+**The way in** is "Search" with a magnifier in the header of each page of the community, for its members. Under 960 px it is the magnifier alone, with the name "Search".
 
 | State                           | What the page has                                                                                                                                                                                           |
 | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -311,7 +311,7 @@ The address also holds the number of loaded results (`&shown=60`, at most 500). 
 
 Keyboard and screen reader: the form has the role `search`. A search starts with Enter or the button, not at each letter. The line with the number is a status region, so it is read after each search, and "No result" is read once. With a keyboard the focus stays in the field. On a touch screen it goes to the line with the number, so the keyboard closes and the results show. Each kind is a heading, and each result is a heading with one link to the item. The extract has the direction of its own text (`dir="auto"`).
 
-The extract is made for the rows of the answer only, from the stored HTML, in pieces of 1,000 signs until the first one with a match: 2 ms for a text of 900 characters, 9 ms at the end of a text of 50,000. It has 240 signs at most, and a cut is never inside a sign. The first match is at most 100 signs after its start, so the lines of the page show it. A long text gets a simple extract when time is short: its start. The server sends it as parts, `{ text, match }`. No HTML of a member goes through it.
+The extract is made for the rows of the answer only, from the stored HTML, in pieces of 1,000 signs until the first one with a match: 2 ms for a text of 900 characters, 9 ms at the end of a text of 50,000. It has 240 signs at most, and a cut is never inside a sign. The first match is at most 100 signs after its start (50 after Chinese, Japanese or Korean, whose signs are wide), so the lines of the page show it. A long text gets a simple extract when time is short: its start. The server sends it as parts, `{ text, match }`. No HTML of a member goes through it.
 
 A clickable prototype with the components of the application, and pictures at 360 and 1280 px, light and dark, were made for the review of this design. No page is wider than its window.
 

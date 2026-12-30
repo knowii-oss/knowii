@@ -276,6 +276,71 @@ describe('a search', () => {
   });
 });
 
+describe('a second question while the first one runs', () => {
+  it('starts at once and takes its place: the end of the first one changes nothing', async () => {
+    render(page(start));
+    await userEvent.type(field(), 'note{Enter}');
+    act(() => visits()[0]?.[1].onStart?.());
+    await userEvent.clear(field());
+    await userEvent.type(field(), 'review{Enter}');
+    expect(visits().map(([address]) => address)).toEqual(['/search.index/garden?query=note', '/search.index/garden?query=review']);
+
+    act(() => {
+      visits()[1]?.[1].onStart?.();
+      visits()[0]?.[1].onFinish?.();
+    });
+    expect(screen.getByRole('button', { name: /Search$/ })).toHaveAttribute('aria-busy', 'true');
+    act(() => visits()[1]?.[1].onFinish?.());
+    expect(screen.getByRole('button', { name: /Search$/ })).not.toHaveAttribute('aria-busy', 'true');
+  });
+
+  it('keeps the words that the person typed since, until the page without a question opens', async () => {
+    const { rerender } = render(page(start));
+    await userEvent.type(field(), 'note{Enter}');
+    act(() => visits()[0]?.[1].onStart?.());
+    await userEvent.type(field(), ' garden');
+    rerender(page(search({ query: 'note' })));
+    act(() => visits()[0]?.[1].onFinish?.());
+    expect(field()).toHaveValue('note garden');
+
+    rerender(page(start));
+    expect(field()).toHaveValue('');
+  });
+
+  it.each([
+    ['who goes on typing', () => userEvent.type(field(), ' garden'), () => field()],
+    [
+      'who is on another control',
+      async () => act(() => screen.getByRole('button', { name: /Search$/ }).focus()),
+      () => screen.getByRole('button', { name: /Search$/ }),
+    ],
+  ])('leaves the focus of a person on a touch screen %s', async (_who, goesOn, place) => {
+    touch(true);
+    const { rerender } = render(page(start));
+    await userEvent.type(field(), 'review{Enter}');
+    act(() => visits()[0]?.[1].onStart?.());
+    await goesOn();
+    rerender(page(search()));
+    act(() => {
+      visits()[0]?.[1].onSuccess?.({ props: { search: search() } });
+      visits()[0]?.[1].onFinish?.();
+    });
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 30)));
+
+    expect(place()).toHaveFocus();
+    expect(lines()[0]).toHaveAttribute('aria-live', 'polite');
+  });
+
+  it('puts the first 500 signs of a long question in the address, and never half a sign', async () => {
+    render(page(start));
+    await userEvent.click(field());
+    await userEvent.paste('🌱'.repeat(600));
+    await userEvent.keyboard('{Enter}');
+
+    expect(new URLSearchParams(visits()[0]?.[0].split('?')[1]).get('query')).toBe('🌱'.repeat(500));
+  });
+});
+
 describe('the results', () => {
   it('of every kind: a tab, a heading and the first ones for each kind that has some', async () => {
     const { container } = render(
@@ -524,6 +589,35 @@ describe('"Load more"', () => {
     expect(lines()[1]).toBeEmptyDOMElement();
   });
 
+  it('drops an answer from before a new search with the same words', async () => {
+    let send: (answer: never) => void = () => undefined;
+    vi.spyOn(knowiiApiClient.communities, 'search').mockReturnValue(new Promise((resolve) => (send = resolve as never)) as never);
+    render(page(open));
+    await userEvent.click(button() as HTMLElement);
+    await userEvent.type(field(), '{Enter}');
+    expect(visits()).toHaveLength(1);
+    await act(async () => send(next([post(21)], 45)));
+
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(lines()[1]).toBeEmptyDOMElement();
+  });
+
+  it('leaves the focus of a person who went somewhere else meanwhile', async () => {
+    let send: (answer: never) => void = () => undefined;
+    vi.spyOn(knowiiApiClient.communities, 'search').mockReturnValue(new Promise((resolve) => (send = resolve as never)) as never);
+    const { rerender } = render(page(open));
+    await userEvent.click(button() as HTMLElement);
+    await userEvent.click(field());
+    vi.mocked(router.replace).mockImplementationOnce((options) => {
+      const { search: after } = (options as { props: (now: object) => object }).props({ search: open }) as { search: CommunitySearch };
+      rerender(page(after));
+    });
+    await act(async () => send(next([post(21)], 45)));
+
+    expect(screen.getByRole('link', { name: 'A review 21' })).toBeInTheDocument();
+    expect(field()).toHaveFocus();
+  });
+
   it('tells the history of the tab about a free lesson of a closed space', async () => {
     const lessons = search({ kind: 'pages', results: lists({ pages: list([lesson()], 45) }) });
     const more = vi.spyOn(knowiiApiClient.communities, 'search').mockResolvedValue(next([lesson({ cuid: 'l2' })], 45));
@@ -548,6 +642,79 @@ describe('a step back in the history', () => {
     // Too many searches: the results stay. Every other refusal counts, first of all the one of a person who left
     expect(options.onHttpException?.({ status: 429 })).toBe(false);
     expect(options.onHttpException?.({ status: 403 })).toBeUndefined();
+  });
+
+  it('ends that question when another search or another page opens, and "Load more" waits for its answer', () => {
+    history.cameFrom = true;
+    const listeners: ((event: { detail: { visit: { async: boolean } } }) => void)[] = [];
+    vi.spyOn(router, 'on').mockImplementation(((_event: string, listener: never) => {
+      listeners.push(listener);
+      return () => undefined;
+    }) as never);
+    const cancel = vi.fn();
+    const { unmount } = render(page(search({ kind: 'posts', results: lists({ posts: list([post(1)], 45) }) })));
+    const [options] = vi.mocked(router.reload).mock.calls[0] as unknown as [
+      VisitOptions & { onCancelToken: (token: { cancel: () => void }) => void },
+    ];
+    act(() => {
+      options.onCancelToken({ cancel });
+      options.onStart?.();
+    });
+    expect(screen.getByRole('button', { name: /Load more$/ })).toHaveAttribute('aria-busy', 'true');
+    listeners.forEach((listener) => listener({ detail: { visit: { async: true } } }));
+    expect(cancel).not.toHaveBeenCalled();
+    listeners.forEach((listener) => listener({ detail: { visit: { async: false } } }));
+    expect(cancel).toHaveBeenCalledTimes(1);
+    act(() => options.onFinish?.());
+    expect(screen.getByRole('button', { name: /Load more$/ })).not.toHaveAttribute('aria-busy', 'true');
+    unmount();
+    expect(cancel).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks again a minute after too many searches, while the page is open', () => {
+    vi.useFakeTimers();
+    try {
+      history.cameFrom = true;
+      const { unmount } = render(page(search()));
+      const options = (call: number) => (vi.mocked(router.reload).mock.calls[call] as unknown as [VisitOptions])[0];
+      options(0).onHttpException?.({ status: 429 });
+      vi.advanceTimersByTime(59_000);
+      expect(router.reload).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(1_000);
+      expect(router.reload).toHaveBeenCalledTimes(2);
+      options(1).onHttpException?.({ status: 429 });
+      unmount();
+      vi.advanceTimersByTime(60_000);
+      expect(router.reload).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not ask again while "Load more" adds its results', async () => {
+    vi.useFakeTimers();
+    try {
+      history.cameFrom = true;
+      let answers: (value: never) => void = () => undefined;
+      vi.spyOn(knowiiApiClient.communities, 'search').mockReturnValue(new Promise((done) => (answers = done)) as never);
+      render(page(search({ kind: 'posts', results: lists({ posts: list([post(1)], 45) }) })));
+      const [options] = vi.mocked(router.reload).mock.calls[0] as unknown as [VisitOptions];
+      act(() => void options.onHttpException?.({ status: 429 }));
+      act(() => void vi.advanceTimersByTime(59_500));
+      act(() => screen.getByRole('button', { name: /Load more$/ }).click());
+      act(() => void vi.advanceTimersByTime(3_000));
+      expect(router.reload).toHaveBeenCalledTimes(1);
+      await act(async () =>
+        answers({
+          ok: true,
+          data: { items: [post(2)], pagination: { totalCount: 45, nextOffset: 40 }, metadata: { isCapped: false, isComplete: true } },
+        } as never),
+      );
+      act(() => void vi.advanceTimersByTime(1_000));
+      expect(router.reload).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('asks nothing for a page that the server just gave, and for one without a question', () => {

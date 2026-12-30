@@ -18,6 +18,7 @@ import {
   SEARCH_KINDS,
   SEARCH_MOST,
   SEARCH_PAGE_SIZE,
+  SEARCH_QUESTION_MAX_LENGTH,
   SPACE_URL,
 } from '@knowii/common';
 import { FaMagnifyingGlass } from 'react-icons/fa6';
@@ -64,6 +65,10 @@ interface MoreState {
   error: string | null;
 }
 
+// The minute of the budget of the searches
+const SECOND_TRY_MS = 60_000;
+const LOOKS_AGAIN_MS = 1000;
+
 const numberOf = ({ total, isCapped }: { total: number; isCapped: boolean }): string => (isCapped ? `${total}+` : String(total));
 
 /**
@@ -81,19 +86,28 @@ const numberOfAll = (results: SearchLists) => ({
  * person who opens it. "Load more" reads the API, and puts its results in the page of the history too: "Back" from a result shows them at the
  * same place at once, and the page then asks the server again, for the rights of now.
  *
- * A search starts with Enter or the button, never at each letter. A refusal is a state of the page: the question stays in its field.
+ * A search starts with Enter or the button, never at each letter. The last question wins: another one ends the search that runs, and an
+ * answer never takes words that the person typed since, nor their focus. A refusal is a state of the page: the question stays in its field.
  */
 export default function SearchPage({ community, spaceGroups, search }: Props) {
   const { query, kind, shown, wasCut, results, refusal, askIn, isComplete } = search;
   const [text, setText] = useState(query);
+  // The words of the field when the last search started
+  const [sentText, setSentText] = useState(query);
   const [shownQuery, setShownQuery] = useState(query);
   if (shownQuery !== query) {
-    // Another search opened. After an answer that was lost, the question of the page is the one of before, and the field keeps its words
+    // Another search opened. After an answer that was lost, the question of the page is the one of before, and the field keeps its words.
+    // It also keeps the words that the person typed while the search ran
     setShownQuery(query);
-    setText(query);
+    if (query === '' || text === sentText) {
+      setText(query);
+    }
   }
   const [isSearching, setIsSearching] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
+  // After "Back", the page asks for the results of now: "Load more" waits for them, because they take the place of the list
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const isAdding = useRef(false);
   const [more, setMore] = useState<MoreState | null>(null);
   const isTouch = useCoarsePointer();
   // The focus goes to the line with the number: a screen reader reads it there, and not a second time as news
@@ -119,25 +133,69 @@ export default function SearchPage({ community, spaceGroups, search }: Props) {
   }, [isStart]);
 
   useEffect(() => {
-    if (cameFromHistory() && !isStart) {
+    if (!cameFromHistory() || isStart) {
+      return;
+    }
+    let cancel: (() => void) | undefined;
+    let nextTry: number | undefined;
+    const refresh = () =>
       router.reload({
         only: ['search'],
-        // The results of the history stay when the person made too many searches in a minute
-        onHttpException: ({ status }) => (status === HttpStatus.TOO_MANY_REQUESTS ? false : undefined),
+        onCancelToken: (token) => {
+          cancel = () => token.cancel();
+        },
+        onStart: () => setIsRefreshing(true),
+        // The results of the history stay when the person made too many searches in a minute, and the page asks again after it
+        onHttpException: ({ status }) => {
+          if (status !== HttpStatus.TOO_MANY_REQUESTS) {
+            return undefined;
+          }
+          nextTry = window.setTimeout(refreshAgain, SECOND_TRY_MS);
+          return false;
+        },
+        onFinish: () => setIsRefreshing(false),
       });
-    }
+    // The answer takes the place of the list, so it waits for the results that "Load more" adds
+    const refreshAgain = () => {
+      if (isAdding.current) {
+        nextTry = window.setTimeout(refreshAgain, LOOKS_AGAIN_MS);
+      } else {
+        refresh();
+      }
+    };
+    const stop = () => {
+      window.clearTimeout(nextTry);
+      cancel?.();
+    };
+    refresh();
+    // Another search or another page opens: a late answer about the results of the history must not take its place
+    const stopListening = router.on('before', ({ detail: { visit } }) => {
+      if (!visit.async) {
+        stop();
+      }
+    });
+    return () => {
+      stopListening();
+      stop();
+    };
     // Once, when the page opens: a page that comes from the history starts again
   }, []);
 
+  // The number of the last search of the field: what an older one, or a "Load more" from before it, still answers does not count
+  const lastSearch = useRef(0);
+
   const startSearch = () => {
-    const question = text.trim();
+    // An address has a limit of its own, and only the first words count
+    const question = Array.from(text.trim()).slice(0, SEARCH_QUESTION_MAX_LENGTH).join('').trim();
     if (question === '') {
       fieldRef.current?.focus();
       return;
     }
-    if (isSearching) {
+    if (isSearching && text === sentText) {
       return;
     }
+    const number = ++lastSearch.current;
+    setSentText(text);
     let hasResults = false;
     router.visit(searchAddress(community.slug, { query: question, kind }), {
       preserveState: true,
@@ -151,8 +209,17 @@ export default function SearchPage({ community, spaceGroups, search }: Props) {
         hasResults = ((props as Partial<Props>).search?.results ?? null) !== null;
       },
       onFinish: () => {
+        if (lastSearch.current !== number) {
+          // Another question took its place
+          return;
+        }
         setIsSearching(false);
-        if (isTouch && hasResults) {
+        const field = fieldRef.current;
+        const isUntouched =
+          field !== null &&
+          [text, question].includes(field.value) &&
+          [field, document.body].includes(document.activeElement as HTMLElement);
+        if (isTouch && hasResults && isUntouched) {
           // On a touch screen the focus leaves the field, so the keyboard closes and the results show
           focusAfterRender(() => statusRef.current);
         } else {
@@ -175,14 +242,18 @@ export default function SearchPage({ community, spaceGroups, search }: Props) {
   }, [results]);
 
   const loadMore = async (open: SearchKind) => {
+    const number = lastSearch.current;
+    const focused = document.activeElement;
+    isAdding.current = true;
     setIsLoadingMore(true);
     setMore(null);
     const answer =
       open === 'members'
         ? await knowiiApiClient.communities.members.list(community.cuid, SEARCH_PAGE_SIZE, shown, query)
         : await knowiiApiClient.communities.search(community.cuid, open, query, SEARCH_PAGE_SIZE, shown);
+    isAdding.current = false;
     setIsLoadingMore(false);
-    if (addressRef.current !== address) {
+    if (addressRef.current !== address || lastSearch.current !== number) {
       // Another search opened meanwhile
       return;
     }
@@ -206,8 +277,8 @@ export default function SearchPage({ community, spaceGroups, search }: Props) {
     }
     const last = results?.[open].items.at(-1);
     const next = added[0] ?? (nowShown >= list.total ? last : undefined);
-    // The button can go away: the reader goes on at the first new result, or at the last one
-    nextFocus.current = next?.cuid ?? null;
+    // The button can go away: the reader goes on at the first new result, or at the last one. Not a reader who went somewhere else meanwhile
+    nextFocus.current = document.activeElement === focused ? (next?.cuid ?? null) : null;
     // The page of the history gets the results too, without a new entry
     router.replace<{ search: CommunitySearch }>({
       url: searchAddress(community.slug, { query, kind: open, shown: nowShown }),
@@ -278,8 +349,8 @@ export default function SearchPage({ community, spaceGroups, search }: Props) {
                 icon={<FaMagnifyingGlass aria-hidden="true" />}
                 wrapperClassName="min-w-0 grow"
               />
-              {/* On a phone, the keyboard has the button */}
-              <Button type="submit" loading={isSearching} className="h-11 max-sm:hidden">
+              {/* On a phone, the keyboard has the button. It takes another question while a search runs */}
+              <Button type="submit" loading={isSearching && text === sentText} className="h-11 max-sm:hidden">
                 {SEARCH_WORDS.submit}
               </Button>
             </form>
@@ -384,7 +455,7 @@ export default function SearchPage({ community, spaceGroups, search }: Props) {
                     </p>
                   )}
                   {shown < results[kind].total && (
-                    <LoadMoreButton onClick={() => void loadMore(kind)} loading={isLoadingMore}>
+                    <LoadMoreButton onClick={() => void loadMore(kind)} loading={isLoadingMore || isRefreshing}>
                       {SEARCH_WORDS.loadMore}
                     </LoadMoreButton>
                   )}
