@@ -6,6 +6,7 @@ import type { Space, SpaceGroup } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { router } from '@inertiajs/react';
 import { Toaster } from '@/Components/ui';
+import { badgeWith } from '@/test-utils/badges';
 import { SpaceTreeEditor } from './SpaceTreeEditor';
 
 vi.mock('@inertiajs/react', () => ({
@@ -470,7 +471,7 @@ describe('SpaceTreeEditor: the spaces shown locked (#1421, design 6.3)', () => {
     );
 
     const rows = within(screen.getByRole('list', { name: 'Spaces of Start Here' })).getAllByRole('listitem');
-    expect(rows[1]).toHaveTextContent('Shown locked');
+    expect(badgeWith('Shown locked', rows[1])).toHaveClass('border-border-strong');
     expect(rows[0]).not.toHaveTextContent('Shown locked');
     expect(screen.getAllByText('Shown locked')).toHaveLength(1);
     const results = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } });

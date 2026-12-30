@@ -10,6 +10,7 @@ import type { Readers } from '@/Components/Spaces/readers';
 import { handleRefusedReload, reloadWorked } from '@/Components/Spaces/refused-reload';
 import { Toaster } from '@/Components/ui';
 import { emitSocketEvent } from '@/test-utils/fake-echo';
+import { badgeWith } from '@/test-utils/badges';
 import SpacePage from './Show';
 
 // The reader of the page: nobody is signed in, unless a test says so
@@ -331,7 +332,7 @@ describe('SpacePage', () => {
         />
       </AppDataProvider>,
     );
-    expect(screen.getByText('Free preview').closest('p')).toHaveTextContent(/^Free previewPage 2 of 3$/);
+    expect(badgeWith('Free preview').closest('p')).toHaveTextContent(/^Free previewPage 2 of 3$/);
 
     await userEvent.click(screen.getByRole('button', { name: `More for: ${isolate('House rules')}` }));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Take the free preview away' }));

@@ -144,6 +144,14 @@ describe('the accent color', () => {
     expectOnly(elements, textsOf, TEXTS);
   });
 
+  it('keeps the line of a link: no class takes it away, but under the pointer', () => {
+    const without = elements.filter(({ classes }) => classes.some((one) => /^(no-underline|decoration-transparent)$/.test(one)));
+    expect(
+      without.map(({ path, line }) => `${path}:${line}`),
+      'A color alone does not say "link"',
+    ).toEqual([]);
+  });
+
   it('is a raw value only in the logo, in the name and in the bar of a page that loads', () => {
     const files = new Set(elements.filter(({ text }) => RAW_VALUE.test(text)).map(({ path }) => path));
     expect([...files].sort(), 'Take a token (`secondary`, `secondary-text`), not its value').toEqual(RAW_PLACES);

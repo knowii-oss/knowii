@@ -5,6 +5,7 @@ import axe from 'axe-core';
 import type { LockedSpace, Program } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { closedStepOf, programOf, PROGRAM_COMMUNITY, programStepOf, triedOf } from '@/test-utils/programs';
+import { badgeWith } from '@/test-utils/badges';
 import ProgramPage from './Show';
 
 vi.mock('@/Layouts/AppLayout', () => ({
@@ -228,7 +229,7 @@ describe('the page of a program (#1862)', () => {
   it('tells the people who write the programs who sees it, and how many steps lost their page', () => {
     const gone = closedStepOf('g', { title: 'An older guide', own_title: 'An older guide', gone: true });
     const { rerender } = show(programOf([programStepOf('a', { gone: false }), gone], { state: 'published', version: 2 }));
-    expect(screen.getByText('Published')).toBeInTheDocument();
+    expect(badgeWith('Published')).toHaveClass('border-success');
     // On a phone, the title comes before the line of the team (#1873)
     const header = screen.getByRole('heading', { level: 1 }).closest('header');
     expect([...(header?.children ?? [])].filter((part) => part.classList.contains('max-md:order-first'))).toEqual([
@@ -245,7 +246,7 @@ describe('the page of a program (#1862)', () => {
     expect(screen.getByRole('link', { name: 'Repair it' })).toHaveAttribute('href', '/programs.edit/tests/notes-that-work');
 
     rerender(pageOf(programOf([], { state: 'draft', version: 1, outcome: null, stages: [] })));
-    expect(screen.getByText('Draft')).toBeInTheDocument();
+    expect(badgeWith('Draft')).toHaveClass('border-warning');
     expect(screen.getByText('Only the team sees it.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Edit' })).toHaveAttribute('href', '/programs.edit/tests/notes-that-work');
     expect(screen.getByText('No steps yet')).toBeInTheDocument();
@@ -253,7 +254,7 @@ describe('the page of a program (#1862)', () => {
     expect(screen.queryByText('At the end:')).toBeNull();
 
     rerender(pageOf(programOf([programStepOf('a')], { state: 'archived', version: 3 })));
-    expect(screen.getByText('Archived')).toBeInTheDocument();
+    expect(badgeWith('Archived')).toHaveClass('border-border-strong');
     expect(screen.queryByText('Published')).toBeNull();
     expect(screen.queryByText('Only the team sees it.')).toBeNull();
 

@@ -83,6 +83,7 @@ describe('the page "Plan" (#1910)', () => {
       'OakYour plan',
       'Forest',
     ]);
+    expect(badgeWith('Your plan', card('The plans of this site'))).toHaveClass('border-border-strong');
     const [acorn, oak, larger] = plans.getAllByRole('heading', { level: 3 }).map((heading) => heading.closest('li')?.textContent);
     expect(acorn).toBe(
       'AcornIt costs nothing500 members3 admins and moderators10 spaces2 GB of storageEvery kind of spaceEverybody with an account can join the community',

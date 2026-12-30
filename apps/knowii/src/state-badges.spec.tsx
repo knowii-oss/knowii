@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { render } from '@testing-library/react';
-import { EVENT_ANSWER_BADGES, EVENT_STATE_BADGES, REPLAY_BADGES } from '@/Components/Events/event-state-badges';
-import { INVITE_LINK_STATE_BADGES } from '@/Components/InviteLinks/invite-link-state-badges';
-import { PROGRAM_STATE_BADGES } from '@/Components/Programs/program-state-badges';
 import type { BadgeProps } from '@/Components/ui';
 import { Badge } from '@/Components/ui';
 
@@ -18,47 +15,57 @@ function lookOf(props: BadgeProps) {
   return look;
 }
 
-const variantsOf = (badges: Readonly<Record<string, BadgeProps>>) =>
-  Object.fromEntries(Object.values(badges).map((props) => [props.children, props.variant ?? 'neutral']));
+type StateBadges = Readonly<Record<string, BadgeProps>>;
+const files = import.meta.glob<Readonly<Record<string, StateBadges>>>('./**/*-state-badges.tsx', { eager: true });
+const maps: Readonly<Record<string, StateBadges>> = Object.assign({}, ...Object.values(files));
 
 describe('the states of a thing (#1602)', () => {
-  it('has one meaning for each variant: yes, not visible yet, no, or a fact', () => {
-    expect(variantsOf(PROGRAM_STATE_BADGES)).toEqual({ Draft: 'warning', Published: 'success', Archived: 'neutral' });
-    expect(variantsOf(EVENT_STATE_BADGES)).toEqual({ Draft: 'warning', Cancelled: 'danger', 'Happening now': 'success' });
-    expect(variantsOf(EVENT_ANSWER_BADGES)).toEqual({
-      'You said Yes': 'success',
-      'You said Replay only': 'neutral',
-      'You said No': 'neutral',
+  // A new map and a new state get their row here: yes, look at it, no, or a fact
+  it('has one meaning for each variant', () => {
+    const variants = Object.fromEntries(
+      Object.entries(maps).map(([name, map]) => [
+        name,
+        Object.fromEntries(Object.values(map).map((props) => [props.children, props.variant ?? 'neutral'])),
+      ]),
+    );
+    expect(variants).toEqual({
+      EVENT_STATE_BADGES: { Draft: 'warning', Cancelled: 'danger', 'Happening now': 'success' },
+      EVENT_ANSWER_BADGES: { 'You said Yes': 'success', 'You said Replay only': 'neutral', 'You said No': 'neutral' },
+      INVITE_LINK_STATE_BADGES: { Active: 'success', Off: 'neutral', Ended: 'neutral', Full: 'neutral' },
+      PLAN_LIMIT_BADGES: { 'Almost full': 'warning' },
+      PROGRAM_STATE_BADGES: { Draft: 'warning', Published: 'success', Archived: 'neutral' },
+      QUIZ_RESULT_BADGES: { Correct: 'success', 'Not correct': 'danger', 'Correct answer': 'success' },
+      REPLAY_BADGES: {
+        'No replay yet': 'neutral',
+        'No replay': 'neutral',
+        Uploading: 'neutral',
+        Waiting: 'neutral',
+        'Being made': 'neutral',
+        Failed: 'danger',
+        'Not published': 'warning',
+        Published: 'success',
+      },
     });
-    expect(variantsOf(REPLAY_BADGES)).toEqual({
-      'No replay yet': 'neutral',
-      'No replay': 'neutral',
-      Uploading: 'neutral',
-      Waiting: 'neutral',
-      'Being made': 'neutral',
-      Failed: 'danger',
-      'Not published': 'warning',
-      Published: 'success',
-    });
-    expect(variantsOf(INVITE_LINK_STATE_BADGES)).toEqual({ Active: 'success', Off: 'neutral', Ended: 'neutral', Full: 'neutral' });
   });
 
+  const looks = Object.values(maps).flatMap((map) => Object.values(map).map(lookOf));
+
   it('shows the same word in the same way, whatever the thing is', () => {
-    const maps: Readonly<Record<string, BadgeProps>>[] = [
-      PROGRAM_STATE_BADGES,
-      EVENT_STATE_BADGES,
-      EVENT_ANSWER_BADGES,
-      REPLAY_BADGES,
-      INVITE_LINK_STATE_BADGES,
-    ];
-    const looks = maps.flatMap((map) => Object.values(map).map(lookOf));
     for (const word of ['Draft', 'Published']) {
       expect(looks.filter((look) => look.word === word).length, word).toBe(2);
     }
     for (const look of looks) {
       expect(look).toEqual(looks.find((other) => other.word === look.word));
     }
-    // A color never stands alone: each label with a color has an icon
-    expect(looks.filter((look) => look.variant !== 'neutral' && !look.icon)).toEqual([]);
+  });
+
+  it('has an icon beside each color, and a person who sees no color can tell a yes from a no by it', () => {
+    const colored = looks.filter((look) => look.variant !== 'neutral');
+    for (const { word, variant, icon } of colored) {
+      expect(icon, word?.toString()).toBeTruthy();
+      expect(new Set(colored.filter((other) => other.icon === icon).map((other) => other.variant)), word?.toString()).toEqual(
+        new Set([variant]),
+      );
+    }
   });
 });

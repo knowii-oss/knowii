@@ -5,6 +5,7 @@ import { router } from '@inertiajs/react';
 import type { Community, Page, Program, Space } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { currentItemClasses, Toaster } from '@/Components/ui';
+import { badgeWith } from '@/test-utils/badges';
 import { PageList } from './PageList';
 import { PageRows } from './PageRows';
 
@@ -73,6 +74,7 @@ describe('PageList', () => {
       '3.Introduce yourself',
     ]);
     expect(screen.getByRole('link', { name: 'Welcome' })).not.toHaveTextContent('Free preview');
+    expect(badgeWith('Free preview')).toHaveClass('border-border-strong');
 
     // A row without the label is a link up to its end, as wide as before
     expect(screen.getByRole('link', { name: 'House rules' })).toHaveClass('grow');

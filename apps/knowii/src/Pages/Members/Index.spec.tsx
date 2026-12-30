@@ -6,6 +6,7 @@ import type { ApiResult, Community, CommunityMember, CommunityRole, MemberDirect
 import { AppDataProvider, COMMUNITY_MEMBERS_PAGE_SIZE, knowiiApiClient, MEMBER_SEARCH_MAX_LENGTH } from '@knowii/common';
 import type { ToolkitLinkProps } from '@/Components/ui';
 import { AccountTimeZoneProvider, ToolkitProvider } from '@/Components/ui';
+import { badgeWith } from '@/test-utils/badges';
 import MembersPage, { MEMBER_DIRECTORY_WORDS } from './Index';
 
 // The router of the page: the visits that it starts, and what it listens to
@@ -294,10 +295,10 @@ describe('the member directory (#148)', () => {
       ['owner', 'Owner'],
       ['admin', 'Admin'],
       ['moderator', 'Moderator'],
-    ])('shows the role of the %s as text', (role, label) => {
+    ])('shows the role of the %s as a label', (role, label) => {
       renderPage({ members: [memberOf('u9', 'Rosalind Franklin', { role })] });
 
-      expect(within(entryOf('Rosalind Franklin')).getByText(label)).toBeInTheDocument();
+      expect(badgeWith(label, entryOf('Rosalind Franklin'))).toHaveClass('border-border-strong');
     });
 
     it('shows no role for a plain member', () => {
@@ -866,7 +867,7 @@ describe('the member directory (#148)', () => {
     it('marks an entry with in_member_list false, after the role, and no other entry', () => {
       renderPage({ members: [ada, hidden, mary] });
 
-      expect(within(entryOf('Quinn Hidden')).getByText('Hidden from the list')).toBeInTheDocument();
+      expect(badgeWith('Hidden from the list', entryOf('Quinn Hidden'))).toHaveClass('border-border-strong');
       expect(within(entryOf('Ada Lovelace')).queryByText('Hidden from the list')).toBeNull();
       expect(within(entryOf('Mary Shelley')).queryByText('Hidden from the list')).toBeNull();
       expect(screen.getAllByText('Hidden from the list')).toHaveLength(1);

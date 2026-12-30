@@ -8,6 +8,7 @@ import type { ToolkitLinkProps } from '@/Components/ui';
 import { AccountTimeZoneProvider, Toaster, ToolkitProvider } from '@/Components/ui';
 import { EVENT_TEST_NOW, eventFixture, eventsPagination, eventsRoute } from '@/test-utils/events';
 import { PAGE_NAMES } from '@/page-names';
+import { badgeWith } from '@/test-utils/badges';
 import { EVENT_WORDS } from './event-words';
 import { MyEventList } from './MyEventList';
 
@@ -142,7 +143,7 @@ describe('the list of "Your events" (#1515, design 6.8 and 11.3)', () => {
 
     const draft = rowOf('My draft');
     expect(within(draft).getByText(EVENT_WORDS.draft)).toBeInTheDocument();
-    expect(within(draft).getByText(EVENT_WORDS.youHost)).toBeInTheDocument();
+    expect(badgeWith(EVENT_WORDS.youHost, draft)).toHaveClass('border-border-strong');
     expect(within(draft).queryByRole('link', { name: /Add to calendar/ })).toBeNull();
 
     expect(within(rowOf('Weekly review')).getByText('You said Yes')).toBeInTheDocument();
@@ -152,7 +153,7 @@ describe('the list of "Your events" (#1515, design 6.8 and 11.3)', () => {
     expect(within(rowOf('Called off')).getByText(EVENT_WORDS.cancelled)).toBeInTheDocument();
     expect(within(rowOf('Called off')).getByText('You said Yes')).toBeInTheDocument();
     expect(within(rowOf('Called off')).getByRole('link', { name: 'Add to calendar: Called off' })).toBeInTheDocument();
-    expect(within(rowOf('Happening')).getByText(EVENT_WORDS.happeningNow)).toBeInTheDocument();
+    expect(badgeWith(EVENT_WORDS.happeningNow, rowOf('Happening'))).toHaveClass('border-success');
     // An event that the reader hosts and answered shows both, "You host" first
     const both = within(rowOf('I host and go'));
     expect(both.getByText(EVENT_WORDS.youHost)).toBeInTheDocument();
