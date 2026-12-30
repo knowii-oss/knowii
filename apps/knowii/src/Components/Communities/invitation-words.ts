@@ -47,6 +47,8 @@ export const INVITATION_WORDS = {
   earlierImports: 'Earlier imports',
   noImport: 'No import yet',
   noImportText: 'The files that the team uploads show here, with what happened to their rows.',
+  // Over the list, when the community has no free place (#1910)
+  pendingFull: 'Nobody can accept one at the moment. The first person who comes gets the next free place.',
   // The line under the list says how long a link works
   pendingEmpty: 'An invitation waits here until the person joins with it.',
   importsNotLoaded: 'The imports did not load.',

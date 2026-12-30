@@ -9,6 +9,7 @@ import { MODERATION_RULES, SPAM_RULE } from '@/test-utils/moderation-rules';
 import { sentenceText } from '@/test-utils/sentence-text';
 import { spaceGroupFixture } from '@/test-utils/spaces';
 import CommunitySettingsPage from './Settings';
+import { INVITE_LINK_WORDS } from '@/Components/InviteLinks/invite-link-words';
 import { planOf } from '@/Components/Communities/plan-fixtures';
 import { storageOf } from '@/Components/Communities/storage-fixtures';
 
@@ -456,6 +457,52 @@ describe('the plan in the community settings (#1910)', () => {
       expect(spaces.queryByText(words)).toBeNull();
       expect(spaces.getByRole('button', { name: 'Add a space' })).toBeInTheDocument();
     }
+  });
+
+  it('says that the community is full at the members and at the links, and asks again when somebody comes or goes', async () => {
+    const words =
+      'All 5 places for members are in use. Nobody new can join, and everybody who is in stays. For more, you need a larger plan.';
+    const lists = knowiiApiClient.communities;
+    const none = { ok: true as const, message: '', data: { items: [], pagination: { nextOffset: null } as never } };
+    vi.spyOn(lists.members, 'list').mockResolvedValue(none);
+    vi.spyOn(lists.invitations, 'list').mockResolvedValue(none);
+    vi.spyOn(lists.inviteLinks, 'list').mockResolvedValue({ ok: true, message: '', data: [] });
+    vi.spyOn(lists.memberTags, 'list').mockResolvedValue({ ok: true, message: '', data: [] });
+    const page = (closed?: React.ComponentProps<typeof CommunitySettingsPage>['closed_gates']) => (
+      <AppDataProvider>
+        <CommunitySettingsPage
+          community={community}
+          permissions={{ ...permissions, canAddCommunityMembers: true, canManageInviteLinks: true }}
+          currentRole="owner"
+          spaceGroups={[]}
+          {...(closed === undefined ? {} : { closed_gates: closed })}
+        />
+      </AppDataProvider>
+    );
+    const somebodyComes = () => act(async () => [...live.handlers].find(([event]) => event.endsWith('community.members.changed'))?.[1]());
+    const { rerender } = render(page({ members: { message: words, plan_url: '/atlas/plan' } }));
+    await screen.findByText('No pending invitations');
+
+    expect(within(screen.getByRole('region', { name: 'Members' })).getByText(words)).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Invite links' })).getByText(INVITE_LINK_WORDS.fullCommunity)).toBeInTheDocument();
+
+    vi.mocked(router.reload).mockClear();
+    await somebodyComes();
+    expect(router.reload).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ only: ['closed_gates'] }));
+
+    // A place is free again: the page still asks, because the next person can take it
+    rerender(page(null));
+    expect(screen.queryByText(words)).toBeNull();
+    expect(screen.queryByText(INVITE_LINK_WORDS.fullCommunity)).toBeNull();
+    vi.mocked(router.reload).mockClear();
+    await somebodyComes();
+    expect(router.reload).toHaveBeenCalledTimes(1);
+
+    // An instance without plans asks nothing
+    rerender(page());
+    vi.mocked(router.reload).mockClear();
+    await somebodyComes();
+    expect(router.reload).not.toHaveBeenCalled();
   });
 
   it('says at each of the two choices what the plan does not give, and nothing without the key', () => {

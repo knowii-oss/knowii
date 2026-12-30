@@ -12,6 +12,8 @@ export const INVITE_LINK_WORDS = {
   sectionTitle: 'Invite links',
   sectionDescription:
     'An address that you share on a sales page, in a newsletter or in a course. Anyone who opens it can join this community as a member, with the access groups and the tags of the link.',
+  // The plan of the community has no free place (#1910)
+  fullCommunity: 'The community is full, so nobody can join with a link at the moment.',
   newLink: 'New invite link',
   emptyTitle: 'No invite link yet',
   notLoaded: 'The invite links did not load.',

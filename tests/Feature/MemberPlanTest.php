@@ -22,6 +22,7 @@ use App\Models\AccessGroup;
 use App\Models\Community;
 use App\Models\CommunityInvitation;
 use App\Models\CommunityJoinBlock;
+use App\Models\InvitationImport;
 use App\Models\InviteLink;
 use App\Models\Program;
 use App\Models\Space;
@@ -474,6 +475,15 @@ test('the settings have the notice for each person who can invite, and a free pl
 
     membersOfThePlans(5);
     expect(planPageProps($settings, $this->c['owner'])['closed_gates']['members'] ?? null)->toBeNull();
+});
+
+test('the pages of a file of invitations have the notice too, for each person who can invite', function () {
+    DB::table('communities')->update(['moderator_permissions' => json_encode(['manage_members' => true])]);
+    $import = InvitationImport::factory()->create(['community_id' => $this->community->id, 'user_id' => $this->c['owner']->id]);
+    foreach ([route('invitation-imports.index', ['communitySlug' => 'writers-club']), route('invitation-imports.show', ['communitySlug' => 'writers-club', 'importCuid' => $import->cuid])] as $address) {
+        expect(planPageProps($address, $this->c['owner'])['closed_gates']['members'])->toHaveKeys(['message', 'plan_url'])
+            ->and(planPageProps($address, $this->c['moderator'])['closed_gates']['members'])->toHaveKeys(['message'])->not->toHaveKey('plan_url');
+    }
 });
 
 test('to send an invitation to a full community is not refused', function () {

@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -82,7 +83,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const renderPage = (invitationImport: InvitationImport, changes: Partial<typeof pageProps> = {}) =>
+const renderPage = (invitationImport: InvitationImport, changes: Partial<ComponentProps<typeof InvitationImportShowPage>> = {}) =>
   render(
     <AppDataProvider>
       <InvitationImportShowPage {...pageProps} {...changes} invitationImport={invitationImport} />
@@ -93,6 +94,22 @@ const axeViolations = async () =>
   (await axe.run(document.body, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })).violations;
 
 describe('an import of invitations (#1390)', () => {
+  it('says when the community is full, with the way to the plan of who can see it (#1910)', () => {
+    const message = 'All 5 places for members are in use.';
+    const { unmount } = renderPage(importOf({}), { closed_gates: { members: { message, plan_url: '/tests/plan' } } });
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'See the plans' })).toHaveAttribute('href', '/tests/plan');
+    unmount();
+
+    const { unmount: leave } = renderPage(importOf({}), { closed_gates: { members: { message } } });
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'See the plans' })).toBeNull();
+    leave();
+
+    renderPage(importOf({}), { closed_gates: null });
+    expect(screen.queryByText(message)).toBeNull();
+  });
+
   it('shows a preview: the summary, the ignored columns, the refused rows first, then the rows to invite', async () => {
     renderPage(importOf({ counts: counts({ rows: 2, valid: 1, refused: 1 }), ignored_columns: ['name', 'phone'] }));
 
