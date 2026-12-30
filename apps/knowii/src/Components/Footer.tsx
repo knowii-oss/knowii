@@ -1,8 +1,5 @@
-import { Link } from '@inertiajs/react';
 import { FaEnvelope } from 'react-icons/fa';
 import { FaGithub } from 'react-icons/fa6';
-import { useRoute } from 'ziggy-js';
-import type { FooterLink } from '@knowii/common';
 import {
   SOCIAL_MEDIA_LINK_ICONS,
   SOCIAL_MEDIA_LINK_NAMES,
@@ -13,6 +10,7 @@ import {
 } from '@knowii/common';
 import ApplicationName from '@/Components/ApplicationName';
 import NewsletterForm from '@/Components/NewsletterForm';
+import { SiteLink, siteLinkKey } from '@/Components/SiteLink';
 import { buttonClasses, cn } from '@/Components/ui';
 
 const footerLinkClasses = 'touch-target text-sm text-muted underline-offset-4 transition-colors hover:text-primary hover:underline';
@@ -23,25 +21,6 @@ interface Props {
    * one row of links and the bottom line, on every other page (#1580)
    */
   variant?: 'full' | 'compact';
-}
-
-function FooterLinkItem({ link }: { link: FooterLink }) {
-  return 'href' in link ? (
-    <a className={footerLinkClasses} href={link.href}>
-      {link.label}
-    </a>
-  ) : (
-    <FooterPageLink link={link} />
-  );
-}
-
-function FooterPageLink({ link }: { link: Exclude<FooterLink, { href: string }> }) {
-  const route = useRoute();
-  return (
-    <Link className={footerLinkClasses} href={'path' in link ? link.path : `${route(link.routeName)}${link.hash ? `#${link.hash}` : ''}`}>
-      {link.label}
-    </Link>
-  );
 }
 
 /**
@@ -63,7 +42,7 @@ function slug(title: string): string {
  * with its own name. The compact one is on every other page (#1580): the links of buildCompactFooterLinks in one landmark.
  *
  * What names one instance comes from the shared prop `instance` (#1653): the publisher and the note of the bottom line,
- * the mail icon (the contact address), the social icons and the links of the "Community" column. Each one is hidden when
+ * the mail icon (the contact address), the social icons and the links of the "Community" column after "Help". Each one is hidden when
  * the instance does not set it, and all of them without the prop. The repository icon is the one of the project: it stays.
  *
  * Both hold only the legal pages that the instance has a text for (the shared prop `legalPages`, #1653): none of them
@@ -90,9 +69,8 @@ export default function Footer({ variant = 'full' }: Props) {
           <nav aria-label="About this site">
             <ul className="flex flex-wrap gap-x-4 max-md:justify-center">
               {buildCompactFooterLinks(...linkValues).map((link) => (
-                // The words of the instance can be the ones of a legal page
-                <li key={'href' in link ? `${link.label} ${link.href}` : link.label}>
-                  <FooterLinkItem link={link} />
+                <li key={siteLinkKey(link)}>
+                  <SiteLink link={link} className={footerLinkClasses} />
                 </li>
               ))}
             </ul>
@@ -154,8 +132,8 @@ export default function Footer({ variant = 'full' }: Props) {
                   </h2>
                   <ul className="flex flex-col md:gap-2">
                     {group.links.map((link) => (
-                      <li key={link.label}>
-                        <FooterLinkItem link={link} />
+                      <li key={siteLinkKey(link)}>
+                        <SiteLink link={link} className={footerLinkClasses} />
                       </li>
                     ))}
                   </ul>

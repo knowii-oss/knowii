@@ -4,6 +4,7 @@ import {
   CONTENT_POLICY_REPORT_ANCHOR,
   CONTENT_POLICY_URL,
   DPA_URL,
+  HELP_URL,
   SECURITY_URL,
   IMPRINT_URL,
   PRIVACY_POLICY_URL,
@@ -44,10 +45,10 @@ const legalLinks: readonly { page: LegalPageSlug; label: string; routeName: stri
 
 /**
  * The link columns of the footer, in their order. The links of the project (the repository, its files) are the same on
- * every instance. The "Community" column belongs to the instance (#1653): the links that it configures
- * (INSTANCE_FOOTER_LINKS), then "Contact us" when it gives a contact address. The "Legal" column holds only the pages
- * that the instance has a text for (`legalPages`, the shared prop): a page without a text answers 404. A column without a
- * link is left out, so an instance without a legal text has no "Legal" column.
+ * every instance. The "Community" column starts with "Help" (#1580), then it belongs to the instance (#1653): the links that it
+ * configures (INSTANCE_FOOTER_LINKS), then "Contact us" when it gives a contact address. The "Legal" column holds only the
+ * pages that the instance has a text for (`legalPages`, the shared prop): a page without a text answers 404. A column without
+ * a link is left out, so an instance without a legal text has no "Legal" column.
  *
  * `reportContent`: a person who reads a community without being a member has no report dialog, so the "Legal" column gets
  * "Report content" (#1394): the section of the content policy, or the contact page on an instance without a content policy.
@@ -57,7 +58,10 @@ export function buildFooterLinkGroups(
   legalPages?: readonly LegalPageSlug[] | null,
   reportContent = false,
 ): FooterLinkGroup[] {
-  const communityLinks: FooterLink[] = (instance?.footerLinks ?? []).map((link) => ({ label: link.label, href: link.href }));
+  const communityLinks: FooterLink[] = [
+    { label: 'Help', routeName: HELP_URL },
+    ...(instance?.footerLinks ?? []).map((link) => ({ label: link.label, href: link.href })),
+  ];
   if (instance?.contactEmail) {
     communityLinks.push({ label: 'Contact us', path: CONTACT_URL });
   }
@@ -108,8 +112,8 @@ export function buildFooterLinkGroups(
 }
 
 /**
- * The links of the compact footer (#1580), in one row: the "Community" and "Legal" links of buildFooterLinkGroups, then
- * the source code. An instance that sets nothing still has the source code, so the row is never empty.
+ * The links of the compact footer (#1580), in one row: the "Community" links of buildFooterLinkGroups, with "Help" first, the
+ * "Legal" ones, then the source code. An instance that sets nothing still has "Help" and the source code.
  */
 export function buildCompactFooterLinks(...values: Parameters<typeof buildFooterLinkGroups>): FooterLink[] {
   const groups = buildFooterLinkGroups(...values);

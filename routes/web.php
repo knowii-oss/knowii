@@ -11,6 +11,7 @@ use App\Http\Controllers\Inertia\DashboardController;
 use App\Http\Controllers\Inertia\DeleteAccountController;
 use App\Http\Controllers\Inertia\EmailChangeController;
 use App\Http\Controllers\Inertia\EventController;
+use App\Http\Controllers\Inertia\HelpController;
 use App\Http\Controllers\Inertia\InvitationImportController;
 use App\Http\Controllers\Inertia\InviteLinkController;
 use App\Http\Controllers\Inertia\LessonCommentsController;
@@ -376,6 +377,8 @@ Route::post('/mail/stop/undo', [MailStopController::class, 'undo'])
     ->middleware(['throttle:mail-stop', 'signed'])
     ->name('mail.stop.undo');
 
+// The page Help (#1580): for everybody, also without an account and before the check of the address
+Route::get('/help', [HelpController::class, 'show'])->name('help.show');
 // The contact page shows the contact address of the instance (#1653): without an address, the page does not exist
 Route::get('/contact', static function (): InertiaResponse {
     abort_if(InstanceValues::contactEmail() === '', 404);

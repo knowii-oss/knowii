@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
 import {
   DASHBOARD_URL,
+  HELP_URL,
   HOME_URL,
   LOGIN_URL,
   LOGOUT_URL,
@@ -21,7 +22,7 @@ import {
 import type { ToastMessage } from '@knowii/common';
 import { useRoute } from 'ziggy-js';
 import { FaBell, FaRegCalendar, FaRegFlag, FaSignOutAlt } from 'react-icons/fa';
-import { FaGear, FaRoute, FaSliders } from 'react-icons/fa6';
+import { FaCircleQuestion, FaGear, FaRoute, FaSliders } from 'react-icons/fa6';
 import PageHeader from '@/Components/PageHeader';
 import Footer from '@/Components/Footer';
 import { NotificationBell } from '@/Components/Notifications/NotificationBell';
@@ -228,6 +229,7 @@ export default function AppLayout(props: Props) {
                     <ThemeMenuItem />
                   </>
                 )}
+                <UserMenuPage name="help" routeName={HELP_URL} icon={<FaCircleQuestion />} />
                 <DropdownMenuSeparator />
                 <DropdownMenuItem>
                   <NavItem

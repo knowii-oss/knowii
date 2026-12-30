@@ -107,6 +107,7 @@ describe('Footer', () => {
 
     const links = within(screen.getByRole('navigation', { name: 'About this site' })).getAllByRole('link');
     expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+      ['Help', '/help.show'],
       ['Blog', 'https://blog.example.com'],
       ['Contact us', '/contact'],
       ['Terms of service', '/terms-of-service.show'],
@@ -130,12 +131,12 @@ describe('Footer', () => {
     expect(screen.getByRole('link', { name: 'Report content' })).toHaveAttribute('href', '/content-policy.show#how-to-report-content');
   });
 
-  it('always has the source code in the compact variant, also when the instance sets nothing', () => {
+  it('always has Help and the source code in the compact variant, also when the instance sets nothing', () => {
     delete pageProps.instance;
     delete pageProps.legalPages;
     render(<Footer variant="compact" />);
 
-    expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(['Source code']);
+    expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(['Help', 'Source code']);
     expect(screen.queryByText(/©/)).toBeNull();
   });
 
@@ -255,7 +256,7 @@ describe('Footer', () => {
       expect(container.querySelector('p.text-xs')).toBeNull();
     });
 
-    it('shows the configured links in the "Community" column, then "Contact us"', () => {
+    it('shows "Help" and the configured links in the "Community" column, then "Contact us"', () => {
       pageProps.instance = instanceValues({
         footerLinks: [
           { label: 'Example Community', href: 'https://community.example.com' },
@@ -266,6 +267,7 @@ describe('Footer', () => {
 
       const links = within(screen.getByRole('navigation', { name: 'Community' })).getAllByRole('link');
       expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+        ['Help', '/help.show'],
         ['Example Community', 'https://community.example.com'],
         ['Blog', 'https://blog.example.com'],
         ['Contact us', '/contact'],
@@ -302,14 +304,18 @@ describe('Footer', () => {
       expect(screen.queryByRole('link', { name: 'X (Twitter)' })).toBeNull();
     });
 
-    it('shows nothing of an instance without the prop: no bottom line, no mail icon, no social icon, no "Community" column', () => {
+    it('shows nothing of an instance without the prop: no bottom line, no mail icon, no social icon, and "Help" alone in the "Community" column', () => {
       delete pageProps.instance;
       render(<Footer />);
 
       expect(screen.queryByText(/©/)).toBeNull();
       expect(screen.queryByRole('link', { name: 'Email Knowii' })).toBeNull();
       expect(screen.queryByRole('link', { name: 'Contact us' })).toBeNull();
-      expect(screen.queryByRole('navigation', { name: 'Community' })).toBeNull();
+      expect(
+        within(screen.getByRole('navigation', { name: 'Community' }))
+          .getAllByRole('link')
+          .map((link) => link.textContent),
+      ).toEqual(['Help']);
       // The project stays: its repository icon and its columns
       expect(screen.getByRole('link', { name: 'Knowii on GitHub' })).toBeInTheDocument();
       for (const name of ['Product', 'Open source', 'Legal']) {

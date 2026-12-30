@@ -17,6 +17,8 @@ function instanceValues(values: Partial<InstancePageProp> = {}): InstancePagePro
   };
 }
 
+const HELP = { label: 'Help', routeName: 'help.show' };
+
 const legalLinksOf = (legalPages?: readonly LegalPageSlug[] | null) =>
   buildFooterLinkGroups(instanceValues(), legalPages).find((group) => group.title === 'Legal')?.links;
 
@@ -30,7 +32,7 @@ describe('buildFooterLinkGroups (#1653)', () => {
     ]);
   });
 
-  it('puts the configured links in the "Community" column, then "Contact us"', () => {
+  it('puts "Help" and the configured links in the "Community" column, then "Contact us"', () => {
     const groups = buildFooterLinkGroups(
       instanceValues({
         footerLinks: [
@@ -41,14 +43,16 @@ describe('buildFooterLinkGroups (#1653)', () => {
     );
 
     expect(groups.find((group) => group.title === 'Community')?.links).toEqual([
+      HELP,
       { label: 'Example Community', href: 'https://community.example.com' },
       { label: 'Blog', href: 'https://blog.example.com' },
       { label: 'Contact us', path: '/contact' },
     ]);
   });
 
-  it('shows "Contact us" alone when the instance configures no link', () => {
+  it('shows "Help" and "Contact us" when the instance configures no link', () => {
     expect(buildFooterLinkGroups(instanceValues()).find((group) => group.title === 'Community')?.links).toEqual([
+      HELP,
       { label: 'Contact us', path: '/contact' },
     ]);
   });
@@ -58,12 +62,12 @@ describe('buildFooterLinkGroups (#1653)', () => {
       instanceValues({ contactEmail: '', footerLinks: [{ label: 'Blog', href: 'https://blog.example.com' }] }),
     );
 
-    expect(groups.find((group) => group.title === 'Community')?.links).toEqual([{ label: 'Blog', href: 'https://blog.example.com' }]);
+    expect(groups.find((group) => group.title === 'Community')?.links).toEqual([HELP, { label: 'Blog', href: 'https://blog.example.com' }]);
   });
 
-  it('leaves a column without a link out', () => {
+  it('has "Help" on every instance, also on one that sets nothing (#1580)', () => {
     for (const instance of [instanceValues({ contactEmail: '' }), null, undefined]) {
-      expect(buildFooterLinkGroups(instance, LEGAL_PAGE_SLUGS).map((group) => group.title)).toEqual(['Product', 'Open source', 'Legal']);
+      expect(buildFooterLinkGroups(instance).find((group) => group.title === 'Community')?.links).toEqual([HELP]);
     }
   });
 
@@ -102,7 +106,7 @@ describe('buildFooterLinkGroups (#1653)', () => {
           'Open source',
         ]);
       }
-      expect(buildFooterLinkGroups().map((group) => group.title)).toEqual(['Product', 'Open source']);
+      expect(buildFooterLinkGroups().map((group) => group.title)).toEqual(['Product', 'Community', 'Open source']);
     });
   });
 
@@ -142,11 +146,19 @@ describe('buildCompactFooterLinks (#1580)', () => {
   const blog = { label: 'Blog', href: 'https://blog.example.com' };
   const labels = (...values: Parameters<typeof buildCompactFooterLinks>) => buildCompactFooterLinks(...values).map((link) => link.label);
 
-  it('holds the links of the instance, "Contact us", the legal pages, "Report content" for who needs it, and the source code', () => {
+  it('holds "Help", the links of the instance, "Contact us", the legal pages, "Report content" for who needs it, and the source code', () => {
     const instance = instanceValues({ footerLinks: [blog] });
 
-    expect(labels(instance, ['imprint', 'content-policy'])).toEqual(['Blog', 'Contact us', 'Content policy', 'Imprint', 'Source code']);
+    expect(labels(instance, ['imprint', 'content-policy'])).toEqual([
+      'Help',
+      'Blog',
+      'Contact us',
+      'Content policy',
+      'Imprint',
+      'Source code',
+    ]);
     expect(labels(instance, ['imprint', 'content-policy'], true)).toEqual([
+      'Help',
       'Blog',
       'Contact us',
       'Content policy',
@@ -154,17 +166,17 @@ describe('buildCompactFooterLinks (#1580)', () => {
       'Report content',
       'Source code',
     ]);
-    expect(buildCompactFooterLinks(instance)[0]).toEqual(blog);
+    expect(buildCompactFooterLinks(instance).slice(0, 2)).toEqual([HELP, blog]);
   });
 
   it('has "Contact us" only with a contact address', () => {
-    expect(labels(instanceValues())).toEqual(['Contact us', 'Source code']);
-    expect(labels(instanceValues({ contactEmail: '' }))).toEqual(['Source code']);
+    expect(labels(instanceValues())).toEqual(['Help', 'Contact us', 'Source code']);
+    expect(labels(instanceValues({ contactEmail: '' }))).toEqual(['Help', 'Source code']);
   });
 
-  it('always has the source code, also when the instance sets nothing', () => {
+  it('always has "Help" and the source code, also when the instance sets nothing', () => {
     for (const links of [buildCompactFooterLinks(), buildCompactFooterLinks(null, null), buildCompactFooterLinks(undefined, [])]) {
-      expect(links).toEqual([{ label: 'Source code', href: 'https://github.com/knowii-oss/knowii' }]);
+      expect(links).toEqual([HELP, { label: 'Source code', href: 'https://github.com/knowii-oss/knowii' }]);
     }
   });
 });
