@@ -40,6 +40,11 @@ final class SearchExtract
     private const int MAX_SIGN = 64;
 
     /**
+     * The short words beside an apostrophe, which a word written in parts leaves out: "l'e-mail" is "email" (SearchText::read)
+     */
+    private const string SHORT_WORDS = "/(?<![\\p{L}\\p{N}\\p{M}])(?:qu|[cdjlmnst])'|'(?:re|ll|ve|[dmst])(?![\\p{L}\\p{N}\\p{M}])/u";
+
+    /**
      * The folded signs that are known: a text has few different ones
      *
      * @var array<string, string>
@@ -142,7 +147,7 @@ final class SearchExtract
         $folded = SearchText::fold($text);
 
         return preg_match($pattern, $folded) === 1
-            || preg_match($pattern, preg_replace("/[-'\x{FE0F}\x{1F3FB}-\x{1F3FF}]+/u", '', $folded) ?? '') === 1;
+            || preg_match($pattern, preg_replace([self::SHORT_WORDS, "/[-'\x{FE0F}\x{1F3FB}-\x{1F3FF}]+/u"], '', $folded) ?? '') === 1;
     }
 
     /**
