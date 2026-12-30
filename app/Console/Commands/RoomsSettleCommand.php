@@ -7,6 +7,7 @@ use App\Enums\KnowiiFeature;
 use App\Exceptions\MediaServerException;
 use App\Exceptions\MediaServerRejectedException;
 use App\Exceptions\PersonWithoutAnswerException;
+use App\Models\Recording;
 use App\Models\RoomSession;
 use App\Support\Features;
 use App\Support\Rooms\MediaRoom;
@@ -38,9 +39,11 @@ class RoomsSettleCommand extends Command
 
     public function handle(): int
     {
-        // The recordings whose session is over, and their files (#1939). Without one, this reads two tables and no server
-        Recordings::finishEnded();
-        rescue(RecordingParts::tidy(...));
+        // The recordings whose session is over, and their files (#1939)
+        if (Recordings::exist() || Recording::query()->exists()) {
+            Recordings::finishEnded();
+            rescue(RecordingParts::tidy(...));
+        }
         $sessions = RoomSession::query()->open()->orderBy('id')->get();
         /** @var list<string> $namesBefore */
         $namesBefore = $sessions->pluck('room_name')->all();

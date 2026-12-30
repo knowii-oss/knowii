@@ -95,7 +95,7 @@ final class Recordings
      */
     public static function exist(): bool
     {
-        return Features::exists(KnowiiFeature::Recordings) && Features::exists(KnowiiFeature::Rooms);
+        return Features::exists(KnowiiFeature::Recordings);
     }
 
     public static function activeOf(RoomSession $session): ?Recording

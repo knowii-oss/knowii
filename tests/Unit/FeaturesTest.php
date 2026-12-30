@@ -72,6 +72,21 @@ test('recordings need no rooms: a film of another tool plays without them', func
         ->and(Features::isSwitchedOff(KnowiiFeature::Recordings))->toBeFalse();
 });
 
+test('this version records live rooms only, so the recordings are there with the recorder and the rooms (#1939)', function (array $settings, bool $exists) {
+    config()->set([
+        'rooms' => ['url' => 'wss://rooms.example.com', 'api_url' => 'http://livekit:7880', 'api_key' => 'knowii-key', 'api_secret' => str_repeat('s', 32)],
+        'recorder' => ['url' => 'http://recorder:8090', 'secret' => str_repeat('r', 32), 'min_free_gb' => 5],
+        ...$settings,
+    ]);
+    expect(Features::exists(KnowiiFeature::Recordings))->toBe($exists);
+})->with([
+    'both' => [[], true],
+    'no recorder' => [['recorder.url' => null], false],
+    'no rooms' => [['rooms.url' => null], false],
+    'the rooms are off' => [['features.off' => ['rooms']], false],
+    'the recordings are off' => [['features.off' => ['recordings']], false],
+]);
+
 test('a community has the features that the instance has', function () {
     $community = new Community;
     foreach (KnowiiFeature::cases() as $feature) {

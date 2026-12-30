@@ -96,6 +96,8 @@ test('a switch never decides who reads: only these files ask for one', function 
         'app/Support/Plans/PlansPreview.php',
         'app/Support/ProgramContext.php',
         'app/Support/Rooms/RecorderCheck.php',
+        // Whether somebody can record a live room, and whether the door asks about it (#1939)
+        'app/Support/Rooms/Recordings.php',
         'app/Support/Rooms/RoomPlaces.php',
         'app/Support/Rooms/RoomSessions.php',
         'app/Support/RunningPrograms.php',

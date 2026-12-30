@@ -83,6 +83,12 @@ test('each call asks for one thing, with the one right that it needs', function 
     'a person who only looks' => [static fn (MediaServer $server) => $server->allow(new MediaPlace('a', 'p', [])), '{"identity":"p"}', ['UpdateParticipant', '{"room":"a","identity":"p","permission":{"can_subscribe":true,"can_publish":false,"can_publish_sources":[],"can_publish_data":false,"can_update_metadata":false}}', ['roomAdmin' => true, 'room' => 'a']]],
 ]);
 
+test('a place with a name carries it, and the person cannot change it (#1939)', function () {
+    $claims = mediaClaims(mediaServer()->signPlace(new MediaPlace('a-room', 'a-person', [], 'a-place')));
+    expect($claims['metadata'])->toBe('a-place')
+        ->and($claims['video']['canUpdateOwnMetadata'])->toBeFalse();
+});
+
 test('a place says who, where, what and until when, and nothing else', function (array $sources, bool $canPublish) {
     $this->freezeSecond();
 
