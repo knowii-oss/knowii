@@ -90,7 +90,7 @@ export function Breadcrumb({ items, className, titleInContent = false, linkCompo
             >
               <FaEllipsis aria-hidden="true" />
             </button>
-            <FaChevronRight aria-hidden="true" className="-ml-1 size-3 shrink-0 text-secondary-text" />
+            <FaChevronRight aria-hidden="true" className="-ml-1 size-3 shrink-0 text-muted" />
           </li>
         )}
         {items.map((item, index) => {
@@ -142,7 +142,7 @@ export function Breadcrumb({ items, className, titleInContent = false, linkCompo
               {!isLast && (
                 <FaChevronRight
                   aria-hidden="true"
-                  className={cn('size-3 shrink-0 text-secondary-text', isParent && hidesCurrent && 'max-md:hidden')}
+                  className={cn('size-3 shrink-0 text-muted', isParent && hidesCurrent && 'max-md:hidden')}
                 />
               )}
             </li>

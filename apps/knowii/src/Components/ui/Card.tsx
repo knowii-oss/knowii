@@ -40,7 +40,7 @@ export interface CardHeaderProps {
 }
 
 /**
- * Card title with the short magenta underline bar of the Knowii section headings
+ * Card title. Its icon is muted: the magenta marks an action, what is new and what is chosen, never a title (#1602)
  */
 export function CardHeader({ title, icon, actions, titleAs: Title = 'h2', className }: CardHeaderProps) {
   return (
@@ -48,13 +48,12 @@ export function CardHeader({ title, icon, actions, titleAs: Title = 'h2', classN
       <div className="min-w-0">
         <Title className="flex items-center gap-2 text-lg leading-tight font-extrabold">
           {icon && (
-            <span aria-hidden="true" className="text-secondary-text">
+            <span aria-hidden="true" className="text-muted">
               {icon}
             </span>
           )}
           <span className="truncate">{title}</span>
         </Title>
-        <span aria-hidden="true" className="mt-2 block h-1 w-12 rounded-full bg-secondary" />
       </div>
       {/* The actions move under the title when the card is too narrow, instead of overflowing it */}
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
