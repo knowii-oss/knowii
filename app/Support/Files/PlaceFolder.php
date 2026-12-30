@@ -118,7 +118,8 @@ final readonly class PlaceFolder
      */
     public function keep(string $path): bool
     {
-        foreach ([$this->root.'/'.$path, dirname($this->root.'/'.$path)] as $at) {
+        $file = $this->onThisServer($path);
+        foreach ([$file, dirname($file)] as $at) {
             $handle = @fopen($at, 'r');
             if ($handle === false) {
                 return false;
@@ -131,6 +132,18 @@ final readonly class PlaceFolder
         }
 
         return true;
+    }
+
+    /**
+     * The path begins with the folder of the place, so opening it never asks another server
+     *
+     * @psalm-taint-escape ssrf
+     * @psalm-taint-escape url_path
+     * @psalm-taint-escape url_component
+     */
+    private function onThisServer(string $path): string
+    {
+        return $this->root.'/'.$path;
     }
 
     public function freeBytes(): ?int
