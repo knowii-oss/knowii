@@ -1,7 +1,6 @@
 <?php
 
 use App\Contracts\Auth\SendsMagicLinks;
-use App\Contracts\Communities\TransfersCommunityOwnership;
 use App\Contracts\CommunityMembers\InvitesCommunityMembers;
 use App\Contracts\Mail\ChecksMailBudgets;
 use App\Contracts\Notifications\StopsCommunityEmail;
@@ -189,14 +188,16 @@ test('a single invitation gets a row of its invitation, never of an account (#14
         ->and(mdHeader(mdSent()[0], 'X-Knowii-Delivery'))->toBe($row->cuid);
 });
 
-test('the mail of a new owner gets a row of its account, kind account (#1478)', function () {
+test('the mails about a new owner get a row of the account that reads each one, kind account (#1478, #1910)', function () {
     $c = communityWithMembers();
 
-    app(TransfersCommunityOwnership::class)->transfer($c['owner'], $c['community'], ['member' => $c['admin']->cuid, 'password' => 'password']);
+    givesCommunity($c['owner'], $c['community'], $c['admin']);
 
-    $row = MailDelivery::query()->sole();
-    expect($row->kind)->toBe(KnowiiMailKind::Account)
-        ->and($row->user_id)->toBe($c['admin']->id);
+    // The question, "you are the owner now", and the answer to the owner before
+    expect(MailDelivery::query()->orderBy('id')->get()->map->only(['kind', 'user_id'])->all())->toBe(array_map(
+        static fn (User $person): array => ['kind' => KnowiiMailKind::Account, 'user_id' => $person->id],
+        [$c['admin'], $c['admin'], $c['owner']],
+    ));
 });
 
 test('a change of the address: the confirmation is asked_for, the notice to the address of before is account, both of the account (#1478)', function () {

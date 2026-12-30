@@ -1,7 +1,6 @@
 <?php
 
 use App\ApiRoutes;
-use App\Contracts\Communities\TransfersCommunityOwnership;
 use App\Contracts\CommunityMembers\AcceptsCommunityInvitations;
 use App\Contracts\CommunityMembers\JoinsCommunities;
 use App\Contracts\CommunityMembers\LeavesCommunities;
@@ -274,7 +273,7 @@ test('a smaller plan removes nobody: the people who are in read, change places a
         memberCall('GET', placePath(ApiRoutes::COMMUNITY_MEMBERS), $this->c[$role])->assertOk()->assertJsonCount(4, 'data');
     }
 
-    app(TransfersCommunityOwnership::class)->transfer($this->c['owner']->fresh(), $this->community->fresh(), ['member' => $this->c['admin']->cuid, 'password' => 'password']);
+    givesCommunity($this->c['owner']->fresh(), $this->community->fresh(), $this->c['admin']);
     expect(membersNow())->toBe(4);
     app(RemovesCommunityMembers::class)->remove($this->c['admin']->fresh(), $this->community->fresh(), $this->c['moderator']->cuid, []);
     expect(membersNow())->toBe(3)->and(planJoinAnswer('by themselves', $this->c['outsider']))->toBe(FULL_BY_THEMSELVES);

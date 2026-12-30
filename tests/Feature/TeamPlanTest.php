@@ -2,7 +2,6 @@
 
 use App\Actions\Communities\TransferCommunityOwnership;
 use App\ApiRoutes;
-use App\Contracts\Communities\TransfersCommunityOwnership;
 use App\Contracts\CommunityMembers\AcceptsCommunityInvitations;
 use App\Contracts\CommunityMembers\RemovesCommunityMembers;
 use App\Contracts\InvitationImports\ConfirmsInvitationImports;
@@ -143,13 +142,15 @@ const TEAM_FULL_WITHOUT_A_PLAN = 'This community cannot have more admins and mod
 // ---------------------------------------------------------------------------------------------------------------------
 
 /**
- * The owner gives the community to this person
+ * The owner asks this person to become the owner, and the person says yes. The answer to the yes, or the refusal of the question
  *
  * @param  array<string, mixed>  $more
  */
 function teamTransfer(User $to, array $more = []): TestResponse
 {
-    return teamCall('POST', ApiRoutes::COMMUNITY_OWNERSHIP, test()->c['owner'], ['member' => $to->cuid, 'password' => 'password', ...$more]);
+    $question = teamCall('POST', ApiRoutes::COMMUNITY_OWNERSHIP_OFFER, test()->c['owner'], ['member' => $to->cuid, 'password' => 'password', ...$more]);
+
+    return $question->isSuccessful() ? teamCall('POST', ApiRoutes::COMMUNITY_OWNERSHIP_OFFER_ACCEPTANCE, $to, questionOf(test()->c['community'])) : $question;
 }
 
 test('after a transfer the owner before is an admin when the team has a place for them, else a member who agreed to it', function (string $to, int $most, string $becomes) {
@@ -200,7 +201,8 @@ test('a community without a number for the team always has a place for the owner
 
 test('the owner who becomes a member reads the community as a member, and the new owner can give the role back when there is a place', function () {
     $owner = $this->c['owner'];
-    $answer = teamTransfer($this->c['member'], ['accept_member_role' => true])->assertOk()->json('data');
+    teamTransfer($this->c['member'], ['accept_member_role' => true])->assertOk();
+    $answer = teamCall('GET', ApiRoutes::COMMUNITY, $owner)->assertOk()->json('data');
     expect($answer)->toHaveKey('is_member', true)->and(array_key_exists('open_moderation_cases', $answer))->toBeFalse();
     teamCall('PATCH', ApiRoutes::COMMUNITY_JOIN_POLICY, $owner, ['join_policy' => 'open'])->assertForbidden();
     teamCall('DELETE', ApiRoutes::COMMUNITY_MEMBER, $owner, member: $this->c['moderator'])->assertForbidden();
@@ -233,7 +235,7 @@ test('after a transfer the owner before is what they are now in the rest of the 
     $owner = $this->c['owner']->fresh()->load(['communities', 'ownedCommunities', 'accessGroups']);
     expect($owner->ownedCommunities)->toHaveCount(1);
 
-    app(TransfersCommunityOwnership::class)->transfer($owner, $this->community->fresh(), ['member' => $this->c['member']->cuid, 'password' => 'password', 'accept_member_role' => true]);
+    givesCommunity($owner, $this->community->fresh(), $this->c['member'], ['accept_member_role' => true]);
 
     expect($owner->ownedCommunities)->toHaveCount(0)
         ->and($owner->communities->pluck('id')->all())->toBe([$this->community->id])
@@ -293,7 +295,7 @@ test('a person of the team changes the role, leaves the team or becomes the owne
     teamRole('owner', $this->c['member'], 'member')->assertOk();
     expect([teamRoleOf($moderator), teamRoleOf($admin), teamRoleOf($this->c['member'])])->toBe(['admin', 'moderator', 'member']);
 
-    app(TransfersCommunityOwnership::class)->transfer($this->c['owner']->fresh(), $this->community->fresh(), ['member' => $moderator->cuid, 'password' => 'password']);
+    givesCommunity($this->c['owner']->fresh(), $this->community->fresh(), $moderator);
     expect(teamRoleOf($this->c['owner']))->toBe('admin')->and(teamSize())->toBe(2);
 
     // One less is still the number: nobody new

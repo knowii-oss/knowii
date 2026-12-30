@@ -541,6 +541,8 @@ class Community extends Model
                 ->where('user_id', $user->id)
                 ->whereIn('member_tag_id', $this->memberTags()->select('id'))
                 ->delete();
+            // Nor the question to become its owner (#1910): after the membership, whose lock a new question takes
+            OwnershipOffer::query()->where('community_id', $this->id)->where('user_id', $user->id)->delete();
             // Nor the record of a join through one of its invite links (#1391, ADR 0062): the count of the link stays
             DB::table('invite_link_uses')
                 ->where('user_id', $user->id)

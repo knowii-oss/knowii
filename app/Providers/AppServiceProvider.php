@@ -934,7 +934,7 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(Constants::INVITE_LINK_READS_PER_MINUTE)->by(self::rateLimitKey($request));
         });
 
-        // The transfer of the ownership of a community checks the password of the owner (#1339). Per session or per API
+        // The question about a new owner of a community checks the password of the owner (#1339). Per session or per API
         // token, as the tries of the password (App\Support\PasswordTries): the requests of one credential never close the
         // route for another session of the account
         RateLimiter::for('ownership-transfers', static function (Request $request) {

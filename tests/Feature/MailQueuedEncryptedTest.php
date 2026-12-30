@@ -1,6 +1,5 @@
 <?php
 
-use App\Contracts\Communities\TransfersCommunityOwnership;
 use App\Contracts\CommunityMembers\InvitesCommunityMembers;
 use App\Contracts\Mail\ChecksMailBudgets;
 use App\Contracts\Users\ChangesEmailAddresses;
@@ -26,6 +25,8 @@ use App\Mail\ModerationMail;
 use App\Mail\NeedsYou;
 use App\Mail\NewReports;
 use App\Mail\NotificationMail;
+use App\Mail\OwnershipAnswered;
+use App\Mail\OwnershipAsked;
 use App\Mail\PlanNotice;
 use App\Mail\ProofLink;
 use App\Mail\ReportHandled;
@@ -38,6 +39,7 @@ use App\Models\CommunityPlanGrant;
 use App\Models\MemberAlert;
 use App\Models\ModerationCase;
 use App\Models\Notification;
+use App\Models\OwnershipOffer;
 use App\Models\Report;
 use App\Models\StorageAlert;
 use App\Models\User;
@@ -120,6 +122,15 @@ function mailQueuedCase(string $class): Closure
             $former = User::factory()->withUserProfile()->create();
 
             return $queue(new CommunityOwnershipTransferred(Community::factory()->create(['owner_id' => $account()->id]), $former, KnowiiCommunityMemberRole::Member));
+        case OwnershipAsked::class:
+            $community = Community::factory()->create(['owner_id' => User::factory()->withUserProfile()->create()->id]);
+            $offer = OwnershipOffer::query()->create(['community_id' => $community->id, 'owner_id' => $community->owner_id, 'user_id' => ($member = $account())->id, 'ends_at' => now()->addDay()]);
+
+            return $queue((new OwnershipAsked($member, $offer))->recordDelivery($member));
+        case OwnershipAnswered::class:
+            $community = Community::factory()->create(['owner_id' => ($owner = $account())->id]);
+
+            return $queue((new OwnershipAnswered($owner, $community, User::factory()->withUserProfile()->create(), null))->recordDelivery($owner));
         case ConfirmNewEmailAddress::class:
             return $queue(new ConfirmNewEmailAddress('https://knowii.test/email/change/1/abc?expires=1795600000&signature=0123abcd', 60));
         case EmailAddressChanged::class:
@@ -379,11 +390,12 @@ test('the mail of an invitation waits in the queue with no address in its row', 
 
 test('the mail of a new owner waits in the queue with no address in its row, and its To header holds the address only', function () {
     $c = communityWithMembers();
-    $c['owner']->forceFill(['password' => Hash::make('a-Long-Password-9!')])->save();
     $c['admin']->forceFill(['email' => MAIL_QUEUED_ADDRESS, 'name' => "Ada\r\nLovelace"])->save();
     config(['queue.default' => 'database']);
 
-    app(TransfersCommunityOwnership::class)->transfer($c['owner'], $c['community'], ['member' => $c['admin']->cuid, 'password' => 'a-Long-Password-9!']);
+    // The email with the question, the one of the new owner and the answer to the owner before: the second one here
+    transferAsked($c['owner'], $c['community'], $c['admin'])();
+    DB::table('jobs')->where('payload', 'like', '%OwnershipAsked%')->orWhere('payload', 'like', '%OwnershipAnswered%')->delete();
 
     $queued = mailQueuedJob();
     expect($queued['command'] instanceof SendQueuedMailable ? $queued['command']->mailable : null)->toBeInstanceOf(CommunityOwnershipTransferred::class)

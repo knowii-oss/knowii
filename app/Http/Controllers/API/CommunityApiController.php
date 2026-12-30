@@ -4,7 +4,6 @@ namespace App\Http\Controllers\API;
 
 use App\Contracts\Communities\CreatesCommunities;
 use App\Contracts\Communities\DeletesCommunities;
-use App\Contracts\Communities\TransfersCommunityOwnership;
 use App\Contracts\Communities\UpdatesCommunities;
 use App\Contracts\Communities\VerifiesCommunityNameAvailability;
 use App\Enums\KnowiiCommunityVisibility;
@@ -151,32 +150,6 @@ class CommunityApiController extends Controller
         $community = app(UpdatesCommunities::class)->update($request->user() ?? throw new AuthenticationException, $community, $request->only(['name', 'description', 'visibility', 'direct_messages_enabled']));
 
         return self::success('Community updated', null, $community->loadCount('users')->toResource()->withLargeFields());
-    }
-
-    /**
-     * Transfer the ownership of the community to one of its members (owner only, #1339, #1910, ADR 0035). The new owner gets
-     * an email. The former owner becomes an admin. When the community has a plan whose team has no free place and the new owner is not in
-     * the team, the former owner becomes a member instead, and only with `accept_member_role: true`: without it, nothing changes (a 400 on
-     * `accept_member_role`). With a free place, the field changes nothing. The owner confirms with their password: after 5 wrong passwords in
-     * 15 minutes of the tokens of the account together, each token of the account gets a 429 until the 15 minutes are over
-     * (`Retry-After`). A session of the web application ends at its fifth wrong password (401). An owner with two-factor
-     * authentication sends `code` too: a code of the authenticator app or a recovery code (a 400 on `code` when it is missing
-     * or wrong; after 5 wrong codes in a minute or 10 in an hour for the account on every path, every code waits). Never for
-     * a personal community. A new owner who did not confirm their email address, or who already owns the most shared communities that one
-     * account can own here, is refused (422, ADR 0077): the answer does not say which of the two. A person who leaves at the same moment is
-     * refused too (422). 409 when the community got another owner meanwhile. Returns the community.
-     *
-     * @throws AuthenticationException
-     */
-    #[BodyParameter('member', description: 'The user cuid of the new owner: a member of the community', required: true, type: 'string', example: 'tz4a98xxat96iws9zmbrgj3a')]
-    #[BodyParameter('password', description: 'The password of the current owner', required: true, type: 'string')]
-    #[BodyParameter('code', description: 'The code of the authenticator app or a recovery code of the current owner: required with two-factor authentication', required: false, type: 'string', example: '123456')]
-    #[BodyParameter('accept_member_role', description: 'true: the current owner agrees to become a member when the team has no free place for them. Default: false', required: false, type: 'boolean', example: false)]
-    final public function transferOwnership(Request $request, Community $community): JsonResponse
-    {
-        app(TransfersCommunityOwnership::class)->transfer($request->user() ?? throw new AuthenticationException, $community, $request->only(['member', 'password', 'code', 'accept_member_role']));
-
-        return self::success('Ownership transferred', null, $community->refresh()->loadCount('users')->toResource()->withLargeFields());
     }
 
     /**

@@ -224,7 +224,7 @@ final readonly class PlanGate
     }
 
     /**
-     * The same without a lock, before the transfer asks for the second factor: the transfer asks again
+     * The same without a lock, for the question to a new owner and for the page that shows it: the yes asks again
      */
     public static function keepsTeamPlaceNow(Community $community, KnowiiCommunityMemberRole $newOwner): bool
     {

@@ -123,7 +123,7 @@ function lockSeriesTransfer(User $owner, Community $community, User $admin, stri
     newBrowser();
 
     return test()->actingAs($owner)->postJson(
-        ApiRoutes::path(ApiRoutes::COMMUNITY_OWNERSHIP, [ApiRoutes::PARAM_COMMUNITY => $community->cuid]),
+        ApiRoutes::path(ApiRoutes::COMMUNITY_OWNERSHIP_OFFER, [ApiRoutes::PARAM_COMMUNITY => $community->cuid]),
         ['member' => $admin->cuid, 'password' => 'password', 'code' => $code],
     );
 }

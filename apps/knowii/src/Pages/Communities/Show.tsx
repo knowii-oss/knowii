@@ -11,6 +11,7 @@ import type {
   UserProgram,
   SpaceEvent,
   NavigationSpaceGroup,
+  OwnershipOffer,
 } from '@knowii/common';
 import {
   COMMUNITY_ABOUT_URL,
@@ -26,6 +27,7 @@ import { PRODUCT_ICONS } from '@/Components/product-icons';
 import { ResourceCard } from '@/Components/Resources/ResourceCard';
 import { GettingStartedCard } from '@/Components/Communities/GettingStartedCard';
 import { FIRST_STEPS_WORDS } from '@/Components/Communities/first-steps-words';
+import { OwnershipOfferCard } from '@/Components/Communities/OwnershipOfferCard';
 import { PlanRefusal } from '@/Components/Communities/PlanRefusal';
 import { INVITATION_EMAIL_ID } from '@/Components/Communities/invitation-words';
 import { Link, router } from '@inertiajs/react';
@@ -60,6 +62,8 @@ interface Props {
   // The next upcoming events of the events spaces that the member can see, 3 at most (#1514)
   nextEvents: SpaceEvent[];
   spaceGroups: NavigationSpaceGroup[];
+  // The owner asks this person to become the owner, or null (#1910)
+  ownershipOffer?: OwnershipOffer | null;
   // What this person can do first here, or null (#1575)
   nextStep: CommunityNextStep | null;
   // What the plan of the community does not give, for a person who could do it (#1910). An instance without plans has no such prop
@@ -93,19 +97,20 @@ export default function CommunityPage(props: Props) {
     },
   });
 
-  // The first member joined: the count, and the owner is not alone any more. Only this owner listens: in a large community,
-  // each join would load the home of everybody again
+  // The first member joined: the count, and the owner is not alone any more. Or the owner took the question to this person back (#1910).
+  // Only these two people listen: in a large community, each join would load the home of everybody again
   useSocket({
     channel: { type: 'community', communityCuid: props.community.cuid },
     event: 'community.members.changed',
-    callback: () => router.reload({ only: ['community', 'nextStep'], onHttpException: () => false, onNetworkError: () => false }),
-    enabled: props.nextStep === 'invite',
+    callback: () =>
+      router.reload({ only: ['community', 'nextStep', 'ownershipOffer'], onHttpException: () => false, onNetworkError: () => false }),
+    enabled: props.nextStep === 'invite' || (props.ownershipOffer ?? null) !== null,
   });
 
   // The person can have made the first space, done a step, or a line of "Getting started", since the tab kept this page
   useEffect(() => {
     if (cameFromHistory()) {
-      router.reload({ only: ['spaceGroups', 'gettingStarted', ...TREE_PROPS] });
+      router.reload({ only: ['spaceGroups', 'gettingStarted', 'ownershipOffer', ...TREE_PROPS] });
     }
   }, [props.community.cuid]);
 
@@ -169,6 +174,9 @@ export default function CommunityPage(props: Props) {
             tabIndex={-1}
             className={cn('flex min-w-0 flex-col gap-6', isPersonal ? 'grow' : 'lg:@4xl:w-4/5', focusTargetClasses)}
           >
+            {/* A question that waits for an answer of this person (#1910) */}
+            <OwnershipOfferCard key={`owner-${props.community.cuid}`} community={props.community} offer={props.ownershipOffer ?? null} />
+
             {/* The program of the member (#1864): one press to the next step. It is first, because the member came back for it */}
             {props.runningProgram ? (
               <UserProgramCard

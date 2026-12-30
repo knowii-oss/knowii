@@ -191,10 +191,7 @@ test('a leave deletes the state, and a return opens a new card', function () {
 });
 
 test('a former owner gets no card from a transfer', function () {
-    $this->actingAs($this->c['owner'])->postJson(
-        ApiRoutes::path(ApiRoutes::COMMUNITY_OWNERSHIP, [ApiRoutes::PARAM_COMMUNITY => $this->community->cuid]),
-        ['member' => $this->c['admin']->cuid, 'password' => 'password'],
-    )->assertOk();
+    givesCommunity($this->c['owner'], $this->community, $this->c['admin']);
 
     expect(CommunityMember::query()->where('community_id', $this->community->id)->where('user_id', $this->c['owner']->id)->exists())->toBeTrue()
         ->and(cardState($this->c['owner']))->toBeNull();

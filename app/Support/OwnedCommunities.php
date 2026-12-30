@@ -42,9 +42,19 @@ final class OwnedCommunities
      */
     public static function reached(User $user): bool
     {
+        $max = self::maxOf($user);
+
+        return $max !== null && self::sharedCount($user) >= $max;
+    }
+
+    /**
+     * The most shared communities that this account can own, or null without a limit
+     */
+    public static function maxOf(User $user): ?int
+    {
         $max = self::max();
 
-        return $max > 0 && ! InstanceAdministrators::has($user) && self::sharedCount($user) >= $max;
+        return $max === 0 || InstanceAdministrators::has($user) ? null : $max;
     }
 
     /**

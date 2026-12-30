@@ -3,6 +3,7 @@
 use App\Actions\Resources\CaptureResourcePage;
 use App\ApiRoutes;
 use App\Contracts\Comments\CreatesComments;
+use App\Contracts\Communities\TransfersCommunityOwnership;
 use App\Contracts\Rooms\MediaServer;
 use App\Contracts\Rooms\Recorder;
 use App\Enums\KnowiiCommunityMemberRole;
@@ -29,6 +30,7 @@ use App\Models\CourseMaterial;
 use App\Models\Event as EventModel;
 use App\Models\ModerationCase;
 use App\Models\Notification as NotificationLine;
+use App\Models\OwnershipOffer;
 use App\Models\Page;
 use App\Models\Post;
 use App\Models\Quiz;
@@ -268,6 +270,44 @@ function withoutTestTransaction(Closure $callback): void
         DB::beginTransaction();
     }
     expect($before)->toBe([0, 0, 0, 0, 0])->and($after)->toBe($before);
+}
+
+/**
+ * The owner asks this member to become the owner of the community (#1910). Gives the yes of the member, to run later: each person and the
+ * community are read again then
+ *
+ * @param  array<string, mixed>  $more  More of the question
+ * @return Closure(): Community
+ */
+function transferAsked(User $owner, Community $community, User $member, array $more = []): Closure
+{
+    app(TransfersCommunityOwnership::class)->ask(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id), ['member' => $member->cuid, 'password' => 'password', ...$more]);
+    $question = questionOf($community);
+
+    return static fn (): Community => app(TransfersCommunityOwnership::class)->accept(User::query()->findOrFail($member->id), Community::query()->findOrFail($community->id), $question);
+}
+
+/**
+ * What an answer to the question of this community sends. Without a question, the name of one that is over
+ *
+ * @return array{offer: string}
+ */
+function questionOf(Community $community): array
+{
+    return ['offer' => (string) (OwnershipOffer::query()->where('community_id', $community->id)->value('cuid') ?? 'over')];
+}
+
+/**
+ * The owner gives the community to this member, who says yes at once. The models of the test tell the new state
+ *
+ * @param  array<string, mixed>  $more  More of the question
+ */
+function givesCommunity(User $owner, Community $community, User $member, array $more = []): void
+{
+    transferAsked($owner, $community, $member, $more)();
+    $community->refresh();
+    $owner->unsetRelations();
+    $member->unsetRelations();
 }
 
 /**

@@ -518,15 +518,15 @@ const FORMS: Record<string, Form> = {
     words: 'The same link each day',
   },
   'a new owner': {
-    call: () => vi.spyOn(communities, 'transferOwnership'),
+    call: () => vi.spyOn(communities, 'askNewOwner'),
     open: async () => {
-      show(<TransferOwnershipForm communityCuid="c" communityName="Tests" onTransferred={nothing} twoFactor={false} />);
-      await press('Transfer the ownership');
+      show(<TransferOwnershipForm communityCuid="c" communityName="Tests" offer={null} onChanged={nothing} twoFactor={false} />);
+      await press('Ask a member');
       await userEvent.click(await screen.findByRole('combobox', { name: /New owner/ }));
       await userEvent.click(await screen.findByRole('option', { name: /^Alan/ }));
       await write('Your password, to confirm', 'secret');
     },
-    button: 'Transfer',
+    button: 'Send the question',
     refused: ['password'],
     label: 'Your password, to confirm',
     words: 'secret',

@@ -20,11 +20,14 @@ use App\Events\Notifications\NotificationsChanged;
 use App\Events\Spaces\SpaceContentChanged;
 use App\Mail\CommunityInvitation as CommunityInvitationMail;
 use App\Mail\CommunityOwnershipTransferred;
+use App\Mail\OwnershipAnswered;
+use App\Mail\OwnershipAsked;
 use App\Models\AccessGroup;
 use App\Models\ChatMessage;
 use App\Models\Comment;
 use App\Models\Community;
 use App\Models\CommunityResource;
+use App\Models\OwnershipOffer;
 use App\Models\Page;
 use App\Models\Post;
 use App\Models\Space;
@@ -404,6 +407,8 @@ test('the emails that name B to another person do not hold the address of B', fu
     $mails = [
         'invitation sent by B' => new CommunityInvitationMail($invitation, $this->b),
         'ownership given by B' => new CommunityOwnershipTransferred($ownCommunity, $this->b, KnowiiCommunityMemberRole::Admin),
+        'question of B about a new owner' => new OwnershipAsked($this->a, OwnershipOffer::query()->create(['community_id' => $ownCommunity->id, 'owner_id' => $this->b->id, 'user_id' => $this->a->id, 'ends_at' => now()->addDay()])),
+        'answer of B' => new OwnershipAnswered($this->a, $this->community, $this->b, null),
     ];
     foreach ($mails as $where => $mail) {
         $html = $mail->render();

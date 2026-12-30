@@ -2,7 +2,6 @@
 
 use App\ApiRoutes;
 use App\Constants;
-use App\Contracts\Communities\TransfersCommunityOwnership;
 use App\Contracts\CommunityMembers\AcceptsCommunityInvitations;
 use App\Contracts\CommunityMembers\JoinsCommunities;
 use App\Contracts\CommunityMembers\LeavesCommunities;
@@ -607,7 +606,7 @@ test('a transfer of the ownership is not a join: the former owner, now an admin,
     Queue::fake();
     joinMarkedGroup('Qxjoin Free');
 
-    app(TransfersCommunityOwnership::class)->transfer($this->c['owner'], $this->c['community'], ['member' => $this->c['admin']->cuid, 'password' => 'password']);
+    givesCommunity($this->c['owner'], $this->c['community'], $this->c['admin']);
 
     expect($this->c['community']->fresh()->getMemberById($this->c['owner']->id)?->role)->toBe(KnowiiCommunityMemberRole::Admin)
         ->and(joinGroupsOf($this->c['owner']))->toBe([])

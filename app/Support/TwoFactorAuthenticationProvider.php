@@ -7,7 +7,7 @@ use RuntimeException;
 
 /**
  * The check of a code of the authenticator app, for every place that checks one (the challenge of the web sign-in, the API
- * sign-in, the deletion of the account, the transfer of a community, the confirmation of the second factor). Bound in the
+ * sign-in, the deletion of the account, the question to a new owner, the confirmation of the second factor). Bound in the
  * place of the provider of Fortify (App\Providers\FortifyServiceProvider).
  *
  * A code passes once: the cache keeps, for each secret, the time step of the last code that passed, and a code of that

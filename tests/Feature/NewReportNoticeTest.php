@@ -3,7 +3,6 @@
 use App\Actions\Notifications\Notify;
 use App\ApiRoutes;
 use App\Contracts\AccessGroups\RemovesAccessGroupMembers;
-use App\Contracts\Communities\TransfersCommunityOwnership;
 use App\Contracts\Communities\UpdatesModeratorPermissions;
 use App\Contracts\CommunityMembers\LeavesCommunities;
 use App\Contracts\Events\UpdatesEvents;
@@ -571,7 +570,7 @@ test('a transfer of the community: the former owner is an admin, and loses the l
     nrnLines($aboutAdmin, 'owner');
     nrnLines($aboutMember, 'owner');
 
-    app(TransfersCommunityOwnership::class)->transfer($this->c['owner'], $this->community, ['member' => $this->c['admin']->cuid, 'password' => 'password']);
+    givesCommunity($this->c['owner'], $this->community, $this->c['admin']);
 
     expect(nrnHolders($aboutAdmin))->toBe([])->and(nrnHolders($aboutMember))->toBe(['owner']);
 });

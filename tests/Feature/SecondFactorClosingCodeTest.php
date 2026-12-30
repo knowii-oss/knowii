@@ -217,7 +217,7 @@ function closingCodePlace(string $place): array
             $send = static function (string $code) use ($user, $c): array {
                 newBrowser();
                 $response = test()->actingAs($user)->postJson(
-                    ApiRoutes::path(ApiRoutes::COMMUNITY_OWNERSHIP, [ApiRoutes::PARAM_COMMUNITY => $c['community']->cuid]),
+                    ApiRoutes::path(ApiRoutes::COMMUNITY_OWNERSHIP_OFFER, [ApiRoutes::PARAM_COMMUNITY => $c['community']->cuid]),
                     ['member' => $c['admin']->cuid, 'password' => 'password', 'code' => $code],
                 );
 

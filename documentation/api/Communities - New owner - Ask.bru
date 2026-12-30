@@ -1,0 +1,31 @@
+meta {
+  name: Communities - New owner - Ask
+  type: http
+  seq: 129
+}
+
+post {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/ownership-offer
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "member": "<user cuid of a member>",
+    "password": "{{PASSWORD}}",
+    "code": "<the code of the authenticator app or a recovery code, with two-factor authentication>",
+    "accept_member_role": false
+  }
+}
+
+docs {
+  The owner asks one of the members to become the owner (#1339, #1910, ADR 0035), whatever their role. Nothing changes before the member says yes ("New owner - Yes"). The member reads the question on the home of the community, and gets an email about it. The question ends after 7 days. `member` is the user cuid of the person, `password` is the password of the owner, and `code` the code of their authenticator app or a recovery code when two-factor authentication is on (omit it otherwise). After the yes, the owner becomes an admin. When the member is not in the team and the team has no free place on the plan of the community at that moment, the owner becomes a member instead: send `accept_member_role: true` to agree. Answers 201 with the question: `cuid`, `owner`, `member`, `accept_member_role`, `created_at` and `ends_at`.
+
+  Errors: 400 when the password or the code is wrong or a field is missing (also after 5 wrong codes in a minute or 10 in an hour for the account), or on `accept_member_role` when the team has no free place now and the owner did not agree. 403 for anyone but the owner and for a personal community. 404 when `member` is not a member of the community. 409 when a question is open already (take it back first), or when the community got another owner meanwhile. 422 when the member owns the community already, leaves at the same moment, has no confirmed email address, or already owns the most shared communities that one account can own here (`COMMUNITY_MAX_OWNED`, ADR 0077; the answer does not say which of these two), and after 5 questions of the account in a day. 429 after 5 requests in a minute.
+}

@@ -146,7 +146,7 @@ class CommunityPolicy
     }
 
     /**
-     * Give the community to another member (#1339, ADR 0035): the owner, and never for a personal community.
+     * Ask a member to become the owner (#1339, #1910, ADR 0035): the owner, and never for a personal community.
      */
     final public function transferOwnership(User $user, Community $community): bool
     {
@@ -154,7 +154,16 @@ class CommunityPolicy
     }
 
     /**
-     * Leave the community (#1338): every member except the owner, who transfers the ownership first.
+     * Answer the question about a new owner, or take it back (#1910, ADR 0035): a person of the community. The action reads for whom the
+     * question is, under the lock.
+     */
+    final public function answerOwnershipOffer(User $user, Community $community): bool
+    {
+        return $user->belongsToCommunity($community) && $community->visibility !== KnowiiCommunityVisibility::Personal;
+    }
+
+    /**
+     * Leave the community (#1338): every member except the owner, who asks a member to own it first.
      */
     final public function leave(User $user, Community $community): bool
     {

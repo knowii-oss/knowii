@@ -150,7 +150,7 @@ test('when the cache of the last code fails, the transfer of a community refuses
 
     codeCheckBrokenCache($failOn);
     $this->actingAs($owner)->postJson(
-        ApiRoutes::path(ApiRoutes::COMMUNITY_OWNERSHIP, [ApiRoutes::PARAM_COMMUNITY => $c['community']->cuid]),
+        ApiRoutes::path(ApiRoutes::COMMUNITY_OWNERSHIP_OFFER, [ApiRoutes::PARAM_COMMUNITY => $c['community']->cuid]),
         ['member' => $c['admin']->cuid, 'password' => 'password', 'code' => codeCheckCode($secret)],
     )->assertStatus(Response::HTTP_INTERNAL_SERVER_ERROR);
 

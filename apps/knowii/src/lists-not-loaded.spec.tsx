@@ -81,8 +81,8 @@ const LISTS: Record<string, List> = {
   'the members who can own the community': {
     load: () => vi.spyOn(members, 'list'),
     empty: page(),
-    view: <TransferOwnershipForm communityCuid="c" communityName="Tests" onTransferred={nothing} twoFactor={false} />,
-    open: () => userEvent.click(screen.getByRole('button', { name: 'Transfer the ownership' })),
+    view: <TransferOwnershipForm communityCuid="c" communityName="Tests" offer={null} onChanged={nothing} twoFactor={false} />,
+    open: () => userEvent.click(screen.getByRole('button', { name: 'Ask a member' })),
     message: 'The members of the community did not load.',
     none: /You are the only person in this community/,
   },

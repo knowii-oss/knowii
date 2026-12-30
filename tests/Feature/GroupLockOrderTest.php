@@ -1,7 +1,6 @@
 <?php
 
 use App\Contracts\Communities\DeletesCommunities;
-use App\Contracts\Communities\TransfersCommunityOwnership;
 use App\Contracts\CommunityMembers\InvitesCommunityMembers;
 use App\Contracts\CommunityMembers\LeavesCommunities;
 use App\Contracts\CommunityMembers\RemovesCommunityMembers;
@@ -74,7 +73,7 @@ test('the row of the community comes before a moderation case, the groups and th
         'report a profile' => app(ReportsContent::class)->report($c['admin'], $community, ['item_kind' => 'profile', 'item_cuid' => $c['member']->cuid, 'reason' => 'spam']),
         'decide a case and remove the member' => app(DecidesModerationCases::class)->decide($c['owner'], $community, $case, ['content_action' => 'kept', 'remove_member' => true, 'ground' => 'policy_spam']),
         'leave' => app(LeavesCommunities::class)->leave($c['member'], $community),
-        'transfer the ownership' => app(TransfersCommunityOwnership::class)->transfer($c['owner'], $community, ['member' => $c['admin']->cuid, 'password' => 'password']),
+        'transfer the ownership' => givesCommunity($c['owner'], $community, $c['admin']),
         'delete the community' => app(DeletesCommunities::class)->delete($c['owner'], $community),
         'delete the account of the owner' => app(DeletesUsers::class)->delete($c['owner']),
         'change the groups of a space' => app(UpdatesSpaces::class)->update($c['owner'], $space, ['visibility' => 'groups', 'access_groups' => $groups]),

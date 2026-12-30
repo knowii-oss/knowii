@@ -1,7 +1,6 @@
 <?php
 
 use App\ApiRoutes;
-use App\Contracts\Communities\TransfersCommunityOwnership;
 use App\Contracts\CommunityMembers\JoinsCommunities;
 use App\Contracts\Entitlements\RefreshesEntitlements;
 use App\Contracts\Entitlements\SyncsEntitlementRules;
@@ -601,7 +600,7 @@ test('an owner who gives the community away and becomes a member gets the groups
     config()->set('plans.plans.1.limits.team', 0);
     DB::table('communities')->update(['plan_key' => 'birch']);
 
-    app(TransfersCommunityOwnership::class)->transfer($this->c['owner'], $this->c['community'], ['member' => $this->c['member']->cuid, 'password' => 'password', 'accept_member_role' => true]);
+    givesCommunity($this->c['owner'], $this->c['community'], $this->c['member'], ['accept_member_role' => true]);
 
     expect(reasonsFor($this->group, $this->c['owner']))->toBe(['rule']);
 });

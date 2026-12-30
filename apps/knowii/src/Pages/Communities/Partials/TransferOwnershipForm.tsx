@@ -1,22 +1,27 @@
 import type { FormEventHandler } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FaLock } from 'react-icons/fa';
-import { COMMUNITY_ROLE_LABELS, knowiiApiClient, useAppData } from '@knowii/common';
+import type { OwnershipOffer } from '@knowii/common';
+import { COMMUNITY_ROLE_LABELS, formatEventStart, knowiiApiClient, useAppData } from '@knowii/common';
 import ActionSection from '@/Components/ActionSection';
 import type { ComboboxOption } from '@/Components/ui';
 import {
   Button,
   Callout,
   Combobox,
+  cn,
   comboboxOptionMatches,
   Dialog,
+  focusTargetClasses,
   InputError,
   PasswordInput,
   Spinner,
   TextInput,
   sentence,
   LoadError,
+  useAccountTimeZone,
 } from '@/Components/ui';
+import { QUESTION_OVER, roleAfterTheYes } from '@/Components/Communities/ownership-words';
 import { wordsBesideFields } from '@/refusal-words';
 import { useMembersToChoose } from './use-members-to-choose';
 
@@ -28,44 +33,44 @@ interface Props {
    */
   refreshKey?: number;
   /**
-   * Called once the community has a new owner: the page loads its permissions again. A person who agreed to become a member cannot open
-   * the settings any more
+   * The question to a member that is still open, or null
    */
-  onTransferred: (isMember: boolean) => void;
+  offer: OwnershipOffer | null;
+  /**
+   * The owner asked, took the question back, or heard that it is over: the page reads it again, with the rights of the person
+   */
+  onChanged: () => void;
   /**
    * The owner has two-factor authentication: the dialog asks for a code of the authenticator app or a recovery code too
    */
   twoFactor?: boolean;
   /**
-   * The team has no free place on the plan of the community (#1910): an owner who gives it to a plain member becomes a member
+   * The instance has plans (#1910): the team can be full on the day of the yes, and an owner who asked a plain member then becomes a member
    */
-  isTeamFull?: boolean;
-  /**
-   * The server knows that the team is full and the page did not: the page reads the places again
-   */
-  onTeamFull?: () => void;
+  hasPlans?: boolean;
 }
 
 const NO_MEMBER_NOW = 'This person is not a member any more. Choose another new owner.';
 
-const TEAM_FULL_NOW = 'The team has no free place any more. Read what you become now, then press "Transfer" again.';
+const TEAM_FULL_NOW = 'The team has no free place now. Read what you can become, then press "Send the question" again.';
 
 /**
- * The owner gives the community to one of its members (#1339, #1910, ADR 0035). Before the password, the dialog says what both people
- * become: the owner stays as an admin, or as a member when the team has no place for them. They confirm with their password, and with a
- * code of their authenticator app or a recovery code when two-factor authentication is on: they cannot take the community back by
- * themselves.
+ * The owner gives the community to one of its members, who says yes first (#1339, #1910, ADR 0035). Before the password, the dialog says
+ * what both people become after a yes: the owner stays as an admin, or as a member when the team has no place for them. They confirm with
+ * their password, and with a code of their authenticator app or a recovery code when two-factor authentication is on: after the yes, they
+ * cannot take the community back by themselves. While a question is open, the section shows it in the place of the button.
  */
 export default function TransferOwnershipForm({
   communityCuid,
   communityName,
   refreshKey = 0,
-  onTransferred,
+  offer,
+  onChanged,
   twoFactor = false,
-  isTeamFull = false,
-  onTeamFull,
+  hasPlans = false,
 }: Props) {
   const { showToast } = useAppData();
+  const zone = useAccountTimeZone();
 
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -81,16 +86,8 @@ export default function TransferOwnershipForm({
     reset: resetPeople,
   } = useMembersToChoose({ communityCuid, open, refreshKey, query });
   const [memberCuid, setMemberCuid] = useState<string | null>(null);
-  // The new owner for whom the server said that the team has no place for the person
+  // The new owner for whom the server said that the team has no place for the person, and the page did not know it
   const [refusedFor, setRefusedFor] = useState<string | null>(null);
-  // The page read the places again, and there is one: what the server said before is over
-  const [wasTeamFull, setWasTeamFull] = useState(isTeamFull);
-  if (wasTeamFull !== isTeamFull) {
-    setWasTeamFull(isTeamFull);
-    if (!isTeamFull) {
-      setRefusedFor(null);
-    }
-  }
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   const [errors, setErrors] = useState<Record<string, string[]>>({});
@@ -108,7 +105,7 @@ export default function TransferOwnershipForm({
   // A person who left meanwhile is not in the list any more
   const newOwner = people?.find((member) => member.cuid === memberCuid) ?? null;
   // An admin or a moderator leaves their place in the team to the owner before
-  const becomesMember = newOwner !== null && ((isTeamFull && newOwner.role === 'member') || refusedFor === newOwner.cuid);
+  const canBecomeMember = newOwner !== null && ((hasPlans && newOwner.role === 'member') || refusedFor === newOwner.cuid);
 
   // Something wrong in a field: the focus goes to it. The fields do not change while the form is sent, and they are not disabled: a
   // disabled field loses the focus, and Enter in a field sends the form
@@ -163,7 +160,7 @@ export default function TransferOwnershipForm({
     resetPeople();
   };
 
-  const transfer: FormEventHandler = async (event) => {
+  const ask: FormEventHandler = async (event) => {
     event.preventDefault();
     if (busy) {
       return;
@@ -174,12 +171,12 @@ export default function TransferOwnershipForm({
     }
     setBusy(true);
     setErrors({});
-    const result = await knowiiApiClient.communities.transferOwnership(communityCuid, {
+    const result = await knowiiApiClient.communities.askNewOwner(communityCuid, {
       member: newOwner.cuid,
       password,
       ...(asksCode ? { code } : {}),
       // Only what the person read
-      ...(becomesMember ? { accept_member_role: true } : {}),
+      ...(canBecomeMember ? { accept_member_role: true } : {}),
     });
     setBusy(false);
     if (!result.ok) {
@@ -188,15 +185,21 @@ export default function TransferOwnershipForm({
         setErrors({ member: [NO_MEMBER_NOW] });
         return;
       }
-      // Every refusal of this kind is about the new owner
-      if (result.status === 422) {
+      // Every refusal of this kind is about the new owner, except the number of the questions of a day
+      if (result.status === 422 && result.errors['questions'] === undefined) {
         setErrors({ member: [result.message] });
+        return;
+      }
+      // Another tab asked already, or the community has another owner: the page shows it
+      if (result.status === 409) {
+        showToast({ severity: 'error', summary: result.message });
+        setOpen(false);
+        onChanged();
         return;
       }
       setErrors(result.errors);
       if (result.errors['accept_member_role']?.length) {
         setRefusedFor(newOwner.cuid);
-        onTeamFull?.();
       }
       const beside = wordsBesideFields(result, (field) => ['member', 'password', 'code', 'accept_member_role'].includes(field));
       if (beside !== null) {
@@ -204,43 +207,87 @@ export default function TransferOwnershipForm({
       }
       return;
     }
-    showToast({ severity: 'success', summary: sentence`${newOwner.name} now owns ${communityName}` });
+    showToast({ severity: 'success', summary: sentence`You asked ${newOwner.name}` });
     setOpen(false);
-    onTransferred(becomesMember);
+    onChanged();
   };
+
+  const [isEnding, setIsEnding] = useState(false);
+  const [endError, setEndError] = useState<string | null>(null);
+  const takeBack = async (question: string) => {
+    setIsEnding(true);
+    setEndError(null);
+    const result = await knowiiApiClient.communities.endOwnershipOffer(communityCuid, question);
+    setIsEnding(false);
+    if (!result.ok && result.status !== 409) {
+      setEndError(result.message);
+      return;
+    }
+    showToast(result.ok ? { severity: 'success', summary: 'You took the question back' } : { severity: 'info', summary: QUESTION_OVER });
+    onChanged();
+  };
+
+  // The button that had the focus is gone, without a dialog: the place that held it gets it
+  const content = useRef<HTMLDivElement>(null);
+  const hadOffer = useRef(offer !== null);
+  useEffect(() => {
+    const isAnotherContent = hadOffer.current !== (offer !== null);
+    hadOffer.current = offer !== null;
+    if (isAnotherContent && document.activeElement === document.body) {
+      content.current?.focus();
+    }
+  }, [offer]);
 
   const loading = people === null;
   const memberError = newOwnerError ?? searchError;
 
   return (
     <ActionSection title="Transfer the ownership" description="Give this community to one of its members.">
-      <div className="max-w-xl text-sm text-muted">
-        The new owner can change the details of the community, choose its admins and delete it.{' '}
-        {isTeamFull
-          ? 'You become an admin when the new owner is an admin or a moderator now. Else you become a member, because the team has no free place.'
-          : 'You become an admin.'}{' '}
-        Only the new owner can give the community back to you.
-      </div>
-
-      <div className="mt-5 flex items-center">
-        <Button variant="danger" onClick={() => setOpen(true)}>
-          Transfer the ownership
-        </Button>
+      {/* The button that opened the dialog leaves with the question: this place then gets the focus */}
+      <div ref={content} data-focus-place tabIndex={-1} className={cn('max-w-xl text-sm wrap-anywhere', focusTargetClasses)}>
+        {offer === null ? (
+          <p className="text-muted">
+            You ask a member, who reads the question on the home of the community and in an email. Nothing changes before this person says
+            yes. The new owner can change the details of the community, choose its admins and delete it. You stay in the community. Only the
+            new owner can give it back to you.
+          </p>
+        ) : (
+          <>
+            <p>
+              {sentence`You asked ${offer.member.name} (@${offer.member.username}) to become the owner.`} The question ends on{' '}
+              {formatEventStart(offer.ends_at, zone)}. Nothing changes before a yes.
+            </p>
+            <p className="mt-2">After a yes, you become {roleAfterTheYes(offer.accept_member_role)}.</p>
+          </>
+        )}
+        <div className="mt-5 flex flex-col items-start gap-2">
+          {/* Two buttons, not one that changes its words: a second press never takes the question back */}
+          {offer === null ? (
+            <Button key="ask" variant="secondary" onClick={() => setOpen(true)}>
+              Ask a member
+            </Button>
+          ) : (
+            <Button key="end" variant="secondary" loading={isEnding} onClick={() => void takeBack(offer.cuid)}>
+              Take the question back
+            </Button>
+          )}
+          <InputError message={endError ?? undefined} />
+        </div>
       </div>
 
       <Dialog
         open={open}
         onClose={close}
         onAfterClose={reset}
-        title={sentence`Transfer the ownership of ${communityName}?`}
+        title={sentence`Ask a member to become the owner of ${communityName}`}
         footer={
           <>
             <Button variant="secondary" onClick={close} disabled={busy}>
               Cancel
             </Button>
             {hasPeople && (
-              <Button type="submit" form="transfer-ownership-form" variant="danger" loading={busy}>
-                Transfer
+              <Button type="submit" form="transfer-ownership-form" loading={busy}>
+                Send the question
               </Button>
             )}
           </>
@@ -269,7 +316,7 @@ export default function TransferOwnershipForm({
         )}
 
         {!loading && hasPeople && (
-          <form id="transfer-ownership-form" onSubmit={(event) => void transfer(event)} noValidate className="flex flex-col gap-4">
+          <form id="transfer-ownership-form" onSubmit={(event) => void ask(event)} noValidate className="flex flex-col gap-4">
             <div>
               <label id="transfer-ownership-member-label" htmlFor="transfer-ownership-member" className="mb-1 block text-sm">
                 New owner (a member of the community)
@@ -299,13 +346,11 @@ export default function TransferOwnershipForm({
               {/* Stays in the page: a screen reader reads what the choice does */}
               <div role="status">
                 {newOwner !== null && (
-                  <Callout id="transfer-ownership-result" tone={becomesMember ? 'warning' : 'neutral'} className="mt-3">
+                  <Callout id="transfer-ownership-result" tone={canBecomeMember ? 'warning' : 'neutral'} className="mt-3">
                     {/* The username too: two members can have one name, and only the new owner can give the community back */}
-                    <p>{sentence`${newOwner.name} (@${newOwner.username}) becomes the owner of ${communityName}.`}</p>
+                    <p>{sentence`After a yes, ${newOwner.name} (@${newOwner.username}) is the owner of ${communityName}.`}</p>
                     <p className="mt-1">
-                      {becomesMember
-                        ? 'You become a member, because the team has no free place on this plan. You cannot manage this community any more.'
-                        : 'You become an admin.'}
+                      You become {roleAfterTheYes(canBecomeMember)}.{canBecomeMember && ' A member cannot manage this community.'}
                     </p>
                   </Callout>
                 )}

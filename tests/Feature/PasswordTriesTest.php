@@ -6,6 +6,7 @@ use App\Enums\KnowiiApiResponseType;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\Community;
+use App\Models\OwnershipOffer;
 use App\Models\User;
 use App\Support\PasswordTries;
 use App\Support\RequestCredential;
@@ -61,7 +62,7 @@ function passwordTriesPlace(string $place, string $password, User $user, Communi
         'deletion' => ['DELETE', '/user', ['password' => $password], false],
         'api deletion' => ['DELETE', ApiRoutes::path(ApiRoutes::USER), ['password' => $password], true],
         'profile' => ['PUT', '/user/profile-information', ['name' => $user->name, 'email' => 'a-new-address@example.org', 'current_password' => $password], false],
-        'transfer' => ['POST', ApiRoutes::path(ApiRoutes::COMMUNITY_OWNERSHIP, [ApiRoutes::PARAM_COMMUNITY => $owned->cuid]), ['member' => $admin->cuid, 'password' => $password], true],
+        'transfer' => ['POST', ApiRoutes::path(ApiRoutes::COMMUNITY_OWNERSHIP_OFFER, [ApiRoutes::PARAM_COMMUNITY => $owned->cuid]), ['member' => $admin->cuid, 'password' => $password], true],
     };
 }
 
@@ -144,7 +145,7 @@ function expectThePlaceWorked(string $place, TestResponse $response, array $memb
         'change' => expect(Hash::check(PASSWORD_TRIES_NEW_PASSWORD, (string) $user->fresh()?->password))->toBeTrue(),
         'deletion', 'api deletion' => expect($user->fresh())->toBeNull(),
         'profile' => expect($user->fresh()?->pending_email)->toBe('a-new-address@example.org'),
-        'transfer' => expect($owned->fresh()?->owner_id)->toBe($admin->id),
+        'transfer' => expect(OwnershipOffer::query()->where('community_id', $owned->id)->sole()->user_id)->toBe($admin->id),
     };
 }
 

@@ -157,6 +157,25 @@ export type Community = z.infer<typeof communitySchema>;
 export type NoAccessKind = 'space' | 'community' | 'open' | 'program';
 
 /**
+ * The open question of the owner to a member: "Do you want to become the owner?" (#1910, ADR 0035). For these two people only.
+ * WARNING: aligned with OwnershipOfferResource.php
+ */
+export const ownershipOfferSchema = z.object({
+  // An answer sends it: it is never for a newer question
+  cuid: z.string(),
+  owner: authorSchema,
+  member: authorSchema,
+  // The owner read that they can become a member, when the team has no free place at the yes. Else they become an admin
+  accept_member_role: z.boolean(),
+  created_at: z.string(),
+  ends_at: z.string(),
+  // For the member who is asked only: why they cannot say yes now (null: they can), and the most communities that they can own (null: no limit)
+  refusal: z.string().nullable().optional(),
+  owned_max: z.number().int().nullable().optional(),
+});
+export type OwnershipOffer = z.infer<typeof ownershipOfferSchema>;
+
+/**
  * What a person who is not a member reads of an open community at its door (#1910, #1883): what "Join" needs, and nothing else.
  * No description: without a public page, the managers wrote it for the members.
  * WARNING: aligned with NoAccessException::joinShape()
