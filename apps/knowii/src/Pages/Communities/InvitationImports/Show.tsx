@@ -120,6 +120,8 @@ export default function InvitationImportShowPage(props: Props) {
   const progress = invitationImportProgress(invitationImport);
   const notSentCount = counts.not_sent;
   const resendFrom = invitationImport.can_resend_not_joined_from;
+  // A button that sends again is there now or later
+  const canSendAgain = notSentCount > 0 || (resendFrom !== null && counts.sent > 0);
   const canDiscard = isUploader || permissions.canDeleteInvitationImports;
 
   return (
@@ -159,7 +161,7 @@ export default function InvitationImportShowPage(props: Props) {
         </div>
 
         {/* Nobody can come in with an invitation that goes out now (#1910). A row with a role is refused while the team has no free place */}
-        {(isPreview || resendFrom !== null) && (
+        {(isPreview || canSendAgain) && (
           <PlanRefusals notices={[props.closed_gates?.members, isPreview ? props.closed_gates?.team : undefined]} />
         )}
 
@@ -216,7 +218,7 @@ export default function InvitationImportShowPage(props: Props) {
             {resendFrom !== null && toDate(resendFrom) > now && (
               <p className="text-sm">{INVITATION_WORDS.inviteAgainFrom(date(resendFrom))}</p>
             )}
-            {resendFrom !== null && props.closed_gates?.team && <p className="text-sm">{INVITATION_WORDS.fullTeam}</p>}
+            {canSendAgain && props.closed_gates?.team && <p className="text-sm">{INVITATION_WORDS.fullTeam}</p>}
             {invitationImport.resent_at !== null && (
               <p className="text-sm">{INVITATION_WORDS.invitedAgainOn(date(invitationImport.resent_at))}</p>
             )}

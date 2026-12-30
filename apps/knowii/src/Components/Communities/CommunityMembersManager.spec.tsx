@@ -161,7 +161,7 @@ describe('CommunityMembersManager', () => {
 
     const part = within(screen.getByRole('region', { name: 'Members' }));
     expect(part.getByText(message)).toBeInTheDocument();
-    expect(part.getByRole('link', { name: 'See the plans' })).toHaveAttribute('href', '/tests/plan');
+    expect(part.getByRole('link', { name: /^See the plans/ })).toHaveAttribute('href', '/tests/plan');
     // To invite somebody still works
     expect(part.getByRole('button', { name: 'Invite' })).toBeEnabled();
     expect(within(screen.getByRole('region', { name: 'Pending invitations' })).getByText(INVITATION_WORDS.pendingFull)).toBeInTheDocument();
@@ -176,7 +176,7 @@ describe('CommunityMembersManager', () => {
     renderManager('owner', allRights, { full: { message: 'Full' } });
     expect(await screen.findByText('No pending invitations')).toBeInTheDocument();
     expect(screen.queryByText(INVITATION_WORDS.pendingFull)).toBeNull();
-    expect(screen.queryByRole('link', { name: 'See the plans' })).toBeNull();
+    expect(screen.queryByRole('link', { name: /^See the plans/ })).toBeNull();
   });
 
   describe('a team without a free place (#1910)', () => {
@@ -197,7 +197,9 @@ describe('CommunityMembersManager', () => {
       const part = within(screen.getByRole('region', { name: 'Members' }));
       expect(part.getByText(members)).toBeInTheDocument();
       expect(part.getByText(words)).toBeInTheDocument();
-      expect(part.getAllByRole('link', { name: 'See the plans' })).toHaveLength(1);
+      // Beside a form: what the person wrote stays when they look at the plans
+      expect(part.getAllByRole('link', { name: 'See the plans (in a new tab)' })).toHaveLength(1);
+      expect(part.getByRole('link', { name: /^See the plans/ })).toHaveAttribute('target', '_blank');
       expect(part.getByRole('button', { name: 'Invite' })).toBeEnabled();
     });
 
@@ -212,13 +214,22 @@ describe('CommunityMembersManager', () => {
             { ...invitation, cuid: 'i2', email: 'edsger@example.com', role },
           ]),
         });
-      withRole('moderator');
-      renderManager('owner', allRights, { fullTeam: { message: words } });
-      await screen.findByText('edsger@example.com');
-      expect(within(screen.getByRole('region', { name: 'Pending invitations' })).getByText(INVITATION_WORDS.fullTeam)).toBeInTheDocument();
-      expect(screen.queryByText(INVITATION_WORDS.pendingFull)).toBeNull();
-      cleanup();
+      for (const role of ['moderator', 'admin'] as const) {
+        withRole(role);
+        renderManager('owner', allRights, { fullTeam: { message: words } });
+        await screen.findByText('edsger@example.com');
+        expect(
+          within(screen.getByRole('region', { name: 'Pending invitations' })).getByText(INVITATION_WORDS.fullTeam),
+        ).toBeInTheDocument();
+        expect(screen.queryByText(INVITATION_WORDS.pendingFull)).toBeNull();
+        cleanup();
+      }
 
+      // Only the members are full, or there is a place
+      renderManager('owner', allRights, { full: { message: 'Full' } });
+      await screen.findByText('edsger@example.com');
+      expect(screen.queryByText(INVITATION_WORDS.fullTeam)).toBeNull();
+      cleanup();
       renderManager('owner');
       await screen.findByText('edsger@example.com');
       expect(screen.queryByText(INVITATION_WORDS.fullTeam)).toBeNull();
@@ -239,7 +250,8 @@ describe('CommunityMembersManager', () => {
       await screen.findByText('Ursula');
       await choose('Role of Ursula: Member', 'Moderator');
 
-      expect(await screen.findByText(words)).toBeInTheDocument();
+      // An error is an alert, and stays until the person closes it
+      await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(words));
       expect(screen.getByRole('link', { name: 'See the plans' })).toHaveAttribute('href', '/tests/plan');
       expect(screen.getByRole('button', { name: 'Role of Ursula: Member' })).toBeInTheDocument();
       // The page is older than the last place
@@ -253,41 +265,73 @@ describe('CommunityMembersManager', () => {
       expect(onPlacesChanged).toHaveBeenCalledTimes(1);
     });
 
-    it('asks for the places again after a new role', async () => {
+    it('asks for the places again after a new role, and after one that is taken away: every choice stays in the lists', async () => {
       const onPlacesChanged = vi.fn();
       vi.spyOn(knowiiApiClient.communities.members, 'updateRole').mockImplementation(async (_community, cuid, role) => ({
         ok: true,
         message: '',
         data: { ...(members.find((one) => one.cuid === cuid) as CommunityMember), role },
       }));
-      renderManager('owner', allRights, { onPlacesChanged });
+      renderManager('owner', allRights, { onPlacesChanged, fullTeam: { message: words } });
       await screen.findByText('Ursula');
       await choose('Role of Ursula: Member', 'Moderator');
       expect(await screen.findByRole('button', { name: 'Role of Ursula: Moderator' })).toBeInTheDocument();
       expect(onPlacesChanged).toHaveBeenCalledTimes(1);
+
+      // Somebody of the team can change the role or leave the team, also in a full one
+      await choose('Role of Alan: Admin', 'Moderator');
+      expect(await screen.findByRole('button', { name: 'Role of Alan: Moderator' })).toBeInTheDocument();
+      await choose('Role of Margaret: Moderator', 'Member');
+      expect(await screen.findByRole('button', { name: 'Role of Margaret: Member' })).toBeInTheDocument();
+      expect(onPlacesChanged).toHaveBeenCalledTimes(3);
+      expect(screen.getByRole('button', { name: 'Remove Ursula' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: /^Cancel the invitation/ })).toBeEnabled();
+      expect(screen.getByRole('link', { name: INVITATION_WORDS.importLink })).toBeInTheDocument();
     });
 
-    it('names the list of the roles in the form as the place of the refusal, and keeps the address', async () => {
-      const onPlacesChanged = vi.fn();
+    it('says it at the list of the roles in the form, with the way to the plans, and keeps the address', async () => {
       const create = vi
         .spyOn(knowiiApiClient.communities.invitations, 'create')
         .mockResolvedValue({ ...refusal, errors: { role: [words] } });
-      renderManager('owner', allRights, { onPlacesChanged });
+      renderManager('owner');
       await userEvent.type(screen.getByLabelText('Invite by email'), 'edsger@example.com');
       await userEvent.click(screen.getByRole('button', { name: 'Invite' }));
 
-      expect(await screen.findByRole('alert')).toHaveTextContent(words);
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent(words);
+      const more = within(alert).getByRole('link', { name: 'See the plans (in a new tab)' });
+      expect(more).toHaveAttribute('href', '/tests/plan');
       const list = screen.getByLabelText('Role');
-      expect(list).toHaveAccessibleDescription(expect.stringContaining(words));
+      expect(list).toHaveAccessibleDescription(words);
       expect(list).toBeInvalid();
       expect(screen.getByLabelText('Invite by email')).toHaveValue('edsger@example.com');
-      expect(onPlacesChanged).toHaveBeenCalledTimes(1);
+      expect(screen.getAllByText(words)).toHaveLength(1);
 
       create.mockResolvedValue({ ok: false, status: 400, message: '', errors: { email: ['Already invited'] } });
       await userEvent.click(screen.getByRole('button', { name: 'Invite' }));
       expect(await screen.findByText('Already invited')).toBeInTheDocument();
       expect(screen.getByLabelText('Role')).toBeValid();
-      expect(onPlacesChanged).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText(words)).toBeNull();
+
+      // Another choice takes the sentence away
+      create.mockResolvedValue({ ...refusal, errors: { role: [words] } });
+      await userEvent.click(screen.getByRole('button', { name: 'Invite' }));
+      expect(await screen.findByText(words)).toBeInTheDocument();
+      await userEvent.click(screen.getByLabelText('Role'));
+      await userEvent.click(await screen.findByRole('option', { name: 'Moderator' }));
+      await waitFor(() => expect(screen.queryByText(words)).toBeNull());
+    });
+
+    it('says only what to do at the role when the number is over the form already', async () => {
+      vi.spyOn(knowiiApiClient.communities.invitations, 'create').mockResolvedValue({ ...refusal, errors: { role: [words] } });
+      renderManager('owner', allRights, { fullTeam: { message: words, plan_url: '/tests/plan' } });
+      await userEvent.type(screen.getByLabelText('Invite by email'), 'edsger@example.com');
+      await userEvent.click(screen.getByRole('button', { name: 'Invite' }));
+
+      expect(await screen.findByText(INVITATION_WORDS.roleNeedsPlace)).toBeInTheDocument();
+      expect(screen.getByLabelText('Role')).toHaveAccessibleDescription(INVITATION_WORDS.roleNeedsPlace);
+      expect(screen.getAllByText(words)).toHaveLength(1);
+      expect(screen.getAllByRole('link', { name: /^See the plans/ })).toHaveLength(1);
     });
   });
 

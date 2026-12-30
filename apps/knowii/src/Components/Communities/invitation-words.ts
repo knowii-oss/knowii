@@ -51,6 +51,8 @@ export const INVITATION_WORDS = {
   pendingFull: 'Nobody can accept one at the moment. The first person who comes gets the next free place.',
   // The same place, and at "Invite again", when the plan has no free place in the team: the invitations with a role stay
   fullTeam: 'The team has no free place at the moment. A person who was invited as an admin or a moderator joins as a member.',
+  // At the role of a new invitation, when the box over the form says the number already
+  roleNeedsPlace: 'The team has no free place. Choose the role Member.',
   // The line under the list says how long a link works
   pendingEmpty: 'An invitation waits here until the person joins with it.',
   importsNotLoaded: 'The imports did not load.',

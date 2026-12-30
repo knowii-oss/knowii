@@ -110,6 +110,25 @@ describe('an import of invitations (#1390)', () => {
     expect(screen.queryByText(message)).toBeNull();
   });
 
+  it('says both beside each button that sends again, and nothing when nothing goes out any more (#1910)', () => {
+    const message = 'All 5 places for members are in use.';
+    const gates = { closed_gates: { members: { message }, team: { message: 'No place in the team' } } };
+    const at = (changes: Partial<InvitationImport>) => {
+      const { unmount } = renderPage(importOf({ state: 'done', can_resend_not_joined_from: null, ...changes }), gates);
+      const says = [screen.queryByText(message) !== null, screen.queryByText(INVITATION_WORDS.fullTeam) !== null];
+      unmount();
+      return says;
+    };
+    const again = '2020-01-01T00:00:00Z';
+
+    expect(at({ counts: counts({ rows: 2, sent: 2 }), can_resend_not_joined_from: again })).toEqual([true, true]);
+    // The mails that were not sent
+    expect(at({ counts: counts({ rows: 2, sent: 1, not_sent: 1 }) })).toEqual([true, true]);
+    // Every row was refused, or everybody was invited again already
+    expect(at({ counts: counts({ rows: 2, refused: 2 }), can_resend_not_joined_from: again })).toEqual([false, false]);
+    expect(at({ counts: counts({ rows: 2, sent: 2 }) })).toEqual([false, false]);
+  });
+
   it('says before the send that the team has no place, and at "Invite again" what a person with a role gets (#1910)', () => {
     const message = 'All 3 places for admins and moderators are in use.';
     const gates = { closed_gates: { team: { message, plan_url: '/tests/plan' } } };

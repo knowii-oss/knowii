@@ -111,12 +111,15 @@ describe('the page "Invite from a file" (#1390)', () => {
     const message = 'All 5 places for members are in use.';
     const { unmount } = renderPage({ closed_gates: { members: { message, plan_url: '/tests/plan' } } });
     expect(screen.getByText(message)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'See the plans' })).toHaveAttribute('href', '/tests/plan');
+    // In a new tab: the file that the person chose stays
+    const plans = screen.getByRole('link', { name: 'See the plans (in a new tab)' });
+    expect(plans).toHaveAttribute('href', '/tests/plan');
+    expect(plans).toHaveAttribute('target', '_blank');
     unmount();
 
     const { unmount: leave } = renderPage({ closed_gates: { members: { message } } });
     expect(screen.getByText(message)).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'See the plans' })).toBeNull();
+    expect(screen.queryByRole('link', { name: /^See the plans/ })).toBeNull();
     leave();
 
     const team = 'All 3 places for admins and moderators are in use.';

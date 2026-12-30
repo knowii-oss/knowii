@@ -273,7 +273,8 @@ test('the page "Plan" and a refusal say the same thing to do', function () {
     $ofThePage = (string) file_get_contents(dirname(__DIR__, 2).'/apps/knowii/src/Components/Communities/plan-words.ts');
 
     foreach (['you need a larger plan.', 'rite to the team of this site.', 'he owner can ', 'They stay as they are.', 'It stays as it is.', 'For one more, ',
-        'New spaces are in the plan ', 'No plan of this site has a place for one more space. ', 'Every space that you have stays as it is.'] as $words) {
+        'New spaces are in the plan ', 'No plan of this site has a place for one more space. ', 'Every space that you have stays as it is.',
+        'New admins and moderators are in the plan ', 'No plan of this site has a place for one more admin or moderator. ', 'Everybody who has a role keeps it.'] as $words) {
         expect($ofTheServer)->toContain($words)->and($ofThePage)->toContain($words);
     }
 });

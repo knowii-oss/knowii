@@ -80,7 +80,17 @@ describe('The page of an invite link of a full community (#1910)', () => {
     expect(screen.getByText(FULL)).toBeInTheDocument();
     expect(screen.getByText('Are you a member already?')).toBeInTheDocument();
     expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(['Sign in']);
+    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
     expect(screen.queryByText(INVITE_LINK_WORDS.visitorHint)).toBeNull();
+  });
+
+  it('another refusal is an alert of its own beside the sentence, and takes no focus', () => {
+    const newer = 'This browser opened another invite link after this page. The community is Harbour of Links now.';
+    renderPage('join', true, { join: newer }, true);
+
+    expect(screen.getByText(FULL)).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(newer);
+    expect(document.body).toHaveFocus();
   });
 
   it('a signed-in person reads why in the place of "Join"', () => {
@@ -104,6 +114,7 @@ describe('The page of an invite link of a full community (#1910)', () => {
     );
 
     expect(screen.getByText(FULL)).toHaveFocus();
+    expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Join' })).toBeNull();
   });
 });

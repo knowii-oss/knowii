@@ -361,6 +361,52 @@ describe('the section "New members" of the community settings (#1398, design 6.1
   });
 });
 
+it.each([
+  ['with plans', { closed_gates: {} }, 1],
+  ['without plans', {}, 0],
+])('asks for the places again when somebody gets a role, %s (#1910)', async (_, gates, times) => {
+  const page = <T,>(items: T[]) => ({
+    items,
+    pagination: { limit: 20, offset: 0, previousOffset: null, nextOffset: null, currentPage: 1, pageCount: 1, totalCount: items.length },
+  });
+  const bruno = {
+    cuid: 'b',
+    name: 'Bruno',
+    username: 'bruno',
+    headline: '',
+    role: 'member' as const,
+    member_since: '2026-11-01T10:00:00.000000Z',
+    tags: [],
+    in_member_list: true,
+  };
+  vi.spyOn(knowiiApiClient.communities.members, 'list').mockResolvedValue({ ok: true, message: '', data: page([bruno]) });
+  vi.spyOn(knowiiApiClient.communities.invitations, 'list').mockResolvedValue({ ok: true, message: '', data: page([]) });
+  vi.spyOn(knowiiApiClient.communities.members, 'updateRole').mockResolvedValue({
+    ok: true,
+    message: '',
+    data: { ...bruno, role: 'moderator' },
+  });
+  render(
+    <AppDataProvider>
+      <CommunitySettingsPage
+        community={community}
+        spaceGroups={[]}
+        permissions={{ canAddCommunityMembers: true, canUpdateCommunityMembers: true } as CommunityPermissions}
+        currentRole="owner"
+        {...gates}
+      />
+    </AppDataProvider>,
+  );
+  vi.mocked(router.reload).mockClear();
+  await userEvent.click(await screen.findByRole('button', { name: 'Role of Bruno: Member' }));
+  await userEvent.click(await screen.findByRole('option', { name: 'Moderator' }));
+
+  expect(await screen.findByRole('button', { name: 'Role of Bruno: Moderator' })).toBeInTheDocument();
+  expect(vi.mocked(router.reload).mock.calls.map(([options]) => options?.only)).toEqual(
+    Array.from({ length: times }, () => ['closed_gates']),
+  );
+});
+
 it('loads the community again after a change of another manager', () => {
   renderPage();
   vi.mocked(router.reload).mockClear();

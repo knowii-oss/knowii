@@ -198,7 +198,7 @@ export default function InvitationImportsIndexPage(props: InvitationImportPagePr
       <div className="flex flex-col gap-8">
         <PageHeading>{INVITATION_WORDS.importTitle}</PageHeading>
         <Stepper steps={INVITATION_WORDS.importSteps} currentStep={0} />
-        <PlanRefusals notices={[props.closed_gates?.members, props.closed_gates?.team]} />
+        <PlanRefusals notices={[props.closed_gates?.members, props.closed_gates?.team]} inForm />
 
         <form
           onSubmit={(event) => void onSubmit(event)}
