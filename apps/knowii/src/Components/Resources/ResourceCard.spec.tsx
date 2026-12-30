@@ -41,13 +41,13 @@ describe('ResourceCard', () => {
   it('shows the stored cover as a decorative image, and no icon of the site (#1063, #1592)', () => {
     const { container } = render(
       <ResourceCard
-        resource={resource({ cover: '/storage/resources/r/cover.webp', favicon: '/storage/resources/r/favicon.webp' })}
+        resource={resource({ cover: '/files/resources/r/cover.webp', favicon: '/files/resources/r/favicon.webp' })}
         href="/r"
       />,
     );
 
     const images = Array.from(container.querySelectorAll('img'));
-    expect(images.map((image) => image.getAttribute('src'))).toEqual(['/storage/resources/r/cover.webp']);
+    expect(images.map((image) => image.getAttribute('src'))).toEqual(['/files/resources/r/cover.webp']);
     expect(images.every((image) => image.getAttribute('alt') === '')).toBe(true);
     expect(screen.getByRole('link', { name: /^Smart notes Why it matters Beginner$/ })).toHaveAttribute('href', '/r');
     // A long word wraps at 360 px

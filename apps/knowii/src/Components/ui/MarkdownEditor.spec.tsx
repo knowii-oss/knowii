@@ -194,7 +194,7 @@ describe('MarkdownEditor', () => {
   it('asks for the alt text, uploads the image and inserts it', async () => {
     URL.createObjectURL = vi.fn(() => 'blob:preview');
     URL.revokeObjectURL = vi.fn();
-    const upload = vi.fn().mockResolvedValue({ url: '/storage/uploads/a.webp' });
+    const upload = vi.fn().mockResolvedValue({ url: '/files/uploads/a.webp' });
     const images: ImageUploader = { upload, maxSizeBytes: 1000, acceptedTypes: ['image/png'] };
     const { container } = render(<Harness renderPreview={vi.fn()} images={images} />);
     await userEvent.type(screen.getByRole('textbox', { name: 'Body' }), 'Look:');
@@ -217,7 +217,7 @@ describe('MarkdownEditor', () => {
 
     await userEvent.type(alt, 'A [[chart]{Enter}');
     expect(upload).toHaveBeenCalledWith(file, 'A [chart]');
-    expect(screen.getByRole('textbox', { name: 'Body' })).toHaveValue('Look:\n![A chart](/storage/uploads/a.webp)\n');
+    expect(screen.getByRole('textbox', { name: 'Body' })).toHaveValue('Look:\n![A chart](/files/uploads/a.webp)\n');
     expect(panel).not.toBeInTheDocument();
   });
 
@@ -242,7 +242,7 @@ describe('MarkdownEditor', () => {
   it('takes several images at a time, each with its description, and writes them one per line (#1207)', async () => {
     mockPreviews();
     const upload = vi.fn<ImageUploader['upload']>((file) =>
-      Promise.resolve({ url: `/storage/uploads/${file.name.replace('.png', '.webp')}` }),
+      Promise.resolve({ url: `/files/uploads/${file.name.replace('.png', '.webp')}` }),
     );
     const { container } = render(<Harness renderPreview={vi.fn()} images={uploader(upload)} />);
     await userEvent.type(screen.getByRole('textbox', { name: 'Body' }), 'Our trip:');
@@ -281,7 +281,7 @@ describe('MarkdownEditor', () => {
       ['b.png', 'The market'],
     ]);
     expect(screen.getByRole('textbox', { name: 'Body' })).toHaveValue(
-      'Our trip:\n![The beach](/storage/uploads/c.webp)\n![The harbour](/storage/uploads/a.webp)\n![The market](/storage/uploads/b.webp)\n',
+      'Our trip:\n![The beach](/files/uploads/c.webp)\n![The harbour](/files/uploads/a.webp)\n![The market](/files/uploads/b.webp)\n',
     );
   });
 
@@ -313,9 +313,9 @@ describe('MarkdownEditor', () => {
     mockPreviews();
     const upload = vi
       .fn()
-      .mockResolvedValueOnce({ url: '/storage/uploads/a.webp' })
+      .mockResolvedValueOnce({ url: '/files/uploads/a.webp' })
       .mockResolvedValueOnce({ error: 'The image could not be read.' })
-      .mockResolvedValueOnce({ url: '/storage/uploads/b.webp' });
+      .mockResolvedValueOnce({ url: '/files/uploads/b.webp' });
     const { container } = render(<Harness renderPreview={vi.fn()} images={uploader(upload)} />);
 
     await userEvent.upload(container.querySelector('input[type=file]') as HTMLInputElement, [png('a.png'), png('b.png')]);
@@ -332,7 +332,7 @@ describe('MarkdownEditor', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Insert the 2 images' }));
     await waitFor(() =>
       expect(screen.getByRole('textbox', { name: 'Body' })).toHaveValue(
-        '![First](/storage/uploads/a.webp)\n![Second](/storage/uploads/b.webp)\n',
+        '![First](/files/uploads/a.webp)\n![Second](/files/uploads/b.webp)\n',
       ),
     );
     expect(upload).toHaveBeenCalledTimes(3);
@@ -367,7 +367,7 @@ describe('MarkdownEditor', () => {
     mockPreviews();
     const upload = vi
       .fn()
-      .mockResolvedValueOnce({ url: '/storage/uploads/a.webp' })
+      .mockResolvedValueOnce({ url: '/files/uploads/a.webp' })
       .mockResolvedValueOnce({ error: 'No room for this image.', noRoom: { href: '/community/garden/settings/storage' } });
     const { container } = render(<Harness renderPreview={vi.fn()} images={uploader(upload)} />);
     await userEvent.upload(container.querySelector('input[type=file]') as HTMLInputElement, [png('a.png'), png('b.png'), png('c.png')]);
@@ -388,7 +388,7 @@ describe('MarkdownEditor', () => {
     }
     await userEvent.click(screen.getByRole('button', { name: 'Insert the image that is uploaded' }));
 
-    expect(screen.getByRole('textbox', { name: 'Body' })).toHaveValue('![First](/storage/uploads/a.webp)\n');
+    expect(screen.getByRole('textbox', { name: 'Body' })).toHaveValue('![First](/files/uploads/a.webp)\n');
     expect(URL.revokeObjectURL).toHaveBeenCalledTimes(3);
   });
 
@@ -417,7 +417,7 @@ describe('MarkdownEditor', () => {
     mockPreviews();
     const upload = vi
       .fn()
-      .mockResolvedValueOnce({ url: '/storage/uploads/a.webp' })
+      .mockResolvedValueOnce({ url: '/files/uploads/a.webp' })
       .mockResolvedValueOnce({ error: 'No room for this image.', noRoom: { href: null } });
     const { container } = render(<Harness renderPreview={vi.fn()} images={uploader(upload)} initial="One two" />);
     await userEvent.upload(container.querySelector('input[type=file]') as HTMLInputElement, [png('a.png'), png('b.png')]);
@@ -432,13 +432,13 @@ describe('MarkdownEditor', () => {
     body.setSelectionRange(text.length, text.length);
     await userEvent.click(screen.getByRole('button', { name: 'Insert the image that is uploaded' }));
 
-    expect(body).toHaveValue(`${text}\n![First](/storage/uploads/a.webp)\n`);
+    expect(body).toHaveValue(`${text}\n![First](/files/uploads/a.webp)\n`);
   });
 
   it('refuses more images than a text can hold (#1207)', async () => {
     mockPreviews();
     const upload = vi.fn();
-    const initial = Array.from({ length: 19 }, (_, index) => `![Image ${index}](/storage/uploads/${index}.webp)`).join('\n');
+    const initial = Array.from({ length: 19 }, (_, index) => `![Image ${index}](/files/uploads/${index}.webp)`).join('\n');
     const { container } = render(<Harness renderPreview={vi.fn()} images={uploader(upload)} initial={initial} />);
 
     await userEvent.upload(container.querySelector('input[type=file]') as HTMLInputElement, [png('a.png'), png('b.png')]);
@@ -468,9 +468,9 @@ describe('MarkdownEditor', () => {
     // The upload runs: the member goes on with the text
     await userEvent.type(body, ' and after', { initialSelectionStart: 6 });
     expect(body).toHaveValue('Before and after');
-    finish({ url: '/storage/uploads/a.webp' });
+    finish({ url: '/files/uploads/a.webp' });
 
-    await waitFor(() => expect(body).toHaveValue('Before and after\n![A chart](/storage/uploads/a.webp)\n'));
+    await waitFor(() => expect(body).toHaveValue('Before and after\n![A chart](/files/uploads/a.webp)\n'));
   });
 
   it('changes nothing while its form is on its way, and an image that is uploaded waits (#1595)', async () => {
@@ -489,7 +489,7 @@ describe('MarkdownEditor', () => {
     await waitFor(() => expect(upload).toHaveBeenCalledTimes(1));
 
     rerender(editor(true));
-    await act(async () => finish({ url: '/storage/uploads/a.webp' }));
+    await act(async () => finish({ url: '/files/uploads/a.webp' }));
     fireEvent.drop(body, { dataTransfer: { files: [png('b.png')], types: ['Files'] } });
     const insert = screen.getByRole('button', { name: 'Insert the image' });
     await userEvent.click(insert);
@@ -498,7 +498,7 @@ describe('MarkdownEditor', () => {
     // The server refused: the next press puts the image in the text, and nothing goes to the server twice
     rerender(editor(false));
     await userEvent.click(insert);
-    await waitFor(() => expect(body).toHaveValue('![A chart](/storage/uploads/a.webp)\nBefore'));
+    await waitFor(() => expect(body).toHaveValue('![A chart](/files/uploads/a.webp)\nBefore'));
     expect(upload).toHaveBeenCalledTimes(1);
   });
 

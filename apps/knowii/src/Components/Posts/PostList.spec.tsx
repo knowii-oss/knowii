@@ -259,7 +259,7 @@ describe('PostList live updates (#1180)', () => {
     vi.spyOn(knowiiApiClient.communities.posts, 'get').mockResolvedValue({
       ok: true,
       message: '',
-      data: { ...post('p2', 'Second'), excerpt: 'Other words', images_count: 1, thumbnail_url: '/storage/a-640.webp', comments_count: 4 },
+      data: { ...post('p2', 'Second'), excerpt: 'Other words', images_count: 1, thumbnail_url: '/files/a-640.webp', comments_count: 4 },
     });
     renderLive();
     const card = screen.getByRole('article', { name: 'Second' });
@@ -270,7 +270,7 @@ describe('PostList live updates (#1180)', () => {
 
     expect(await within(card).findByText('Other words')).toBeInTheDocument();
     expect(within(card).getByText('4 comments · 1 picture')).toBeInTheDocument();
-    expect(card.querySelector('img')).toHaveAttribute('src', '/storage/a-640.webp');
+    expect(card.querySelector('img')).toHaveAttribute('src', '/files/a-640.webp');
     // The card stays the same element: a member who reads the list with the keyboard keeps their place
     expect(title).toHaveFocus();
   });

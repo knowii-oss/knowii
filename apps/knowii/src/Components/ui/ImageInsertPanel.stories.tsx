@@ -208,7 +208,7 @@ export const Uploading: Story = {
   args: {
     busy: true,
     items: [
-      { ...LETTUCES, alt: 'Young lettuces in the bed', status: 'uploaded', url: '/storage/uploads/lettuces.webp' },
+      { ...LETTUCES, alt: 'Young lettuces in the bed', status: 'uploaded', url: '/files/uploads/lettuces.webp' },
       { ...TOMATOES, alt: 'Tomatoes on their stakes', status: 'uploading' },
     ],
   },
@@ -241,7 +241,7 @@ export const Uploading: Story = {
 export const UploadFailed: Story = {
   args: {
     items: [
-      { ...LETTUCES, alt: 'Young lettuces in the bed', status: 'uploaded', url: '/storage/uploads/lettuces.webp' },
+      { ...LETTUCES, alt: 'Young lettuces in the bed', status: 'uploaded', url: '/files/uploads/lettuces.webp' },
       { ...TOMATOES, alt: 'Tomatoes on their stakes', status: 'failed', error: 'The image could not be read.' },
     ],
   },
@@ -276,7 +276,7 @@ export const TooManyImages: Story = {
 export const NoRoom: Story = {
   args: {
     items: [
-      { ...LETTUCES, alt: 'Young lettuces in the bed', status: 'uploaded', url: '/storage/uploads/lettuces.webp' },
+      { ...LETTUCES, alt: 'Young lettuces in the bed', status: 'uploaded', url: '/files/uploads/lettuces.webp' },
       { ...TOMATOES, alt: 'Tomatoes on their stakes' },
     ],
     noRoom: { message: 'This community has no room for this image.', href: '/storage' },

@@ -363,7 +363,7 @@ describe('an image that waits in a thread or in an edit (#1581)', () => {
       vi.spyOn(knowiiApiClient.communities.uploads, 'image').mockResolvedValue({
         ok: true,
         message: '',
-        data: { url: '/storage/uploads/a.webp' },
+        data: { url: '/files/uploads/a.webp' },
       } as never);
       render(place === 'a thread' ? room(withThread) : room());
       if (place === 'a thread') {
@@ -387,7 +387,7 @@ describe('an image that waits in a thread or in an edit (#1581)', () => {
       await userEvent.keyboard('A tree');
       await userEvent.click(screen.getByRole('button', { name: /^Insert/ }));
       const words = await screen.findByRole('textbox', { name: 'Your message was deleted. You can copy your words.' });
-      expect(words).toHaveDisplayValue(/!\[A tree\]\(\/storage\/uploads\/a\.webp\)/);
+      expect(words).toHaveDisplayValue(/!\[A tree\]\(\/files\/uploads\/a\.webp\)/);
       expect(screen.queryByRole('textbox', { name: 'Edit your message' })).toBeNull();
       await userEvent.click(screen.getByRole('button', { name: 'Discard' }));
     },

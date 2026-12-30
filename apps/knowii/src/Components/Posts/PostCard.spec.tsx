@@ -100,10 +100,10 @@ describe('PostCard (#1593)', () => {
   });
 
   it('shows a small picture that says nothing, loads late and takes its place at once', () => {
-    const { card } = show({ images_count: 4, thumbnail_url: '/storage/a-640.webp' });
+    const { card } = show({ images_count: 4, thumbnail_url: '/files/a-640.webp' });
     const picture = card.querySelector('img');
 
-    expect(picture).toHaveAttribute('src', '/storage/a-640.webp');
+    expect(picture).toHaveAttribute('src', '/files/a-640.webp');
     expect(picture).toHaveAttribute('alt', '');
     expect(picture).toHaveAttribute('loading', 'lazy');
     expect(picture?.closest('a')).toBeNull();
@@ -131,7 +131,7 @@ describe('PostCard (#1593)', () => {
   });
 
   it.each([
-    ['a picture', { images_count: 1, thumbnail_url: '/storage/a.webp' }, '3 comments · 1 picture', ['/storage/a.webp']],
+    ['a picture', { images_count: 1, thumbnail_url: '/files/a.webp' }, '3 comments · 1 picture', ['/files/a.webp']],
     ['a video', { videos_count: 1 }, '3 comments · 1 video', []],
   ])('is still readable for a post with only %s: the title, the author and the count', (_case, values, line, pictures) => {
     const { card } = show({ excerpt: '', ...values });
@@ -195,7 +195,7 @@ describe('PostCard (#1593)', () => {
   });
 
   it('has no automated violation (axe)', async () => {
-    const { container } = show({ is_pinned: true, pinned_at: now, images_count: 2, videos_count: 1, thumbnail_url: '/storage/a-640.webp' });
+    const { container } = show({ is_pinned: true, pinned_at: now, images_count: 2, videos_count: 1, thumbnail_url: '/files/a-640.webp' });
 
     expect((await axe.run(container)).violations.map((violation) => violation.id)).toEqual([]);
   });
