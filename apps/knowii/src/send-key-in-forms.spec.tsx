@@ -231,7 +231,10 @@ describe('what is missing gets the focus', () => {
       document.querySelector('input[type=file]') as HTMLInputElement,
       names.map((name) => new File(['x'], name, { type: 'image/png' })),
     );
-    for (const field of screen.getAllByRole('textbox', { name: /^(Image description|Description of image)/ })) {
+    const descriptions = screen.getAllByRole('textbox', { name: /^(Image description|Description of image)/ });
+    // The page gives the focus to the first one a moment later: words that are typed before would go to the wrong image
+    await waitFor(() => expect(descriptions[0]).toHaveFocus());
+    for (const field of descriptions) {
       await userEvent.type(field, 'A pot');
     }
     await userEvent.click(screen.getByRole('button', { name: /^Insert the/ }));
