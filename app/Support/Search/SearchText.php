@@ -3,6 +3,7 @@
 namespace App\Support\Search;
 
 use Closure;
+use Generator;
 use Normalizer;
 
 /**
@@ -23,6 +24,13 @@ final class SearchText
     public const int MAX_QUESTION = 100;
 
     public const int MAX_QUESTION_WORDS = 10;
+
+    /**
+     * The signs of a text that count: twice the longest text that a member can write. The rest of a very long text is not read. One sign
+     * can become many small letters (U+3316 is six), so the limit holds before and after this change: it is what the words of one text can
+     * take in the memory of the server
+     */
+    public const int MAX_SIGNS = 100_000;
 
     /**
      * The signs of a word that count
@@ -102,10 +110,10 @@ final class SearchText
      */
     public static function fold(string $text): string
     {
-        $text = self::normalize(strtr(mb_scrub($text, 'UTF-8'), self::APOSTROPHES), Normalizer::FORM_KD);
+        $text = self::normalize(strtr(mb_substr(mb_scrub($text, 'UTF-8'), 0, self::MAX_SIGNS), self::APOSTROPHES), Normalizer::FORM_KD);
         $text = mb_convert_case(preg_replace(self::MARKS, '', $text) ?? '', MB_CASE_FOLD, 'UTF-8');
 
-        return self::normalize(strtr($text, self::LETTERS), Normalizer::FORM_C);
+        return mb_substr(self::normalize(strtr($text, self::LETTERS), Normalizer::FORM_C), 0, self::MAX_SIGNS);
     }
 
     private static function normalize(string $text, int $form): string
@@ -122,7 +130,7 @@ final class SearchText
     public static function vector(string $title, string $html): string
     {
         $titleWords = self::words($title);
-        $lexemes = self::lexemes([$titleWords, self::words(self::ofHtml($html))]);
+        $lexemes = self::lexemes([$titleWords, self::read(self::fold(self::ofHtml($html)))]);
         foreach (array_unique(array_column($titleWords, 'word')) as $word) {
             $lexemes[] = "'^{$word}'";
         }
@@ -196,7 +204,37 @@ final class SearchText
     }
 
     /**
-     * The words of a text, each with its place. `as`:
+     * What a question asks for, to show it in a text (SearchExtract): each part of `wide` is one word, or some words at fixed distances.
+     * `isStart`: the word can go on. `step`: how far it is after the word before it
+     *
+     * @return list<non-empty-list<array{word: string, isStart: bool, step: int}>>
+     */
+    public static function parts(string $wide): array
+    {
+        preg_match_all("/'[^']+'(?::\\*)?(?:<\\d+>'[^']+'(?::\\*)?)*/", $wide, $found);
+        $parts = [];
+        foreach ($found[0] as $part) {
+            preg_match_all("/(?:<(\\d+)>)?'([^']+)'(:\\*)?/", $part, $words, PREG_SET_ORDER);
+            $parts[] = array_map(static fn (array $one): array => ['word' => $one[2], 'isStart' => isset($one[3]), 'step' => (int) $one[1]], $words);
+        }
+
+        /** @var list<non-empty-list<array{word: string, isStart: bool, step: int}>> */
+        return $parts;
+    }
+
+    /**
+     * The words of a text, for one that is short or a question
+     *
+     * @return list<array{word: string, place: int, as: 'word'|'short'|'joined'|'end', at: int, to: int}>
+     */
+    private static function words(string $text, bool $isName = false): array
+    {
+        return iterator_to_array(self::read(self::fold($text), $isName), false);
+    }
+
+    /**
+     * The words of a text without capitals and accents (`fold()`), each with its place. `at` and `to`: its first byte in this text, and
+     * the one after its last. They come one by one, so a long text never has all of them in the memory. `as`:
      * - `word`;
      * - `short`: a short word beside an apostrophe, which a question leaves out. A name has none: the "D" of "D'Angelo" is a part of
      *   the name;
@@ -204,18 +242,17 @@ final class SearchText
      *   sides;
      * - `end`: the last sign of a run without spaces, which starts no pair.
      *
-     * @return list<array{word: string, place: int, as: 'word'|'short'|'joined'|'end'}>
+     * @return Generator<int, array{word: string, place: int, as: 'word'|'short'|'joined'|'end', at: int, to: int}>
      */
-    private static function words(string $text, bool $isName = false): array
+    public static function read(string $folded, bool $isName = false): Generator
     {
-        $words = [];
         $place = 0;
         $before = '';
         $chain = [];
-        foreach (self::tokens($text) as ['text' => $text, 'isEmoji' => $isEmoji, 'tie' => $after]) {
+        foreach (self::tokens($folded) as ['text' => $text, 'isEmoji' => $isEmoji, 'tie' => $after, 'at' => $at, 'to' => $to]) {
             if ($isEmoji) {
                 // An emoji of many parts has no end of its own, and PostgreSQL takes a word of 2,046 bytes at most
-                $words[] = self::word(mb_substr($text, 0, self::MAX_WORD), ++$place, 'word');
+                yield self::word(mb_substr($text, 0, self::MAX_WORD), ++$place, 'word', $at, $to);
                 $before = '';
 
                 continue;
@@ -226,53 +263,49 @@ final class SearchText
                 $chain = [];
             }
             $start = $place + 1;
-            foreach (self::signs($text) as [$word, $isEnd]) {
-                $words[] = self::word($word, ++$place, $isEnd ? 'end' : ($isShort ? 'short' : 'word'));
+            foreach (self::signs($text) as [$word, $isEnd, $from, $length]) {
+                yield self::word($word, ++$place, $isEnd ? 'end' : ($isShort ? 'short' : 'word'), $at + $from, $at + $from + $length);
             }
             if (! $isShort) {
-                $chain[] = ['text' => $text, 'start' => $start];
+                $chain[] = ['text' => $text, 'start' => $start, 'at' => $at];
             }
             if ($after === '' && count($chain) > 1 && count($chain) <= self::MAX_JOINED_PARTS) {
                 $joined = mb_substr(implode('', array_column($chain, 'text')), 0, self::MAX_WORD);
-                $words[] = self::word($joined, $chain[0]['start'], 'joined');
-                $words[] = self::word($joined, $place, 'joined');
+                yield self::word($joined, $chain[0]['start'], 'joined', $chain[0]['at'], $to);
+                yield self::word($joined, $place, 'joined', $chain[0]['at'], $to);
             }
             $before = $after;
         }
-
-        return $words;
     }
 
     /**
      * @param  'word'|'short'|'joined'|'end'  $as
-     * @return array{word: string, place: int, as: 'word'|'short'|'joined'|'end'}
+     * @return array{word: string, place: int, as: 'word'|'short'|'joined'|'end', at: int, to: int}
      */
-    private static function word(string $word, int $place, string $as): array
+    private static function word(string $word, int $place, string $as, int $at, int $to): array
     {
-        return ['word' => $word, 'place' => $place, 'as' => $as];
+        return ['word' => $word, 'place' => $place, 'as' => $as, 'at' => $at, 'to' => $to];
     }
 
     /**
-     * The runs of letters and the emoji of a text, in small letters and without accents. `tie`: the hyphen or the apostrophe that
-     * holds a run to the next one, or nothing
+     * The runs of letters and the emoji of a folded text, one by one. `tie`: the hyphen or the apostrophe that holds a run to the next
+     * one, or nothing
      *
-     * @return list<array{text: string, isEmoji: bool, tie: ''|'-'|"'"}>
+     * @return Generator<int, array{text: string, isEmoji: bool, tie: ''|'-'|"'", at: int, to: int}>
      */
-    private static function tokens(string $text): array
+    private static function tokens(string $text): Generator
     {
-        $text = self::fold($text);
-        preg_match_all(self::WORD, $text, $found, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
-
-        $tokens = [];
-        foreach ($found as $number => $match) {
-            [$run, $at] = $match[0];
-            $isEmoji = ($match['emoji'][0] ?? '') !== '';
+        $match = self::tokenFrom($text, 0);
+        while ($match !== null) {
+            ['run' => $run, 'at' => $at, 'isEmoji' => $isEmoji] = $match;
             $end = $at + strlen($run);
-            $next = $found[$number + 1] ?? null;
-            $isBesideNext = ! $isEmoji && $next !== null && $next[0][1] === $end + 1 && ($next['emoji'][0] ?? '') === '';
-            $tokens[] = [
+            $next = self::tokenFrom($text, $end);
+            $isBesideNext = ! $isEmoji && $next !== null && $next['at'] === $end + 1 && ! $next['isEmoji'];
+            yield [
                 'text' => $isEmoji ? (string) preg_replace(self::EMOJI_FORMS, '', $run) : $run,
                 'isEmoji' => $isEmoji,
+                'at' => $at,
+                'to' => $end,
                 'tie' => match (true) {
                     ! $isBesideNext => '',
                     $text[$end] === '-' => '-',
@@ -280,42 +313,54 @@ final class SearchText
                     default => '',
                 },
             ];
+            $match = $next;
+        }
+    }
+
+    /**
+     * @return array{run: string, at: int, isEmoji: bool}|null
+     */
+    private static function tokenFrom(string $text, int $offset): ?array
+    {
+        if (preg_match(self::WORD, $text, $match, PREG_OFFSET_CAPTURE, $offset) !== 1) {
+            return null;
         }
 
-        return $tokens;
+        return ['run' => $match[0][0], 'at' => $match[0][1], 'isEmoji' => ($match['emoji'][0] ?? '') !== ''];
     }
 
     /**
      * The words of one run. A script without spaces is cut in pairs, and its last sign counts alone too: 知識管理 is 知識, 識管,
-     * 管理 and 理. The second value says that a word is this last sign
+     * 管理 and 理. The second value says that a word is this last sign; then its first byte in the run, and its length
      *
-     * @return list<array{string, bool}>
+     * @return Generator<int, array{string, bool, int, int}>
      */
-    private static function signs(string $run): array
+    private static function signs(string $run): Generator
     {
-        $words = [];
+        $at = 0;
         $parts = preg_split('/(['.self::NO_SPACES.']['.self::NO_SPACES.'\p{M}]*)/u', $run, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY);
         foreach ($parts === false ? [] : $parts as $part) {
             if (! self::hasNoSpaces($part)) {
-                $words[] = [mb_substr($part, 0, self::MAX_WORD), false];
+                yield [mb_substr($part, 0, self::MAX_WORD), false, $at, strlen($part)];
+                $at += strlen($part);
 
                 continue;
             }
             $signs = mb_str_split($part);
             $last = count($signs) - 1;
             foreach ($signs as $number => $sign) {
-                $words[] = [$sign.($signs[$number + 1] ?? ''), $number === $last && $number > 0];
+                $word = $sign.($signs[$number + 1] ?? '');
+                yield [$word, $number === $last && $number > 0, $at, strlen($word)];
+                $at += strlen($sign);
             }
         }
-
-        return $words;
     }
 
     /**
      * The words with their places, as PostgreSQL reads them. The parts are one after the other with a free place between them, so a
      * phrase never goes from the title to the text
      *
-     * @param  list<list<array{word: string, place: int, as: string}>>  $parts
+     * @param  list<iterable<array{word: string, place: int, as: string, at: int, to: int}>>  $parts
      * @return list<string>
      */
     private static function lexemes(array $parts): array
@@ -323,10 +368,15 @@ final class SearchText
         $places = [];
         $shift = 0;
         foreach ($parts as $words) {
+            $last = -1;
             foreach ($words as $one) {
-                $places[$one['word']][] = $one['place'] + $shift;
+                $last = max($last, $one['place']);
+                // The database reads the first places only
+                if (count($places[$one['word']] ?? []) <= self::MAX_PLACES) {
+                    $places[$one['word']][] = $one['place'] + $shift;
+                }
             }
-            $shift += $words === [] ? 0 : max(array_column($words, 'place')) + 1;
+            $shift += $last + 1;
         }
 
         $lexemes = [];
@@ -340,7 +390,7 @@ final class SearchText
     /**
      * One piece of a question: its words side by side, or all of them as one word. Null: it has no word
      *
-     * @param  list<array{word: string, place: int, as: string}>  $words
+     * @param  list<array{word: string, place: int, as: string, at: int, to: int}>  $words
      * @param  Closure(string): string  $last  Writes the last word of the piece: whole, or as the start of a longer one
      * @param  bool  $isPhrase  Between quotes: every word counts, the short ones too
      * @return array{wide: string, exact: string, title: string}|null
@@ -371,7 +421,7 @@ final class SearchText
     /**
      * The words one after the other, at the distance that they have in the question, or only all of them
      *
-     * @param  non-empty-list<array{word: string, place: int, as: string}>  $words
+     * @param  non-empty-list<array{word: string, place: int, as: string, at: int, to: int}>  $words
      * @param  Closure(string): string  $last
      */
     private static function sideBySide(array $words, Closure $last, bool $withPlaces = true): string
@@ -407,8 +457,8 @@ final class SearchText
     /**
      * The first words of a piece that is too long. A word that joins them all would ask for the others too
      *
-     * @param  list<array{word: string, place: int, as: 'word'|'short'|'joined'|'end'}>  $words
-     * @return list<array{word: string, place: int, as: 'word'|'short'|'joined'|'end'}>
+     * @param  list<array{word: string, place: int, as: 'word'|'short'|'joined'|'end', at: int, to: int}>  $words
+     * @return list<array{word: string, place: int, as: 'word'|'short'|'joined'|'end', at: int, to: int}>
      */
     private static function first(array $words, int $count): array
     {

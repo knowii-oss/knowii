@@ -381,3 +381,37 @@ test('an emoji of many parts is one word that the database takes (#123)', functi
         ->and(searchFinds('👩‍👩', "<p>{$long}</p>"))->toBeTrue()
         ->and(searchFinds('👨', "<p>{$long}</p>"))->toBeFalse();
 });
+
+test('a very long text is read up to a limit, and its words stay small in the memory (#123)', function (string $sign) {
+    // The longest post, in signs that become many letters. The server gives 256 MB to one request
+    $html = '<p>'.str_repeat($sign, 50_000).'</p>';
+    gc_collect_cycles();
+    memory_reset_peak_usage();
+    $before = memory_get_usage();
+
+    $words = SearchText::vector('A title', $html);
+
+    expect(memory_get_peak_usage() - $before)->toBeLessThan(40 * 1024 * 1024)
+        ->and(searchMatches($words, SearchText::question('title')['wide']))->toBeTrue();
+})->with([
+    'six signs from one' => ['㌖'], 'eighteen signs from one' => ['ﷺ'], 'two words from one' => ['㏂'], 'an emoji' => ['🌱'], 'a word of one letter' => ['a '], 'a usual text' => ['Une idée. '],
+]);
+
+test('the longest text that a member writes is read to its end (#123)', function () {
+    $html = '<p>'.str_repeat('Straße æ ', 5_550).'kumquat</p>';
+
+    expect(mb_strlen(SearchText::ofHtml($html)))->toBeLessThan(50_000)->toBeGreaterThan(49_000)
+        ->and(searchFinds('kumquat', $html))->toBeTrue()
+        // And past the limit, a word is not read
+        ->and(mb_strlen(SearchText::fold(str_repeat('㌖', 50_000))))->toBe(SearchText::MAX_SIGNS)
+        ->and(searchFinds('kumquat', '<p>'.str_repeat('a ', SearchText::MAX_SIGNS).'kumquat</p>'))->toBeFalse();
+});
+
+test('the parts of a question, as a text shows them (#123)', function () {
+    $parts = static fn (string $question): array => array_map(static fn (array $part): string => implode(' ', array_map(static fn (array $one): string => $one['step'].$one['word'].($one['isStart'] ? '*' : ''), $part)), SearchText::parts(SearchText::question($question)['wide']));
+
+    expect($parts('weekly review'))->toBe(['0weekly*', '0review*'])
+        ->and($parts('"weekly review" cat'))->toBe(['0weekly 1review', '0cat*'])
+        ->and($parts("e-mail l'idée"))->toBe(['0e 1mail*', '0email*', '0idee*'])
+        ->and($parts('a'))->toBe(['0a']);
+});
