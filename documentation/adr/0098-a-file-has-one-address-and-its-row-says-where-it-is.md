@@ -29,7 +29,7 @@ Most images are in one public folder of the server. The web server sends 50 smal
 3. A client of the API adds the host of the instance to an address that starts with `/`.
 4. The operator runs `php artisan storage:link` at the update. Without it, the application sends every image.
 5. The migration changes the stored texts with the command `files:addresses`. A return to the release of before needs `files:addresses --back` first, and all images on the public disk.
-6. `/storage/...` works for one more release, for the pages that are open during the update. #1943 removes that link.
+6. `/storage/...` leads to the address of now, for good. Amended on 2026-12-30 (#1943, [ADR 0100](0100-a-community-has-a-place-for-each-kind-of-file-and-a-move-goes-file-by-file.md)): the link is gone, and a route answers for the forms of a stored image.
 7. A new column with a text of members needs the cast `App\Casts\TextWithAddresses` and a place in `ChangeFileAddresses`.
 
 ## Alternatives considered

@@ -1,6 +1,6 @@
 # Storage of files: several places, and the move of a community (2026-12-30)
 
-Status: Approved (2026-12-30). Tracking issues: #1943 (the places), #1944 (the films), #1946 (the move). Decision record: [ADR 0100](../../adr/0100-a-community-has-a-place-for-each-kind-of-file-and-a-move-goes-file-by-file.md).
+Status: Approved (2026-12-30). Built: P1a. Tracking issues: #1943 (the places), #1944 (the films), #1946 (the move). Decision record: [ADR 0100](../../adr/0100-a-community-has-a-place-for-each-kind-of-file-and-a-move-goes-file-by-file.md).
 
 The files of an instance are on the disk of its server. This design lets an operator add other places, with settings only: another disk of the server, or a storage service with the interface of S3. Each community has one place for its images, one for its course files and one for its films. An operator can move a community to another place while its members work.
 
@@ -50,7 +50,7 @@ The disk of a new image comes from `FilePlaces::diskOfNewImages()` (`FilePlaces.
 
 All but `CreateCourseMaterial.php:119`, `UpdateAvatar.php:49` and `ResourceImages.php:59` go through `FilePlaces`, which logs a delete that a disk refuses (`:98-114`).
 
-**Who has these folders.** The services `app`, `queue`, `queue-mail`, `queue-captures`, `reverb` and `scheduler` mount the volume `storage`; `queue-captures` runs the captures, which write images (`ArticleImages.php:220`). The web server reads images from `public/files` and films from `storage/app/replays/films` only (`docker/production/Caddyfile`), and in the production image the application leaves every film to it (`FilmResponse.php:94`). `ChangeFileAddresses.php:50-60` reads the disks of the rows. The backup of `config/backup.php` takes `storage/app`.
+**Who has these folders.** The services `app`, `queue`, `queue-mail`, `queue-captures`, `reverb` and `scheduler` mount the volume `storage`; `queue-captures` runs the captures, which write images (`ArticleImages.php:220`). The web server reads images from `public/files` and films from `storage/app/replays/films` only (`docker/production/Caddyfile`), and in the production image the application leaves every film to it (`FilmResponse.php:94`). `ChangeFileAddresses.php:50-60` reads the disks of the rows. The backup of `config/backup.php` takes the whole folder of the application, so P1b leaves `storage/places` out (8, point 3).
 
 **Other files.** They are no files of a member and stay on this server: the export files (`ExportCommunity::DISK`, `ExportUser::DISK`, deleted by `PruneExpiredData.php:178`), the legal texts, the file of the plans, the backup folder, the parts of a recording and the list of the recorder on `media-work` (`RecordingList.php:98`, read by `RecorderCheck.php:58`), and short-lived files in the temporary folder.
 
@@ -58,7 +58,7 @@ All but `CreateCourseMaterial.php:119`, `UpdateAvatar.php:49` and `ResourceImage
 
 `/storage/...` was the address of an image before ADR 0098. #1945 changed it in the texts that the application writes. It can still be in every column that a person fills (an address, a word), with the host in any spelling.
 
-**What follows.** The link `public/storage` goes, and one small route takes its name: `/storage/<path of an image>` leads to `/files/<the same path>`, for good. So every spelling works in every column, and no text has to be found or changed. The route takes the four forms of an image only (`StoredFiles::PATTERN` and its folders).
+**What follows.** The link `public/storage` goes, and one small route takes its name: `/storage/<path of an image>` leads to `/files/<the same path>`, for good. So every spelling works in every column, and no text has to be found or changed. The route takes the four forms of an image only (`StoredFiles::isAddress`).
 
 ### 1.3 The versions, and what a trial showed
 
@@ -87,9 +87,9 @@ All but `CreateCourseMaterial.php:119`, `UpdateAvatar.php:49` and `ResourceImage
    | `pictures`     | Pictures of accounts, covers and icons of web pages               | The instance: communities share them (`forNewPicture`) |
 
 2. **The order: course files, then films, then images.** All of them are part of the release 1.0. Until its slices (P7a, P7b), an image stays in `public`.
-3. `communities` gets three columns that are never empty: `images_place`, `course_files_place` and `films_place`. A new community gets the places of the settings, in `Community::creating`, so no writer of a community can forget them. **The communities that exist get the places of today (`public`, `local`, `replays`), whatever the settings say.** A later change of the setting is for new communities only. An existing community changes its place with `storage:move` and with nothing else.
+3. `communities` gets three columns that are never empty: `images_place`, `course_files_place` and `films_place`. A new community gets the places of the settings, in `Community::creating`, so no writer of a community can forget them. It gets a place that passed its check also while the disk of this place is away: its uploads wait for the disk. The defaults of the database are the places of today, for the version of before. **The communities that exist get the places of today (`public`, `local`, `replays`), whatever the settings say.** A later change of the setting is for new communities only. An existing community changes its place with `storage:move` and with nothing else.
 4. A writer asks once, and keeps the answer until its row is written. A reader and a deleter never ask this function. They ask the row.
-5. **The list of who can touch a disk is an allow list.** `FilePlaces`, `FileMover` and `StorageService` in `App\Support\Files` write, read, move and delete the files of the members. The test `FilesGoThroughOneDoorTest` reads the tokens of `app/`: the facade and the helper `Storage`, the classes `Filesystem` and `FilesystemManager`, `storeAs` and its family, `S3Client`, and `storage_path` or `public_path` in a file that also writes with a raw function of PHP. Each file that has one of them is in the list of the test with its reason (an export, the list of the recorder). A new file that is not in the list fails, with the words "Ask FilePlaces where this file goes".
+5. **The list of who can touch a disk is an allow list.** `FilePlaces`, `FileMover` and `StorageService` in `App\Support\Files` write, read, move and delete the files of the members. The test `FilesGoThroughOneDoorTest` reads the tokens of `app/`: the facade and the helper `Storage`, the classes `Filesystem` and `FilesystemManager`, `storeAs` and its family, `S3Client`, the facade `File`, and each function of PHP that writes, moves or deletes a file. Each file that has one of them is in the list of the test with its reason (an export, the list of the recorder). A new file that is not in the list fails, with the words "Ask FilePlaces where this file goes".
 6. A second test makes one file of each kind through the real actions, in a community with its own places, and finds each one at its place and nowhere else. A new case of `KnowiiFileKind` or `KnowiiStorageKind` without a line in it fails.
 
 ## 3. The places
@@ -99,7 +99,7 @@ All but `CreateCourseMaterial.php:119`, `UpdateAvatar.php:49` and `ResourceImage
 Three places exist without a setting: `public` (images), `local` (course files) and `replays` (films), in the folders of today. An operator adds more:
 
 ```bash
-# The names of more places: small letters and digits. Each one has its own settings
+# The names of more places: small letters and digits, one letter at least. Each one has its own settings
 STORAGE_PLACES=archive,disk2
 
 STORAGE_ARCHIVE_TYPE=s3
@@ -121,7 +121,7 @@ STORAGE_COURSE_FILES=
 STORAGE_FILMS=archive
 ```
 
-1. These settings replace `UPLOADS_DISK`, `COURSE_MATERIALS_DISK`, the disk `s3` with `AWS_*`, `UPLOADS_PUBLIC_URL` and the planned `REPLAYS_DISK`. (`config/cache.php` and `config/queue.php` read `AWS_*` too, and keep them.)
+1. These settings replace `UPLOADS_DISK`, `COURSE_MATERIALS_DISK`, the disk `s3` with `AWS_*`, `UPLOADS_PUBLIC_URL` and the planned `REPLAYS_DISK`. (`config/cache.php`, `config/queue.php` and `config/services.php` read `AWS_*` too, and keep them.) An instance that gave one of them a value of its own reads at its update what to do, and nothing is changed until then.
 2. **A wrong value closes its place, and never the site.** An unknown type, a missing bucket, a name that is taken, an address without `https`: the place is closed, as a service that does not answer (section 7), and `app:health` names the setting.
 3. **A place opens after its check.** `storage:check archive` tries everything that the application needs from it (6.4). For a service of another company it also asks: "Is this company in your list of sub-processors, and did you tell your communities at least 14 days ago?" The answer is stored with the place. Until then no file goes there: new communities get the places of today, `storage:move` refuses, and `app:health` says why.
 4. The policy of the pages (CSP) gets the origin of each service of the settings: `media-src`, or `img-src` when it holds images.
@@ -130,9 +130,9 @@ STORAGE_FILMS=archive
 ### 3.2 A place on another disk of the server
 
 1. `compose.production.yaml` gives one more folder to each service that has the volume `storage`: `${KNOWII_PLACES_DIR:-places}:/app/storage/places`. Without the setting it is an empty volume that nothing uses. An operator with a second disk sets `KNOWII_PLACES_DIR=/srv/knowii-places` and mounts the disk at `/srv/knowii-places/disk2`, with user 1000 as its owner.
-2. `storage:check` compares the folder with `storage` and with `/app`. On the same disk as one of them, the place stays closed: "disk2 is not a disk of its own. Is it mounted, and does your compose.production.yaml have the line for storage/places?"
+2. **Each place is a mount of its own.** `storage:check` compares the folder with `storage`, with `/app`, with `storage/places` itself and with the real folders of the places of today. On the same disk as one of them, the place stays closed: "disk2 is not a disk of its own. Is it mounted, and does your compose.production.yaml have the line for storage/places?"
 3. After a disk is mounted again, the containers are made again, because a running one keeps the folder that it saw at its start. The guide has the command.
-4. The web server sends the films of these places too, as it does for `replays`: one more block in the Caddyfile and in the nginx guide reads `/_places/<place>/...` from `/app/storage/places`. PHP checks the right and sends no byte.
+4. The web server sends the films of these places too, as it does for `replays`: one more block in the Caddyfile and in the nginx guide reads `/_places/<place>/...` from `/app/storage/places`. PHP checks the right and sends no byte. The web server sends the form `/_places/<place>/films/<community>/<name>.mp4` and nothing else: a matcher of Caddy for an answer knows no pattern, so the pattern is inside the block.
 
 ### 3.3 Images and private files never share a place
 
@@ -145,6 +145,8 @@ STORAGE_FILMS=archive
 ### 3.4 Each added place has a mark
 
 `storage_places` holds, for each added place: its group, a random mark, when it answered last with which endpoint and bucket, its last problem, and the answer of 3.1. The mark and the address of the instance (`APP_URL`) are also in a small file at the place, written once.
+
+**The address of the instance is asked before the mark**, because a copy of the instance has the mark of the real one in its database. So after a change of `APP_URL`, an added place can only be read until `storage:check <place> --take`.
 
 **Without its right mark, nobody writes to an added place, nobody deletes there, and "the file is not there" is not believed.** Every rule below that asks a place means this too.
 
@@ -179,7 +181,7 @@ The service sends the bytes, so a slow service makes its own files slow and noth
 
 ### 4.2 The exports
 
-The export of a community or of an account reads each file from the place of its row, so it is the same export. A film on a service is first copied to the work folder: `--with-films` then asks for the free space of these films two times (the copies and the file) before it starts. The refusal says how much is missing, and that the hosts can save each film alone.
+The export of a community or of an account reads each file from the place of its row, so it is the same export. The export of a community stops at a place that is closed, names it, and says what to do: a file that is only away is not gone. A film on a service is first copied to the work folder: `--with-films` then asks for the free space of these films two times (the copies and the file) before it starts. The refusal says how much is missing, and that the hosts can save each film alone.
 
 ## 5. No file is forgotten: `loose_files`
 
@@ -320,7 +322,7 @@ What the operator reads with `--status`:
 | The place is down, and an article is captured                                          | The text is stored. The images become their alternative text                                                                                                           |
 | The place is down, and somebody deletes                                                | The item is gone at once. The file follows (section 5)                                                                                                                 |
 
-1. A new file never goes to another place in silence. It goes to the place of its community, or it is refused.
+1. A new file never goes to another place in silence. It goes to the place of its community, or it is refused. The words of an upload come with P1b. The ones of a course file that somebody opens come with P3, because its link is a plain download.
 2. **Every request to a service has an end.** 3 seconds for the connection, 30 seconds for a small file, 2 minutes for one part of a large one, one second try. After a failed connection, the next 30 seconds answer at once without a new try, for the place and for every process.
 3. A reader costs no question to the service. When the last answer of the place was a failure, the application says so in place of the signed address.
 
@@ -333,7 +335,7 @@ What the operator reads with `--status`:
 
 ### 7.3 The comparison each night
 
-`storage:compare` compares each place with the rows and with `loose_files`: a file with a line is no "file without a row". 100,000 files on a service are 100 requests a night. A place that does not answer is "not compared", never "all files are missing", and the exit code is 1. When a file is missing and lies at another place, it says "Run `storage:find`."
+`storage:compare` compares each place with the rows and with `loose_files`: a file with a line is no "file without a row". "Not compared" comes with P1b, the lines with P2a. 100,000 files on a service are 100 requests a night. A place that does not answer is "not compared", never "all files are missing", and the exit code is 1. When a file is missing and lies at another place, it says "Run `storage:find`."
 
 ### 7.4 A restored database
 
@@ -352,7 +354,7 @@ After the restore of an older database, a row can name a place that its file has
 
 1. **The end of a community** deletes its files at every place, with their old copies. **The end of an account** deletes its picture in the same way, and the files of the content that goes with it. A test does both in the middle of a move, with the new place silent, then lets it answer, and lists both places: nothing is left.
 2. `loose_files` holds identifiers, sizes and times. A line goes with its file.
-3. **The backups.** The archive of the volume `storage` does not hold the files of a service, or of another disk. The guide has a worked example, tried in slice P3:
+3. **The backups.** The archive of the volume `storage` does not hold the files of a service, or of another disk, and `backup:run` leaves `storage/places` out. Until P2a, the guide also says: after a disk was away, run `storage:compare` and delete what it lists. The guide has a worked example, tried in slice P3:
    - each night, first the dump of the database, then the files: `tar` for `KNOWII_PLACES_DIR`, and a copy of the bucket to a place outside this account. A file never changes, so each file that the dump names is in the copy;
    - the copy keeps a deleted file for as many days as the other backups (`RETENTION_BACKUPS_*`), and no longer;
    - the versions of a service help against a mistake. They are in the same account, so they are not the backup. Where they are on, a rule of the bucket ends them after the same number of days.
@@ -438,19 +440,20 @@ Estimates, until the measures of slice P5.
 
 One pull request each, all of them for the release 1.0, in this order: each one uses the one before. **M** is a full day for one builder.
 
-| Slice   | Size | What a person or an operator has after it                                                                                                                                                                                                                                                                                                                                                                                                        | Issue |
-| ------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----- |
-| **P1**  | M    | **Each community has its places, on this server.** `KnowiiFileKind`, `FilePlaces::forNew`, the three columns, the settings for the type `local`, `KNOWII_PLACES_DIR`, the group and the mark of a place, `storage:places`, `storage:check`, the line of `app:health`, the films of an added place through the web server, the test of the one door, `/storage/` as a redirect. An operator can put the films of new communities on a second disk | #1943 |
-| **P2a** | M    | **A delete is finished.** `loose_files`, `storage:settle`, every deleter of 1.1 in the order of section 5, the comparison, the words of the data processing                                                                                                                                                                                                                                                                                      | #1943 |
-| **P2b** | M    | **A new file is known before it is there.** The state `new`, every writer of 1.1, `fsync`, the tests with `kill -9` for each writer                                                                                                                                                                                                                                                                                                              | #1943 |
-| **P3**  | M    | **A storage service for the files of courses.** The package, the type `s3`, the signed addresses, the policy of the pages, the time limits, the words of 7.1, the whole check, the emails, the job in CI, `SELF_HOSTING.md` with the plan by days, the rights of the key, the backup and the restore, the legal words                                                                                                                            | #1943 |
-| **P4**  | M    | **Films on a service.** `FileMover` (6.2, points 1 to 3), `storage:work`, the action that brings a film to its place, the signed address, the player that renews it, `assertRoom`, the export with films. It closes #1944                                                                                                                                                                                                                        | #1944 |
-| **P5**  | M    | **The move and the way back.** `storage_moves`, the switch and the old copies, `--status`, `--stop`, `--go-on`, `--back`, the tests with `kill -9`, the measures with 10,000 files and with 20 GB                                                                                                                                                                                                                                                | #1946 |
-| **P6**  | M    | **The whole instance, and the restore.** `--all`, `--free-now`, `--mbits`, `storage:find` with the steps of the restore, the end of a contract in the guide. It closes #1946                                                                                                                                                                                                                                                                     | #1946 |
-| **P7a** | M    | **Images of texts, covers and lock screens at another place.** `HOLDS=images`, `STORAGE_IMAGES`, the address of a day, the web server for another disk, the move of an image with its sizes, the legal words                                                                                                                                                                                                                                     | #1943 |
-| **P7b** | M    | **Images of articles, and the pictures of the instance.** Points 4 and 5 of section 10. It closes #1943                                                                                                                                                                                                                                                                                                                                          | #1943 |
+| Slice   | Size | What a person or an operator has after it                                                                                                                                                                                                                                                                                                     | Issue |
+| ------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| **P1a** | M    | **Each community has its places.** `KnowiiFileKind`, `FilePlaces::forNew`, the three columns, the test of the one door, `/storage/` as a redirect, the settings of before with what an operator does at the update                                                                                                                            | #1943 |
+| **P1b** | M    | **Another disk of this server.** The settings for the type `local`, `KNOWII_PLACES_DIR`, the group and the mark of a place, `storage:places`, `storage:check`, the line of `app:health`, the places of a new community, the films of an added place through the web server. An operator can put the files of new communities on a second disk | #1943 |
+| **P2a** | M    | **A delete is finished.** `loose_files`, `storage:settle`, every deleter of 1.1 in the order of section 5, the comparison, the words of the data processing                                                                                                                                                                                   | #1943 |
+| **P2b** | M    | **A new file is known before it is there.** The state `new`, every writer of 1.1, `fsync`, the tests with `kill -9` for each writer                                                                                                                                                                                                           | #1943 |
+| **P3**  | M    | **A storage service for the files of courses.** The package, the type `s3`, the signed addresses, the policy of the pages, the time limits, the words of 7.1, the whole check, the emails, the job in CI, `SELF_HOSTING.md` with the plan by days, the rights of the key, the backup and the restore, the legal words                         | #1943 |
+| **P4**  | M    | **Films on a service.** `FileMover` (6.2, points 1 to 3), `storage:work`, the action that brings a film to its place, the signed address, the player that renews it, `assertRoom`, the export with films. It closes #1944                                                                                                                     | #1944 |
+| **P5**  | M    | **The move and the way back.** `storage_moves`, the switch and the old copies, `--status`, `--stop`, `--go-on`, `--back`, the tests with `kill -9`, the measures with 10,000 files and with 20 GB                                                                                                                                             | #1946 |
+| **P6**  | M    | **The whole instance, and the restore.** `--all`, `--free-now`, `--mbits`, `storage:find` with the steps of the restore, the end of a contract in the guide. It closes #1946                                                                                                                                                                  | #1946 |
+| **P7a** | M    | **Images of texts, covers and lock screens at another place.** `HOLDS=images`, `STORAGE_IMAGES`, the address of a day, the web server for another disk, the move of an image with its sizes, the legal words                                                                                                                                  | #1943 |
+| **P7b** | M    | **Images of articles, and the pictures of the instance.** Points 4 and 5 of section 10. It closes #1943                                                                                                                                                                                                                                       | #1943 |
 
-1. **Where to cut.** P1 without the type `local`: then `KNOWII_PLACES_DIR`, the mark, the two commands and the web server are a slice P1b. P2a without the covers of web pages and the articles. In P5, `--stop` can wait for P6. The tests with `kill -9` can wait in no slice.
+1. **Where to cut.** P1 was cut in P1a and P1b on 2026-12-30. P2a without the covers of web pages and the articles. In P5, `--stop` can wait for P6. The tests with `kill -9` can wait in no slice.
 2. **What is ready for the images before P7a**, so that P7a adds and takes nothing apart. P1: the column `images_place` with `public`, `forNew` for images, and the group of a place, where P1 accepts `private-files` only. P2a and P2b: one line for each file, for every writer and deleter of images. P4 and P5: the mover asks the row for the list of its files, also when it has one, and `storage_moves` has the kind.
 3. P2a also changes `PruneUnusedUploads`: one transaction for each image, which locks the row and asks again if something uses it.
 4. P5 is on `main` before P6, but the guide names `storage:move` only with P6: until then, a restored backup has no `storage:find`.
