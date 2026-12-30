@@ -1,6 +1,6 @@
 # Search of a community, first slice (2026-12-29)
 
-Status: Accepted (2026-12-29); slices S1 (the words and the members), S2 (the index) and S3 (the reach and the API) built. Open: S4 (the page). Tracking issue: #123. Decision record: [ADR 0099](../../adr/0099-a-search-reads-only-what-its-reader-can-open.md).
+Status: Accepted (2026-12-29); all four slices built: S1 (the words and the members), S2 (the index), S3 (the reach and the API) and S4 (the page). Tracking issue: #123. Decision record: [ADR 0099](../../adr/0099-a-search-reads-only-what-its-reader-can-open.md).
 
 A member types a few words and finds what they can open with them: posts, comments, lessons, pages and members. One page, one field.
 
@@ -311,7 +311,7 @@ The address also holds the number of loaded results (`&shown=60`, at most 500). 
 
 Keyboard and screen reader: the form has the role `search`. A search starts with Enter or the button, not at each letter. The line with the number is a status region, so it is read after each search, and "No result" is read once. With a keyboard the focus stays in the field. On a touch screen it goes to the line with the number, so the keyboard closes and the results show. Each kind is a heading, and each result is a heading with one link to the item. The extract has the direction of its own text (`dir="auto"`).
 
-The extract is made for the rows of the answer only, from the stored HTML, in pieces of 1,000 signs until the first one with a match: 2 ms for a text of 900 characters, 9 ms at the end of a text of 50,000. It has 240 signs at most, and a cut is never inside a sign. The server sends it as parts, `{ text, match }`. No HTML of a member goes through it.
+The extract is made for the rows of the answer only, from the stored HTML, in pieces of 1,000 signs until the first one with a match: 2 ms for a text of 900 characters, 9 ms at the end of a text of 50,000. It has 240 signs at most, and a cut is never inside a sign. The first match is at most 100 signs after its start, so the lines of the page show it. A long text gets a simple extract when time is short: its start. The server sends it as parts, `{ text, match }`. No HTML of a member goes through it.
 
 A clickable prototype with the components of the application, and pictures at 360 and 1280 px, light and dark, were made for the review of this design. No page is wider than its window.
 
@@ -325,7 +325,7 @@ A clickable prototype with the components of the application, and pictures at 36
 | `GET /api/v1/communities/{community}/members?query=`  | As today: the same search of members, now without accents      |
 
 1. Parameters: `query`, `limit` (20, at most 50) and `offset`. An empty question, or one without a word, is a 422, and so is a search that the server stops after 2 seconds. `offset` ends at 500.
-2. The answer has `data` and the usual `metadata.pagination`, whose `totalCount` is at most 500, and `metadata.isCapped`.
+2. The answer has `data` and the usual `metadata.pagination`, whose `totalCount` is at most 500, `metadata.isCapped`, and `metadata.isComplete`: false while the search still reads older texts.
 3. A result has the cuid, the type, the address, the title (`title`, and in parts in `title_parts`), the extract in parts, the author, the date, the space, and the item of a comment (`is_deleted`: "On a deleted post"). It has no text in full: the route of the item gives it.
 4. For a free lesson of a closed space, the space has the fields of the free previews (`PreviewAccess`).
 5. **No new ability**: a token finds only what it can read. The route of the comments needs its four abilities together. The middleware `ability` passes with any of its names, so the route has it four times, once for each ability. A test calls the route with each token that misses one of the four: 403.
