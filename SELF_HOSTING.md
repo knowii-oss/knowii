@@ -397,9 +397,21 @@ What a limit does:
 
 ### Plans
 
-**Put no file of plans yet on an instance that people use.** Each limit of a plan holds in this version. But the managers get no message yet before the places for members are used up: this comes with a later version (#1910), and the guide says then that you can start. They already read the numbers on the page "Plan" in the settings of a community.
-
 An instance can offer plans to its communities: which features the managers can use, and how much ([ADR 0090](documentation/adr/0090-plans-are-configuration-and-open-tools-for-the-managers.md)). Without a file there are no plans: each community has every feature that is on, and nobody reads a word about a plan. A plan never decides who reads something, and a personal community has no plan of its own: it has the features of the first plan, and the storage of `PERSONAL_STORAGE_GB`.
+
+Two things are not in this version: nobody can buy a plan, and the end of a plan takes nothing away (#1911).
+
+#### The way to your first file
+
+People already use your instance: do these steps in this order.
+
+1. **Every service runs this version, or a later one.** An older version holds only some of the limits, or none. When [a new image can go back by itself](#update-by-itself-optional), the image that it goes back to is this version too.
+2. **Write the file and check it**, as the next two parts say. `plans:check` names the communities that reach a number of their plan, or are over it. Write to their owners before you go on. They keep what they have, and get nothing new of it.
+3. **Exempt your own communities**, and each one to which you promised everything: the line `exempt` of the file. Check the file again after that.
+4. **Change your terms before the file is in its place.** From the first start with it, the managers read your plans and their prices on the page "Plan". Say in your terms that there are plans, that a plan can limit a community, that a new community is open when your first plan has no `private`, and what a plan costs. Change the date of the text. If your terms promise a message some days before a change, send it and wait these days: Knowii has no command that writes to every account.
+5. **Put the same file in its place for every service, and start them all again** ([below](#turn-it-on-and-after-each-change-of-the-file)). With Docker, all services read one volume. With several servers, copy the file to each one.
+6. **Then give the plans by hand** ([below](#give-a-plan-by-hand)). Each one works at once, and it takes nothing away: the largest plan counts.
+7. **To go back to an older version, take the file out first**, with every service on this version: [point 5 below](#turn-it-on-and-after-each-change-of-the-file) says how. An older version reads the same file and holds other limits.
 
 #### Write the file
 
@@ -475,6 +487,7 @@ docker compose -f compose.production.yaml up -d --force-recreate --wait
 3. A file without a plan that a community got by hand, or that is kept for it, is refused by `plans:settle`, which changes nothing then. With Docker this stops the start. Without Docker your list of commands goes on: stop there, because these communities have everything until the plan is back. `php artisan app:health` warns. Put the plan back: without `prices` it is not for sale. In this version a plan that a community got cannot leave the file, because the community keeps it also after its end.
 4. With your first plans, each community that is private, joined by invitation, or has a program or a coming event in a live room keeps everything that it had. Until the end of a plan is built (#1911), what is kept has no last day. This happens one time, when the community gets its first plan. Later, a community can use more than the first plan has. It keeps what exists. If it needs more, give it a plan or an exemption by hand.
 5. To stop, put `plans` in `FEATURES_OFF`, or take the file away and empty `PLANS_FILE`. Then run the commands above. Every community has everything that is on, and nothing is deleted. The start reads a file in its place also while `FEATURES_OFF` names the plans.
+6. The owner and the admins of a community get a notification and an email when it has 80 % of the members of its plan, with a place left, and when it is full. Each of the two comes one time for one number, also when people leave and others come. A new number is a new start. They can turn the email off in their notification settings: "Places for members". The numbers of the team and of the spaces have no message: the people who reach them read it there.
 
 #### Give a plan by hand
 
