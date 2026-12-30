@@ -52,16 +52,17 @@ describe('The layout of the pages of the site (#1580)', () => {
     });
   });
 
-  it('gives a member of an instance without the check of the address the same header', () => {
-    page.props = { auth: { user: { cuid: 'u1', email_verified_at: null } }, jetstream: { hasEmailVerification: false } };
+  // `AppLayout` shows them only what they can open
+  it('gives a person whose address is not verified the header of a signed-in person too', () => {
+    page.props = { auth: { user: { cuid: 'u1', email_verified_at: null } }, jetstream: { hasEmailVerification: true } };
     show();
 
     expect(screen.getByTestId('app-layout')).toBeInTheDocument();
+    expect(screen.queryByTestId('site-header')).toBeNull();
   });
 
   it.each([
     ['a visitor', { auth: { user: null }, jetstream: { hasEmailVerification: true } }],
-    ['a person whose address is not verified', { auth: { user: { email_verified_at: null } }, jetstream: { hasEmailVerification: true } }],
     ['an answer without the shared props', {}],
   ])('gives %s the header of the site, the tab title and the compact footer under the content', (_, props) => {
     page.props = props;
@@ -70,13 +71,7 @@ describe('The layout of the pages of the site (#1580)', () => {
     expect(screen.queryByTestId('app-layout')).toBeNull();
     expect(screen.getByTestId('site-header')).toBeInTheDocument();
     // The logo is the link to the home page of the site, and nothing else is in the bar but the theme
-    expect(header.props).toEqual({
-      compact: true,
-      addLinkOnLogo: true,
-      showLogoutButton: false,
-      showLoginButton: false,
-      showRegisterButton: false,
-    });
+    expect(header.props).toEqual({ compact: true, addLinkOnLogo: true });
     expect(document.title).toBe('Imprint');
     expect(screen.getByRole('main')).toContainElement(screen.getByRole('heading', { name: 'Imprint' }));
     // A footer in the main part is no landmark

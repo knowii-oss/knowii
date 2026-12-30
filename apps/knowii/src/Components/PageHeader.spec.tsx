@@ -20,7 +20,7 @@ describe('PageHeader', () => {
     writeKeptText({ account: 'u1', kind: 'post', place: 's1' }, text);
     writeKeptText({ account: 'u2', kind: 'post', place: 's1' }, text);
     render(
-      <PageHeader compact addLinkOnLogo={false} showLoginButton={false} showLogoutButton showRegisterButton={false} accountCuid="u1" />,
+      <PageHeader compact addLinkOnLogo={false} showLogoutButton accountCuid="u1" />,
       // The links of the toolkit are the (mocked) Inertia links, as in main.tsx
       { wrapper: ApplicationToolkitProvider },
     );

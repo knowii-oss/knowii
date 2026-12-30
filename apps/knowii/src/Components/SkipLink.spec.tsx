@@ -12,7 +12,9 @@ vi.mock('@inertiajs/react', () => ({
       {children}
     </a>
   ),
+  usePage: () => ({ props: { auth: { user: null } }, url: '/' }),
 }));
+vi.mock('ziggy-js', () => ({ useRoute: () => (name: string) => `/${name}` }));
 
 const inView = vi.fn();
 

@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import { use } from 'react';
 import { createPortal } from 'react-dom';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
@@ -12,7 +12,15 @@ import AppLayout from './AppLayout';
 import { TitleBarEndContext } from './title-bar-end';
 
 const page = vi.hoisted(() => ({
-  user: null as { cuid: string; name: string; email: string; avatar_url: string | null; time_zone?: string | null } | null,
+  user: null as {
+    cuid: string;
+    name: string;
+    email: string;
+    avatar_url: string | null;
+    time_zone?: string | null;
+    email_verified_at?: string | null;
+  } | null,
+  hasEmailVerification: true,
   catchUp: null as { since: string } | null,
   url: '/community/tests',
   hasPrograms: undefined as boolean | undefined,
@@ -63,7 +71,7 @@ vi.mock('@inertiajs/react', () => ({
       auth: { user: page.user },
       catchUp: page.catchUp,
       hasPrograms: page.hasPrograms,
-      jetstream: { flash: page.flash, hasApiFeatures: page.hasApiFeatures },
+      jetstream: { flash: page.flash, hasApiFeatures: page.hasApiFeatures, hasEmailVerification: page.hasEmailVerification },
       newsletter: { enabled: false, turnstileSiteKey: null },
     },
     url: page.url,
@@ -324,6 +332,70 @@ describe('the controls of the header of a member (#1580)', () => {
     );
 
     expect(files.map(([file]) => file)).toEqual(['../Components/Spaces/CommunityShell.tsx']);
+  });
+});
+
+describe('the header of a person who did not verify their address (#1580)', () => {
+  const eve = { cuid: 'u9', name: 'Eve', email: 'eve@example.com', avatar_url: null, time_zone: null, email_verified_at: null };
+  const renderSettings = () =>
+    render(
+      <AppDataProvider>
+        <AppLayout
+          browserPageTitle="Account settings"
+          breadcrumbHome={{ label: 'Home', href: '/dashboard' }}
+          breadcrumbItems={[{ label: 'Account settings' }]}
+        >
+          <p>Content</p>
+        </AppLayout>
+      </AppDataProvider>,
+    );
+
+  beforeEach(() => {
+    page.user = eve;
+    page.hasPrograms = true;
+  });
+  afterEach(() => {
+    page.hasPrograms = undefined;
+    page.hasEmailVerification = true;
+    vi.restoreAllMocks();
+  });
+
+  it('leads only to pages that open for them: the start page and the pages of a member send them to the check of the address', async () => {
+    const count = vi.spyOn(knowiiApiClient.notifications, 'count');
+    renderSettings();
+
+    expect(screen.queryByRole('link', { name: 'Knowii home' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Knowii home page' })).toHaveAttribute('href', '/');
+    // The path leads to the same page as the logo, also on a phone: "Home" is not in the header
+    const home = within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getByRole('link', { name: 'Home' });
+    expect(home).toHaveAttribute('href', '/');
+    // No bell, no request for its number, no question about the time zone
+    expect(screen.queryByRole('button', { name: /^Notifications/ })).toBeNull();
+    expect(screen.queryByText(/Show times in/)).toBeNull();
+    expect(count).not.toHaveBeenCalled();
+
+    const menu = await openUserMenu();
+    expect([...menu.querySelectorAll('[role="menuitem"]')].map((entry) => [entry.textContent, entry.getAttribute('href')])).toEqual([
+      ['Account settings', '/profile.show'],
+      // It sends a request, it opens no page
+      ['Log out', null],
+    ]);
+  });
+
+  it('keeps the theme in the bar, as for a visitor, and no way to sign in', () => {
+    renderSettings();
+
+    expect(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name: /theme/ })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Sign in' })).toBeNull();
+  });
+
+  it('is the header of a member on an instance that does not check the addresses', () => {
+    page.hasEmailVerification = false;
+    vi.spyOn(knowiiApiClient.notifications, 'count').mockResolvedValue({ ok: true, message: '', data: { count: 0, messages: 0 } });
+    renderSettings();
+
+    expect(screen.getByRole('link', { name: 'Knowii home' })).toHaveAttribute('href', '/dashboard');
+    expect(screen.getByRole('button', { name: /^Notifications/ })).toBeInTheDocument();
   });
 });
 

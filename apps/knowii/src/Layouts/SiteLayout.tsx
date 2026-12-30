@@ -18,18 +18,15 @@ interface Props {
 }
 
 /**
- * The layout of a page of the site that everybody can open: the contact page, the legal pages, an error (#1580). A member
- * keeps their header, with the way home. A visitor gets the header with the logo, and so does a person who did not verify
- * their address yet: the pages of the header would send them to the check of the address.
+ * The layout of a page of the site that everybody can open: the contact page, the legal pages, an error (#1580). A signed-in person
+ * keeps their header, with what they can open. A visitor gets the header with the logo.
  *
  * An error can come without the shared props (maintenance mode, an API address): nobody is signed in then.
  */
 export default function SiteLayout({ title, contentWidth, children }: Props) {
-  const { auth, jetstream } = usePage<Partial<InertiaSharedProps>>().props;
-  const user = auth?.user;
-  const isMember = Boolean(user) && !(jetstream?.hasEmailVerification && user?.email_verified_at === null);
+  const { auth } = usePage<Partial<InertiaSharedProps>>().props;
 
-  if (isMember) {
+  if (auth?.user) {
     return (
       <AppLayout
         browserPageTitle={title}
@@ -48,7 +45,7 @@ export default function SiteLayout({ title, contentWidth, children }: Props) {
       <Head title={title} />
 
       <PageWrapper>
-        <PageHeader compact={true} addLinkOnLogo={true} showLogoutButton={false} showLoginButton={false} showRegisterButton={false} />
+        <PageHeader compact={true} addLinkOnLogo={true} />
         <PageContentWrapper width={contentWidth}>{children}</PageContentWrapper>
         <Footer variant="compact" />
       </PageWrapper>

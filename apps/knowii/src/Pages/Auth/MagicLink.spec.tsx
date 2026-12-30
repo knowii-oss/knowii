@@ -10,6 +10,7 @@ vi.mock('@inertiajs/react', async () => {
   const React = await import('react');
   return {
     Head: () => null,
+    usePage: () => ({ props: { auth: { user: null } }, url: '/' }),
     Link: ({ children, href, className }: { children: React.ReactNode; href: string; className?: string }) => (
       <a href={href} className={className}>
         {children}

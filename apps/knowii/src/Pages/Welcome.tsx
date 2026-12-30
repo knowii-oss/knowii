@@ -38,14 +38,7 @@ export default function WelcomePage({ canLogin, canRegister }: Props) {
       <Head title={HOME_TITLE} />
 
       <PageWrapper>
-        <PageHeader
-          compact={false}
-          addLinkOnLogo={false}
-          showLogoutButton={signedIn}
-          accountCuid={page.props.auth.user?.cuid}
-          showLoginButton={false}
-          showRegisterButton={false}
-        />
+        <PageHeader compact={false} addLinkOnLogo={false} showLogoutButton={signedIn} accountCuid={page.props.auth.user?.cuid} />
 
         <PageContentWrapper>
           <div className="readable-width mx-auto flex flex-col items-center gap-6 py-8 text-center md:py-16">
