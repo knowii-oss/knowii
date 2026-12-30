@@ -805,12 +805,12 @@ It accepts `--dry-run`, and you can run it again: it only does what is left to d
 The release in which an image keeps one address (#1945, [ADR 0098](documentation/adr/0098-a-file-has-one-address-and-its-row-says-where-it-is.md)) needs this, and the location `/files/` of [step 7](#7-configure-nginx):
 
 ```bash
-php artisan storage:link        # makes the link public/files, beside public/storage
+php artisan storage:link        # makes the link public/files
 php artisan migrate --force     # changes the addresses in the stored texts: about 20 seconds for 200,000 posts
 php artisan files:addresses     # after the restart of the workers: a text that an old worker wrote in between
 ```
 
-With Docker, the image makes the link and runs the migration by itself. `files:addresses` accepts `--dry-run`, and you can run it again. The addresses of before (`/storage/...`) still work in this release, for the pages that are open during the update.
+With Docker, the image makes the link and runs the migration by itself. `files:addresses` accepts `--dry-run`, and you can run it again. The addresses of before (`/storage/...`) lead to the new ones for good. Without Docker, remove the link of before once the new release runs: `rm public/storage`. With it, the web server still sends the images at the address of before, and nothing is wrong.
 
 To go back to the release before it, change the addresses back first, with the new release still in place:
 

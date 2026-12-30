@@ -101,6 +101,14 @@ test('a community that exists loses no file and no address', function () {
     $this->migration->down();
     $this->migration->up();
     expect(answersAt($addresses))->toBe($answers);
+
+    // Each image also has its address of before
+    foreach ($addresses as $kind => $address) {
+        if (str_starts_with($address, '/files/')) {
+            $before = $this->get('/storage/'.substr($address, 7))->assertStatus(301)->headers->get('Location');
+            expect(answersAt([$kind => (string) $before])[$kind])->toBe($answers[$kind]);
+        }
+    }
 });
 
 test('the communities that exist get the places of today, and nothing else of them changes', function () {

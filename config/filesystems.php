@@ -74,7 +74,7 @@ return [
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),
-            'url' => env('APP_URL').'/storage',
+            'url' => env('APP_URL').'/files',
             'visibility' => 'public',
             'throw' => false,
         ],
@@ -103,8 +103,6 @@ return [
     'links' => [
         // The address of a stored image (#1945, ADR 0098), WARNING: aligned with App\Support\Files\FileAddress
         public_path('files') => storage_path('app/public'),
-        // The address of before: for the pages that are open during the update
-        public_path('storage') => storage_path('app/public'),
     ],
 
 ];
