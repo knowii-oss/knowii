@@ -12,7 +12,6 @@ import {
 } from '@knowii/common';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
-import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 import { DecisionReasons } from '@/Components/Moderation/DecisionReasons';
 import { MessageWindow } from '@/Components/Moderation/MessageWindow';
@@ -71,7 +70,6 @@ export default function ModerationShowPage({ community, spaceGroups, moderationC
     {
       label: community.name,
       href: route(COMMUNITY_URL, { communitySlug: community.slug }),
-      icon: <CommunityIcon visibility={community.visibility} />,
     },
     { label: MODERATION_WORDS.queueTitle, href: route(MODERATION_CASES_URL, { communitySlug: community.slug }) },
     { label: title },

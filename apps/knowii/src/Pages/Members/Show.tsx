@@ -15,7 +15,6 @@ import {
 import { FaBan, FaEnvelope, FaLocationDot, FaPhone, FaUsers } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
-import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 import type { BreadcrumbItem } from '@/Components/ui';
 import { Avatar, Button, buttonClasses, Card, PageHeading, RelativeTime, sentence } from '@/Components/ui';
@@ -61,7 +60,6 @@ export default function MemberPage({ community, spaceGroups, member, memberTags 
     {
       label: community.name,
       href: route(COMMUNITY_URL, { communitySlug: community.slug }),
-      icon: <CommunityIcon visibility={community.visibility} />,
     },
     // The member directory (#148): the way back to the list. Not in a personal community: it has one member, and its
     // navigation has no link "Members"

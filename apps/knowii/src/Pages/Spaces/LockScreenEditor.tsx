@@ -2,7 +2,6 @@ import type { Community, NavigationSpaceGroup, Space, SpaceLockScreen } from '@k
 import { COMMUNITY_URL, SPACE_TYPE_LABELS, SPACE_URL } from '@knowii/common';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
-import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 import { LockScreenForm } from '@/Components/Spaces/LockScreenForm';
 import type { BreadcrumbItem } from '@/Components/ui';
@@ -32,7 +31,6 @@ export default function LockScreenEditorPage({ community, space, spaceGroups, lo
     {
       label: community.name,
       href: route(COMMUNITY_URL, { communitySlug: community.slug }),
-      icon: <CommunityIcon visibility={community.visibility} />,
     },
     {
       label: space.name,

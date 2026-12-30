@@ -25,7 +25,6 @@ import {
   useFocusOnRefusal,
 } from '@/Components/ui';
 import { LeaveGuard } from '@/Components/LeaveGuard/LeaveGuard';
-import CommunityIcon from './CommunityIcon';
 import { CommunityNameStatus } from './CommunityNameStatus';
 import { PLAN_REFUSAL_WORDS, planNoticeOf } from './plan-refusal-words';
 import { PlanRefusal, PlanRefusalAlert } from './PlanRefusal';
@@ -51,7 +50,7 @@ const PLAN_ID = 'community-visibility-plan';
 // A shared community moves between private and public; a personal community stays personal (#1129)
 const sharedVisibilityOptions = communityVisibilityOptions
   .filter((option) => option.visibility !== 'personal')
-  .map((option) => ({ value: option.visibility, label: option.name, icon: <CommunityIcon visibility={option.visibility} /> }));
+  .map((option) => ({ value: option.visibility, label: option.name }));
 
 const FIELDS = ['name', 'description', 'visibility'] as const;
 

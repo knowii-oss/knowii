@@ -21,7 +21,6 @@ import { FaArrowUpRightFromSquare, FaGear } from 'react-icons/fa6';
 import { cameFromHistory } from '@/history-moves';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
-import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { FIRST_STEPS_WORDS } from '@/Components/Communities/first-steps-words';
 import type { InProgram } from '@/Components/Programs/InProgramLine';
 import { InProgramLine } from '@/Components/Programs/InProgramLine';
@@ -131,7 +130,6 @@ export default function SpacePage(props: Props) {
     {
       label: community.name,
       href: route(COMMUNITY_URL, { communitySlug: community.slug }),
-      icon: <CommunityIcon visibility={community.visibility} />,
     },
     // The way back is to the program, as on the page of every other step
     ...(beside ? [programCrumb(community, beside.program)] : []),

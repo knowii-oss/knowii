@@ -22,7 +22,6 @@ import {
   useSocket,
 } from '@knowii/common';
 import { breadcrumbHome } from '../../Components/BreadcrumbHome';
-import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import ResourceIcon from '@/Components/Resources/ResourceIcon';
 import { ResourceCard } from '@/Components/Resources/ResourceCard';
 import CommunityMembersIcon from '@/Components/Communities/CommunityMembersIcon';
@@ -111,9 +110,7 @@ export default function CommunityPage(props: Props) {
     }
   }, [props.community.cuid]);
 
-  const breadcrumbItems: BreadcrumbItem[] = [
-    { label: props.community.name, icon: <CommunityIcon visibility={props.community.visibility} /> },
-  ];
+  const breadcrumbItems: BreadcrumbItem[] = [{ label: props.community.name }];
 
   const recentResources = props.recentResources;
   const isPersonal = props.community.visibility === 'personal';

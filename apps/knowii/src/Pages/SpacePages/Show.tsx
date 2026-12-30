@@ -26,7 +26,6 @@ import {
 import { FaArrowLeft, FaArrowRight, FaCheck, FaCircleCheck, FaListCheck, FaPen } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
-import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { EndLink, StepEnd } from '@/Components/Programs/StepEnd';
 import { isTried, openLeft } from '@/Components/Programs/program-steps';
 import { LessonEnd } from '@/Components/Programs/LessonEnd';
@@ -283,7 +282,6 @@ export default function SpacePage(props: Props) {
     {
       label: community.name,
       href: route(COMMUNITY_URL, { communitySlug: community.slug }),
-      icon: <CommunityIcon visibility={community.visibility} />,
     },
     beside
       ? programCrumb(community, beside.program)

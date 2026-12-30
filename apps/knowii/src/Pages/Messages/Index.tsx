@@ -13,7 +13,6 @@ import {
 import { FaArrowLeft, FaEnvelope, FaPenToSquare } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
-import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { FIRST_STEPS_WORDS } from '@/Components/Communities/first-steps-words';
 import { ConversationList } from '@/Components/Messages/ConversationList';
 import { ConversationView } from '@/Components/Messages/ConversationView';
@@ -143,7 +142,6 @@ export default function MessagesPage(props: Props) {
     {
       label: community.name,
       href: route(COMMUNITY_URL, { communitySlug: community.slug }),
-      icon: <CommunityIcon visibility={community.visibility} />,
     },
     conversation
       ? { label: 'Messages', href: route(MESSAGES_URL, { communitySlug: community.slug }), icon: <FaEnvelope aria-hidden="true" /> }

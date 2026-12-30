@@ -24,7 +24,6 @@ import {
 } from '@knowii/common';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
-import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { GettingStartedSection } from '@/Components/Communities/GettingStartedSection';
 import LeaveCommunityButton from '@/Components/Communities/LeaveCommunityButton';
 import { YourAccess } from '@/Components/Communities/AccessReasons';
@@ -112,7 +111,6 @@ export default function CommunityAboutPage(props: Props) {
     {
       label: community.name,
       href: route(COMMUNITY_URL, { communitySlug: community.slug }),
-      icon: <CommunityIcon visibility={community.visibility} />,
     },
     { label: 'About', icon: <FaCircleInfo aria-hidden="true" /> },
   ];

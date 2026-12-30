@@ -16,7 +16,6 @@ import {
 import { FaGear, FaMagnifyingGlass, FaUsers } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
-import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { HiddenFromListBadge } from '@/Components/Members/HiddenFromListBadge';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 import type { BreadcrumbItem } from '@/Components/ui';
@@ -326,7 +325,6 @@ export default function MembersPage({ community, spaceGroups, members, sort, que
     {
       label: community.name,
       href: route(COMMUNITY_URL, { communitySlug: community.slug }),
-      icon: <CommunityIcon visibility={community.visibility} />,
     },
     { label: MEMBER_DIRECTORY_WORDS.title, icon: <FaUsers aria-hidden="true" /> },
   ];

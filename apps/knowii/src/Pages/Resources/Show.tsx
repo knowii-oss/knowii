@@ -29,7 +29,6 @@ import type { RemovalErrors } from '@/Components/Moderation/removal-errors';
 import { removalErrorsOf } from '@/Components/Moderation/removal-errors';
 import { FaTrash } from 'react-icons/fa6';
 import { breadcrumbHome } from '../../Components/BreadcrumbHome';
-import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import ResourceIcon from '@/Components/Resources/ResourceIcon';
 import type { CapturedArticleData } from '@/Components/Resources/CapturedArticle';
 import { CapturedArticle } from '@/Components/Resources/CapturedArticle';
@@ -136,7 +135,6 @@ export default function ResourcePage(props: Props) {
     {
       label: community.name,
       href: route(COMMUNITY_URL, { communitySlug: community.slug }),
-      icon: <CommunityIcon visibility={community.visibility} />,
     },
     beside
       ? programCrumb(community, beside.program)

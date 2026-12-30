@@ -25,7 +25,6 @@ import {
 } from '@knowii/common';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
-import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { CommentSection } from '@/Components/Comments/CommentSection';
 import { AddToCalendar } from '@/Components/Events/AddToCalendar';
 import { EventActions } from '@/Components/Events/EventActions';
@@ -235,7 +234,6 @@ export default function EventPage({
     {
       label: community.name,
       href: route(COMMUNITY_URL, { communitySlug: community.slug }),
-      icon: <CommunityIcon visibility={community.visibility} />,
     },
     beside
       ? programCrumb(community, beside.program)

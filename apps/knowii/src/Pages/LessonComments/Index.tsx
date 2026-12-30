@@ -16,7 +16,6 @@ import {
 import { FaComments } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
-import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import type { QuestionList } from '@/Components/LessonComments/lesson-question-list';
 import { listed, nextPage, shownOnServer, withLiveUpdate, withMore } from '@/Components/LessonComments/lesson-question-list';
 import type { LessonQuestionLineProps } from '@/Components/LessonComments/LessonQuestionLine';
@@ -228,7 +227,6 @@ export default function LessonCommentsPage({ community, spaceGroups, view, space
         {
           label: community.name,
           href: route(COMMUNITY_URL, { communitySlug: community.slug }),
-          icon: <CommunityIcon visibility={community.visibility} />,
         },
         { label: WORDS.title },
       ]}
