@@ -159,7 +159,8 @@ export default function CommunityPage(props: Props) {
         <PageHeading dir="auto" className="mb-4 md:mb-6">
           {props.community.name}
         </PageHeading>
-        {/* Two columns need a wide window and a wide place: with large text, the cards stand under each other */}
+        {/* Two columns need a wide window and a wide place: with large text, the cards stand under each other. The narrow one
+            keeps the room of its title */}
         <div className="flex flex-col gap-6 lg:@xl:flex-row">
           {/* First Column */}
           <div
@@ -281,7 +282,7 @@ export default function CommunityPage(props: Props) {
 
           {/* Third Column. A personal community has one member */}
           {!isPersonal && (
-            <div className="flex flex-col gap-6 lg:@xl:h-full lg:@xl:w-1/5">
+            <div className="flex flex-col gap-6 lg:@xl:h-full lg:@xl:w-1/5 lg:@xl:min-w-40">
               <Card aria-labelledby="members-title">
                 <CardHeader title={<span id="members-title">Members</span>} icon={<PRODUCT_ICONS.members aria-hidden="true" />} />
                 <CardBody className="flex flex-col gap-2">

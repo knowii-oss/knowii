@@ -153,6 +153,10 @@ describe('LessonQuiz', () => {
       const badge = badgesWith(word)[0];
       expect(badge).toHaveClass(border);
       expect(badge?.closest('.uppercase')).toBeNull();
+      // The labels of one choice go under it together on a phone, not one beside it and one under it
+      if (word.endsWith('answer')) {
+        expect(badge?.parentElement?.tagName).toBe('SPAN');
+      }
     }
   });
 

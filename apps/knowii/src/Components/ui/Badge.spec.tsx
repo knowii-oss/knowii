@@ -41,6 +41,19 @@ describe('Badge', () => {
     expect(badge?.className).not.toMatch(/bg-overlay|text-primary/);
   });
 
+  // On a phone with text at 200 %, room that grows with the text left place for two letters (measured, #1602)
+  it('keeps its icon in the line of the text, and room at the sides that does not grow with the text (#1602)', () => {
+    render(
+      <Badge variant="success" icon={<FaCheck />}>
+        Correct answer
+      </Badge>,
+    );
+
+    const badge = screen.getByText('Correct answer').parentElement;
+    expect(badge).toHaveClass('inline-block', 'max-w-full', 'px-[8px]');
+    expect(badge?.querySelector('svg')?.parentElement).toHaveClass('inline-block');
+  });
+
   // `npm run tsc:spec` reads these lines: a line without its error fails there
   it('refuses a state without an icon, a variant that says nothing and an icon on something new, by its type (#1602)', () => {
     // @ts-expect-error A color never stands alone

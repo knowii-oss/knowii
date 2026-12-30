@@ -88,7 +88,7 @@ export function ResourceDetails({
           </p>
         )}
         {/* The facts of a resource, in words, as on its card (#1602) */}
-        <p>
+        <p className="text-xs">
           <MetaLine>
             {level?.name}
             {type?.name}

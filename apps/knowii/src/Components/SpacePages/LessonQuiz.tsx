@@ -362,15 +362,19 @@ function ReviewedQuestion({ question, number, review }: { question: QuizQuestion
           <li
             key={choice.cuid}
             className={cn(
-              'flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-3 py-2',
+              // The room at the sides does not grow with the text, so a word has its place on a phone with text at 200 %
+              'flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-[12px] py-2',
               correct.has(choice.cuid) ? 'border-success' : 'border-border',
             )}
           >
             <span dir="auto" className="min-w-0 grow break-words">
               {choice.label}
             </span>
-            {selected.has(choice.cuid) && <Badge>Your answer</Badge>}
-            {correct.has(choice.cuid) && <Badge {...RESULT_BADGES.correctAnswer} />}
+            {/* One group: on a phone the two labels go under the choice together */}
+            <span className="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1 empty:hidden">
+              {selected.has(choice.cuid) && <Badge>Your answer</Badge>}
+              {correct.has(choice.cuid) && <Badge {...RESULT_BADGES.correctAnswer} />}
+            </span>
           </li>
         ))}
       </ul>
