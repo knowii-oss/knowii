@@ -124,6 +124,31 @@ describe('a live room (#1933)', () => {
     expect(screen.queryByText('Connecting again')).toBeNull();
   });
 
+  it('keeps everybody on the screen while it connects again, and shares nothing meanwhile (#1934)', async () => {
+    await goIn();
+    world.api.isOffline = true;
+    world.api.connection.end('lost');
+    await passes(100);
+    expect(screen.getByText('Connecting again')).toBeVisible();
+    expect(screen.queryByText(/Nobody else/)).toBeNull();
+    expect(screen.getByRole('button', { name: '2 people' })).toBeVisible();
+    expect(screen.getByRole('list', { name: 'Who is here' })).toHaveTextContent('Ben Host');
+    const share = controls().getByRole('button', { name: 'Share screen' });
+    expect(share).toHaveAttribute('aria-disabled', 'true');
+    share.focus();
+    await press('Share screen');
+    expect(world.browser.screens).toEqual([]);
+
+    world.api.isOffline = false;
+    window.dispatchEvent(new Event('online'));
+    await passes(100);
+    expect(screen.getByText('You are connected again. Your microphone is off.')).toBeVisible();
+    expect(screen.queryByText('Connecting again')).toBeNull();
+    // The room is the same one: the focus stays where it was
+    expect(share).toHaveFocus();
+    expect(share).not.toHaveAttribute('aria-disabled');
+  });
+
   it('never says "yet" after somebody was there (#1976)', async () => {
     await goIn();
     await other('u2').close();

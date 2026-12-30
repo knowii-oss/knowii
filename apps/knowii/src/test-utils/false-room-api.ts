@@ -62,6 +62,14 @@ export class FalseRoomApi {
    * The accounts that hold a place and are not in the room with it
    */
   readonly placed = new Set<string>();
+  /**
+   * Nothing gets through to our server
+   */
+  isOffline = false;
+  /**
+   * The device of the reader that got the last place
+   */
+  device: string | null = null;
   // The end of the last place
   #expiresAt = new Date(0);
   /**
@@ -101,6 +109,21 @@ export class FalseRoomApi {
     await connection.connect(this.media.sign(this.name, cuid));
     this.others.set(cuid, connection);
     return connection;
+  }
+
+  /**
+   * The media server starts again. Our server makes the room again for the next person
+   */
+  restart(): void {
+    this.media.restart();
+  }
+
+  /**
+   * The reader goes on with another device
+   */
+  async goesElsewhere(): Promise<FalseConnection> {
+    this.device = 'another device';
+    return this.comesIn('u1');
   }
 
   answer(): EventRoom {
@@ -152,7 +175,7 @@ export class FalseRoomApi {
   install(): this {
     const { room } = knowiiApiClient.communities.events;
     const first = <T>(call: keyof FalseRoomApi['next'], answer: () => ApiResult<T>): Promise<ApiResult<T>> =>
-      Promise.resolve(this.next[call]?.shift() ?? answer());
+      Promise.resolve(this.isOffline ? refused(0, 'No connection.') : (this.next[call]?.shift() ?? answer()));
     vi.spyOn(room, 'get').mockImplementation(() => first('get', () => worked(this.answer())));
     vi.spyOn(room, 'open').mockImplementation(() =>
       first('open', () => {
@@ -168,10 +191,17 @@ export class FalseRoomApi {
         return worked(undefined);
       }),
     );
-    vi.spyOn(room, 'join').mockImplementation(() =>
+    vi.spyOn(room, 'join').mockImplementation((_community, _space, _event, { device, again }) =>
       first('join', () => {
         if (this.name === '') {
           return refused(422, 'The room is not open yet.');
+        }
+        if (again && this.device !== null && this.device !== device) {
+          return refused(409, 'You went on with another device.', { metadata: { elsewhere: true } });
+        }
+        this.device = device;
+        if (!this.media.has(this.name)) {
+          this.name = this.media.openRoom();
         }
         this.placed.add('u1');
         this.#expiresAt = new Date(Date.now() + 120_000);
@@ -214,9 +244,11 @@ export class FalseRoomApi {
         return worked(undefined);
       }),
     );
-    vi.spyOn(room, 'leave').mockImplementation(() =>
+    vi.spyOn(room, 'leave').mockImplementation((_community, _space, _event, { device }) =>
       first('leave', () => {
-        this.media.remove(this.name, 'u1');
+        if (this.device === device) {
+          this.media.remove(this.name, 'u1');
+        }
         return worked(undefined);
       }),
     );

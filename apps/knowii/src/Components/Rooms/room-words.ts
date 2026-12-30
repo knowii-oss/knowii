@@ -162,6 +162,9 @@ export const ROOM_WORDS = {
   keysOn: 'Use these keys',
   openPage: 'Open the page of the event in a new tab',
   again: 'Connecting again',
+  isBack: (isMicrophoneOn: boolean, isScreenGone: boolean) =>
+    `You are connected again. Your microphone is ${isMicrophoneOn ? 'on' : 'off'}.${isScreenGone ? ' Your screen is not shared any more.' : ''}`,
+  screenStaysOff: 'Your screen is not shared any more.',
   closes: (time: string, why: NonNullable<EventRoom['closes_because']>) =>
     ({
       booked: `This room closes at ${time}. The rooms are booked after that.`,

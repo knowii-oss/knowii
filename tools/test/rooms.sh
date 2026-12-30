@@ -124,6 +124,28 @@ echo '== The start, beside the application'
 container="$("${media[@]}" ps --quiet livekit)"
 recorder="$("${media[@]}" ps --quiet recorder)"
 
+# What a browser meets on a bad day: no packet of the media server comes back to it, or the media server starts again
+cat >"$folder/network.sh" <<NETWORK
+set -euo pipefail
+route() {
+  for address in \$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.Gateway}} {{end}}' "$container"); do
+    docker run --rm --network "container:$container" --user 0 --cap-add NET_ADMIN --entrypoint ip "$image" route "\$1" blackhole "\$address/32"
+  done
+}
+case "\$1" in
+  cut) route add ;;
+  back) route del ;;
+  restart)
+    docker restart "$container" >/dev/null
+    for try in \$(seq 1 60); do
+      if curl --silent --fail --max-time 2 http://127.0.0.1:$port/ >/dev/null; then exit 0; fi
+      sleep 0.5
+    done
+    exit 1
+    ;;
+esac
+NETWORK
+
 echo '== The application reaches the media server by its name'
 [ "$("${app[@]}" exec -T app wget --quiet --output-document=- http://livekit:7880/ </dev/null)" = OK ] || fail 'no answer at http://livekit:7880'
 
@@ -163,7 +185,7 @@ echo '== The page of a live room, in a browser (#1933)'
 # After the test of the messages: the many people of this one would make them too long for one variable
 unset ROOMS_TEST_MESSAGES
 # The browser runs here, never on the host of PHP. The places come from our own class: the command of Pest without "vendor/bin/pest"
-ROOMS_TEST_PAGE_URL="ws://127.0.0.1:$port" ROOMS_TEST_PHP="${pest[*]:0:${#pest[@]}-1}" node tools/test/room-browser.mjs </dev/null || fail 'the contract of the page failed'
+ROOMS_TEST_PAGE_URL="ws://127.0.0.1:$port" ROOMS_TEST_NETWORK="bash $folder/network.sh" ROOMS_TEST_PHP="${pest[*]:0:${#pest[@]}-1}" node tools/test/room-browser.mjs </dev/null || fail 'the contract of the page failed'
 
 echo '== The recorder stores who said yes, for real'
 mkdir "$folder/voice"

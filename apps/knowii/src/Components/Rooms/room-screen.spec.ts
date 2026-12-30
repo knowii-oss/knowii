@@ -329,6 +329,17 @@ describe('the shared screen of this person (#1934)', () => {
     expect(state().step).toBe('on');
   });
 
+  it.each([refused(0), refused(500), refused(503)])('gives the right back when nobody knows if our server gave it', async (answer) => {
+    api.next.setScreen = [answer];
+    await press();
+    expect(state()).toEqual(OFF);
+    expect(notice()).toBe(answer.message);
+    expect(asked()).toEqual([
+      [true, undefined],
+      [false, undefined],
+    ]);
+  });
+
   it('knows a browser that cannot share', () => {
     expect(canShareScreen()).toBe(true);
     browser.shared = null;

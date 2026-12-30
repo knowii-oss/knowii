@@ -4,22 +4,24 @@
 //   ROOMS_TEST_PAGE_URL=ws://127.0.0.1:13402 ROOMS_TEST_PHP=php node tools/test/room-browser.mjs
 //
 // The page connects to ROOMS_TEST_PAGE_URL. Rooms, places and rights come from room-server.php, which ROOMS_TEST_PHP starts: it needs
-// ROOMS_TEST_API_URL, ROOMS_TEST_API_KEY and ROOMS_TEST_API_SECRET. This file needs the packages of the front end (npm ci) and
+// ROOMS_TEST_API_URL, ROOMS_TEST_API_KEY and ROOMS_TEST_API_SECRET. ROOMS_TEST_NETWORK is a command that takes `cut`, `back` or `restart`
+// and does it to the media server (#1934). This file needs the packages of the front end (npm ci) and
 // Chrome: CHROME_PATH, or `google-chrome`.
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
+import { promisify } from 'node:util';
 import { build } from 'vite';
 
 const root = resolve(import.meta.dirname, '../..');
-const { ROOMS_TEST_PAGE_URL: url, ROOMS_TEST_PHP: php = 'php' } = process.env;
-if (!url) {
-  throw new Error('ROOMS_TEST_PAGE_URL is needed');
+const { ROOMS_TEST_PAGE_URL: url, ROOMS_TEST_PHP: php = 'php', ROOMS_TEST_NETWORK: network } = process.env;
+if (!url || !network) {
+  throw new Error('ROOMS_TEST_PAGE_URL and ROOMS_TEST_NETWORK are needed');
 }
-const LIMIT_MS = 300_000;
+const LIMIT_MS = 420_000;
 let ended;
 const end = new Promise((done) => (ended = done));
 
@@ -48,10 +50,22 @@ const ask = (name, ...given) =>
     ours.stdin.write(`${JSON.stringify([name, given])}\n`);
   });
 
+const [networkCommand, ...networkWords] = network.split(' ');
+const onNetwork = async (what) => void (await promisify(execFile)(networkCommand, [...networkWords, what]));
+
 const CALLS = ['openRoom', 'allow', 'mute', 'people', 'remove', 'endRoom'];
 const calls = {
   ...Object.fromEntries(CALLS.map((name) => [name, (...given) => ask(name, ...given)])),
   sign: async (...given) => ({ url, token: await ask('sign', ...given) }),
+  cut: async (ms) => {
+    await onNetwork('cut');
+    try {
+      await new Promise((done) => setTimeout(done, ms));
+    } finally {
+      await onNetwork('back');
+    }
+  },
+  restart: () => onNetwork('restart'),
 };
 
 const built = await build({
