@@ -29,7 +29,7 @@ The files of the members are on the disk of one server. The films of several com
 2. To point 2: the row of a community has its places as defaults of the database, so the version of before can still write a community.
 3. To point 3: a place takes a file whose path has the form of its kind, in the folder of its community. Nobody outside `FilePlaces` gets a disk. The list of the code also holds the functions of PHP that write a file.
 
-Comes with P1b:
+Built with P1b:
 
 1. To point 1: each added place is a mount of its own, and the first check refuses another one.
 2. To point 2: a new community gets a place that passed its check also while the disk of this place is away.

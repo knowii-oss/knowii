@@ -588,10 +588,22 @@ An upload has smaller versions ([ADR 0040](../adr/0040-stored-sizes-of-uploaded-
 4. **Nobody else gets a disk.** `tests/Unit/FilesGoThroughOneDoorTest.php` reads the code of `app/` and lists each file that touches a disk by itself, with its reason and its disks: the exports, the list of the recorder. A new file that is not in the list fails. `tests/Feature/PlacesOfACommunityTest.php` makes one file of each kind in two communities with places of their own.
 5. A new kind of file adds its case to `KnowiiFileKind` with the form of its path, its place in the list, its delete, and its line in both tests.
 
-The row of a file names its place (#1945): `uploads.disk`, `course_materials.disk`, `replays.disk`, `users.avatar_disk`, `resources.cover_image_disk` and `favicon_disk`, and `community_resources.captured_images_disk` for all the images of one captured article. A check of the database holds that an image has a disk. A place that the configuration does not have holds nothing: the file is missing, and the page, the export and `storage:compare` go on. A place that the configuration has and that does not open is an error.
+The row of a file names its place (#1945): `uploads.disk`, `course_materials.disk`, `replays.disk`, `users.avatar_disk`, `resources.cover_image_disk` and `favicon_disk`, and `community_resources.captured_images_disk` for all the images of one captured article. A check of the database holds that an image has a disk. A place that the settings do not have is closed, as an added place that is away (below).
 
 1. Code that replaces an avatar, a cover or an icon reads the row under its lock, writes the path and the disk together, and deletes the image of before from its own disk after the commit. A new capture of an article writes the new images next to the ones of before, stores the text, and then keeps the images that the stored text names and deletes the others. All this runs in `ArticleImages::during()`, one capture at a time for each article (a session lock of the database), and each writer of a captured text uses it. The end of a capture that failed is the same, and so is the start of the next one after a worker that was killed. During a capture the storage of the community counts the new images and not the ones of before, so the new ones can use their room; before and after, it counts the images of the stored text.
 2. A new image has a new name, also when it replaces another one: `avatars/{user cuid}/{new cuid}.webp`, `resources/{resource cuid}/cover-{new cuid}.webp` and `favicon-{new cuid}.webp`, `community-resources/{cuid}/images/{new cuid}.webp`. So a path always has the same content.
+
+#### Added places
+
+An operator can add a place: another disk of the server (#1943, [`SELF_HOSTING.md`](../../SELF_HOSTING.md#another-disk-for-the-files)). A disk can be away, full, or another one, so an added place is never believed without a look:
+
+1. `App\Support\Files\PlaceSettings` reads the settings for `config/filesystems.php`. It never throws: a wrong value closes its place, with a problem in plain words.
+2. `PlaceMark` is the file `.knowii-place.json` at the top of the place: random words that are also in `storage_places`, and the address of the instance. `PlaceState::of($place)` compares them with the folder that this process sees, and says what is possible now: open a file (`opens`), write and delete (`writes`), and believe that a file is not there (`knows`). `PlaceFolder` has the facts of the folder: a disk of its own, a path that stays in it, a file that is surely not there.
+3. `FilePlaces` asks before each write, delete and list, and once more after it, because a disk can go away in between. The library says "yes" to a write and a delete in an empty folder. `NewFile::write()` takes its part back when an added place refuses.
+4. A closed place throws `StorageUnavailableException`: 503 with the reason `storage_unavailable`. `find()` gives null only when the file is surely not there. **A reader that catches this exception never says "missing"**: `storage:compare` says "not compared", and an export stops with what to do (`ofAnExport()`).
+5. `storage:check` (`CheckPlace`, with `PlaceTrial`) opens a place, `storage:places` (`ListPlaces`, with `PlacesInUse`) says what names it, and the check `storage` of `app:health` (`StorageCheck`) is always a warning. A new column that names a place goes into `PlacesInUse::FILES`.
+6. `PlacesOfNewCommunities` gives a new community the places of `STORAGE_COURSE_FILES` and `STORAGE_FILMS`, in `Community::creating`. It asks no disk.
+7. In a test, `Tests\OtherDisk` is a place on `/dev/shm`, which is a real second disk of Linux. `goAway()` and `comeBack()` do what an operator does with a cable.
 
 ### The address of an image
 
