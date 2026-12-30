@@ -397,7 +397,8 @@ function noAccessDoorAddresses(): array
 }
 
 /**
- * The pages of the managers and the direct messages keep their answer: a page that says nothing of the community, with its status
+ * The settings with their pages, the reports, the questions of the lessons and the direct messages keep their answer: a page that says
+ * nothing of the community, with its status
  */
 const NO_ACCESS_WITHOUT_A_DOOR = [
     'communities.settings' => 403, 'communities.storage' => 403, 'communities.plan' => 404,
@@ -480,7 +481,7 @@ test('a space that exists and one of nothing cost a person outside the same numb
     }
 })->with(['without a public space' => 'none', 'with a public space' => 'open']);
 
-test('the pages of the managers and the direct messages of a public and open community say nothing of it to a person outside, and each page is in one of the two lists', function () {
+test('the settings, the reports, the questions of the lessons and the direct messages of a public and open community say nothing of it to a person outside, and each page is in one of the two lists', function () {
     noAccessDoor('none');
     $community = $this->c['community'];
     foreach (NO_ACCESS_WITHOUT_A_DOOR as $name => $status) {
@@ -490,7 +491,7 @@ test('the pages of the managers and the direct messages of a public and open com
     }
 
     // A new page of a community has to choose
-    $pages = array_values(array_filter(array_map(static fn ($route): ?string => str_starts_with($route->uri(), 'community/{communitySlug}') && in_array('GET', $route->methods(), true) ? $route->getName() : null, Route::getRoutes()->getRoutes())));
+    $pages = array_values(array_filter(array_map(static fn ($route): ?string => str_starts_with($route->uri(), 'community/{communitySlug}') && in_array('GET', $route->methods(), true) ? $route->getName() ?? $route->uri() : null, Route::getRoutes()->getRoutes())));
     $withADoor = array_map(static fn (string $url): ?string => Route::getRoutes()->match(Request::create($url))->getName(), [...noAccessDoorAddresses(), noAccessProgramUrl('no-such-program')]);
     expect(array_values(array_diff($pages, $withADoor, array_keys(NO_ACCESS_WITHOUT_A_DOOR))))->toBe([]);
 });

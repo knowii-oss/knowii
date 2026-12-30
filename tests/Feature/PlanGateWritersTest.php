@@ -238,8 +238,9 @@ test('without plans, no act waits for the end of a plan', function (array $setti
     foreach (gatedActs() as $name => [, $act]) {
         $strengths = [];
         gateAndWrites($act, $strengths);
-        // A transfer changes the owner in the row of the community, so it always held it. A new space counts the spaces of the community
-        expect(in_array('no key update', $strengths, true))->toBe(in_array($name, ['a transfer', 'a space'], true), $name);
+        // These change the row of the community, so they always held it. A new space counts the spaces of the community
+        expect(in_array('no key update', $strengths, true))->toBe(in_array($name, ['a transfer', 'a space', 'a community that becomes private', 'a community that becomes by invitation',
+            'a private community that stays private', 'a community that stays by invitation', 'a private community that becomes public', 'a community that opens'], true), $name);
     }
 })->with(['no file' => [['plans' => null]], 'a file, and the plans switched off' => [['features.off' => ['plans']]]]);
 

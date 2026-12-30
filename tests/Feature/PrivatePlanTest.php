@@ -117,8 +117,12 @@ test('the right of the person comes first: who may not do it gets the answer of 
         $logged[] = $entry->message;
     });
     $refused = $answers();
-    expect(array_filter($logged, static fn (string $message): bool => str_starts_with($message, 'Community ')))->toBe([]);
+    expect(array_filter($logged, static fn (string $message): bool => str_contains(strtolower($message), 'community')))->toBe([]);
     expect(privateCall('admin', ...TO_PRIVATE)->assertForbidden()->json('category'))->not->toBe('business');
+    // Also before what is wrong with the request
+    foreach (['visibility', 'join_policy'] as $field) {
+        privateCall('member', $field, [$field => 'x'])->assertForbidden();
+    }
     config()->set('plans', null);
     expect($refused)->toBe($answers())->and(array_unique(array_merge(...array_map(static fn (array $of): array => array_column($of, 0), $refused))))->toBe([403]);
 });
@@ -204,6 +208,20 @@ test('the community of now counts, and not the one that the request read before'
         ->and($invitation($stale(['join_policy' => 'open']))->join_policy)->toBe(KnowiiCommunityJoinPolicy::Invitation);
 });
 
+test('a transfer and a role that goes down count at once: the person has the right of the new role', function () {
+    [$owner, $admin, $read] = [$this->c['owner'], $this->c['admin'], $this->community->fresh()];
+    // The owner of before is an admin now
+    DB::table('communities')->where('id', $read->id)->update(['owner_id' => $admin->id]);
+    DB::table('community_members')->where('community_id', $read->id)->where('user_id', $admin->id)->update(['user_id' => $owner->id]);
+
+    expect(fn () => app(UpdatesCommunities::class)->update($owner, $read, ['name' => 'Renamed']))->toThrow(AuthorizationException::class);
+    app(UpdatesCommunityJoinPolicy::class)->update($owner, $read, ['join_policy' => 'open']);
+    // And a member after that
+    DB::table('community_members')->where('community_id', $read->id)->where('user_id', $owner->id)->update(['role' => 'member']);
+    expect(fn () => app(UpdatesCommunityJoinPolicy::class)->update($owner, $read, ['join_policy' => 'open']))->toThrow(AuthorizationException::class)
+        ->and($this->community->fresh()->name)->toBe($read->name);
+});
+
 test('the right is the one of now, and not the one of the community that the request read before', function (Closure $change) {
     $before = $this->community->fresh();
     DB::table('communities')->where('id', $this->community->id)->update(['owner_id' => $this->c['outsider']->id]);
@@ -211,7 +229,7 @@ test('the right is the one of now, and not the one of the community that the req
     expect(fn () => $change($this->c['owner'], $before))->toThrow(AuthorizationException::class)
         ->and($this->community->fresh()->name)->toBe($before->name)->and(privateValues())->toBe(['public', 'open']);
 })->with([
-    'the details' => [static fn (User $person, Community $community): Community => app(UpdatesCommunities::class)->update($person, $community, ['name' => 'Taken Over', 'visibility' => 'public'])],
+    'the details' => [static fn (User $person, Community $community): Community => app(UpdatesCommunities::class)->update($person, $community, ['name' => 'Renamed', 'visibility' => 'public'])],
     // Before the plan answers
     'private' => [static fn (User $person, Community $community): Community => app(UpdatesCommunities::class)->update($person, $community, ['visibility' => 'private'])],
     'who can join' => [static fn (User $person, Community $community): Community => app(UpdatesCommunityJoinPolicy::class)->update($person, $community, ['join_policy' => 'open'])],

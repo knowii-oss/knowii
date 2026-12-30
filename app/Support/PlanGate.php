@@ -62,6 +62,15 @@ final readonly class PlanGate
     }
 
     /**
+     * The same for an action that changes the community itself: its right, its plan and what it was before are the ones of now, also
+     * without plans. The change takes this lock anyway
+     */
+    public static function lockToChange(Community $community): self
+    {
+        return self::lock($community, 'for no key update');
+    }
+
+    /**
      * A new program, also from a course
      *
      * @throws PlanRefusalException

@@ -134,7 +134,8 @@ class CommunityApiController extends Controller
     /**
      * Change the name, the description or the visibility of a community (owner only, #1129). The slug stays the same.
      * The visibility changes between private and public only. On an instance with plans, a community can become private when
-     * its plan has it: else a 403 with `metadata.reason` `plan_required`. One that is private stays private on every plan.
+     * its plan has it: else a 403 with `metadata.reason` `plan_required` (`not_available` for a token without
+     * `communities:read`). One that is private stays private on every plan.
      *
      * @throws AuthenticationException
      */

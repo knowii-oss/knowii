@@ -64,7 +64,7 @@ class UpdateCommunity implements UpdatesCommunities
 
         // The community of now: another person can have changed it since this request read it
         [$community, $visibilityBefore, $directMessagesBefore] = DB::transaction(static function () use ($user, $community, $validated): array {
-            $gate = PlanGate::lockForPlan($community);
+            $gate = PlanGate::lockToChange($community);
             $now = $gate->community;
             // Its owner of now too
             Gate::forUser($user)->authorize('update', $now);
