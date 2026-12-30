@@ -55,6 +55,8 @@ const community = (changes: Partial<Community> = {}) =>
 const JOIN_NOTE = 'Members see your name and profile. You can leave at any time.';
 const BY_INVITATION = 'This community is by invitation. Ask the team for an invitation.';
 
+const FULL = 'Atlas Garden is full at the moment. You can join when there is a place.';
+
 function renderJoin(props: Partial<Parameters<typeof JoinCommunity>[0]> = {}) {
   return render(
     <AppDataProvider>
@@ -99,6 +101,19 @@ describe('JoinCommunity (#1486)', () => {
 
     expect(screen.getByRole('button', { name: 'Join Atlas Garden' })).toBeEnabled();
     expect(screen.queryByRole('link', { name: /Sign/ })).toBeNull();
+  });
+
+  it.each([
+    ['a visitor', null],
+    ['a signed-in person', { cuid: 'u9' }],
+  ])('a community without a free place says so to %s, with no button and no way to make an account (#1910)', (_, user) => {
+    page.user = user;
+    renderJoin({ community: community({ is_full: true }), label: 'Join to comment' });
+
+    expect(screen.getByText(FULL)).toBeInTheDocument();
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.queryByText(JOIN_NOTE)).toBeNull();
   });
 
   it('shows nothing to a member', () => {

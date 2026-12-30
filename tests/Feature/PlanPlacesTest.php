@@ -1,0 +1,149 @@
+<?php
+
+use App\Contracts\InvitationImports\ConfirmsInvitationImports;
+use App\Enums\KnowiiCommunityJoinPolicy;
+use App\Enums\KnowiiCommunityMemberRole;
+use App\Models\Community;
+use App\Models\InvitationImport;
+use App\Models\InvitationImportRow;
+use App\Models\InviteLink;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Symfony\Component\Process\Process;
+
+/*
+ * The last place of a plan, and several people who want it at the same moment (#1910): real processes, each with its own connection
+ * (tests/Fixtures/plans/last-place.php). One person gets the place, and each other one reads why not. Acorn has 5 places for members here.
+ */
+
+/**
+ * The acts of each round run at the same moment, one process for each person. A round has a community of its own
+ *
+ * @param  list<list<array{act: string, person: int, about: int}>>  $rounds  Each one with the same number of acts
+ * @return list<list<string>> The answers of each round, in the order of its acts
+ */
+function atTheLastPlace(array $rounds, bool $hasPlans = true): array
+{
+    foreach (array_keys($rounds) as $round) {
+        DB::select('select pg_advisory_lock(1910, ?)', [$round]);
+    }
+    $people = count($rounds[0]);
+    $processes = array_map(static function (int $person) use ($rounds, $hasPlans): Process {
+        $process = new Process([PHP_BINARY, base_path('tests/Fixtures/plans/last-place.php'), DB::connection()->getDatabaseName(), $hasPlans ? 'with' : 'without', json_encode(array_column($rounds, $person), JSON_THROW_ON_ERROR)], base_path(), timeout: 60);
+        $process->start();
+
+        return $process;
+    }, range(0, $people - 1));
+    try {
+        foreach (array_keys($rounds) as $round) {
+            // Everybody is there: they wait at the same lock, and go when it opens
+            $isReady = static fn (): bool => (int) DB::scalar("select count(*) from pg_locks where locktype = 'advisory' and classid = 1910 and objid = ? and not granted and database = (select oid from pg_database where datname = current_database())", [$round]) === $people;
+            $end = microtime(true) + 40;
+            while (! $isReady()) {
+                $broken = array_find($processes, static fn (Process $process): bool => ! $process->isRunning());
+                expect($broken?->getErrorOutput().$broken?->getOutput())->toBe('')->and(microtime(true))->toBeLessThan($end, "round {$round}");
+                usleep(5_000);
+            }
+            DB::select('select pg_advisory_unlock(1910, ?)', [$round]);
+        }
+        $answers = array_map(static function (Process $process): array {
+            $process->wait();
+            expect($process->isSuccessful())->toBeTrue($process->getErrorOutput().$process->getOutput());
+
+            return explode("\n", trim($process->getOutput()));
+        }, $processes);
+    } finally {
+        array_walk($processes, static fn (Process $process) => $process->stop(0));
+        DB::select('select pg_advisory_unlock_all()');
+    }
+
+    return array_map(static fn (int $round): array => array_column($answers, $round), array_keys($rounds));
+}
+
+/**
+ * A community with four people on Acorn: its owner and three members
+ *
+ * @return array{Community, User, list<User>}
+ */
+function placesCommunity(): array
+{
+    $owner = User::factory()->withUserProfile()->create();
+    $community = Community::factory()->create(['owner_id' => $owner->id, 'join_policy' => KnowiiCommunityJoinPolicy::Open]);
+    $members = User::factory()->withUserProfile()->count(3)->create()->all();
+    foreach ($members as $member) {
+        $community->users()->attach($member, ['role' => KnowiiCommunityMemberRole::Member]);
+    }
+    DB::table('communities')->where('id', $community->id)->update(['plan_key' => 'acorn']);
+
+    return [$community->fresh(), $owner, $members];
+}
+
+/**
+ * How each of four new people comes in: by themselves, with an invitation by hand or of a file, or through a link
+ *
+ * @param  list<string>  $ways
+ * @return list<array{act: string, person: int, about: int}>
+ */
+function peopleWhoJoin(Community $community, User $owner, array $ways): array
+{
+    $people = User::factory()->withUserProfile()->count(4)->create()->all();
+    $import = null;
+    foreach ($ways as $index => $way) {
+        if ($way === 'file') {
+            $import ??= InvitationImport::factory()->create(['community_id' => $community->id, 'user_id' => $owner->id]);
+            InvitationImportRow::factory()->create(['invitation_import_id' => $import->id, 'row_number' => $index + 2, 'email' => mb_strtolower($people[$index]->email)]);
+        }
+    }
+    $import === null || app(ConfirmsInvitationImports::class)->confirm($owner, $import);
+
+    return array_map(static fn (string $way, User $person): array => match ($way) {
+        'themselves' => ['act' => 'join', 'person' => $person->id, 'about' => $community->id],
+        'invitation' => ['act' => 'accept', 'person' => $person->id, 'about' => $community->communityInvitations()->create(['email' => $person->email, 'role' => KnowiiCommunityMemberRole::Member])->id],
+        'file' => ['act' => 'accept', 'person' => $person->id, 'about' => $community->communityInvitations()->where('email', mb_strtolower($person->email))->sole()->id],
+        'link' => ['act' => 'link', 'person' => $person->id, 'about' => InviteLink::factory()->create(['community_id' => $community->id])->id],
+    }, $ways, $people);
+}
+
+test('four people want the last place for a member: one gets it, and the others read that the community is full', function () {
+    withoutTestTransaction(function (): void {
+        plansConfigured();
+        $mixes = [
+            ['themselves', 'themselves', 'themselves', 'themselves'],
+            ['themselves', 'invitation', 'themselves', 'invitation'],
+            ['themselves', 'file', 'themselves', 'file'],
+            ['themselves', 'link', 'themselves', 'link'],
+            ['invitation', 'invitation', 'file', 'file'],
+            ['invitation', 'link', 'invitation', 'link'],
+            ['link', 'link', 'link', 'link'],
+        ];
+        $communities = array_map(static fn (): array => placesCommunity(), $mixes);
+        $answers = atTheLastPlace(array_map(static fn (array $of, array $ways): array => peopleWhoJoin($of[0], $of[1], $ways), $communities, $mixes));
+
+        foreach ($answers as $round => $words) {
+            $name = implode(', ', $mixes[$round]).': '.implode(' | ', $words);
+            expect(array_count_values($words)['done'] ?? 0)->toBe(1, $name)
+                ->and(array_filter($words, static fn (string $answer): bool => $answer !== 'done' && ! str_contains($answer, ' is full at the moment.')))->toBe([], $name)
+                ->and($communities[$round][0]->users()->count() + 1)->toBe(5, $name);
+        }
+    });
+});
+
+test('one person who comes in by two ways at the same moment is a member one time, with and without plans', function (bool $hasPlans) {
+    withoutTestTransaction(function () use ($hasPlans): void {
+        ! $hasPlans || plansConfigured();
+        $rounds = [];
+        foreach ([['themselves', 'invitation'], ['link', 'invitation'], ['themselves', 'link'], ['themselves', 'themselves']] as $ways) {
+            [$community, $owner] = placesCommunity();
+            [$first, $second] = peopleWhoJoin($community, $owner, [...$ways, 'themselves', 'themselves']);
+            $person = User::query()->findOrFail($first['person']);
+            $community->communityInvitations()->update(['email' => $person->email]);
+            $rounds[] = [$first, [...$second, 'person' => $person->id]];
+        }
+
+        foreach (atTheLastPlace($rounds, $hasPlans) as $round => $words) {
+            // A person who is a member already still uses an invitation, for what it gives
+            expect($words)->toContain('done')->and(array_diff($words, ['done', 'You are already a member of this community']))->toBe([], "round {$round}");
+        }
+        expect(DB::table('community_members')->selectRaw('count(*) as members')->groupBy('community_id')->pluck('members')->all())->toBe([4, 4, 4, 4]);
+    });
+})->with(['with plans' => true, 'without plans' => false]);

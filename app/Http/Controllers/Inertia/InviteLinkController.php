@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Support\AccessReasonFor;
 use App\Support\InviteLinks;
 use App\Support\InviteLinkTexts;
+use App\Support\JoinDoor;
 use App\Support\Landing;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\RedirectResponse;
@@ -75,6 +76,8 @@ class InviteLinkController extends Controller
         return Inertia::render('InviteLinks/Show', [
             'community' => $link->community->toResource(),
             'state' => $state->value,
+            // The plan of the community has no free place (#1910), also in a community that people join by invitation only
+            ...JoinDoor::places($link->community, $user instanceof User ? $user : null),
         ])->toResponse($request);
     }
 

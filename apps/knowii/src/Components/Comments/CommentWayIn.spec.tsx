@@ -93,6 +93,18 @@ describe('the way to comment of a person who is not a member (#1578)', () => {
     expect(screen.queryByRole('link', { name: /Sign/ })).toBeNull();
   });
 
+  it('a community without a free place (#1910): a visitor reads why and can sign in as a member, and a signed-in person has no button', () => {
+    const full = 'Atlas Garden is full at the moment. You can join when there is a place.';
+    const { unmount } = renderSection({ visitor: true, community: community({ is_full: true }) });
+    expect(screen.getByText(full)).toBeInTheDocument();
+    expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(['Sign in to reply']);
+    unmount();
+
+    renderSection({ visitor: false, community: community({ is_full: true }) });
+    expect(screen.getByText(full)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Join/ })).toBeNull();
+  });
+
   it('after the join, the focus goes to the comment field of the page that loads again', async () => {
     vi.spyOn(knowiiApiClient.communities.members, 'join').mockResolvedValue({
       ok: true,

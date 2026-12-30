@@ -23,6 +23,8 @@ use App\Support\InviteLinkTexts;
 use App\Support\JoinedThroughLink;
 use App\Support\JoinGrants;
 use App\Support\NewMemberGrants;
+use App\Support\PlanGate;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -34,16 +36,16 @@ class JoinCommunityThroughInviteLink implements JoinsCommunitiesThroughInviteLin
      * invitation as in an open one. It does not go through JoinCommunity, which refuses a community that is not open.
      *
      * The checks, in this order: a verified email address; a token that finds a link; then, in one transaction that locks
-     * the community (`for key share`, as the insert of the membership takes it anyway) and then the link, always in this
-     * order as the accept of an invitation: a link that works (on, before its end, below its maximum) of a community that
+     * the community (`for key share`, as the insert of the membership takes it anyway; with plans, the lock of the gate, PlanGate)
+     * and then the link, always in this order as the accept of an invitation: a link that works (on, before its end, below its maximum) of a community that
      * is not personal; a person who is not a member (the owner counts); a person whom no manager removed (a link does not
-     * lift the block). Then the person becomes a member, the count of the link goes up by one, the join is recorded, and
+     * lift the block); a free place in the plan of the community (#1910, ADR 0090). Then the person becomes a member, the count of the link goes up by one, the join is recorded, and
      * the groups and the tags of the link are given (JoinGrants), with the access groups that the managers marked for
      * every new member (#1398, ADR 0083, NewMemberGrants). A group that a rule on an entitlement feeds at that moment is
      * not given. A length of the link counts from the join, and gives nothing to a person who had one for the group before.
      *
-     * A link that does not work, whatever the reason, gives InviteLinkUnusableException. A member or a removed person
-     * gets a BusinessException, and nothing changes: no group, no tag, no count, no row.
+     * A link that does not work, whatever the reason, gives InviteLinkUnusableException. A member, a removed person and a
+     * full community give a BusinessException, and nothing changes: no group, no tag, no count, no row.
      *
      * @throws BusinessException
      * @throws InviteLinkUnusableException
@@ -92,10 +94,11 @@ class JoinCommunityThroughInviteLink implements JoinsCommunitiesThroughInviteLin
             // 3 attempts: a deadlock or a serialization failure runs the join again. The closure writes only rows; the
             // events of the join wait for the commit
             [$community, $hadBefore] = DB::transaction(static function () use ($user, $link): array {
-                $community = Community::query()->whereKey($link->community_id)->lock('for key share')->first();
+                $gate = PlanGate::lockForPlan((new Community)->forceFill(['id' => $link->community_id]));
+                $community = $gate->community;
                 // The link as it is stored now, locked until the commit: two joins at the last use take it one after the other
                 $locked = InviteLink::query()->whereKey($link->id)->lockForUpdate()->first();
-                if ($community === null || $locked === null || $community->visibility === KnowiiCommunityVisibility::Personal || $locked->status() !== KnowiiInviteLinkStatus::Active) {
+                if ($locked === null || $community->visibility === KnowiiCommunityVisibility::Personal || $locked->status() !== KnowiiInviteLinkStatus::Active) {
                     throw new InviteLinkUnusableException;
                 }
 
@@ -107,6 +110,7 @@ class JoinCommunityThroughInviteLink implements JoinsCommunitiesThroughInviteLin
                 if ($community->joinBlocks()->where('user_id', $user->id)->exists()) {
                     throw new BusinessException(InviteLinkTexts::BLOCKED);
                 }
+                $gate->member(hasLink: true);
 
                 // The "Getting started" card of the new member is open (#1398, ADR 0083)
                 $community->users()->attach($user, ['role' => KnowiiCommunityMemberRole::Member, 'getting_started' => KnowiiGettingStartedState::Open]);
@@ -126,6 +130,9 @@ class JoinCommunityThroughInviteLink implements JoinsCommunitiesThroughInviteLin
 
                 return [$community, $hadBefore];
             }, 3);
+        } catch (ModelNotFoundException) {
+            // The community was deleted at this moment, and its links with it
+            throw new InviteLinkUnusableException;
         } catch (UniqueConstraintViolationException) {
             // The same person joined at the same moment by another way in (another link, an invitation): a member now
             throw new BusinessException(InviteLinkTexts::ALREADY_MEMBER);

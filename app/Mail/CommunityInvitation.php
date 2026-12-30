@@ -8,6 +8,7 @@ use App\Models\CommunityInvitation as CommunityInvitationModel;
 use App\Models\User;
 use App\Support\LegalPages;
 use App\Support\MailText;
+use App\Support\PlanGate;
 use App\Support\Retention;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
@@ -54,6 +55,8 @@ class CommunityInvitation extends Mailable implements ShouldBeEncrypted, ShouldQ
             ]),
             'communityName' => $this->invitation->community->name,
             'expiresAt' => $this->invitation->expiresAt(),
+            // Nobody new can join now (#1910): the person reads it before the button
+            'isFull' => PlanGate::isFull($this->invitation->community),
             'inviterName' => $this->inviter->name,
             'operator' => config('legal.operator'),
             'deletedAfter' => Retention::periods()['expired_invitations'],

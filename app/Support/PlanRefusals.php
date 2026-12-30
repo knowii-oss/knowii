@@ -11,6 +11,7 @@ use App\Models\Community;
 use App\Models\User;
 use App\Support\Plans\Plan;
 use App\Support\Plans\Plans;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -21,7 +22,7 @@ use Illuminate\Support\Facades\Gate;
  */
 final class PlanRefusals
 {
-    // "Programs are in the plan Oak": the marks keep the direction of the sentence, whatever the letters of the name are
+    // The name of a plan or of a community: the marks keep the direction of the sentence, whatever its letters are
     private const string ISOLATED = "\u{2068}%s\u{2069}";
 
     /**
@@ -129,8 +130,7 @@ final class PlanRefusals
         if (! self::readsThePlan($community, $reader)) {
             return new PlanRefusalException('This community cannot have more spaces at the moment. Ask the owner or an admin.', PlanRefusalException::LIMIT_REACHED);
         }
-        // A plan whose number is too small for one more helps nobody
-        $plan = array_find(Plans::all(), static fn (Plan $one): bool => (Features::limitOfPlan($one, KnowiiLimit::Spaces) ?? PHP_INT_MAX) > $used);
+        $plan = self::planWithMore(KnowiiLimit::Spaces, $used);
         $message = match (true) {
             $most === 0 => ($plan === null ? 'No plan of this site has a place for one more space. '.self::whoWrites($community, $reader) : 'New spaces are in the plan '.sprintf(self::ISOLATED, $plan->name).'.')
                 .($used === 0 ? '' : ' Every space that you have stays as it is.'),
@@ -140,6 +140,49 @@ final class PlanRefusals
         };
 
         return new PlanRefusalException($message, PlanRefusalException::LIMIT_REACHED, ['limit' => KnowiiLimit::Spaces->value, 'used' => $used, 'most' => $most, ...self::planOf($community, $plan)]);
+    }
+
+    /**
+     * A full community, for a person who wants to join it: no number and no plan. WARNING: the same words as fullInWords() of
+     * membership-texts.ts
+     *
+     * @param  bool  $hasLink  The person has an invite link, so there is somebody to ask
+     */
+    public static function full(Community $community, bool $hasLink): PlanRefusalException
+    {
+        return new PlanRefusalException(self::isFull($community).'. You can join when there is a place.'.($hasLink ? ' Ask the person who sent you this link.' : ''), PlanRefusalException::LIMIT_REACHED);
+    }
+
+    /**
+     * The same for a person with an invitation, who keeps it
+     *
+     * @param  CarbonInterface  $until  The end of the invitation. An invitation ends at an hour, and not at the end of a day
+     */
+    public static function fullForInvited(Community $community, User $person, CarbonInterface $until): PlanRefusalException
+    {
+        $end = AccessLength::inWords($until, NotificationMailChoices::zoneOf($person), true);
+
+        return new PlanRefusalException(self::isFull($community).". Your invitation works until {$end}. Open its link again when there is a place, or ask the person who invited you.", PlanRefusalException::LIMIT_REACHED);
+    }
+
+    /**
+     * A full community, for the people who can invite somebody. Everybody who is in stays
+     */
+    public static function members(Community $community, User $reader, int $used, int $most): PlanRefusalException
+    {
+        if (! self::readsThePlan($community, $reader)) {
+            return new PlanRefusalException(self::isFull($community).': nobody new can join. Ask the owner or an admin.', PlanRefusalException::LIMIT_REACHED);
+        }
+        $plan = self::planWithMore(KnowiiLimit::Members, $used);
+        [$people, $places] = [number_format($used), number_format($most)];
+        $message = match (true) {
+            $used > $most => "You have {$people} members. The most is {$places} now. Nobody new can join, and everybody who is in stays.",
+            // The owner alone
+            $most === 1 => 'The one place for members is in use. Nobody new can join.',
+            default => "All {$places} places for members are in use. Nobody new can join, and everybody who is in stays.",
+        };
+
+        return new PlanRefusalException("{$message} For more, ".self::whatHelps($community, $reader, $plan), PlanRefusalException::LIMIT_REACHED, ['limit' => KnowiiLimit::Members->value, 'used' => $used, 'most' => $most, ...self::planOf($community, $plan)]);
     }
 
     /**
@@ -218,6 +261,19 @@ final class PlanRefusals
     private static function planOf(Community $community, ?Plan $plan): array
     {
         return $plan === null ? ['plan' => null] : ['plan' => $plan->key, 'plan_url' => route('communities.plan', ['communitySlug' => $community->slug])];
+    }
+
+    /**
+     * The smallest plan with a place for one more. A plan whose number is too small helps nobody
+     */
+    private static function planWithMore(KnowiiLimit $limit, int $used): ?Plan
+    {
+        return array_find(Plans::all(), static fn (Plan $one): bool => (Features::limitOfPlan($one, $limit) ?? PHP_INT_MAX) > $used);
+    }
+
+    private static function isFull(Community $community): string
+    {
+        return sprintf(self::ISOLATED, $community->name).' is full at the moment';
     }
 
     /**

@@ -26,6 +26,24 @@ final class CommunityUse
     }
 
     /**
+     * The owner and the members
+     */
+    public static function members(Community $community): int
+    {
+        return $community->users()->count() + 1;
+    }
+
+    /**
+     * Whether the community has this many members. For a page that everybody can open: it reads no more rows than it needs
+     */
+    public static function hasMembers(Community $community, int $number): bool
+    {
+        $rows = DB::table('community_members')->where('community_id', $community->id)->select('id')->limit(max(0, $number - 1));
+
+        return DB::query()->fromSub($rows, 'some_members')->count() + 1 >= $number;
+    }
+
+    /**
      * By the value of KnowiiLimit
      *
      * @return array<string, int>

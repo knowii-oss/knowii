@@ -1,10 +1,11 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
 import type { InviteLinkPageProps } from '@knowii/common';
 import { COMMUNITY_URL, INVITE_LINK_JOIN_URL, LOGIN_URL, REGISTER_URL, useTypedPage } from '@knowii/common';
 import { FaDoorOpen, FaLinkSlash } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
+import { fullInWords } from '@/Components/Communities/membership-texts';
 import { INVITE_LINK_WORDS } from '@/Components/InviteLinks/invite-link-words';
 import { Button, LinkButton, NoAccessPanel, PageHeading, Spinner } from '@/Components/ui';
 import { inWords } from '@/visit-action';
@@ -17,13 +18,15 @@ const NEXT_STEP_TARGET = 'touch-target';
  * link of this browser in the session. The page shows the community and what the person can do: a visitor signs up or
  * signs in and comes back here, a signed-in person presses "Join" (nothing joins by itself), a member opens the community,
  * a person whom a manager removed reads why they cannot join. A link that does not work shows one text and nothing of a
- * community. The page never shows the name of the link, what it gives or how many people joined.
+ * community. A community without a free place (#1910) says so in the place of "Join" and of "Sign up to join". The page never shows the
+ * name of the link, what it gives or how many people joined.
  *
  * "Join" is a POST to the page (`invite-links.join`) with the cuid of the community of the page: when another tab opened a
  * newer link, the server refuses and the page shows the newer link with the reason. A refusal comes back in the errors
  * of the page.
  */
-export default function InviteLinkPage({ community, state }: InviteLinkPageProps) {
+export default function InviteLinkPage({ community, state, is_full: full }: InviteLinkPageProps) {
+  const isFull = full === true;
   const { props } = useTypedPage();
   const isVisitor = !props.auth.user;
   // The refusal of the last "Join" (InviteLinkController::ERROR_KEY)
@@ -32,6 +35,14 @@ export default function InviteLinkPage({ community, state }: InviteLinkPageProps
   const [busy, setBusy] = useState(false);
   // A click that is in flight: a second click or Enter does nothing
   const running = useRef(false);
+  // The last place went while this page was open: the button that had the focus is gone, and the sentence in its place says why
+  const fullSentence = useRef<HTMLParagraphElement>(null);
+  const isRefusedAsFull = isFull && error !== null;
+  useEffect(() => {
+    if (isRefusedAsFull) {
+      fullSentence.current?.focus();
+    }
+  }, [isRefusedAsFull]);
 
   if (state === 'unusable' || community === null) {
     return (
@@ -93,7 +104,22 @@ export default function InviteLinkPage({ community, state }: InviteLinkPageProps
           </p>
         )}
 
-        {isVisitor && (
+        {isFull && (
+          <p ref={fullSentence} tabIndex={-1} className="text-base">
+            {fullInWords(community.name, true)}
+          </p>
+        )}
+
+        {isVisitor && isFull && (
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-base">{INVITE_LINK_WORDS.memberAlready}</p>
+            <LinkButton href={route(LOGIN_URL)} variant="secondary" className={NEXT_STEP_TARGET}>
+              {INVITE_LINK_WORDS.signIn}
+            </LinkButton>
+          </div>
+        )}
+
+        {isVisitor && !isFull && (
           <>
             <div className="flex flex-wrap items-center gap-3">
               <LinkButton href={route(REGISTER_URL)} className={NEXT_STEP_TARGET}>
@@ -107,7 +133,7 @@ export default function InviteLinkPage({ community, state }: InviteLinkPageProps
           </>
         )}
 
-        {!isVisitor && state === 'join' && (
+        {!isVisitor && state === 'join' && !isFull && (
           <div className="flex flex-col items-start gap-2">
             <Button
               aria-busy={busy}

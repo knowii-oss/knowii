@@ -25,6 +25,11 @@ enum KnowiiPlanGate: string
     case Spaces = 'spaces';
 
     /**
+     * A new member, when the number of the plan is reached
+     */
+    case Members = 'members';
+
+    /**
      * An event in a live room, in the form of an event
      */
     case Rooms = 'rooms';
