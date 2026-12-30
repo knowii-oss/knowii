@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, router } from '@inertiajs/react';
 import type { Author, ChatMessage, Community, Conversation, NavigationSpaceGroup } from '@knowii/common';
-import { COMMUNITY_URL, CONVERSATION_URL, MESSAGES_URL, useSocket, useSocketReconnected, useTypedPage } from '@knowii/common';
+import {
+  COMMUNITY_URL,
+  CONVERSATION_URL,
+  conversationTitle,
+  MESSAGES_URL,
+  useSocket,
+  useSocketReconnected,
+  useTypedPage,
+} from '@knowii/common';
 import { FaArrowLeft, FaEnvelope, FaPenToSquare } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
@@ -142,9 +150,12 @@ export default function MessagesPage(props: Props) {
       : { label: 'Messages', icon: <FaEnvelope aria-hidden="true" /> },
   ];
 
+  // Two tabs with two conversations: each one says who is in it (#1580)
+  const people = conversation && `${conversationTitle(conversation, currentUserCuid)} - `;
+
   return (
     <AppLayout
-      browserPageTitle={`Messages - ${community.name}`}
+      browserPageTitle={`${people ?? ''}Messages - ${community.name}`}
       breadcrumbItems={breadcrumbItems}
       breadcrumbHome={breadcrumbHome()}
       titleInContent

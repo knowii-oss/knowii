@@ -34,7 +34,7 @@ export default function VerifyEmailPage(props: Props) {
 
   return (
     <>
-      <Head title="Email Verification" />
+      <Head title="Email verification" />
       <AuthenticationCard title="Email verification">
         <div className="mb-4 text-sm text-muted">
           Verify your email address to continue: open the link in the email that we sent you. If you do not find the email, check your spam

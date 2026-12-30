@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { buildFooterLinkGroups } from '@knowii/common';
-import { textsOf } from '@/test-utils/source-texts';
+import { attributesOf, textsOf } from '@/test-utils/source-texts';
 import { PAGE_NAMES } from './page-names';
 import type { PageName } from './page-names';
 
@@ -89,5 +89,136 @@ describe('the name of a page (#1580)', () => {
 
     expect(again).toEqual([]);
     expect([...used].sort()).toEqual(Object.keys(OTHER_THINGS).sort());
+  });
+});
+
+/**
+ * The title of the tab of each page: what the code says, then what a person reads. A new page gets a row in its part, with words that
+ * no other page has: a person with ten tabs finds the right one by its title
+ */
+const OF_THE_SITE: Record<string, Record<string, string>> = {
+  Welcome: { HOME_TITLE: 'the name of the site alone' },
+  Error: { 'texts.title': '[what failed]' },
+  Contact: { 'PAGE_NAMES.contact': PAGE_NAMES.contact },
+  Help: { 'PAGE_NAMES.help': PAGE_NAMES.help },
+  'Legal/Show': { title: '[legal text]' },
+  'Auth/ConfirmPassword': { 'Confirm password': 'Confirm password' },
+  'Auth/FinishSignUp': { 'Finish your sign-up': 'Finish your sign-up' },
+  'Auth/ForgotPassword': { 'Forgot password': 'Forgot password' },
+  'Auth/Login': { 'Log in': 'Log in' },
+  'Auth/MagicLink': { 'Confirm it is you': 'Confirm it is you', title: 'Sign in with a link' },
+  'Auth/Register': { Register: 'Register' },
+  'Auth/ResetPassword': { 'Reset password': 'Reset password' },
+  'Auth/TwoFactorChallenge': { 'Two-factor authentication': 'Two-factor authentication' },
+  'Auth/VerifyEmail': { 'Email verification': 'Email verification' },
+  'Mail/Stop': { title: '[the emails that stop]' },
+  // The pages of a person who does not get in: the title does not say more than the page
+  'Communities/NoAccess': { NO_ACCESS_TITLE: '[no access]', title: '[a program of a community, before the join]' },
+  'InviteLinks/Show': { 'INVITE_LINK_WORDS.unusableTitle': '[the link does not work]', title: '[the invitation of a community]' },
+  // The pages of a person
+  Dashboard: { 'PAGE_NAMES.home': PAGE_NAMES.home },
+  'Profile/Show': { 'PAGE_NAMES.account': PAGE_NAMES.account },
+  'Profile/Notifications': { 'PAGE_NAMES.notificationSettings': PAGE_NAMES.notificationSettings },
+  'Notifications/Index': { 'PAGE_NAMES.notifications': PAGE_NAMES.notifications },
+  'API/Index': { 'PAGE_NAMES.apiTokens': PAGE_NAMES.apiTokens },
+  'Events/Index': { 'PAGE_NAMES.events': PAGE_NAMES.events },
+  'Programs/Mine': { 'PAGE_NAMES.programs': PAGE_NAMES.programs },
+  'Reports/Index': { 'PAGE_NAMES.reports': PAGE_NAMES.reports },
+};
+const OF_A_COMMUNITY: Record<string, Record<string, string>> = {
+  'Communities/Show': { 'props.community.name': '[community]' },
+  // The same address, for a person who is not a member
+  'Communities/Public': { 'community.name': '[community]' },
+  'Communities/About': { '${community.name} - About': '[community] - About' },
+  'Communities/Settings': { '${props.community.name} - Settings': '[community] - Settings' },
+  'Communities/Plan': { '${community.name} - ${PLAN_WORDS.title}': '[community] - Plan' },
+  'Communities/Storage': { '${community.name} - ${STORAGE_WORDS.title}': '[community] - Storage' },
+  'Communities/InvitationImports/Index': { '${community.name} - ${INVITATION_WORDS.importTitle}': '[community] - Invite from a file' },
+  'Communities/InvitationImports/Show': {
+    '${community.name} - ${INVITATION_WORDS.importTitle}, ${date(invitationImport.created_at)}': '[community] - Invite from a file, [date]',
+  },
+  'Members/Index': { '${MEMBER_DIRECTORY_WORDS.title} - ${community.name}': 'Members - [community]' },
+  'Members/Show': { '${member.name} - ${community.name}': '[member] - [community]' },
+  'Messages/Index': { "${people ?? ''}Messages - ${community.name}": '[people] - Messages - [community]' },
+  'Moderation/Index': { '${MODERATION_WORDS.queueTitle} - ${community.name}': 'Reports - [community]' },
+  'Moderation/Show': { '${title} - ${community.name}': '[report or decision, author] - [community]' },
+  'LessonComments/Index': { '${WORDS.title} - ${community.name}': 'Lesson comments - [community]' },
+  'Programs/Index': { '${PROGRAM_WORDS.title} - ${community.name}': 'Programs - [community]' },
+  'Programs/Show': { '${program.title} - ${community.name}': '[program] - [community]' },
+  'Programs/Edit': { '${title} - ${community.name}': 'New program, or Edit: [program] - [community]' },
+};
+const OF_A_SPACE: Record<string, Record<string, string>> = {
+  'Spaces/Show': { '${space.name} - ${community.name}': '[space] - [community]' },
+  // The same address, while the space is locked for the reader
+  'Spaces/Locked': { '${space.name} - ${community.name}': '[space] - [community]' },
+  'Spaces/LockScreenEditor': { 'Lock screen - ${space.name} - ${community.name}': 'Lock screen - [space] - [community]' },
+  'Posts/Show': { '${postTitle} - ${space.name} - ${community.name}': '[post] - [space] - [community]' },
+  'Resources/Show': { '${name} - ${space.name} - ${community.name}': '[resource] - [space] - [community]' },
+  'SpacePages/Show': { '${page.title} - ${space.name} - ${community.name}': '[page or lesson] - [space] - [community]' },
+  // The same address, for a member who does not read the space
+  'SpacePages/Preview': { '${page.title} - ${space.name} - ${community.name}': '[page or lesson] - [space] - [community]' },
+  'Events/Show': { '${event.title} - ${space.name} - ${community.name}': '[event] - [space] - [community]' },
+  'Events/Form': {
+    '${event ? `${title}: ${event.title}` : title} - ${space.name} - ${community.name}':
+      'New event, or Edit the event: [event] - [space] - [community]',
+  },
+};
+// Two answers of one address share its title
+const ONE_ADDRESS = ['Communities/Public and Communities/Show', 'SpacePages/Preview and SpacePages/Show', 'Spaces/Locked and Spaces/Show'];
+
+const TITLES = { ...OF_THE_SITE, ...OF_A_COMMUNITY, ...OF_A_SPACE };
+const pageFiles = FILES.filter((file) => file.startsWith('Pages/') && file.endsWith('.tsx') && !file.includes('/Partials/'));
+const nameOf = (file: string) => file.replace(/^Pages\/|\.tsx$/g, '');
+const tabTitlesOf = (source: string) =>
+  attributesOf(source, (tag, name) => name === 'browserPageTitle' || (name === 'title' && (tag === 'Head' || tag === 'SiteLayout')));
+
+describe('the title of a tab (#1580)', () => {
+  it('is in the table for each page', () => {
+    const said = pageFiles.map((file) => [nameOf(file), [...new Set(tabTitlesOf(read(file)))].sort()]);
+
+    expect(Object.fromEntries(said)).toEqual(
+      Object.fromEntries(Object.entries(TITLES).map(([page, titles]) => [page, Object.keys(titles).sort()])),
+    );
+  });
+
+  it('is the one of no other page', () => {
+    const pagesOf = new Map<string, string[]>();
+    Object.entries(TITLES).forEach(([page, titles]) =>
+      Object.values(titles).forEach((title) => pagesOf.set(title, [...(pagesOf.get(title) ?? []), page].sort())),
+    );
+
+    const shared = [...pagesOf.values()].filter((pages) => pages.length > 1).map((pages) => pages.join(' and '));
+    expect(shared.sort()).toEqual(ONE_ADDRESS);
+  });
+
+  it('names the community on each page of a community, and the space too on each page of a space', () => {
+    const without = (part: Record<string, Record<string, string>>, name: string) =>
+      Object.entries(part).flatMap(([page, titles]) =>
+        Object.keys(titles)
+          .filter((title) => !title.includes(name))
+          .map((title) => `${page}: ${title}`),
+      );
+
+    expect(without({ ...OF_A_COMMUNITY, ...OF_A_SPACE }, 'community.name')).toEqual([]);
+    expect(without(OF_A_SPACE, 'space.name')).toEqual([]);
+  });
+
+  it('is in the right part of the table: the frame of a community and the open space in it say where a page belongs', () => {
+    const withFrame = pageFiles.filter((file) => read(file).includes('<CommunityShell')).map(nameOf);
+    const withSpace = pageFiles.filter((file) => /activeSpaceCuid=\{space\./.test(read(file))).map(nameOf);
+
+    expect(withFrame.filter((page) => page in OF_THE_SITE)).toEqual([]);
+    expect(withSpace.filter((page) => !(page in OF_A_SPACE))).toEqual([]);
+  });
+
+  it('is the title of the card on a page of the sign-in', () => {
+    const cards = pageFiles.filter((file) => read(file).includes('<AuthenticationCard '));
+
+    expect(cards.length).toBeGreaterThan(8);
+    cards.forEach((file) => {
+      const source = read(file);
+      const onCard = attributesOf(source, (tag, name) => tag === 'AuthenticationCard' && name === 'title');
+      expect([file, tabTitlesOf(source)]).toEqual([file, onCard]);
+    });
   });
 });

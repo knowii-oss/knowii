@@ -282,7 +282,7 @@ export default function PostPage(props: Props) {
 
   return (
     <AppLayout
-      browserPageTitle={`${postTitle} - ${space.name}`}
+      browserPageTitle={`${postTitle} - ${space.name} - ${community.name}`}
       breadcrumbItems={breadcrumbItems}
       breadcrumbHome={breadcrumbHome()}
       titleInContent

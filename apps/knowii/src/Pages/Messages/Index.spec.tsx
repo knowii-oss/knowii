@@ -26,8 +26,18 @@ vi.mock('@knowii/common', async (importOriginal) => ({
 }));
 
 vi.mock('@/Layouts/AppLayout', () => ({
-  default: ({ children, fillsScreen }: { children: React.ReactNode; fillsScreen?: boolean }) => (
-    <main data-fills-screen={fillsScreen}>{children}</main>
+  default: ({
+    children,
+    fillsScreen,
+    browserPageTitle,
+  }: {
+    children: React.ReactNode;
+    fillsScreen?: boolean;
+    browserPageTitle: string;
+  }) => (
+    <main data-fills-screen={fillsScreen} data-tab={browserPageTitle}>
+      {children}
+    </main>
   ),
 }));
 
@@ -90,6 +100,20 @@ function pageWith(
 }
 
 const renderPage = (...props: Parameters<typeof pageWith>) => render(pageWith(...props));
+
+describe('the tab of the Messages page (#1580)', () => {
+  it('says who is in the open conversation, so that two tabs with two conversations differ', () => {
+    renderPage(null, true, withQuinn);
+
+    expect(screen.getByRole('main')).toHaveAttribute('data-tab', 'Quinn Hidden - Messages - Tests');
+  });
+
+  it('says only "Messages" and the community on the list', () => {
+    renderPage(null, true, null, [withQuinn]);
+
+    expect(screen.getByRole('main')).toHaveAttribute('data-tab', 'Messages - Tests');
+  });
+});
 
 describe('the Messages page, "Send a message" from a member page (#1466)', () => {
   it('opens the dialog with the recipient of the server, and does not search the member list', async () => {

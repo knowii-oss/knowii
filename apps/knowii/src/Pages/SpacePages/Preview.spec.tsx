@@ -148,7 +148,7 @@ describe('The page of a free lesson', () => {
     expect(screen.getByText(/This is a free lesson of/).textContent).toContain('Writing course');
     expect(screen.getByRole('link', { name: 'How to get access' }).getAttribute('href')).toBe('/spaces.show/writers/writing');
     expect(shell.active).toBe('s1');
-    expect(shell.title).toBe('What a text is for - Writers Club');
+    expect(shell.title).toBe('What a text is for - Writing course - Writers Club');
     expect(render(shell.breadcrumb[1]?.icon).container.textContent).toBe('✍️');
     expect((await axe.run(container, { rules: { region: { enabled: false } } })).violations).toEqual([]);
   });
