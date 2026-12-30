@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Communities\TransferCommunityOwnership;
 use App\ApiRoutes;
 use App\Contracts\Communities\TransfersCommunityOwnership;
 use App\Contracts\CommunityMembers\AcceptsCommunityInvitations;
@@ -13,7 +14,9 @@ use App\Enums\KnowiiPlanGate;
 use App\Events\CommunityMembers\CommunityMembersChanged;
 use App\Exceptions\PlanRefusalException;
 use App\Http\Controllers\Inertia\CommunityInvitationController;
+use App\Jobs\EndLiveConnections;
 use App\Mail\CommunityInvitation as CommunityInvitationMail;
+use App\Mail\CommunityOwnershipTransferred;
 use App\Models\AccessGroup;
 use App\Models\Community;
 use App\Models\CommunityInvitation;
@@ -26,6 +29,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
 
@@ -133,6 +137,84 @@ function teamRows(InvitationImport $import): array
 
 const TEAM_FULL = 'All 2 places for admins and moderators are in use. Everybody keeps the role. For more, you need a larger plan.';
 const TEAM_FULL_WITHOUT_A_PLAN = 'This community cannot have more admins and moderators at the moment. Ask the owner or an admin.';
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A transfer of the community
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * The owner gives the community to this person
+ *
+ * @param  array<string, mixed>  $more
+ */
+function teamTransfer(User $to, array $more = []): TestResponse
+{
+    return teamCall('POST', ApiRoutes::COMMUNITY_OWNERSHIP, test()->c['owner'], ['member' => $to->cuid, 'password' => 'password', ...$more]);
+}
+
+test('after a transfer the owner before is an admin when the team has a place for them, else a member who agreed to it', function (string $to, int $most, string $becomes) {
+    teamOfThePlans($most);
+    [$owner, $newOwner] = [$this->c['owner'], $this->c[$to]];
+    $before = teamSize();
+    Queue::fake([EndLiveConnections::class]);
+    Event::fake([CommunityMembersChanged::class]);
+
+    if ($becomes === 'member') {
+        foreach ([[], ['accept_member_role' => false]] as $more) {
+            teamTransfer($newOwner, $more)->assertStatus(400)->assertJsonPath('errors.accept_member_role.0', TransferCommunityOwnership::BECOMES_A_MEMBER);
+        }
+        expect($this->community->fresh()->owner_id)->toBe($owner->id)->and(teamRoleOf($newOwner))->toBe($to)->and(teamSize())->toBe($before);
+        Mail::assertNothingQueued();
+        Event::assertNotDispatched(CommunityMembersChanged::class);
+        Queue::assertNothingPushed();
+    }
+    // To agree changes nothing when there is a place
+    teamTransfer($newOwner, ['accept_member_role' => true])->assertOk()->assertJsonPath('data.member_count', 4);
+
+    expect($this->community->fresh()->owner_id)->toBe($newOwner->id)->and(teamRoleOf($newOwner))->toBeNull()->and(teamRoleOf($owner))->toBe($becomes)
+        ->and(teamSize())->toBe($before + ($to === 'member' && $becomes === 'admin' ? 1 : 0));
+    Mail::assertQueued(CommunityOwnershipTransferred::class, fn (CommunityOwnershipTransferred $mail): bool => $mail->hasTo($newOwner->email) && $mail->formerOwnerRole->value === $becomes);
+    // An admin reads every space, as the owner before. A member does not
+    Queue::assertPushed(EndLiveConnections::class, $becomes === 'member' ? 1 : 0);
+})->with([
+    'a member, with a free place' => ['member', 3, 'admin'],
+    'a member, and the team is full' => ['member', 2, 'member'],
+    'a member, and the team is over its number' => ['member', 1, 'member'],
+    'a member, and the plan has no place in the team' => ['member', 0, 'member'],
+    // They leave their place to the owner before
+    'an admin, and the team is full' => ['admin', 2, 'admin'],
+    'a moderator, and the team is full' => ['moderator', 2, 'admin'],
+    'an admin, and the team is over its number' => ['admin', 1, 'admin'],
+    'a moderator, and the plan has no place in the team' => ['moderator', 0, 'admin'],
+]);
+
+test('a community without a number for the team always has a place for the owner before', function (?string $plan) {
+    $plan === null ? config()->set('plans', null) : DB::table('communities')->update(['plan_key' => $plan]);
+
+    teamTransfer($this->c['member'])->assertOk();
+    expect(teamRoleOf($this->c['owner']))->toBe('admin');
+})->with(['a plan without a number' => 'forest', 'no plans' => null]);
+
+test('the owner who becomes a member reads the community as a member, and the new owner can give the role back when there is a place', function () {
+    $owner = $this->c['owner'];
+    $answer = teamTransfer($this->c['member'], ['accept_member_role' => true])->assertOk()->json('data');
+    expect($answer)->toHaveKey('is_member', true)->and(array_key_exists('open_moderation_cases', $answer))->toBeFalse();
+    teamCall('PATCH', ApiRoutes::COMMUNITY_JOIN_POLICY, $owner, ['join_policy' => 'open'])->assertForbidden();
+    teamCall('DELETE', ApiRoutes::COMMUNITY_MEMBER, $owner, member: $this->c['moderator'])->assertForbidden();
+
+    $this->c['owner'] = $this->c['member'];
+    teamRole('owner', $owner, 'admin')->assertForbidden()->assertJsonPath('message', TEAM_FULL);
+    teamRole('owner', $this->c['moderator'], 'member')->assertOk();
+    teamRole('owner', $owner, 'admin')->assertOk();
+});
+
+test('a transfer that waits for the last place asks before the second factor, so a recovery code stays', function () {
+    $this->c['owner']->forceFill(['two_factor_secret' => encrypt('JBSWY3DPEHPK3PXP'), 'two_factor_recovery_codes' => encrypt(json_encode(['recovery-one'])), 'two_factor_confirmed_at' => now()])->save();
+
+    teamTransfer($this->c['member'], ['code' => 'recovery-one'])->assertStatus(400)->assertJsonStructure(['errors' => ['accept_member_role']]);
+    expect($this->c['owner']->fresh()->recoveryCodes())->toContain('recovery-one');
+    teamTransfer($this->c['member'], ['code' => 'recovery-one', 'accept_member_role' => true])->assertOk();
+});
 
 // ---------------------------------------------------------------------------------------------------------------------
 // A role

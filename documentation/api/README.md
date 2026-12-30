@@ -357,8 +357,10 @@ The two routes of a join ask for a free place among the members: `POST .../membe
 
 The team is the admins and the moderators, without the owner. These routes ask for a free place in it, and the refusal also has the words in `errors.role`:
 
-- `PATCH .../members/{member}`, when a member becomes an admin or a moderator. An admin who becomes a moderator, or the other way round, never asks, and neither does a transfer;
+- `PATCH .../members/{member}`, when a member becomes an admin or a moderator. An admin who becomes a moderator, or the other way round, never asks;
 - `POST .../invitations` with the role `admin` or `moderator`, also for an address that has an invitation. An invitation that waits takes no place.
+
+A transfer (`POST .../ownership`) is never refused for the team. The owner before becomes an admin: always when the new owner was an admin or a moderator, who leaves a place, and else when the team has a free place. Without one, they become a member, and the request needs `accept_member_role: true`. Without this field the answer is 400, with the words in `errors.accept_member_role`, and nothing changes.
 
 A person who accepts an invitation with a role when the team is full joins as a member. In a file of invitations, the first rows with a role take the free places. The others are refused with `team_full` at the upload, and again at the confirm. Nobody loses a role when a number gets smaller.
 

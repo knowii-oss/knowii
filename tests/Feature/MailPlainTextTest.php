@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiModerationContentAction;
 use App\Enums\KnowiiNotificationEmailGroup;
@@ -124,7 +125,7 @@ function mailPlainTextCase(string $class): array
             $community = Community::factory()->create(['owner_id' => $newOwner->id, 'name' => MAIL_PLAIN_TEXT_TYPED, 'visibility' => KnowiiCommunityVisibility::Private]);
 
             return [
-                'send' => $to(new CommunityOwnershipTransferred($community, $former)),
+                'send' => $to(new CommunityOwnershipTransferred($community, $former, KnowiiCommunityMemberRole::Admin)),
                 'values' => 2,
                 'subject' => 'You are now the owner of '.MAIL_PLAIN_TEXT_PRINTED.' on Knowii',
                 'anchors' => [['Open the settings of the community', 'https://knowii.test/community/'.$community->slug.'/settings', true]],
@@ -509,7 +510,7 @@ test('a value in an attribute of a mail keeps its quotes inside the attribute', 
         ->and(substr_count((string) $markdown->renderText($view, $data), MAIL_PLAIN_TEXT_QUOTED_ADDRESS))->toBe($links);
 })->with([
     'the invitation' => ['emails.community-invitation', ['communityName' => 'Notes', 'inviterName' => 'Ada', 'isFull' => true, 'acceptUrl' => 'QUOTED', 'expiresAt' => CarbonImmutable::parse('2026-12-01'), 'operator' => 'Example Ltd', 'deletedAfter' => '30 days', 'privacyPolicyUrl' => null], 1],
-    'the new owner' => ['emails.community-ownership-transferred', ['communityName' => 'Notes', 'formerOwnerName' => 'Ada', 'settingsUrl' => 'QUOTED'], 1],
+    'the new owner' => ['emails.community-ownership-transferred', ['communityName' => 'Notes', 'formerOwnerName' => 'Ada', 'isFormerOwnerAdmin' => true, 'settingsUrl' => 'QUOTED'], 1],
     'the new address to confirm' => ['emails.confirm-new-email-address', ['url' => 'QUOTED', 'minutes' => 60], 1],
     'the end of the sign-up' => ['emails.finish-sign-up', ['url' => 'QUOTED', 'minutes' => 60], 1],
     'the sign-in link' => ['emails.magic-link', ['url' => 'QUOTED', 'minutes' => 15], 1],
