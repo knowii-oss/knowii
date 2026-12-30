@@ -75,7 +75,13 @@ const isOfThisSite = (address: string) => !/^(https?|mailto):/.test(address);
 const titles = () => screen.getAllByRole('heading', { level: 2 }).map((title) => title.textContent);
 
 beforeEach(() => {
-  page.props = { jetstream: { hasEmailVerification: true }, instance: INSTANCE, legalPages: LEGAL_PAGE_SLUGS };
+  // With everything that an instance and an account can have: a link behind a flag is in the list too
+  page.props = {
+    jetstream: { hasEmailVerification: true, hasApiFeatures: true, hasAccountDeletionFeatures: true, canUpdatePassword: true },
+    hasPrograms: true,
+    instance: INSTANCE,
+    legalPages: LEGAL_PAGE_SLUGS,
+  };
 });
 
 describe('the page Help (#1580)', () => {

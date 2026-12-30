@@ -140,6 +140,8 @@ describe('CommunityAboutPage', () => {
       screen.getByText('Not shown in a list of communities. Each space says who can read it, and "Who can join" says how people join.'),
     ).toBeInTheDocument();
     const teamList = screen.getByRole('list', { name: 'Team' });
+    // The page Help opens this part (`tests/Fixtures/help-links.json`)
+    expect(document.getElementById('team-title')).toHaveTextContent('Team');
     // The page Help leads to this part (#1580)
     expect(document.getElementById(TEAM_SECTION_ID)).toHaveTextContent('Team');
     expect(within(teamList).getByRole('link', { name: 'Olivia' })).toHaveAttribute('href', '/members.show/tests/olivia');

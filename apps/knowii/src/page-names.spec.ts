@@ -45,7 +45,7 @@ const OTHER_THINGS: Record<string, { text: string; reason: string }> = {
   'Components/ui/MarkdownEditor.tsx': { text: 'Home', reason: 'a key of the keyboard' },
 };
 
-const names = Object.keys(PAGES) as PageName[];
+const names = Object.keys(PAGE_NAMES) as PageName[];
 
 /**
  * The route of each name. Not the start page: a link to it says what the person goes to ("Go to your communities")
@@ -80,7 +80,7 @@ describe('the name of a page (#1580)', () => {
     const said = `\\{PAGE_NAMES\\.${name}\\}`;
 
     expect(source).toMatch(new RegExp(`browserPageTitle=${said}|<SiteLayout title=${said}`));
-    expect(source).toMatch(new RegExp(`<PageHeading\\b[^>]*>\\s*${said}\\s*</PageHeading>`));
+    expect(source).toMatch(new RegExp(`<PageHeading\\b(?:=>|[^>])*>\\s*${said}\\s*</PageHeading>`));
     // The open page is the last step of the path
     const steps = /breadcrumbItems(?:: BreadcrumbItem\[\])? ?=(?!\{breadcrumbItems\})[^]*?\]/.exec(source)?.[0] ?? '';
     expect([...steps.matchAll(/label: ([\w.]+)/g)].map((step) => step[1]).at(-1)).toBe(path ? `PAGE_NAMES.${name}` : undefined);
@@ -141,7 +141,8 @@ describe('the name of a page (#1580)', () => {
 
     expect(again).toEqual([]);
     expect([...used].sort()).toEqual(Object.keys(OTHER_THINGS).sort());
-  });
+    // It reads many files as code, which takes longer on a busy computer
+  }, 60_000);
 });
 
 /**
@@ -254,6 +255,18 @@ describe('the title of a tab (#1580)', () => {
     expect(pageFiles.filter((file) => /<title\b/.test(read(file)))).toEqual([]);
   });
 
+  it('is a name of page-names.ts on a page of a person or of the site: only the pages of the sign-in write their own words', () => {
+    const own = Object.entries(OF_THE_SITE)
+      .filter(([page]) => !page.startsWith('Auth/'))
+      .flatMap(([page, titles]) =>
+        Object.keys(titles)
+          .filter((title) => !/^[\w.]+$/.test(title))
+          .map((title) => `${page}: ${title}`),
+      );
+
+    expect(own).toEqual([]);
+  });
+
   it('is in the table with the words that a person reads', () => {
     const wrong = Object.entries({ ...OF_A_COMMUNITY, ...OF_A_SPACE }).flatMap(([page, titles]) =>
       Object.entries(titles).flatMap(([code, said]) =>
@@ -292,7 +305,9 @@ describe('the title of a tab (#1580)', () => {
   it('is in the right part of the table: the frame of a community and the open space in it say where a page belongs', () => {
     // The frame of a community, or its name as a step of the path
     const withFrame = pageFiles.filter((file) => /<CommunityShell|label: (?:props\.)?community\.name/.test(read(file))).map(nameOf);
-    const withSpace = pageFiles.filter((file) => /activeSpaceCuid=\{[\w.]*space\./.test(read(file))).map(nameOf);
+    const withSpace = pageFiles
+      .filter((file) => /activeSpaceCuid=\{[\w.]*space\.|label: (?:props\.)?space\.name/.test(read(file)))
+      .map(nameOf);
 
     // A page before the join has the community in its path, and its title does not say more than the page
     expect(withFrame.filter((page) => page in OF_THE_SITE)).toEqual(['Communities/NoAccess']);

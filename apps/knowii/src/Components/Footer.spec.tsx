@@ -28,7 +28,7 @@ function instanceValues(values: Partial<InstancePageProp> = {}): InstancePagePro
 
 vi.mock('@inertiajs/react', () => ({
   Link: ({ children, href, ...props }: { children: React.ReactNode; href: string }) => (
-    <a href={href} {...props}>
+    <a href={href} data-visit {...props}>
       {children}
     </a>
   ),
@@ -48,6 +48,16 @@ describe('Footer', () => {
     // An instance with every legal text, unless a test says otherwise
     pageProps.legalPages = [...LEGAL_PAGE_SLUGS];
     pageProps.auth.user = null;
+  });
+
+  it('opens a page of the application without a full load, and any other address as a plain link (#1580)', () => {
+    pageProps.instance = instanceValues({ footerLinks: [{ label: 'Status', href: 'https://status.example.org' }] });
+    render(<Footer variant="compact" />);
+
+    const links = screen.getAllByRole('link').map((link) => [link.getAttribute('href') ?? '', link.hasAttribute('data-visit')] as const);
+    expect(links).toContainEqual(['/help.show', true]);
+    expect(links).toContainEqual(['https://status.example.org', false]);
+    expect(links.filter(([address, visits]) => address.startsWith('/') !== visits)).toEqual([]);
   });
 
   it('shows one navigation landmark per link column (#938)', () => {
