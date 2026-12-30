@@ -131,10 +131,17 @@ test('the terms of service name DeveloPassion SRL, Belgian law and the public co
 
 test('the terms of service name the address of the application (#1773)', function () {
     $this->get('/terms-of-service')->assertInertia(fn ($page) => $page
-        ->where('updated', '2026-12-20')
+        ->where('updated', '2026-12-30')
         ->where('html', fn (string $html) => str_contains($html, 'These terms apply when you use Knowii on app.knowii.net: the website, the platform and the API.')
             && str_contains($html, 'These terms apply to the app.knowii.net instance only.'))
     );
+});
+
+test('the terms of service tell about the free plan, the larger ones and a community that is open (#1910)', function () {
+    $this->get('/terms-of-service')->assertInertia(fn ($page) => $page->where('html', fn (string $html) => array_all([
+        'The owner of a community decides who can join it, which spaces it has, who moderates, and its own rules, within the plan of the community. On some plans, a community is open: everybody with an account can join it, as long as there is a place.',
+        'Knowii has a free plan with no end date. It has limits, for example a number of members and of files. Larger plans have a price. We show the price and the conditions before you choose one. Nothing is charged without your explicit agreement.',
+    ], static fn (string $text): bool => str_contains($html, $text)) && ! str_contains($html, 'free for now')));
 });
 
 test('every legal page shows the same public contact address (#1309)', function (string $url) {

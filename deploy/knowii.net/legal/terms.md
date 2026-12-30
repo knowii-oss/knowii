@@ -1,6 +1,6 @@
 ---
 title: Terms of service
-updated: 2026-12-20
+updated: 2026-12-30
 draft: false
 ---
 
@@ -27,7 +27,7 @@ These documents are part of the terms:
 
 ## 3. Communities
 
-1. The owner of a community decides who can join it, which spaces it has, who moderates, and its own rules. The owner is responsible for the community and for the use of its members' data (see the data processing agreement).
+1. The owner of a community decides who can join it, which spaces it has, who moderates, and its own rules, within the plan of the community. On some plans, a community is open: everybody with an account can join it, as long as there is a place. The owner is responsible for the community and for the use of its members' data (see the data processing agreement).
 2. Owners, administrators and moderators can delete content and remove members in their community, within the rights of their role.
 3. Each member must respect the rules of the community and the content policy.
 
@@ -47,7 +47,7 @@ These documents are part of the terms:
 
 ## 6. Price
 
-Knowii is free for now. If paid plans come later, we will show the price and the conditions before you choose one. Nothing is charged without your explicit agreement.
+Knowii has a free plan with no end date. It has limits, for example a number of members and of files. Larger plans have a price. We show the price and the conditions before you choose one. Nothing is charged without your explicit agreement.
 
 ## 7. Availability and changes
 
