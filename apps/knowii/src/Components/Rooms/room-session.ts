@@ -98,6 +98,8 @@ const FULL_AGAIN_MS = 30 * SECOND;
 const PLACE_MS = 3 * MINUTE;
 const NOTICE_MS = 8 * SECOND;
 const TURNED_OFF: Record<RoomDeviceKind, string> = { microphone: ROOM_WORDS.microphoneTurnedOff, camera: ROOM_WORDS.cameraTurnedOff };
+// The moment at which the team turned the microphone of this person off, in the last minute
+const muteOf = (room: EventRoom | null): number | null => room?.turned_off.find(({ what }) => what === 'microphone')?.at.getTime() ?? null;
 const CROWD = 8;
 // A place that opens nothing yet, and a 409, get better in a second or two
 const TRIES = 4;
@@ -222,6 +224,8 @@ export class RoomSession extends Watched<RoomSessionState> {
   // The page did not say yet that the microphone is on again
   #isQuiet = false;
   #hasLostScreen = false;
+  // The last mute by the team that the page had read when this person turned the microphone on: they know that one, and no later one
+  #knownMute: number | null = null;
 
   // What this person sends, or what is on its way. Undefined: nobody knows if it went out
   #sent: Record<RoomDeviceKind, MediaStreamTrack | null | undefined> = { microphone: null, camera: null };
@@ -581,10 +585,10 @@ export class RoomSession extends Watched<RoomSessionState> {
       return false;
     }
     const { microphone } = this.devices.getState();
-    if ((microphone.on || microphone.asking) && (room === null || room.turned_off.includes('microphone'))) {
+    if ((microphone.on || microphone.asking) && (room === null || !this.#knowsMute(room))) {
       this.devices.turnOff('microphone', { keepsOpen: true, isChoice: false });
     }
-    if (room === null || room.turned_off.includes('screen')) {
+    if (room === null || room.turned_off.some(({ what }) => what === 'screen')) {
       this.#dropScreen();
     }
     this.#return.isBack();
@@ -603,6 +607,11 @@ export class RoomSession extends Watched<RoomSessionState> {
     this.#noticeLater();
     void this.#speaksAgain(connection, words);
     return true;
+  }
+
+  #knowsMute(room: EventRoom): boolean {
+    const mute = muteOf(room);
+    return mute === null || mute === this.#knownMute;
   }
 
   async #speaksAgain(connection: RoomConnection, words: string): Promise<void> {
@@ -741,6 +750,9 @@ export class RoomSession extends Watched<RoomSessionState> {
       if (this.#sent[kind] === track || (kind === 'microphone' && track !== null && this.#isQuiet)) {
         return;
       }
+      if (kind === 'microphone' && track !== null && !this.#sent.microphone) {
+        this.#knownMute = muteOf(this.getState().room);
+      }
       this.#sent[kind] = track;
       this.#arrived[kind] = false;
       // In the order of the presses: a quick "on, off" never ends as "on". A microphone needs no right of our server, so it does not wait
@@ -851,6 +863,8 @@ export class RoomSession extends Watched<RoomSessionState> {
           if (this.#arrived[kind]) {
             this.devices.turnOff(kind, { keepsOpen: true, isChoice: false });
             this.say(TURNED_OFF[kind]);
+            // The moment of it, before the person turns it on again
+            void this.look();
           }
         }, STAYS_AWAY_MS);
       }

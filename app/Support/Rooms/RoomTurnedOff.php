@@ -8,7 +8,8 @@ use Illuminate\Support\Facades\Cache;
 
 /**
  * What a person of the team turned off for somebody in the last minute (#1934). A connection that broke off at that moment did not hear
- * it: the page reads it here before a microphone or a shared screen goes on again by itself. In the cache only, and for that person only
+ * it: the page reads it here before a microphone or a shared screen goes on again by itself. With the moment of it, so that the page
+ * knows the one after which the person turned it on again. In the cache only, and for that person only
  */
 final class RoomTurnedOff
 {
@@ -21,7 +22,7 @@ final class RoomTurnedOff
 
     public static function note(RoomSession $session, string $cuid, KnowiiMediaSource $what): void
     {
-        Cache::put(self::key($session, $cuid, $what), true, self::SECONDS);
+        Cache::put(self::key($session, $cuid, $what), now()->toJSON(), self::SECONDS);
     }
 
     /**
@@ -33,16 +34,19 @@ final class RoomTurnedOff
     }
 
     /**
-     * @return list<'microphone'|'screen'>
+     * @return list<array{what: 'microphone'|'screen', at: string}>
      */
     public static function of(RoomSession $session, string $cuid): array
     {
-        $isNoted = static fn (KnowiiMediaSource $what): bool => Cache::has(self::key($session, $cuid, $what));
+        $noted = [];
+        foreach (self::WHAT as $what) {
+            $at = Cache::get(self::key($session, $cuid, $what));
+            if (is_string($at)) {
+                $noted[] = ['what' => $what === KnowiiMediaSource::Screen ? 'screen' : 'microphone', 'at' => $at];
+            }
+        }
 
-        return array_map(
-            static fn (KnowiiMediaSource $what): string => $what === KnowiiMediaSource::Screen ? 'screen' : 'microphone',
-            array_values(array_filter(self::WHAT, $isNoted)),
-        );
+        return $noted;
     }
 
     private static function key(RoomSession $session, string $cuid, KnowiiMediaSource $what): string

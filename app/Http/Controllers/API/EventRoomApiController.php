@@ -50,8 +50,9 @@ class EventRoomApiController extends Controller
      * answer. `can_join`, `can_run` and `can_moderate` are about you. When you can moderate, each person has `can_remove`: whether you
      * can remove them from the session.
      *
-     * `turned_off` says what somebody of the team turned off for you in the last minute, `microphone` or `screen`: after a lost
-     * connection, leave it off until you turn it on. `access_ends_at` is when you cannot read the space any more, and null while one
+     * `turned_off` says what somebody of the team turned off for you in the last minute: `what`, `microphone` or `screen`,
+     * and `at`, the moment of the last time. After a lost connection, leave it off, unless you turned it on again after you read
+     * this moment. `access_ends_at` is when you cannot read the space any more, and null while one
      * of your ways to it has no end.
      *
      * `closes_at` and `closes_because` say when the open room closes by itself: `booked`, from 15 minutes before the rooms of the
