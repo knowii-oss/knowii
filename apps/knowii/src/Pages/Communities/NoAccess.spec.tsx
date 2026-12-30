@@ -1,12 +1,13 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import axe from 'axe-core';
 import type { Community } from '@knowii/common';
 import { AppDataProvider, isolate, knowiiApiClient } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
 import NoAccessPage from './NoAccess';
 
-const layout = vi.hoisted(() => ({ title: '', breadcrumb: [] as Array<{ label: string; href?: string }> }));
+const layout = vi.hoisted(() => ({ title: '', breadcrumb: [] as Array<{ label: string; href?: string }>, home: {} as unknown }));
 const router = vi.hoisted(() => ({ visit: vi.fn(), reload: vi.fn() }));
 
 vi.mock('@inertiajs/react', () => ({
@@ -30,14 +31,25 @@ vi.mock('@/Layouts/AppLayout', () => ({
     children,
     browserPageTitle,
     breadcrumbItems,
+    breadcrumbHome,
+    titleInContent = false,
   }: {
     children: React.ReactNode;
     browserPageTitle: string;
     breadcrumbItems?: Array<{ label: string; href?: string }>;
+    breadcrumbHome?: unknown;
+    titleInContent?: boolean;
   }) => {
     layout.title = browserPageTitle;
     layout.breadcrumb = breadcrumbItems ?? [];
-    return <div>{children}</div>;
+    layout.home = breadcrumbHome;
+    // As the layout: it has the title of the page, unless the content has one
+    return (
+      <div>
+        {!titleInContent && <h1>{browserPageTitle}</h1>}
+        {children}
+      </div>
+    );
   },
 }));
 
@@ -165,6 +177,13 @@ describe('The door of a public and open community (#1910)', () => {
     expect(layout.breadcrumb).toEqual([{ label: 'Writers Club' }, { label: TITLE }]);
     expect(screen.getAllByRole('link')).toHaveLength(1);
     expect(screen.getByRole('link', { name: 'Go to your communities' })).toHaveAttribute('href', '/dashboard');
+    // And the way home before it, as on each page
+    expect(layout.home).toEqual(expect.objectContaining({ label: 'Home' }));
+  });
+
+  it('has no fault of accessibility', async () => {
+    renderDoor();
+    expect((await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
   });
 
   it('keeps a name of the other direction in its place in the sentence', () => {

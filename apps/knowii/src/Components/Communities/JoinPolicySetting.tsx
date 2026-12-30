@@ -2,9 +2,10 @@ import { useState } from 'react';
 import type { Community, CommunityJoinPolicy, PlanNotice } from '@knowii/common';
 import { COMMUNITY_OPEN_JOIN_DESCRIPTION, knowiiApiClient } from '@knowii/common';
 import { FaDoorOpen } from 'react-icons/fa6';
-import { Card, CardBody, CardHeader, ConfirmDialog, Radio, SaveStatus, useInstantSave } from '@/Components/ui';
+import { Card, CardBody, CardHeader, cn, ConfirmDialog, Radio, SaveStatus, useInstantSave } from '@/Components/ui';
 import { PLAN_REFUSAL_WORDS, planNoticeOf } from './plan-refusal-words';
 import { PlanRefusal, PlanRefusalAlert } from './PlanRefusal';
+import { usePlanRefusal } from './use-plan-refusal';
 
 export interface JoinPolicySettingProps {
   community: Community;
@@ -34,8 +35,9 @@ const OPTIONS: Array<{ value: CommunityJoinPolicy; name: string; description: st
  */
 export function JoinPolicySetting({ community, onSaved, closed }: JoinPolicySettingProps) {
   const setting = useInstantSave<CommunityJoinPolicy>(community.join_policy ?? 'invitation');
-  // The page can be older than the end of a plan: the refusal of the server says it then
-  const [refused, setRefused] = useState<PlanNotice | null>(null);
+  const [refused, setRefused] = usePlanRefusal(closed !== undefined);
+  // A person reads a refusal of the plan once, at the choice, and never in the status
+  const [isOfPlan, setIsOfPlan] = useState(false);
   const isInvitationOff = closed !== undefined && setting.value === 'open';
   const hasPlanWords = isInvitationOff || refused !== null;
   // The question "Open this community to anyone with an account?" is open
@@ -43,11 +45,14 @@ export function JoinPolicySetting({ community, onSaved, closed }: JoinPolicySett
 
   const save = async (value: CommunityJoinPolicy) => {
     setRefused(null);
+    setIsOfPlan(false);
     const result = await setting.save(value, () => knowiiApiClient.communities.updateJoinPolicy(community.cuid, value));
     if (result?.ok) {
       onSaved?.(result.data);
     } else if (result) {
-      setRefused(planNoticeOf(result));
+      const ofPlan = planNoticeOf(result);
+      setRefused(ofPlan);
+      setIsOfPlan(ofPlan !== null);
     }
   };
 
@@ -73,32 +78,34 @@ export function JoinPolicySetting({ community, onSaved, closed }: JoinPolicySett
       <CardBody>
         <fieldset className="flex flex-col gap-4" aria-busy={setting.busy}>
           <legend className="sr-only">Who can join this community</legend>
-          {OPTIONS.map((option) => (
-            <label key={option.value} className="flex cursor-pointer items-start gap-3">
-              <Radio
-                name="join_policy"
-                value={option.value}
-                checked={setting.value === option.value}
-                onChange={() => change(option.value)}
-                aria-disabled={(option.value === 'invitation' && isInvitationOff) || undefined}
-                aria-describedby={`join-policy-${option.value}-hint${option.value === 'invitation' && hasPlanWords ? ` ${PLAN_ID}` : ''}`}
-              />
-              <span>
-                <span className="font-bold">{option.name}</span>
-                <span id={`join-policy-${option.value}-hint`} className="block text-sm text-muted">
-                  {option.description}
+          {OPTIONS.map((option) => {
+            const isOff = option.value === 'invitation' && isInvitationOff;
+            return (
+              <label key={option.value} className={cn('flex items-start gap-3', isOff ? 'cursor-not-allowed' : 'cursor-pointer')}>
+                <Radio
+                  name="join_policy"
+                  value={option.value}
+                  checked={setting.value === option.value}
+                  onChange={() => change(option.value)}
+                  aria-disabled={isOff || undefined}
+                  aria-describedby={`join-policy-${option.value}-hint${option.value === 'invitation' && hasPlanWords ? ` ${PLAN_ID}` : ''}`}
+                />
+                <span>
+                  <span className={cn('font-bold', isOff && 'text-muted')}>{option.name}</span>
+                  <span id={`join-policy-${option.value}-hint`} className="block text-sm text-muted">
+                    {option.description}
+                  </span>
                 </span>
-              </span>
-            </label>
-          ))}
+              </label>
+            );
+          })}
         </fieldset>
-        {isInvitationOff ? (
+        {isInvitationOff && refused === null ? (
           <PlanRefusal notice={closed} id={PLAN_ID} className="mt-4" />
         ) : (
           <PlanRefusalAlert notice={refused} id={PLAN_ID} className="mt-4" />
         )}
-        {/* A person reads a refusal once: the one of the plan is above */}
-        <SaveStatus state={refused === null ? setting.saveState : { status: 'idle' }} />
+        <SaveStatus state={isOfPlan ? { status: 'idle' } : setting.saveState} />
       </CardBody>
 
       {/* Cancel, Escape and a click outside keep "By invitation"; the dialog gives the focus back to the choice */}

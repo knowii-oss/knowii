@@ -747,8 +747,9 @@ describe.each(Object.entries(FORMS))('%s that the server refuses', (_name, { cal
   });
 });
 
-// What the plan of the community does not give (#1910): in the form, because its way to the plans stays as long as the person needs it
-describe.each(['a new space', 'the first space'].map((name) => [name, FORMS[name] as Form] as const))(
+// What the plan of the community does not give (#1910): in the form, because its way to the plans stays as long as the person needs it.
+// A new community has words of its own, and "Who can join" has no form: their specs hold the same
+describe.each(['a new space', 'the first space', 'the details of a community'].map((name) => [name, FORMS[name] as Form] as const))(
   '%s that the plan does not give',
   (_name, { call, open, button, label, words }) => {
     it.each([

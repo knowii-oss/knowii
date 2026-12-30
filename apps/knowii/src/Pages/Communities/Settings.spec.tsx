@@ -486,6 +486,25 @@ describe('the plan in the community settings (#1910)', () => {
     }
   });
 
+  it('reads the community and what its plan does not give again after its own change', async () => {
+    const saved = { ...community, visibility: 'public', join_policy: 'open' } as Community;
+    vi.spyOn(knowiiApiClient.communities, 'updateJoinPolicy').mockResolvedValue({ ok: true, message: '', data: saved });
+    const update = vi.spyOn(knowiiApiClient.communities, 'update').mockResolvedValue({ ok: true, message: '', data: saved });
+    renderPage({ canUpdateCommunity: true });
+    vi.mocked(router.reload).mockClear();
+
+    await userEvent.click(screen.getByRole('radio', { name: /^Open/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Open the community' }));
+    await waitFor(() => expect(router.reload).toHaveBeenCalledExactlyOnceWith({ only: ['community', 'closed_gates'] }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    vi.mocked(router.reload).mockClear();
+    await userEvent.click(screen.getByRole('radio', { name: /^Public/ }));
+    await userEvent.click(within(screen.getByRole('region', { name: 'Community details' })).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(update).toHaveBeenCalledOnce());
+    await waitFor(() => expect(router.reload).toHaveBeenCalledExactlyOnceWith({ only: ['community', 'closed_gates'] }));
+  });
+
   it('has the card above the storage for the people who read the plan, and no word and no request without the key', async () => {
     const read = vi.spyOn(knowiiApiClient.communities, 'plan').mockResolvedValue({ ok: true, message: '', data: planOf() });
     vi.spyOn(knowiiApiClient.communities, 'storage').mockResolvedValue({ ok: true, message: '', data: storageOf() });

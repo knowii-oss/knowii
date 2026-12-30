@@ -31,7 +31,7 @@ const NEXT_STEP_TARGET = 'touch-target';
  * public page: then the page names it and offers the next step ("Join" for an open community, a link to its public page
  * for a community by invitation). Else it names nothing of the community, and leads to the communities of the person.
  *
- * A public and open community has a door at each of its addresses (#1910): the page names it and offers "Join". A link to a program of
+ * A public and open community has a door at each page for its members (#1910): the page names it and offers "Join". A link to a program of
  * an open community is a way in too (#1883): the page says where the link leads.
  */
 export default function NoAccessPage(props: NoAccessPageProps) {
@@ -46,7 +46,7 @@ export default function NoAccessPage(props: NoAccessPageProps) {
 }
 
 /**
- * The door of a public and open community (#1910). The server says only what "Join" needs, the same for every address. So the name at
+ * The door of a public and open community (#1910). The server says only what "Join" needs, the same for each address. So the name at
  * the top is not a link: the page does not know whether this person can read anything of the community yet.
  */
 function OpenDoor({ community }: { community: JoinableCommunity }) {
@@ -64,7 +64,7 @@ function OpenDoor({ community }: { community: JoinableCommunity }) {
         reason={openCommunityReason(community.name)}
         className="mx-auto mt-6 max-w-3xl"
       >
-        {/* The server chooses the page after the join: this one, when the new member reads it, else the first page of the community */}
+        {/* The server chooses the page after the join: this one, when it is in a space that the new member reads, else the first page of the community */}
         <div className="max-w-full [&_button]:min-h-11 md:[&_button]:min-h-0">
           <JoinCommunity community={community} />
         </div>
