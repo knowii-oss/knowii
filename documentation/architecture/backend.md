@@ -602,8 +602,9 @@ An operator can add a place: another disk of the server (#1943, [`SELF_HOSTING.m
 3. `FilePlaces` asks before each write, delete and list, and once more after it, because a disk can go away in between. The library says "yes" to a write and a delete in an empty folder. `NewFile::write()` takes its part back when an added place refuses.
 4. A closed place throws `StorageUnavailableException`: 503 with the reason `storage_unavailable`. `find()` gives null only when the file is surely not there. **A reader that catches this exception never says "missing"**: `storage:compare` says "not compared", and an export stops with what to do (`ofAnExport()`).
 5. `storage:check` (`CheckPlace`, with `PlaceTrial`) opens a place, `storage:places` (`ListPlaces`, with `PlacesInUse`) says what names it, and the check `storage` of `app:health` (`StorageCheck`) is always a warning. A new column that names a place goes into `PlacesInUse::FILES`.
-6. `PlacesOfNewCommunities` gives a new community the places of `STORAGE_COURSE_FILES` and `STORAGE_FILMS`, in `Community::creating`. It asks no disk.
-7. In a test, `Tests\OtherDisk` is a place on `/dev/shm`, which is a real second disk of Linux. `goAway()` and `comeBack()` do what an operator does with a cable.
+6. The web server sends a film of an added place as it sends one of today: `FilmResponse` names `/_places/<place>/films/<community>/<name>.mp4`, and the web servers know this one form. When the web server does not find the film, the disk went away: 503, and in the image with the words of `StorageUnavailableException`. `tests/Unit/WebServerFilmsTest.php` compares the application, the Caddyfile and the nginx example of the guide.
+7. `PlacesOfNewCommunities` gives a new community the places of `STORAGE_COURSE_FILES` and `STORAGE_FILMS`, in `Community::creating`. It asks no disk.
+8. In a test, `Tests\OtherDisk` is a place on `/dev/shm`, which is a real second disk of Linux. `goAway()` and `comeBack()` do what an operator does with a cable.
 
 ### The address of an image
 

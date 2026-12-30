@@ -43,7 +43,7 @@
 
 	# The stored films of replays (#1937, ADR 0096, App\Support\Films\FilmResponse): PHP checks who asks, and answers with
 	# X-Accel-Redirect and no body. The web server then sends the film, or the part that the player asked for. Only an answer
-	# of PHP comes here: the address /_films/ itself is a page that does not exist
+	# of PHP comes here: the addresses /_films/ and /_places/ themselves are pages that do not exist
 	intercept {
 		@film header X-Accel-Redirect /_films/*
 		handle_response @film {
@@ -52,6 +52,23 @@
 			uri strip_prefix /_films
 			header -X-Accel-Redirect
 			file_server
+		}
+
+		# The films on another disk of the server (#1943, ADR 0100). This disk has other private files too, so the web server sends
+		# one form of address and nothing else. A matcher for an answer knows no pattern: the pattern is inside the block
+		@place header X-Accel-Redirect /_places/*
+		handle_response @place {
+			root * /app/storage/places
+			rewrite * {http.intercept.header.X-Accel-Redirect}
+			header -X-Accel-Redirect
+			@one path_regexp ^/_places/[a-z0-9]+/films/[a-z0-9]+/[A-Za-z0-9]+\.mp4$
+			handle @one {
+				uri strip_prefix /_places
+				file_server
+			}
+			handle {
+				error 404
+			}
 		}
 	}
 
@@ -67,6 +84,22 @@
 				-Content-Type
 			}
 			respond 404
+		}
+
+		# The application saw this film on its disk a moment ago, so the disk went away: nobody knows if the film is there. The words
+		# and the time are the ones of the application (App\Exceptions\StorageUnavailableException)
+		@place vars_regexp {http.intercept.header.X-Accel-Redirect} ^/_places/
+		handle @place {
+			header {
+				-X-Accel-Redirect
+				-X-Accel-Buffering
+				-Accept-Ranges
+				-Content-Disposition
+				Content-Type "text/plain; charset=UTF-8"
+				Cache-Control no-store
+				Retry-After 300
+			}
+			respond "We cannot open this file at the moment. Try again in a few minutes." 503
 		}
 	}
 

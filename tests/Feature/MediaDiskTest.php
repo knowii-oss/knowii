@@ -47,7 +47,7 @@ test('the health check warns at the same number, and leaves the exit code alone'
 test('in production, the health check asks for the web server that sends the films, once a film is stored', function () {
     mediaDiskWith(null);
     SchedulerActivity::record();
-    $words = 'media: set REPLAYS_SENT_BY=web-server, with the location /_films/ in the web server (SELF_HOSTING.md, "Films of replays")';
+    $words = 'media: set REPLAYS_SENT_BY=web-server, with the locations /_films/ and /_places/ in the web server (SELF_HOSTING.md, "Films of replays")';
     $says = function (): string {
         Artisan::call('app:health');
 
