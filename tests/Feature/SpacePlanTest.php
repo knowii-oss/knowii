@@ -411,7 +411,7 @@ test('the settings say it before a press, to the people who add spaces', functio
     // A moderator who opens the settings for the members and adds no space
     spacesThere(2);
     $this->community->update(['moderator_permissions' => ['manage_spaces' => false, 'manage_members' => true]]);
-    expect(spacesSettings('moderator'))->not->toHaveKey('closed_gates');
+    expect(spacesSettings('moderator')['closed_gates'] ?? [])->not->toHaveKey('spaces');
     // No plan limits a personal community
     $this->community->update(['visibility' => KnowiiCommunityVisibility::Personal]);
     expect(spacesSettings('owner'))->not->toHaveKey('closed_gates');

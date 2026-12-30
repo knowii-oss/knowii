@@ -241,7 +241,7 @@ function waitingMessage(User $reader, User $author, array $message = [], Communi
  */
 function withoutTestTransaction(Closure $callback): void
 {
-    $counts = static fn (): array => [User::query()->count(), DB::table('communities')->count(), DB::table('resources')->count(), ModerationCase::query()->count()];
+    $counts = static fn (): array => [User::query()->count(), DB::table('communities')->count(), DB::table('resources')->count(), ModerationCase::query()->count(), DB::table('invitation_mails')->count() + DB::table('mail_deliveries')->count()];
     DB::rollBack();
     $before = $counts();
     try {
@@ -252,10 +252,13 @@ function withoutTestTransaction(Closure $callback): void
         DB::table('users')->delete();
         // An email of the callback counts in the month
         DB::table('mail_usage_months')->delete();
+        // The records of the email of an invitation stay when the invitation goes
+        DB::table('invitation_mails')->delete();
+        DB::table('mail_deliveries')->delete();
         $after = $counts();
         DB::beginTransaction();
     }
-    expect($before)->toBe([0, 0, 0, 0])->and($after)->toBe($before);
+    expect($before)->toBe([0, 0, 0, 0, 0])->and($after)->toBe($before);
 }
 
 /**
