@@ -1,5 +1,4 @@
 import type { SpaceEvent } from '@knowii/common';
-import { FaMicrophone } from 'react-icons/fa6';
 import { Badge } from '@/Components/ui';
 import { EVENT_WORDS } from './event-words';
 
@@ -20,9 +19,5 @@ export function EventHostBadge({ event, readerCuid }: EventHostBadgeProps) {
     return null;
   }
 
-  return (
-    <Badge variant="info" icon={<FaMicrophone />}>
-      {EVENT_WORDS.youHost}
-    </Badge>
-  );
+  return <Badge>{EVENT_WORDS.youHost}</Badge>;
 }

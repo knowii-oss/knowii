@@ -487,7 +487,7 @@ function MemberEntry({ member, href }: MemberEntryProps) {
           </p>
         )}
         <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted empty:hidden">
-          {member.role !== 'member' && <Badge variant="neutral">{COMMUNITY_ROLE_LABELS[member.role]}</Badge>}
+          {member.role !== 'member' && <Badge>{COMMUNITY_ROLE_LABELS[member.role]}</Badge>}
           {!member.in_member_list && <HiddenFromListBadge />}
           {member.member_since && (
             <span>

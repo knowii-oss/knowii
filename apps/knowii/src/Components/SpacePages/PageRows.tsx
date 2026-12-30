@@ -101,7 +101,7 @@ export function PageRows({ pages, href, progress = null, currentCuid, rowProps, 
                 <span dir="auto">{page.title}</span>
                 {progress && <span className="sr-only">{done.has(page.cuid) ? ' (done)' : ' (not done)'}</span>}
               </Link>
-              {hasLabel && <Badge variant="info">{FREE_PREVIEW_WORDS.label}</Badge>}
+              {hasLabel && <Badge>{FREE_PREVIEW_WORDS.label}</Badge>}
             </span>
             {page.video && (
               <span className="flex shrink-0 items-center gap-1 text-xs text-muted">

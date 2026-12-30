@@ -4,6 +4,7 @@ import type { Community, Program } from '@knowii/common';
 import { actionThatFailedWith, knowiiApiClient, useAppData } from '@knowii/common';
 import { FaArrowDown, FaArrowUp } from 'react-icons/fa6';
 import { Badge, Button } from '@/Components/ui';
+import { PROGRAM_STATE_BADGES } from './program-state-badges';
 import { PROGRAM_WORDS } from './program-words';
 
 export interface ProgramOrderProps {
@@ -80,7 +81,7 @@ export function ProgramOrder({ community, groups, onOrder }: ProgramOrderProps) 
                   <span dir="auto" className="min-w-0 wrap-break-word">
                     {program.title}
                   </span>
-                  {program.state === 'draft' && <Badge variant="warning">{PROGRAM_WORDS.states.draft}</Badge>}
+                  {program.state === 'draft' && <Badge {...PROGRAM_STATE_BADGES.draft} />}
                 </span>
                 <span className="flex shrink-0">
                   {([-1, 1] as const).map((by) => (

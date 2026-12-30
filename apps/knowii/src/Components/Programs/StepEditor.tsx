@@ -179,7 +179,7 @@ export function StepEditor({
                 {about}
                 <span className="sr-only">, </span>
               </span>
-              <Badge variant="success">{FREE_PREVIEW_WORDS.label}</Badge>
+              <Badge>{FREE_PREVIEW_WORDS.label}</Badge>
             </span>
           ) : (
             <>

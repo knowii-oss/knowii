@@ -1,16 +1,13 @@
-import type { DateInput, EventAnswerValue, SpaceEvent } from '@knowii/common';
+import type { DateInput, SpaceEvent } from '@knowii/common';
 import { toDate } from '@knowii/common';
-import { FaCheck } from 'react-icons/fa6';
-import type { BadgeVariant } from '@/Components/ui';
 import { Badge } from '@/Components/ui';
+import { EVENT_ANSWER_BADGES } from './event-state-badges';
 import { EVENT_WORDS } from './event-words';
 
 export interface EventAnswerBadgesProps {
   event: Pick<SpaceEvent, 'state' | 'is_past' | 'my_answer' | 'places_left'> & { ends_at: DateInput };
   now: Date;
 }
-
-const ANSWER_VARIANTS: Record<EventAnswerValue, BadgeVariant> = { yes: 'success', replay: 'info', no: 'neutral' };
 
 /**
  * The answer of the reader and the places of an event, as text labels on a card of the list and on a line of "Next
@@ -24,13 +21,9 @@ export function EventAnswerBadges({ event, now }: EventAnswerBadgesProps) {
 
   return (
     <>
-      {event.my_answer !== null && (
-        <Badge variant={ANSWER_VARIANTS[event.my_answer]} {...(event.my_answer === 'yes' ? { icon: <FaCheck /> } : {})}>
-          {EVENT_WORDS.youSaid(event.my_answer)}
-        </Badge>
-      )}
+      {event.my_answer !== null && <Badge {...EVENT_ANSWER_BADGES[event.my_answer]} />}
       {event.places_left !== null && takesAnswers && (
-        <Badge variant="neutral">{event.places_left === 0 ? EVENT_WORDS.full : EVENT_WORDS.placesLeft(event.places_left)}</Badge>
+        <Badge>{event.places_left === 0 ? EVENT_WORDS.full : EVENT_WORDS.placesLeft(event.places_left)}</Badge>
       )}
     </>
   );

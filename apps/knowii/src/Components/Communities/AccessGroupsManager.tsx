@@ -33,6 +33,7 @@ import {
   sentence,
   DialogCloseButton,
 } from '@/Components/ui';
+import { PROGRAM_STATE_BADGES } from '@/Components/Programs/program-state-badges';
 import { GroupMembersDialog } from './GroupMembersDialog';
 import { NO_ACCESS_GROUPS } from './access-group-words';
 import { ONBOARDING_WORDS } from './onboarding-texts';
@@ -392,7 +393,7 @@ function ProgramsOfGroup({ programs }: { programs: NonNullable<AccessGroup['prog
               <span dir="auto" className="min-w-0 wrap-anywhere">
                 {title}
               </span>{' '}
-              {state === 'draft' && <Badge variant="warning">Draft</Badge>}
+              {state === 'draft' && <Badge {...PROGRAM_STATE_BADGES.draft} />}
             </p>
             <p className="text-sm">
               {has_another_group

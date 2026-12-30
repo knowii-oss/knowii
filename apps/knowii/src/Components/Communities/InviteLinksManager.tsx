@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import type { CommunityPermissions, InviteLink, InviteLinkStatus, MemberTag } from '@knowii/common';
+import type { CommunityPermissions, InviteLink, MemberTag } from '@knowii/common';
 import { formatEventStart, knowiiApiClient, useAppData } from '@knowii/common';
 import { FaCopy, FaLink, FaPen, FaPlus, FaTrash, FaTriangleExclamation, FaUsers } from 'react-icons/fa6';
-import type { BadgeVariant } from '@/Components/ui';
 import {
   Badge,
   Button,
@@ -24,6 +23,7 @@ import { MemberTagList } from '@/Components/Members/MemberTagList';
 import type { InviteLinkGroupChoice } from '@/Components/InviteLinks/InviteLinkFormDialog';
 import { InviteLinkFormDialog } from '@/Components/InviteLinks/InviteLinkFormDialog';
 import { InviteLinkUsesDialog } from '@/Components/InviteLinks/InviteLinkUsesDialog';
+import { INVITE_LINK_STATE_BADGES } from '@/Components/InviteLinks/invite-link-state-badges';
 import { INVITE_LINK_WORDS } from '@/Components/InviteLinks/invite-link-words';
 import { INVITATION_WORDS } from '@/Components/Communities/invitation-words';
 import { useCopyInviteLink } from '@/Components/InviteLinks/use-copy-invite-link';
@@ -36,8 +36,6 @@ export interface InviteLinksManagerProps {
    */
   refreshKey?: number;
 }
-
-const STATUS_VARIANTS: Record<InviteLinkStatus, BadgeVariant> = { active: 'success', off: 'neutral', ended: 'warning', full: 'warning' };
 
 /**
  * "3 joined", or "3 of 100 joined" when the link has a maximum
@@ -84,7 +82,7 @@ function InviteLinkRow({ communityCuid, link, onChanged, onEdit, onUses, onDelet
           <span dir="auto" className="font-bold wrap-anywhere">
             {link.name}
           </span>
-          <Badge variant={STATUS_VARIANTS[link.status]}>{INVITE_LINK_WORDS.status[link.status]}</Badge>
+          <Badge {...INVITE_LINK_STATE_BADGES[link.status]} />
         </div>
         <p className="flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted">
           <span>{joinedText(link)}</span>

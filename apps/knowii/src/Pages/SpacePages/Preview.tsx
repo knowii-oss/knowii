@@ -85,7 +85,7 @@ export default function FreePreviewPage(props: Props) {
             <header className="flex flex-col gap-2">
               {/* The place of "Lesson 1 of 7" on the page of the course: over the title, and under it on a phone */}
               <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
-                <Badge variant="info">{FREE_PREVIEW_WORDS.label}</Badge>
+                <Badge>{FREE_PREVIEW_WORDS.label}</Badge>
                 <span>{beside ? PROGRAM_WORDS.aboutStep(beside.step.type, beside.step.minutes) : FREE_PREVIEW_WORDS.kind[page.type]}</span>
               </p>
               <PageHeading dir="auto" className="max-md:order-first">
