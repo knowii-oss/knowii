@@ -269,7 +269,7 @@ describe('the page Help (#1580)', () => {
     const { container } = show(reader);
 
     expect(container.textContent).not.toMatch(
-      /\b(prices?|plans?|free|pays?|paid|payments?|costs?|fees?|bills?|billing|invoices?|purchas\w*|premium|upgrade\w*|subscri\w*|memberships?|offers?|trials?|euros?|dollars?)\b|[€$£]/i,
+      /\b(prices?|plans?|(?<!feel )free|buy|pays?|paid|payments?|costs?|fees?|bills?|billing|invoices?|purchas\w*|premium|upgrade\w*|subscri\w*|memberships?|offers?|trials?|euros?|dollars?)\b|[€$£]/i,
     );
   });
 
