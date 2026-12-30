@@ -23,6 +23,14 @@ The files of the members are on the disk of one server. The films of several com
 9. Each added place holds a mark with the address of the instance. Without the right mark, nobody writes or deletes there, and "the file is not there" is not believed.
 10. The film maker has no way to a service. It writes to the shared volume, and the application brings the film to its place.
 
+**Made exact with the first slice (2026-12-30):**
+
+1. To point 1: each added place is a mount of its own, and the first check refuses another one. The update stops when a setting of before (`UPLOADS_DISK`, `COURSE_MATERIALS_DISK`, `UPLOADS_PUBLIC_URL`) has a value of its own, or when a row names a disk that is no place for its file. It says what to do.
+2. To point 2: the row of a community has its places as defaults of the database, so the version of before can still write a community. A new community gets a place that passed its check also while the disk of this place is away.
+3. To point 3: a place takes a file whose path has the form of its kind, in the folder of its community. Nobody outside `FilePlaces` gets a disk. The list of the code also holds the functions of PHP that write a file.
+4. To point 9: the address of the instance in the mark is asked before the mark itself, because a copy of the instance has the same mark in its database. After a change of `APP_URL`, an added place can only be read until its check takes it again.
+5. The export of a community stops at a closed place, names it, and says what to do.
+
 ## Consequences
 
 1. An instance without the settings works as before.
