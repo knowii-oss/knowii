@@ -257,7 +257,7 @@ final class SearchIndex
 
         DB::statement(
             'insert into search_entries (community_id, space_id, kind, post_id, page_id, comment_id, lesson_id, written_at, version, words) values '.implode(', ', $values)
-            ." on conflict ({$kind->column()}) where {$kind->column()} is not null do update set community_id = excluded.community_id, space_id = excluded.space_id, written_at = excluded.written_at, version = excluded.version, words = excluded.words",
+            ." on conflict ({$kind->column()}) where {$kind->column()} is not null do update set community_id = excluded.community_id, space_id = excluded.space_id, lesson_id = excluded.lesson_id, written_at = excluded.written_at, version = excluded.version, words = excluded.words",
             $bindings,
         );
     }
