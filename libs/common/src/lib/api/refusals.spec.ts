@@ -36,6 +36,7 @@ const ARGUMENTS: Record<string, unknown[]> = {
   'communities.reactions.whoReacted': [SUBJECT, 'x'],
   'communities.invitationImports.upload': ['c', { file: FILE, default_role: 'member', access_groups: [], member_tags: [] }],
   'communities.invitationImports.rows': ['c', 'i', {}],
+  'communities.search': ['c', 'posts', 'x', 20, 0],
 };
 
 // They give no words: an address, or nothing instead of an answer
