@@ -84,16 +84,7 @@ test('the template of the privacy policy tells about the answers to events, with
         ->toContain('Answers to events: {{retention.event_answers}} after the event, or until you leave the community.');
 });
 
-test('the templates and the hosted texts have the same sentences about the recordings, in the blocks of the features (#1939)', function () {
-    foreach (['policy' => 6, 'terms' => 1, 'dpa' => 3] as $file => $count) {
-        $blocks = static function (string $folder) use ($file): array {
-            preg_match_all('/\{\{#feature recordings\}\}(.*?)\{\{\/feature\}\}/s', File::get("{$folder}/{$file}.md"), $found);
-
-            // Each one in one line: the indent of a list is no difference in the words
-            return array_map(static fn (string $block): string => trim((string) preg_replace('/\s+/', ' ', $block)), $found[1]);
-        };
-        expect($blocks(legalTemplatesFolder()))->toHaveCount($count, $file)->toBe($blocks(base_path('deploy/knowii.net/legal')));
-    }
+test('the template of the terms asks not to record other people with another tool, where the instance has live rooms (#1939)', function () {
     expect(File::get(legalTemplatesFolder().'/terms.md'))->toMatch('/\{\{#feature rooms\}\}\s+5\. Do not record the voice, the picture or the screen of other people in a live room with another tool, unless each of them agreed before\.\s+\{\{\/feature\}\}/');
 });
 

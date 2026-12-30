@@ -163,7 +163,9 @@ test('the CI job of the media server looks at files that exist, and runs as a pa
         ->and((string) file_get_contents($root.'/tools/test/rooms.sh'))->toContain('--fail-on-skipped tests/Unit/MediaServerContractTest.php')
         ->toContain('--fail-on-skipped tests/Unit/RoomWebhookSignatureTest.php')
         ->toContain('--fail-on-skipped tests/Unit/RecorderContractTest.php')
+        ->toContain("--fail-on-skipped --filter 'follows each answer' tests/Unit/RecordingOfVoicesTest.php")
+        ->toContain("--fail-on-skipped --filter 'the time of their yes' tests/Unit/RecordingOfVoicesTest.php")
         ->toContain('node tools/test/room-browser.mjs </dev/null || fail')
-        ->and(substr_count((string) file_get_contents($root.'/tools/test/rooms.sh'), '--fail-on-skipped'))->toBe(5);
+        ->and(substr_count((string) file_get_contents($root.'/tools/test/rooms.sh'), '--fail-on-skipped'))->toBe(7);
     expect((string) file_get_contents($root.'/.github/workflows/ci.yml'))->toContain("  rooms:\n    name: Rooms\n    uses: ./.github/workflows/rooms.yml\n");
 });

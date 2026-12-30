@@ -71,7 +71,7 @@ test('the template writes no access log for the addresses of a live room, and se
     $isRoom = static fn (string $address): bool => preg_match('~'.$pattern.'~', $address) === 1;
     $values = [ApiRoutes::PARAM_COMMUNITY => 'c1', ApiRoutes::PARAM_SPACE => 's1', ApiRoutes::PARAM_EVENT => 'e1', ApiRoutes::PARAM_USER_CUID => 'u1'];
     $rooms = array_filter((new ReflectionClass(ApiRoutes::class))->getConstants(), static fn (mixed $route, string $name): bool => is_string($route) && str_starts_with($name, 'COMMUNITY_SPACE_EVENT_ROOM'), ARRAY_FILTER_USE_BOTH);
-    expect($rooms)->toHaveCount(6);
+    expect($rooms)->toHaveCount(8);
     foreach ($rooms as $route) {
         expect($isRoom('/'.ApiRoutes::path($route, $values)))->toBeTrue();
     }

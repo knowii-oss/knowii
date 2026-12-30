@@ -128,16 +128,19 @@ test('the configuration file reads the four settings', function () {
     }
 });
 
-test('the live rooms need the media server, the plans need their file, and no other feature needs a setting', function () {
+test('the live rooms need the media server, the recordings need the recorder too, the plans need their file, and no other feature needs a setting', function () {
     foreach (KnowiiFeature::cases() as $feature) {
-        expect(Features::isConfigured($feature))->toBe(! in_array($feature, [KnowiiFeature::Rooms, KnowiiFeature::Plans], true));
+        expect(Features::isConfigured($feature))->toBe(! in_array($feature, [KnowiiFeature::Rooms, KnowiiFeature::Recordings, KnowiiFeature::Plans], true));
     }
 
     config()->set('rooms', RoomsSettings::read(roomsSettings()));
     expect(Features::isConfigured(KnowiiFeature::Rooms))->toBeTrue()
         ->and(RoomsSettings::publicHttpUrl())->toBe('https://rooms.example.com')
         // The first pages of the live rooms come in a later version: until then the settings add no feature
-        ->and(Features::exists(KnowiiFeature::Rooms))->toBe(KnowiiFeature::Rooms->isBuilt());
+        ->and(Features::exists(KnowiiFeature::Rooms))->toBe(KnowiiFeature::Rooms->isBuilt())
+        ->and(Features::isConfigured(KnowiiFeature::Recordings))->toBeFalse();
+    config()->set('recorder', ['url' => 'http://recorder:8090', 'secret' => str_repeat('c3D4', 16), 'min_free_gb' => 5]);
+    expect(Features::isConfigured(KnowiiFeature::Recordings))->toBeTrue();
 });
 
 test('the example files have the four settings, empty', function (string $example) {
