@@ -104,9 +104,17 @@ async function measures(world: CutWorld, [how, ms]: Cut, isSharing: boolean): Pr
   }
 
   const away = awayAt();
+  // Its right is asked for after the microphone
+  const isWithin15 = away === null || returned - away < 15_000;
+  if (isSharing && isWithin15) {
+    for (const end = Date.now() + HEARD_WITHIN_MS; session.screen.getState().step !== 'on' && Date.now() < end;) {
+      await wait(50);
+    }
+  }
+  const screen = session.screen.getState().step;
   const words = said.find(({ at, isAway, notice }) => away !== null && at >= away && !isAway && notice !== null);
   const isOn = session.devices.getState().microphone.on;
-  const faults: string[] = [];
+  const faults: string[] = isSharing && isWithin15 && screen !== 'on' ? ['the shared screen did not come back'] : [];
   const seconds = (at: number | undefined | null) => (at === undefined || at === null ? '-' : ((at - start) / 1000).toFixed(1));
   let line = `${cut}: no words`;
   if (away !== null) {
@@ -316,7 +324,7 @@ export const ROOM_CUTS: CutCase[] = [
         }),
       );
       await world.clears();
-      const bad = all.filter(({ each, places, isBackEachTime }) => places > 7 || (each === 5000 && !isBackEachTime));
+      const bad = all.filter(({ each, places, isBackEachTime }) => places > 8 || (each === 5000 && !isBackEachTime));
       if (bad.length > 0) {
         throw new Error(bad.map(({ each, places }) => `each ${each / 1000} s: ${places} places`).join('; '));
       }

@@ -3,6 +3,7 @@ import type { ApiMetadataResult, ApiResult, RoomPlace } from '@knowii/common';
 import { knowiiApiClient } from '@knowii/common';
 import { EVENT_END, EVENT_START } from '@/test-utils/events';
 import { FalseMediaDevices } from '@/test-utils/false-devices';
+import { FalseConnection } from '@/test-utils/false-room';
 import { FalseRoomApi, ROOM_IDS, refused } from '@/test-utils/false-room-api';
 import { RoomSession } from './room-session';
 import { ROOM_WORDS } from './room-words';
@@ -208,6 +209,58 @@ describe('what comes back after a lost connection, by the clock of the wall (#19
     expect(session.devices.getState().microphone.on).toBe(true);
   });
 
+  it('makes the microphone itself silent from the loss on', async () => {
+    await goIn(['microphone']);
+    const track = heardTrack();
+    expect(track?.enabled).toBe(true);
+    loses();
+    expect(track?.enabled).toBe(false);
+  });
+
+  it.each([
+    [20, true],
+    [61, false],
+  ])('counts the time in which the page stands still before the word of our server: %d seconds', async (seconds, isIn) => {
+    await goIn(['microphone']);
+    const answer = later<void>();
+    vi.mocked(calls.get).mockImplementationOnce(() => answer.promise.then(() => ({ ok: true, message: '', data: api.answer() })));
+    api.connection.end('lost');
+    await settle(100);
+    const { connection } = api;
+    expect(state().isAway).toBe(true);
+    vi.setSystemTime(Date.now() + seconds * 1000);
+    answer.resolve();
+    await settle();
+    expect(state().step).toBe(isIn ? 'in' : 'page');
+    expect(connection.getState().status).toBe(isIn ? 'open' : 'closed');
+    expect(session.devices.getState().microphone.on).toBe(false);
+  });
+
+  it('ends at once when this person is removed before the word of our server', async () => {
+    await goIn(['microphone']);
+    const answer = later<void>();
+    vi.mocked(calls.get).mockImplementationOnce(() => answer.promise.then(() => ({ ok: true, message: '', data: api.answer() })));
+    api.connection.end('lost');
+    await settle(100);
+    api.connection.end('out');
+    answer.resolve();
+    await settle(3000);
+    expect(state()).toMatchObject({ step: 'page', back: 'out' });
+    expect(calls.join).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the place of the device that got the last one, when another device still comes in with an earlier one', async () => {
+    const early = api.media.sign(api.name, 'u1');
+    await goIn(['microphone']);
+    await settle(1500);
+    const other = new FalseConnection(api.media);
+    await other.connect(early);
+    await settle(3000);
+    expect(state()).toMatchObject({ step: 'in', isAway: false });
+    expect(isHeard()).toBe(true);
+    expect(other.getState()).toMatchObject({ status: 'closed', closed: 'elsewhere' });
+  });
+
   it('counts a page that stood still from its last sign of life', async () => {
     await goIn(['microphone']);
     await settle(1000);
@@ -366,10 +419,24 @@ describe('the tries (#1934)', () => {
     await comesAndGoes(5000, 12);
     expect(state()).toMatchObject({ step: 'in', isAway: false });
     expect(given).toHaveLength(12);
-    expect(inOneMinute()).toBeLessThanOrEqual(7);
+    expect(inOneMinute()).toBeLessThanOrEqual(8);
     // Each second: some of them wait
     await comesAndGoes(1000, 60);
-    expect(inOneMinute()).toBe(7);
+    expect(inOneMinute()).toBe(8);
+  });
+
+  it('go on to the end of the minute when our server answers and the media server does not', async () => {
+    await goIn(['camera']);
+    const refuses = Promise.reject(new Error('The media server does not answer'));
+    refuses.catch(() => undefined);
+    api.connectsAfter = refuses;
+    loses();
+    isBack();
+    await settle(50_000);
+    expect(state()).toMatchObject({ step: 'in', isAway: true });
+    api.connectsAfter = Promise.resolve();
+    await settle(5000);
+    expect(state()).toMatchObject({ step: 'in', isAway: false });
   });
 
   it('wait as long as before after a network that came and went', async () => {
@@ -725,6 +792,19 @@ describe('the shared screen after a lost connection (#1934)', () => {
       [true, undefined],
       [false, undefined],
     ]);
+  });
+
+  it('waits for the return, and nothing says that it ended', async () => {
+    await goIn(['microphone', 'screen']);
+    loses();
+    await settle(5000);
+    expect(session.screen.getState().step).toBe('on');
+    expect(browser.screens[0]?.readyState).toBe('live');
+    expect(state().notice).toBeNull();
+    isBack();
+    await settle(2000);
+    expect(state().notice).toBe(BACK_ON);
+    expect(seenByBen()?.screen).toBe(true);
   });
 
   it('is gone in the same moment in which the page says so', async () => {

@@ -112,6 +112,8 @@ const NO_ANSWER_MS = 5 * SECOND;
 const HOST_COMES_BACK_MS = 20 * SECOND;
 // WARNING: aligned with RoomSessions::WITHOUT_HOST_MINUTES
 const WITHOUT_HOST_MS = 10 * MINUTE;
+// Another device of this person can still be on its way in with a place of before (TRY_MS in room-return.ts), and take this one's place
+const OTHER_COMES_WITHIN_MS = 10 * SECOND;
 // What this person sends can be away for a moment while it is changed
 const STAYS_AWAY_MS = SECOND;
 // How long a person who comes back waits for the word of our server about what the team turned off. Without it, the microphone stays off
@@ -237,6 +239,8 @@ export class RoomSession extends Watched<RoomSessionState> {
 
   // Who was there before the connection broke
   #people: readonly ConnectedPerson[] = [];
+  // When this connection came in, by the clock of the page
+  #cameInAt = 0;
   // It waits for the word of our server, and then this person is connected again
   #comingBack: RoomConnection | null = null;
   // The page did not say yet that the microphone is on again
@@ -556,6 +560,7 @@ export class RoomSession extends Watched<RoomSessionState> {
   // The room is this connection from now on. A new one knows nothing of what the one before sent
   #goesOnWith(connection: RoomConnection, change: Partial<RoomSessionState>): void {
     this.#stopFollowing();
+    this.#cameInAt = performance.now();
     this.#sent = { microphone: null, camera: null };
     this.#arrived = { microphone: false, camera: false };
     this.#hasCameraRight = false;
@@ -903,7 +908,9 @@ export class RoomSession extends Watched<RoomSessionState> {
     }
     const state = connection.getState();
     if (state.status === 'closed') {
-      if (state.closed !== null && state.closed !== 'lost') {
+      // Our server knows which device has the place: a new try of this one says it
+      const isUnsure = state.closed === 'elsewhere' && performance.now() - this.#cameInAt < OTHER_COMES_WITHIN_MS;
+      if (state.closed !== null && state.closed !== 'lost' && !isUnsure) {
         this.#end(state.closed);
         return;
       }

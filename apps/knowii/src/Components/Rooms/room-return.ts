@@ -18,8 +18,8 @@ export const COMES_BACK_MS = 60 * SECOND;
 // One of them comes just before the 15 seconds are over
 const WAITS_MS = [0, 1, 2, 4, 6, 10, 15].map((seconds) => seconds * SECOND);
 // Our server gives 10 places a minute at most (ROOM_PLACES_PER_MINUTE), for all the devices of a person. A network that comes and goes takes
-// one each time, and this page stays below: a refusal would keep the person out
-const MOST_PLACES = 7;
+// one each time, and this page stays below: a refusal would keep the person out. All the tries of one minute need 8 of them
+const MOST_PLACES = 8;
 const MINUTE = 60 * SECOND;
 const TRY_MS = 8 * SECOND;
 // A page that stood still (a laptop that slept, a phone in a pocket) counts from its last sign of life
