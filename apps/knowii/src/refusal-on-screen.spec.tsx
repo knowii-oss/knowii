@@ -751,7 +751,10 @@ describe.each(Object.entries(FORMS))('%s that the server refuses', (_name, { cal
 // A new community has words of its own, and "Who can join" has no form: their specs hold the same
 describe.each(['a new space', 'the first space', 'the details of a community'].map((name) => [name, FORMS[name] as Form] as const))(
   '%s that the plan does not give',
-  (_name, { call, open, button, label, words }) => {
+  (name, { call, open, button, label, words }) => {
+    // The settings have several forms: the sentence says that this one is not saved
+    const said = `${name === 'the details of a community' ? 'Your changes are not saved. ' : ''}All 10 spaces are in use.`;
+
     it.each([
       ['with the way to the plans', { planUrl: '/tests/plan' }, 1],
       ['without one for a person who reads no plan', {}, 0],
@@ -763,9 +766,9 @@ describe.each(['a new space', 'the first space', 'the details of a community'].m
       await press(button);
 
       // At once: a second one in a message would be gone after three seconds
-      expect(await screen.findAllByText('All 10 spaces are in use.')).toHaveLength(1);
+      expect(await screen.findAllByText(said)).toHaveLength(1);
       const alert = screen.getByRole('alert');
-      expect(alert).toHaveTextContent('All 10 spaces are in use.');
+      expect(alert).toHaveTextContent(said);
       expect(alert.closest('form')).not.toBeNull();
       // In a new tab, so the form stays
       expect(within(alert).queryAllByRole('link', { name: 'See the plans (in a new tab)' })).toHaveLength(links);
@@ -777,7 +780,7 @@ describe.each(['a new space', 'the first space', 'the details of a community'].m
       await press(button);
       await waitFor(() => expect(api.mock.calls).toHaveLength(2));
       expect(await screen.findAllByText('Choose other words.')).toHaveLength(1);
-      expect(screen.queryByText('All 10 spaces are in use.')).toBeNull();
+      expect(screen.queryByText(said)).toBeNull();
       expect(await field(label)).toHaveValue(words);
     });
   },
