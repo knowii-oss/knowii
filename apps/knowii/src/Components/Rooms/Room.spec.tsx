@@ -224,7 +224,11 @@ describe('a live room (#1933)', () => {
     it('goes on and off with one press, and the person sees a card and not the screen again', async () => {
       world.browser.hasScreenSound = true;
       await goIn();
+      const sign = (name: string) => controls().getByRole('button', { name }).querySelector('svg')?.innerHTML;
+      const before = sign('Share screen');
       await press('Share screen');
+      // A phone shows no words on the button: another sign, not only another color
+      expect(sign('Stop sharing')).not.toBe(before);
       const card = screen.getByRole('region', { name: 'You share your screen' });
       expect(card).toHaveTextContent(
         'Everybody in this session sees it. This page does not show it to you again. They also hear the sound of the tab.',

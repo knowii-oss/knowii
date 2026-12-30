@@ -25,7 +25,7 @@ export interface PersonPictureProps {
 
 /**
  * One person in a live room (#1933, rooms design 6 and 13): the picture, or the avatar, with the name and the state in words. A person
- * who speaks has a border and a sign, not a color only
+ * who speaks has a border and a sign, not a color only, and so has a weak connection
  */
 export function PersonPicture({ connection, person, author, size, isPinned, onPin, style, className }: PersonPictureProps) {
   const element = useRef<HTMLVideoElement>(null);
@@ -69,7 +69,13 @@ export function PersonPicture({ connection, person, author, size, isPinned, onPi
       >
         {person.speaking && <FaVolumeHigh aria-hidden="true" className="shrink-0 text-success" />}
         {!person.microphone && <FaMicrophoneSlash aria-hidden="true" className="shrink-0" />}
-        {person.weak && <FaWifi aria-hidden="true" className="shrink-0 text-warning" />}
+        {person.weak && (
+          <span aria-hidden="true" className="flex shrink-0 items-center">
+            <FaWifi className="text-warning" />
+            {/* A small picture has no room for the words: the mark says it, not the color alone */}
+            {isSmall && '!'}
+          </span>
+        )}
         <span dir="auto" className="truncate">
           {isSmall ? name.split(' ')[0] : name}
         </span>
