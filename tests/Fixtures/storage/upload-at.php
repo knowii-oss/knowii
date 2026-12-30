@@ -23,7 +23,6 @@ $app = require dirname(__DIR__, 3).'/bootstrap/app.php';
 $app->make(Kernel::class)->bootstrap();
 
 config()->set('database.connections.pgsql.database', $database);
-config()->set('filesystems.uploads_disk', 'public');
 config()->set('filesystems.disks.public.root', $root);
 config()->set('communities.storage_bytes', (int) $limit);
 

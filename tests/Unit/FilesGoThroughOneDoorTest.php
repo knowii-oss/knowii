@@ -14,29 +14,26 @@
  */
 const ONE_DOOR_FILES = [
     // They ask the door from the next commits on
-    'app/Actions/CourseMaterials/CreateCourseMaterial.php' => ['a file of a course', ['CourseMaterials::disk()', '$disk']],
-    'app/Actions/Uploads/BuildUploadSizes.php' => ['the sizes of an image', ['$upload->disk']],
+    'app/Actions/Uploads/BuildUploadSizes.php' => ['the original of an image', ['$upload->disk']],
     'app/Actions/Uploads/CompareStorage.php' => ['the comparison'],
     'app/Actions/Uploads/MeasureUploads.php' => ['the measure', ['$upload->disk', '$name']],
-    'app/Actions/Uploads/UploadImage.php' => ['an image', ['$disk']],
-    'app/Actions/Users/UpdateAvatar.php' => ['a picture', ['$disk']],
     'app/Support/Files/StoredFiles.php' => ['an image on this server', ['$disk']],
     'app/Support/Films/FilmResponse.php' => ['a film', ['(string) $film->disk']],
     'app/Support/Films/MediaDisk.php' => ['the free space', ['self::DISK']],
-    'app/Support/UploadSizes.php' => ['the sizes of an image', ['$disk']],
 
     // The door
-    'app/Support/Files/FilePlaces.php' => ['the door', ['$disk']],
+    'app/Support/Files/FilePlaces.php' => ['the door', ['$disk', '$place']],
+    'app/Support/Files/NewFile.php' => ['a new file, with the disk that the door gave it'],
 
     // No files of a member
     'app/Actions/Communities/ExportCommunity.php' => ['the export file, made in a folder of its own and then kept in the folder of the exports', ['self::DISK', '$film->disk']],
     'app/Actions/Retention/PruneExpiredData.php' => ['the export files whose time is over', ['ExportCommunity::DISK']],
     'app/Actions/Users/ExportUser.php' => ['the export file, made in a folder of its own and then kept in the folder of the exports', ['self::DISK']],
-    'app/Support/ArticleImages.php' => ['the downloaded image in the temporary folder, before it is an image of the instance', ['$disk']],
+    'app/Support/ArticleImages.php' => ['the downloaded image in the temporary folder, before it is an image of the instance'],
     'app/Support/AudienceImports/AudienceFile.php' => ['the lines of a list, in memory'],
     'app/Support/ImageProcessor.php' => ['the pixels of an image, in memory'],
     'app/Support/JsonExportFile.php' => ['a part of an export file'],
-    'app/Support/ResourceImages.php' => ['the downloaded image in the temporary folder, before it is an image of the instance', ['$disk']],
+    'app/Support/ResourceImages.php' => ['the downloaded image in the temporary folder, before it is an image of the instance'],
     'app/Support/Rooms/RecorderCheck.php' => ['the mark of the recorder', ['RecordingList::DISK']],
     'app/Support/Rooms/RecordingList.php' => ['the files of a recording, never at a place: the film that is made of them asks the door', ['self::DISK']],
     'app/Support/Rooms/RecordingParts.php' => ['the files of a recording, never at a place: the film that is made of them asks the door', ['RecordingList::DISK']],

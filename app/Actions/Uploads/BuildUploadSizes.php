@@ -4,6 +4,7 @@ namespace App\Actions\Uploads;
 
 use App\Contracts\Uploads\BuildsUploadSizes;
 use App\Models\Upload;
+use App\Support\Files\FilePlaces;
 use App\Support\UploadSizes;
 use Closure;
 use Illuminate\Support\Facades\Log;
@@ -74,7 +75,7 @@ final class BuildUploadSizes implements BuildsUploadSizes
         }
 
         try {
-            $stored = UploadSizes::store($upload->disk, $upload->path, $contents, $info[0]);
+            $stored = UploadSizes::store(FilePlaces::beside($upload->disk, $upload->path), $contents, $info[0]);
         } catch (Throwable $e) {
             Log::warning('Upload sizes: cannot write', ['upload' => $upload->cuid, 'error' => $e->getMessage()]);
             $stored = ['widths' => [], 'bytes' => 0];

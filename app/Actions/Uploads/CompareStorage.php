@@ -10,7 +10,6 @@ use App\Models\Event;
 use App\Models\Replay;
 use App\Models\Upload;
 use App\Support\CommunityResourceFiles;
-use App\Support\CourseMaterials;
 use App\Support\Files\FilePlaces;
 use App\Support\Films\MediaDisk;
 use Carbon\CarbonImmutable;
@@ -39,11 +38,11 @@ final class CompareStorage implements ComparesStorage
         $before = CarbonImmutable::now()->subDay();
         $found = ['missing_files' => [], 'files_without_row' => [], 'other_sizes' => []];
 
-        foreach (self::disks(Upload::query()->distinct()->get(['disk']), FilePlaces::diskOfNewImages()) as $disk) {
+        foreach (self::disks(Upload::query()->distinct()->get(['disk']), FilePlaces::PUBLIC) as $disk) {
             $rows = static fn (string $community): array => self::rows(Upload::query()->where('disk', $disk)->whereRelation('community', 'cuid', $community)->get(['path', 'stored_bytes', 'created_at']), static fn (Upload $row): array => [$row->path, $row->stored_bytes, $row->created_at]);
             self::folders($found, $disk, 'uploads', self::communities(Upload::query()->where('disk', $disk)->with('community:id,cuid')->distinct()->get(['community_id'])), self::imageOf(...), $rows, $before);
         }
-        foreach (self::disks(CourseMaterial::query()->whereNotNull('disk')->distinct()->get(['disk']), CourseMaterials::disk()) as $disk) {
+        foreach (self::disks(CourseMaterial::query()->whereNotNull('disk')->distinct()->get(['disk']), 'local') as $disk) {
             $rows = static fn (string $community): array => self::rows(CourseMaterial::query()->where('disk', $disk)->whereNotNull('path')->whereRelation('community', 'cuid', $community)->get(['path', 'size_bytes', 'created_at']), static fn (CourseMaterial $row): array => [(string) $row->path, $row->size_bytes, $row->created_at]);
             self::folders($found, $disk, 'course-materials', self::communities(CourseMaterial::query()->where('disk', $disk)->with('community:id,cuid')->distinct()->get(['community_id'])), static fn (string $path): string => $path, $rows, $before);
         }
@@ -86,7 +85,7 @@ final class CompareStorage implements ComparesStorage
      */
     private static function articles(array &$found, CarbonInterface $before): void
     {
-        $current = FilePlaces::diskOfNewImages();
+        $current = FilePlaces::PUBLIC;
         $named = CommunityResource::query()->whereNotNull('captured_images_disk')->distinct()->get(['captured_images_disk']);
         foreach (FilePlaces::disksOf(...$named->map(static fn (CommunityResource $resource): ?string => $resource->captured_images_disk)->all()) as $disk) {
             $files = self::files(FilePlaces::open($disk), 'community-resources', static fn (string $path): string => implode('/', array_slice(explode('/', $path), 0, 3)));

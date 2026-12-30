@@ -6,9 +6,9 @@ use App\Constants;
 use App\Exceptions\BusinessException;
 use App\Models\Resource;
 use App\Support\Files\FilePlaces;
+use App\Support\Files\NewFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 use Throwable;
 use Visus\Cuid2\Cuid2;
 
@@ -30,15 +30,14 @@ final class ResourceImages
      */
     public static function store(Resource $resource, ?string $coverBytes, ?string $faviconBytes): void
     {
-        $disk = FilePlaces::diskOfNewImages();
-        $coverPath = $faviconPath = null;
+        $cover = $favicon = null;
 
         try {
-            $coverPath = self::put($resource, $disk, 'cover', $coverBytes, Constants::RESOURCE_COVER_MAX_DIMENSION);
-            $faviconPath = self::put($resource, $disk, 'favicon', $faviconBytes, Constants::RESOURCE_FAVICON_MAX_DIMENSION);
+            $cover = self::put($resource, 'cover', $coverBytes, Constants::RESOURCE_COVER_MAX_DIMENSION);
+            $favicon = self::put($resource, 'favicon', $faviconBytes, Constants::RESOURCE_FAVICON_MAX_DIMENSION);
             $changes = [
-                ...($coverPath === null ? [] : ['cover_image_path' => $coverPath, 'cover_image_disk' => $disk]),
-                ...($faviconPath === null ? [] : ['favicon_path' => $faviconPath, 'favicon_disk' => $disk]),
+                ...($cover === null ? [] : ['cover_image_path' => $cover->path, 'cover_image_disk' => $cover->place]),
+                ...($favicon === null ? [] : ['favicon_path' => $favicon->path, 'favicon_disk' => $favicon->place]),
             ];
             if ($changes === []) {
                 return;
@@ -56,7 +55,8 @@ final class ResourceImages
             });
         } catch (Throwable $e) {
             // No row holds these files
-            Storage::disk($disk)->delete(array_values(array_filter([$coverPath, $faviconPath])));
+            $cover?->giveUp();
+            $favicon?->giveUp();
 
             throw $e;
         }
@@ -66,11 +66,11 @@ final class ResourceImages
             return;
         }
 
-        DB::afterCommit(static function () use ($previous, $coverPath, $faviconPath): void {
-            if ($coverPath !== null) {
+        DB::afterCommit(static function () use ($previous, $cover, $favicon): void {
+            if ($cover !== null) {
                 FilePlaces::deleteFile($previous->cover_image_disk, $previous->cover_image_path);
             }
-            if ($faviconPath !== null) {
+            if ($favicon !== null) {
                 FilePlaces::deleteFile($previous->favicon_disk, $previous->favicon_path);
             }
         });
@@ -84,7 +84,7 @@ final class ResourceImages
         FilePlaces::deleteFolder('resources/'.$resource->cuid, $resource->cover_image_disk, $resource->favicon_disk);
     }
 
-    private static function put(Resource $resource, string $disk, string $name, ?string $bytes, int $maxDimension): ?string
+    private static function put(Resource $resource, string $name, ?string $bytes, int $maxDimension): ?NewFile
     {
         if ($bytes === null || $bytes === '') {
             return null;
@@ -98,14 +98,14 @@ final class ResourceImages
         try {
             file_put_contents($source, $bytes);
             $image = ImageProcessor::process($source, $maxDimension);
-            $path = sprintf('resources/%s/%s-%s.%s', $resource->cuid, $name, (new Cuid2)->toString(), $image['extension']);
-            if (! Storage::disk($disk)->put($path, $image['contents'], ['visibility' => 'public'])) {
+            $new = FilePlaces::forNewPicture(sprintf('resources/%s/%s-%s.%s', $resource->cuid, $name, (new Cuid2)->toString(), $image['extension']));
+            if (! $new->write($image['contents'])) {
                 Log::warning('Resource image not written', ['resource' => $resource->cuid, 'image' => $name]);
 
                 return null;
             }
 
-            return $path;
+            return $new;
         } catch (BusinessException $e) {
             Log::debug('Resource image skipped', ['resource' => $resource->cuid, 'image' => $name, 'reason' => $e->getMessage()]);
 

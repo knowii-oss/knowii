@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Constants;
+use App\Enums\KnowiiFileKind;
 use App\Enums\KnowiiStorageKind;
 use App\Exceptions\BusinessException;
 use App\Models\CommunityResource;
@@ -12,7 +13,6 @@ use App\Support\Files\FilePlaces;
 use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 use Visus\Cuid2\Cuid2;
 
@@ -98,7 +98,6 @@ final class ArticleImages
      */
     public static function store(CommunityResource $communityResource, string $markdown, Closure $download): string
     {
-        $disk = FilePlaces::diskOfNewImages();
         $folder = CommunityResourceFiles::imagesFolder($communityResource->cuid);
         // A new capture replaces the images of the previous one, and can use the room that they took also when the community is
         // full (#1909): a limit never takes the images of an article. So the row counts the new ones from here
@@ -108,14 +107,14 @@ final class ArticleImages
         /** @var array<string, string|null> $stored URL of the page => URL of the stored copy (null: not stored) */
         $stored = [];
 
-        $result = preg_replace_callback(self::IMAGE_PATTERN, static function (array $match) use (&$stored, &$ownBytes, $download, $disk, $folder, $communityResource): string {
+        $result = preg_replace_callback(self::IMAGE_PATTERN, static function (array $match) use (&$stored, &$ownBytes, $download, $folder, $communityResource): string {
             $alt = trim(str_replace(['\\[', '\\]'], ['[', ']'], $match[1]));
             $url = $match[2];
 
             if (! array_key_exists($url, $stored)) {
                 // At most CAPTURE_MAX_IMAGES stored, and as many failed tries
                 $stored[$url] = count(array_filter($stored)) < Constants::CAPTURE_MAX_IMAGES && count($stored) < 2 * Constants::CAPTURE_MAX_IMAGES
-                    ? self::storeOne($communityResource, $url, $download, $disk, $folder, $ownBytes)
+                    ? self::storeOne($communityResource, $url, $download, $folder, $ownBytes)
                     : null;
             }
 
@@ -183,7 +182,7 @@ final class ArticleImages
      * @param  Closure(string): ?string  $download
      * @param  int  $ownBytes  What is left of the room that the images of the capture before took
      */
-    private static function storeOne(CommunityResource $communityResource, string $url, Closure $download, string $disk, string $folder, int &$ownBytes): ?string
+    private static function storeOne(CommunityResource $communityResource, string $url, Closure $download, string $folder, int &$ownBytes): ?string
     {
         $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
         if (! in_array($scheme, ['http', 'https'], true)) {
@@ -204,23 +203,23 @@ final class ArticleImages
         try {
             file_put_contents($source, $bytes);
             $image = ImageProcessor::process($source);
-            $path = sprintf('%s/%s.%s', $folder, (new Cuid2)->toString(), $image['extension']);
+            $new = FilePlaces::forNew($communityResource->community, KnowiiFileKind::Images, sprintf('%s/%s.%s', $folder, (new Cuid2)->toString(), $image['extension']));
             $bytes = strlen($image['contents']);
             // Its room first, then its file: an image without room is a text, and the article stays whole
             StorageUse::reserve(
                 $communityResource->community, null, KnowiiStorageKind::ArticleImages, $bytes,
-                static function () use ($communityResource, $bytes, $disk): null {
-                    CommunityResourceFiles::addImagesBytes($communityResource->id, $bytes, $disk);
+                static function () use ($communityResource, $bytes, $new): null {
+                    CommunityResourceFiles::addImagesBytes($communityResource->id, $bytes, $new->place);
 
                     return null;
                 }, $ownBytes,
             );
             $isWritten = false;
             try {
-                $isWritten = Storage::disk($disk)->put($path, $image['contents'], ['visibility' => 'public']);
+                $isWritten = $new->write($image['contents']);
             } finally {
                 if (! $isWritten) {
-                    CommunityResourceFiles::addImagesBytes($communityResource->id, -$bytes, $disk);
+                    CommunityResourceFiles::addImagesBytes($communityResource->id, -$bytes, $new->place);
                 }
             }
             if (! $isWritten) {
@@ -231,12 +230,12 @@ final class ArticleImages
             $ownBytes = max(0, $ownBytes - $bytes);
             // Asked after the file is written: when the resource is deleted later than this, its deletion takes the file
             if (CommunityResource::query()->whereKey($communityResource->id)->doesntExist()) {
-                CommunityResourceFiles::delete([['cuid' => $communityResource->cuid, 'disk' => $disk]]);
+                CommunityResourceFiles::delete([['cuid' => $communityResource->cuid, 'disk' => $new->place]]);
 
                 return null;
             }
 
-            return FileAddress::of($path);
+            return FileAddress::of($new->path);
         } catch (BusinessException $e) {
             Log::debug('Article image skipped', ['reason' => $e->getMessage()]);
 

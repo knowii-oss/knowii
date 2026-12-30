@@ -5,6 +5,7 @@ namespace App\Actions\CourseMaterials;
 use App\Constants;
 use App\Contracts\CourseMaterials\CreatesCourseMaterials;
 use App\Enums\KnowiiCourseMaterialKind;
+use App\Enums\KnowiiFileKind;
 use App\Enums\KnowiiStorageKind;
 use App\Exceptions\BusinessException;
 use App\Exceptions\StorageFullException;
@@ -14,6 +15,8 @@ use App\Models\Page;
 use App\Models\Space;
 use App\Models\User;
 use App\Support\CourseMaterials;
+use App\Support\Files\FilePlaces;
+use App\Support\Files\NewFile;
 use App\Support\PlainText;
 use App\Support\StorageUse;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -21,7 +24,6 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -107,16 +109,20 @@ class CreateCourseMaterial implements CreatesCourseMaterials
     {
         $bytes = (int) $file->getSize();
         StorageUse::assertRoom($space->community, $user, KnowiiStorageKind::CourseFiles, $bytes);
+        $displayName = CourseMaterials::displayName($file->getClientOriginalName());
+        $storedName = (Str::slug(pathinfo($displayName, PATHINFO_FILENAME)) ?: 'file').'.'.strtolower($file->getClientOriginalExtension());
+        // Under a folder that only this material uses
+        $new = FilePlaces::forNew($space->community, KnowiiFileKind::CourseFiles, sprintf('course-materials/%s/%s/%s', $space->community->cuid, $attributes['cuid'], $storedName));
 
         try {
-            $stored = $this->store($file, $space, $attributes['cuid']);
+            $stored = $this->store($file, $new, $displayName);
 
             return StorageUse::reserve(
                 $space->community, $user, KnowiiStorageKind::CourseFiles, $bytes,
                 static fn (): CourseMaterial => self::write([...$attributes, ...$stored], $space, $page),
             );
         } catch (Throwable $e) {
-            Storage::disk(CourseMaterials::disk())->deleteDirectory(self::directory($space, $attributes['cuid']));
+            $new->giveUp();
 
             throw $e;
         }
@@ -131,14 +137,6 @@ class CreateCourseMaterial implements CreatesCourseMaterials
     }
 
     /**
-     * The folder that only this material uses
-     */
-    private static function directory(Space $space, string $cuid): string
-    {
-        return sprintf('course-materials/%s/%s', $space->community->cuid, $cuid);
-    }
-
-    /**
      * The position after the last material of the course, the section or the lesson (0 when there is none).
      */
     private static function nextPosition(Space $space, ?Page $page): int
@@ -149,27 +147,21 @@ class CreateCourseMaterial implements CreatesCourseMaterials
     }
 
     /**
-     * Put the file on the private disk, under a folder that only this material uses.
+     * Put the file at the private place of its community.
      *
      * @return array{disk: string, path: string, file_name: string, mime_type: string, size_bytes: int}
      *
      * @throws TechnicalException
      */
-    private function store(UploadedFile $file, Space $space, string $cuid): array
+    private function store(UploadedFile $file, NewFile $new, string $displayName): array
     {
-        $disk = CourseMaterials::disk();
-        $displayName = CourseMaterials::displayName($file->getClientOriginalName());
-        $extension = strtolower($file->getClientOriginalExtension());
-        $storedName = (Str::slug(pathinfo($displayName, PATHINFO_FILENAME)) ?: 'file').'.'.$extension;
-
-        $path = Storage::disk($disk)->putFileAs(self::directory($space, $cuid), $file, $storedName, ['visibility' => 'private']);
-        if (! is_string($path)) {
+        if (! $new->write($file)) {
             throw new TechnicalException('We could not store the file');
         }
 
         return [
-            'disk' => $disk,
-            'path' => $path,
+            'disk' => $new->place,
+            'path' => $new->path,
             'file_name' => $displayName,
             'mime_type' => $file->getMimeType() ?? 'application/octet-stream',
             'size_bytes' => (int) $file->getSize(),
