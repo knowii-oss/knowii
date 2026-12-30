@@ -19,6 +19,6 @@ describe('countMarkdownImages (#1207)', () => {
 
 describe('markdownImage (#1207)', () => {
   it('writes the image without the brackets that would end it', () => {
-    expect(markdownImage('A [[chart]', '/storage/uploads/a.webp')).toBe('![A chart](/storage/uploads/a.webp)');
+    expect(markdownImage('A [[chart]', '/files/uploads/a.webp')).toBe('![A chart](/files/uploads/a.webp)');
   });
 });

@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { MarkdownContent } from './MarkdownContent';
 
 const item = (name: string, extra = '') =>
-  `<a class="image-gallery-item" href="/storage/uploads/${name}.webp"><img src="/storage/uploads/${name}.webp" alt="The ${name}" loading="lazy" decoding="async" />${extra}</a>`;
+  `<a class="image-gallery-item" href="/files/uploads/${name}.webp"><img src="/files/uploads/${name}.webp" alt="The ${name}" loading="lazy" decoding="async" />${extra}</a>`;
 
 const gallery = (names: string[]) =>
   `<div class="image-gallery not-prose" data-image-count="${names.length}">${names
@@ -40,8 +40,8 @@ describe('MarkdownContent galleries (#1207, ADR 0039)', () => {
     const viewer = await screen.findByRole('dialog');
     expect(viewer).toHaveAccessibleName('Image 2 of 3');
     // The small image of the grid has the same name: look in the viewer
-    expect(within(viewer).getByRole('img', { name: 'The market' })).toHaveAttribute('src', '/storage/uploads/market.webp');
-    expect(screen.getByRole('link', { name: /Open the original/ })).toHaveAttribute('href', '/storage/uploads/market.webp');
+    expect(within(viewer).getByRole('img', { name: 'The market' })).toHaveAttribute('src', '/files/uploads/market.webp');
+    expect(screen.getByRole('link', { name: /Open the original/ })).toHaveAttribute('href', '/files/uploads/market.webp');
     expect(screen.getByRole('link', { name: /Open the original/ })).toHaveAttribute('target', '_blank');
     await waitFor(() => expect(screen.getByRole('button', { name: 'Close the viewer' })).toHaveFocus());
 

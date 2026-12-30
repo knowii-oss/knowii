@@ -64,7 +64,7 @@ function uploader(upload: ImageUploader['upload']): ImageUploader {
   return { upload, maxSizeBytes: MAX_UPLOAD_SIZE_BYTES, acceptedTypes: ACCEPTED_IMAGE_TYPES };
 }
 
-const storeImage: ImageUploader['upload'] = (file) => Promise.resolve({ url: `/storage/uploads/${file.name.replace(/\.png$/, '.webp')}` });
+const storeImage: ImageUploader['upload'] = (file) => Promise.resolve({ url: `/files/uploads/${file.name.replace(/\.png$/, '.webp')}` });
 
 // The files that failed once in the story of a failed upload: the second try works
 const failedOnce = new Set<string>();
@@ -459,7 +459,7 @@ export const AddAnImage: Story = {
       await waitFor(() => expect(description).toHaveFocus());
       await userEvent.type(description, 'Young lettuces in the beds{Enter}');
       await waitFor(() =>
-        expect(field).toHaveValue('The beds in April:\n![Young lettuces in the beds](/storage/uploads/beds-in-april.webp)\n'),
+        expect(field).toHaveValue('The beds in April:\n![Young lettuces in the beds](/files/uploads/beds-in-april.webp)\n'),
       );
       await expect(args.images?.upload).toHaveBeenCalledWith(file, 'Young lettuces in the beds');
       await expect(canvas.queryByRole('group', { name: 'Add an image' })).toBeNull();
@@ -483,7 +483,7 @@ export const SeveralImages: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Insert the 2 images' }));
     await waitFor(() =>
       expect(textField(canvasElement)).toHaveValue(
-        '![The beds in the morning](/storage/uploads/sky.webp)\n![The beds at dusk](/storage/uploads/dusk.webp)\n',
+        '![The beds in the morning](/files/uploads/sky.webp)\n![The beds at dusk](/files/uploads/dusk.webp)\n',
       ),
     );
   },
@@ -524,7 +524,7 @@ export const UploadFails: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Insert the 2 images' }));
     await waitFor(() =>
       expect(textField(canvasElement)).toHaveValue(
-        '![The beds in the morning](/storage/uploads/sky.webp)\n![The beds at dusk](/storage/uploads/dusk.webp)\n',
+        '![The beds in the morning](/files/uploads/sky.webp)\n![The beds at dusk](/files/uploads/dusk.webp)\n',
       ),
     );
     await expect(args.images?.upload).toHaveBeenCalledTimes(3);

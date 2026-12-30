@@ -17,7 +17,7 @@ function renderForm(avatarUrl: string | null) {
 
 describe('UpdateAvatarForm', () => {
   it('shows the initials and uploads the chosen picture (#109)', async () => {
-    const update = vi.spyOn(knowiiApiClient.users, 'updateAvatar').mockResolvedValue({ ok: true, message: '', data: '/storage/a.webp' });
+    const update = vi.spyOn(knowiiApiClient.users, 'updateAvatar').mockResolvedValue({ ok: true, message: '', data: '/files/a.webp' });
     renderForm(null);
 
     expect(screen.getByText('AL')).toBeInTheDocument();
@@ -46,7 +46,7 @@ describe('UpdateAvatarForm', () => {
 
   it('removes the picture (#109)', async () => {
     const remove = vi.spyOn(knowiiApiClient.users, 'deleteAvatar').mockResolvedValue({ ok: true, message: '', data: undefined });
-    renderForm('/storage/a.webp');
+    renderForm('/files/a.webp');
 
     expect(screen.getByRole('button', { name: 'Change the picture' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Remove' }));

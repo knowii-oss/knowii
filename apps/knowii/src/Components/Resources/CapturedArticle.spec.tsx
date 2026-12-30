@@ -7,7 +7,7 @@ describe('CapturedArticle', () => {
     render(
       <CapturedArticle
         article={{
-          html: '<h1>Title</h1><p>Body <img src="/storage/community-resources/r/images/1.webp" alt="A chart"></p>',
+          html: '<h1>Title</h1><p>Body <img src="/files/community-resources/r/images/1.webp" alt="A chart"></p>',
           word_count: 1234,
           reading_time: 7,
           source: 'server',
@@ -20,7 +20,7 @@ describe('CapturedArticle', () => {
     // The icon of a title is no link and no action (#1602)
     expect(screen.getByRole('heading', { name: 'The article' }).querySelector('svg')).toHaveClass('text-muted');
     expect(screen.getByText(/7 min read · 1,234 words · copy saved by Knowii/)).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: 'A chart' })).toHaveAttribute('src', '/storage/community-resources/r/images/1.webp');
+    expect(screen.getByRole('img', { name: 'A chart' })).toHaveAttribute('src', '/files/community-resources/r/images/1.webp');
     expect(screen.queryByText('Not shown')).toBeNull();
   });
 

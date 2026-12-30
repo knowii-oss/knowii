@@ -295,7 +295,7 @@ describe('the text of a comment, when the person leaves the page and comes back 
   });
 
   it.each([
-    ['is in the words', null, 'Look:\n![A beach](/storage/uploads/a.webp)\n'],
+    ['is in the words', null, 'Look:\n![A beach](/files/uploads/a.webp)\n'],
     ['never takes the place of what the person wrote since then', 'New words', 'New words'],
   ])('an image that arrives after the person left %s', async (_case, since, left) => {
     URL.createObjectURL = vi.fn(() => 'blob:a');
@@ -303,7 +303,7 @@ describe('the text of a comment, when the person leaves the page and comes back 
     let end: () => void = () => undefined;
     vi.spyOn(knowiiApiClient.communities.uploads, 'image').mockReturnValue(
       new Promise((resolve) => {
-        end = () => resolve({ ok: true, message: '', data: { url: '/storage/uploads/a.webp' } } as never);
+        end = () => resolve({ ok: true, message: '', data: { url: '/files/uploads/a.webp' } } as never);
       }),
     );
     const { text, leave, comeBack } = renderForm();

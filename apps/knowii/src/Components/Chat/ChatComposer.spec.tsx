@@ -269,7 +269,7 @@ describe('the text of the field (#1582)', () => {
   });
 
   it.each([
-    ['goes in the text', null, 'Look:\n![A beach](/storage/uploads/a.webp)\n'],
+    ['goes in the text', null, 'Look:\n![A beach](/files/uploads/a.webp)\n'],
     ['never goes over what the member typed since then', 'New words', 'New words'],
   ])('an image that ends after the field is gone %s', async (_case, typedSince, left) => {
     URL.createObjectURL = vi.fn(() => 'blob:a');
@@ -277,7 +277,7 @@ describe('the text of the field (#1582)', () => {
     let end: () => void = () => undefined;
     vi.spyOn(knowiiApiClient.communities.uploads, 'image').mockReturnValue(
       new Promise((resolve) => {
-        end = () => resolve({ ok: true, message: '', data: { url: '/storage/uploads/a.webp' } } as never);
+        end = () => resolve({ ok: true, message: '', data: { url: '/files/uploads/a.webp' } } as never);
       }),
     );
     const text = typedText('Look:');

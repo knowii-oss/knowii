@@ -86,7 +86,7 @@ const full: SpaceLockScreen = {
   space: lockedShape,
   title: 'Join the advanced course',
   body_html: '<p>Six <strong>weeks</strong> of practice.</p>',
-  image: { url: '/storage/uploads/offer.jpg', width: 1200, height: 600, srcset: null, sizes: null, alt: 'Three members at work' },
+  image: { url: '/files/uploads/offer.jpg', width: 1200, height: 600, srcset: null, sizes: null, alt: 'Three members at work' },
   ways_in: ['One', 'Two', 'Three', 'Four', 'Five'].map((name) => ({
     name,
     text: '',
@@ -433,7 +433,7 @@ describe('the lock screen editor (#1421, design 6.4 to 6.6)', () => {
       message: '',
       data: {
         cuid: 'up9',
-        url: '/storage/uploads/new.png',
+        url: '/files/uploads/new.png',
         mime_type: 'image/png',
         width: 800,
         height: 400,
@@ -447,7 +447,7 @@ describe('the lock screen editor (#1421, design 6.4 to 6.6)', () => {
       message: '',
       data: {
         ...empty,
-        image: { url: '/storage/uploads/new.png', width: 800, height: 400, srcset: null, sizes: null, alt: 'A desk' },
+        image: { url: '/files/uploads/new.png', width: 800, height: 400, srcset: null, sizes: null, alt: 'A desk' },
         image_upload_cuid: 'up9',
       },
     });
@@ -458,7 +458,7 @@ describe('the lock screen editor (#1421, design 6.4 to 6.6)', () => {
 
     await waitFor(() => expect(upload).toHaveBeenCalledWith('c1', file, 'The image of a lock screen'));
     // Without a description the image is decorative: no role of its own
-    await waitFor(() => expect(previewOf().querySelector('img')).toHaveAttribute('src', '/storage/uploads/new.png'));
+    await waitFor(() => expect(previewOf().querySelector('img')).toHaveAttribute('src', '/files/uploads/new.png'));
     await userEvent.type(screen.getByRole('textbox', { name: 'Image description' }), 'A desk');
     await userEvent.click(save());
     await waitFor(() =>

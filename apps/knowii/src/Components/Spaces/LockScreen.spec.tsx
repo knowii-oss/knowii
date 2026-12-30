@@ -36,10 +36,10 @@ const full: SpaceLockScreen = {
   title: 'Join the advanced course',
   body_html: '<p>Six <strong>weeks</strong> of practice.</p>',
   image: {
-    url: '/storage/uploads/offer.jpg',
+    url: '/files/uploads/offer.jpg',
     width: 1200,
     height: 600,
-    srcset: '/storage/uploads/offer-640.jpg 640w',
+    srcset: '/files/uploads/offer-640.jpg 640w',
     sizes: '(min-width: 48rem) 48rem, 100vw',
     alt: 'Three members at work',
   },
@@ -74,7 +74,7 @@ describe('The lock screen (#1421, design 6.2)', () => {
     const image = screen.getByRole('img', { name: 'Three members at work' });
     expect(image).toHaveAttribute('width', '1200');
     expect(image).toHaveAttribute('height', '600');
-    expect(image).toHaveAttribute('srcset', '/storage/uploads/offer-640.jpg 640w');
+    expect(image).toHaveAttribute('srcset', '/files/uploads/offer-640.jpg 640w');
     // The sizes come from the server with the srcset: the page holds no copy of the value
     expect(image).toHaveAttribute('sizes', '(min-width: 48rem) 48rem, 100vw');
     expect(screen.getByText('weeks').tagName).toBe('STRONG');

@@ -50,7 +50,7 @@ function resource(
       url: 'https://www.example.com/smart',
       keywords: ['zettelkasten', 'notes'],
       published_at: null,
-      cover_image_thumbnail_url: '/storage/resources/r/cover.webp',
+      cover_image_thumbnail_url: '/files/resources/r/cover.webp',
       cover_image_alt: 'A notebook',
       favicon_url: null,
       ...overrides,
@@ -78,7 +78,7 @@ describe('ResourceDetails', () => {
     const facts = screen.getByText('6 min read').closest('[data-slot="meta-line"]');
     expect(facts).toHaveTextContent(/^Beginner · Article · 6 min read$/);
     expect(facts?.querySelector('svg, [class*="border"]')).toBeNull();
-    expect(screen.getByRole('img', { name: 'A notebook' })).toHaveAttribute('src', '/storage/resources/r/cover.webp');
+    expect(screen.getByRole('img', { name: 'A notebook' })).toHaveAttribute('src', '/files/resources/r/cover.webp');
     expect(screen.getByRole('list', { name: 'Keywords' })).toHaveTextContent('zettelkasten');
     expect(screen.getByRole('link', { name: 'Ada' })).toHaveAttribute('href', '/community/tests/member/ada');
     expect(document.querySelector('[data-slot="member-identity"]')).toHaveTextContent(/^AAdaadded .+ ago$/);

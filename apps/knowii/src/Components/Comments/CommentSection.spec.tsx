@@ -2540,7 +2540,7 @@ describe('an image that waits in a reply or in an edit (#1581)', () => {
       vi.spyOn(knowiiApiClient.communities.uploads, 'image').mockResolvedValue({
         ok: true,
         message: '',
-        data: { url: '/storage/uploads/a.webp' },
+        data: { url: '/files/uploads/a.webp' },
       } as never);
       const create = vi.spyOn(comments, 'create').mockResolvedValue({ ok: true, message: '', data: comment('c9', ada, 'New') });
       renderSection({ initialComments: [comment('c1', words === null ? bob : ada, 'First')] });
@@ -2572,7 +2572,7 @@ describe('an image that waits in a reply or in an edit (#1581)', () => {
       await userEvent.click(form.getByRole('button', { name: /^Insert/ }));
       await waitFor(() => expect(form.getByRole('button', { name: 'Comment' })).toBeEnabled());
       await userEvent.click(form.getByRole('button', { name: 'Comment' }));
-      const body = expect.stringContaining('![A tree](/storage/uploads/a.webp)');
+      const body = expect.stringContaining('![A tree](/files/uploads/a.webp)');
       await waitFor(() => expect(create).toHaveBeenCalledExactlyOnceWith(expect.anything(), { body, parent_cuid: null }));
     },
   );
