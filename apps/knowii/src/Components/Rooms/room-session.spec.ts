@@ -174,6 +174,15 @@ describe('what our server says about the room', () => {
       expect(state().room?.closes_because).toBeNull();
     });
 
+    it('comes after 20 seconds for a person whose clock is late', async () => {
+      api.room = { closes_at: new Date(Date.now() + 15 * MINUTE), closes_because: 'no_host' };
+      await session.look();
+      await settle(10_000);
+      await session.look();
+      await settle(10_600);
+      expect(state().room?.closes_because).toBe('no_host');
+    });
+
     it('is there at once for a person who comes later', async () => {
       leaves();
       vi.setSystemTime(Date.now() + MINUTE);
@@ -362,6 +371,16 @@ describe('going in', () => {
       expect(api.connection.asPerson(true)).toMatchObject({ microphone: true, camera: true });
     });
 
+    it('counts from the first loss when the network comes and goes', async () => {
+      await joinsAndLoses();
+      await settle(8000);
+      network(true);
+      network(false);
+      await settle(8000);
+      expect(state().step).toBe('joining');
+      expect(session.devices.getState().microphone.on).toBe(false);
+    });
+
     it('goes in with the camera only after 15 seconds, and says so', async () => {
       await joinsAndLoses();
       await settle(16_000);
@@ -455,7 +474,9 @@ describe('going in', () => {
       vi.mocked(calls.join).mockClear();
       vi.mocked(calls.join).mockResolvedValue(refused(0));
       network(true);
-      await settle(10_000);
+      await settle(1500);
+      expect(vi.mocked(calls.join).mock.calls.length).toBeLessThanOrEqual(2);
+      await settle(8500);
       expect(calls.join).toHaveBeenCalledTimes(3);
       expect(state()).toMatchObject({ step: 'door', refusal: { againAt: null } });
       expect(state().refusal?.text).not.toContain('blocks');
@@ -467,6 +488,16 @@ describe('going in', () => {
       expect(session.devices.getState().camera.on).toBe(true);
       await settle(2000);
       expect(api.connection.asPerson(true).camera).toBe(true);
+      expect(state().notice).toBeNull();
+    });
+
+    it('asks no more for a camera that went off meanwhile', async () => {
+      api.next.setCamera = [refused(0)];
+      await goIn(['camera']);
+      await settle(500);
+      session.devices.turnOff('camera');
+      await settle(3000);
+      expect(vi.mocked(calls.setCamera).mock.calls.filter(([, , , isOn]) => isOn)).toHaveLength(1);
       expect(state().notice).toBeNull();
     });
 
@@ -1110,6 +1141,9 @@ describe('the end', () => {
 
   it.each(['over', 'out', 'elsewhere'] as const)('says why the media server closed it: %s', async (closed) => {
     await goIn(['microphone']);
+    if (closed === 'elsewhere') {
+      api.device = 'another device';
+    }
     api.connection.end(closed);
     await settle();
     expect(state()).toMatchObject({ step: 'page', back: closed, connection: null });

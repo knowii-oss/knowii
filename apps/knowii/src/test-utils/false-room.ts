@@ -246,6 +246,11 @@ export class FalseConnection extends WatchedConnection implements RoomConnection
     const here = this.#here;
     this.#here = null;
     this.#sent.clear();
+    if (this.getState().status === 'open') {
+      // As the real one: what this person sends goes out of the list a moment before the connection says that it is closed
+      const people = this.getState().people.map((one) => (one.isMe ? { ...one, microphone: false, camera: false, screen: false } : one));
+      this.set({ people });
+    }
     if (this.getState().status !== 'closed') {
       this.set({ status: 'closed', closed, people: [] });
     }

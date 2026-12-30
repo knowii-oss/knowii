@@ -182,6 +182,9 @@ export class RoomScreen extends Watched<RoomScreenState> {
     } else {
       this.letGo();
     }
+    // The client takes the tracks out a moment before it says that the connection is closed: that is no end of the screen
+    clearTimeout(this.#awayTimer);
+    this.#awayTimer = undefined;
     // An answer of before can take minutes: nothing waits for it
     this.#calls = Promise.resolve();
   };
