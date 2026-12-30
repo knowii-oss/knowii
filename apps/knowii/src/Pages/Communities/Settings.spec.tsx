@@ -505,6 +505,47 @@ describe('the plan in the community settings (#1910)', () => {
     await waitFor(() => expect(router.reload).toHaveBeenCalledExactlyOnceWith({ only: ['community', 'closed_gates'] }));
   });
 
+  it('reads what the plan does not give again when the server refuses a choice, and the refusal stays', async () => {
+    const message = 'A private community is in the plan Oak.';
+    const refusal = (field: string, words: string) => ({
+      ok: false as const,
+      status: 403,
+      message: words,
+      errors: { [field]: [words] },
+      isRule: true as const,
+      isOfPlan: true as const,
+    });
+    vi.spyOn(knowiiApiClient.communities, 'update').mockResolvedValue(refusal('visibility', message));
+    vi.spyOn(knowiiApiClient.communities, 'updateJoinPolicy').mockResolvedValue(
+      refusal('join_policy', 'By invitation is in the plan Oak.'),
+    );
+    const page = (more: object) => (
+      <AppDataProvider>
+        <CommunitySettingsPage
+          community={{ ...community, visibility: 'public', join_policy: 'open' }}
+          permissions={{ ...permissions, canUpdateCommunity: true }}
+          currentRole="owner"
+          spaceGroups={[]}
+          {...more}
+        />
+      </AppDataProvider>
+    );
+    const { rerender } = render(page({}));
+    vi.mocked(router.reload).mockClear();
+    const again = expect.objectContaining({ only: ['closed_gates'] });
+
+    await userEvent.click(screen.getByRole('radio', { name: /^Private/ }));
+    await userEvent.click(within(screen.getByRole('region', { name: 'Community details' })).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(router.reload).toHaveBeenCalledExactlyOnceWith(again));
+
+    await userEvent.click(screen.getByRole('radio', { name: /^By invitation/ }));
+    await waitFor(() => expect(router.reload).toHaveBeenCalledTimes(2));
+    expect(router.reload).toHaveBeenLastCalledWith(again);
+
+    rerender(page({ closed_gates: { private: { message } } }));
+    expect(screen.getAllByRole('alert').map((alert) => alert.textContent)).toEqual([message, 'By invitation is in the plan Oak.']);
+  });
+
   it('has the card above the storage for the people who read the plan, and no word and no request without the key', async () => {
     const read = vi.spyOn(knowiiApiClient.communities, 'plan').mockResolvedValue({ ok: true, message: '', data: planOf() });
     vi.spyOn(knowiiApiClient.communities, 'storage').mockResolvedValue({ ok: true, message: '', data: storageOf() });

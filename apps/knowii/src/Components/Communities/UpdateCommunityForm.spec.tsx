@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { ApiResult, Community, PlanNotice } from '@knowii/common';
@@ -31,10 +31,10 @@ const community = {
 
 const violations = async () => (await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations;
 
-function renderForm(value: Community = community, onSaved = vi.fn(), closed?: PlanNotice) {
+function renderForm(value: Community = community, onSaved = vi.fn(), closed?: PlanNotice, onRefusedByPlan = vi.fn()) {
   render(
     <AppDataProvider>
-      <UpdateCommunityForm community={value} onSaved={onSaved} closed={closed} />
+      <UpdateCommunityForm community={value} onSaved={onSaved} closed={closed} onRefusedByPlan={onRefusedByPlan} />
     </AppDataProvider>,
   );
   return onSaved;
@@ -260,10 +260,11 @@ describe('UpdateCommunityForm', () => {
       // "Save" is off again, so it cannot have the focus
       await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled());
       await waitFor(() => expect(choice(/Public/)).toHaveFocus());
+      expect(update).toHaveBeenCalledOnce();
     });
 
     it('a field that the server refuses after the question has the focus, and the dialog does not take it back', async () => {
-      vi.spyOn(knowiiApiClient.communities, 'update').mockResolvedValue({
+      const update = vi.spyOn(knowiiApiClient.communities, 'update').mockResolvedValue({
         ok: false,
         status: 400,
         message: 'Invalid',
@@ -280,6 +281,32 @@ describe('UpdateCommunityForm', () => {
       // The dialog gives the focus back a quarter of a second after it closed
       await act(() => new Promise((resolve) => setTimeout(resolve, 350)));
       expect(screen.getByLabelText(/Description/)).toHaveFocus();
+      expect(update).toHaveBeenCalledOnce();
+
+      // The yes of before does not count for the next question
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+      await userEvent.click(within(await screen.findByRole('dialog', { name: QUESTION })).getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await act(() => new Promise((resolve) => setTimeout(resolve, 350)));
+      expect(update).toHaveBeenCalledOnce();
+    });
+
+    it('a question that opens again while the one of before fades needs its own yes', async () => {
+      const update = vi.spyOn(knowiiApiClient.communities, 'update').mockResolvedValue({ ok: true, message: '', data: publicOne });
+      renderForm(community, vi.fn(), closed);
+      await userEvent.click(choice(/Public/));
+      const save = screen.getByRole('button', { name: 'Save' });
+      await userEvent.click(save);
+      const yes = within(await screen.findByRole('dialog', { name: QUESTION })).getByRole('button', { name: 'Make it public' });
+
+      // A screen reader can press "Save" behind a dialog that is on its way out
+      fireEvent.click(yes);
+      fireEvent.click(save);
+      await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await act(() => new Promise((resolve) => setTimeout(resolve, 350)));
+
+      expect(update).not.toHaveBeenCalled();
     });
 
     it('says a refusal also when the notice of the page came before the press, and forgets it when the plan gives it again', async () => {
@@ -371,7 +398,8 @@ describe('UpdateCommunityForm', () => {
         isOfPlan: true,
         planUrl: '/tests/plan',
       });
-      renderForm(publicOne);
+      const readAgain = vi.fn();
+      renderForm(publicOne, vi.fn(), undefined, readAgain);
 
       await userEvent.type(screen.getByLabelText('Description'), ' and more');
       await userEvent.click(choice(/Private/));
@@ -384,7 +412,7 @@ describe('UpdateCommunityForm', () => {
       expect(choice(/Private/)).toBeChecked();
       expect(choice(/Private/)).toHaveAccessibleDescription(closed.message);
       await waitFor(() => expect(choice(/Private/)).toHaveFocus());
-
+      expect(readAgain).toHaveBeenCalledOnce();
       expect(await violations()).toEqual([]);
 
       const saved = { ...publicOne, description: 'Old description and more' };

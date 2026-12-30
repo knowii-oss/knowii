@@ -40,6 +40,10 @@ export interface UpdateCommunityFormProps {
    * The plan of the community has no private community (#1910): a private one stays private, and a public one stays public
    */
   closed?: PlanNotice | undefined;
+  /**
+   * The page is older than the end of a plan: it reads what the plan gives again
+   */
+  onRefusedByPlan?: () => void;
 }
 
 const PLAN_ID = 'community-visibility-plan';
@@ -57,7 +61,7 @@ const FIELDS = ['name', 'description', 'visibility'] as const;
  * On a plan without private communities (#1910), a public community reads why "Private" is off, and a private one gets a question before
  * it becomes public: there is no way back.
  */
-export function UpdateCommunityForm({ community, onSaved, closed }: UpdateCommunityFormProps) {
+export function UpdateCommunityForm({ community, onSaved, closed, onRefusedByPlan }: UpdateCommunityFormProps) {
   const { showToast } = useAppData();
   const values = { name: community.name, description: community.description, visibility: community.visibility };
   const form = useForm<NewCommunity>({ resolver: zodResolver(newCommunitySchema), defaultValues: values });
@@ -98,6 +102,7 @@ export function UpdateCommunityForm({ community, onSaved, closed }: UpdateCommun
       refused();
       if (ofPlan !== null) {
         // The words are at the choice: the field shows no error of its own
+        onRefusedByPlan?.();
         return;
       }
       const beside = refusalBesideFields(result, FIELDS, form.setError);
@@ -115,6 +120,8 @@ export function UpdateCommunityForm({ community, onSaved, closed }: UpdateCommun
     if (closed !== undefined && community.visibility === 'private' && data.visibility === 'public') {
       // The focus comes back to the choice, which is always there: "Save" is off again after the save
       fields.current?.querySelector<HTMLElement>('input[type="radio"]:checked')?.focus();
+      // Each question needs its own yes, also one that opens while the one of before fades
+      isConfirmed.current = false;
       setAsking(true);
       return;
     }
@@ -129,7 +136,6 @@ export function UpdateCommunityForm({ community, onSaved, closed }: UpdateCommun
   // The form is sent when the question is gone: a refusal then gives the focus to its field, and the dialog does not take it back
   const afterQuestion = () => {
     if (isConfirmed.current) {
-      isConfirmed.current = false;
       void form.handleSubmit(send)();
     }
   };
