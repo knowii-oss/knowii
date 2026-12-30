@@ -17,7 +17,7 @@ use Inertia\Testing\AssertableInertia;
 const HELP_SLUG = 'garden-of-help';
 
 beforeEach(function () {
-    config(['legal.path' => base_path('deploy/knowii.net/legal'), 'legal.contact_email' => 'hello@example.org']);
+    config(['legal.path' => resource_path('legal-templates'), 'legal.contact_email' => 'hello@example.org']);
 });
 
 /**
