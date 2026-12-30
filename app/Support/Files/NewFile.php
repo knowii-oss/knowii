@@ -48,7 +48,12 @@ final readonly class NewFile
             $isWritten = is_string($contents)
                 ? $this->disk->put($this->path, $contents, $options) !== false && $this->disk->size($this->path) === strlen($contents)
                 : $this->disk->putFileAs(dirname($this->path), $contents, basename($this->path), $options) !== false && $this->disk->size($this->path) === filesize($contents->getRealPath());
-            $problem = $isWritten ? FilePlaces::whyNot($this->place, $this->path) : 'The disk did not take the whole file';
+            $problem = match (true) {
+                ! $isWritten => 'The disk did not take the whole file',
+                // The system says "written" when the bytes are in its memory: a disk that died still takes them for a while
+                $isAdded && PlaceFolder::of($this->place)?->keep($this->path) !== true => 'The disk does not say that it has the file. Look at it with dmesg.',
+                default => FilePlaces::whyNot($this->place, $this->path),
+            };
         } catch (Throwable $e) {
             $this->giveUp();
 
@@ -87,12 +92,13 @@ final readonly class NewFile
     private function takeBack(): void
     {
         // The disk says "deleted" also when it gives no answer
-        $isGone = rescue(fn (): bool => $this->disk->delete($this->path), false, false) && PlaceFolder::of($this->place)?->isWithout($this->path) === true;
-        for ($folder = dirname($this->path); $isGone && $folder !== '.' && @rmdir($this->disk->path($folder)); $folder = dirname($folder)) {
+        $isDeleted = rescue(fn (): bool => $this->disk->delete($this->path), false, false) && PlaceFolder::of($this->place)?->isWithout($this->path) === true;
+        for ($folder = dirname($this->path); $isDeleted && $folder !== '.' && @rmdir($this->disk->path($folder)); $folder = dirname($folder)) {
             // The next one above it
         }
-        if (! $isGone) {
-            Log::error('A file that no row names is still at its place', ['place' => $this->place, 'path' => $this->path]);
+        // The empty folder of a disk that is away has nothing: the file can be on the disk
+        if (! $isDeleted || ! rescue(fn (): bool => PlaceState::of($this->place)->writes, false, false)) {
+            Log::error('A file that no row names can still be at its place', ['place' => $this->place, 'path' => $this->path]);
         }
     }
 }

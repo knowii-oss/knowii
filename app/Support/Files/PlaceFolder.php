@@ -113,6 +113,26 @@ final readonly class PlaceFolder
         return $first !== false;
     }
 
+    /**
+     * Wait until the disk itself has a new file and its name
+     */
+    public function keep(string $path): bool
+    {
+        foreach ([$this->root.'/'.$path, dirname($this->root.'/'.$path)] as $at) {
+            $handle = @fopen($at, 'r');
+            if ($handle === false) {
+                return false;
+            }
+            $isSafe = @fsync($handle);
+            fclose($handle);
+            if (! $isSafe) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     public function freeBytes(): ?int
     {
         $bytes = is_dir($this->root) ? @disk_free_space($this->root) : false;
