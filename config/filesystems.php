@@ -1,6 +1,6 @@
 <?php
 
-use App\Enums\KnowiiFileKind;
+use App\Support\Files\FilePlaces;
 
 return [
 
@@ -31,23 +31,26 @@ return [
     */
 
     /*
-    | Disk of the new images of the members (#1178). Each row names the disk of its image, and the address of an image is one of the
-    | instance (#1945, ADR 0098). A disk with the driver "local": the application sends the images that are not on "public".
-    */
-    'uploads_disk' => env('UPLOADS_DISK', 'public'),
-
-    /*
     | The places of the files of the members (#1943, ADR 0100), and the kinds of files that each one holds. A place is a disk of this
     | file. The row of a file names its place, and the row of a community names the places of its new files (App\Support\Files\FilePlaces).
     | A disk that is not in this list holds no file of a member.
     |
-    | A place holds files that ask for a right (courses, films), or images and pictures, and never both: the web server sends the
-    | files of "public" by itself.
+    | The ones of today: "public" has images and pictures, "local" has files of courses, "replays" has films. One more disk is one more
+    | line: 'archive' => ['course_files', 'films'], or 'archive' => ['images', 'pictures']. Never of both groups: files of courses and
+    | films ask for a right.
     */
     'places' => [
-        'public' => [KnowiiFileKind::Images->value, KnowiiFileKind::Pictures->value],
-        'local' => [KnowiiFileKind::CourseFiles->value],
-        'replays' => [KnowiiFileKind::Films->value],
+        ...FilePlaces::OF_TODAY,
+    ],
+
+    /*
+    | Settings of before the places (#1943). Only the migrations read them: an instance that still uses one reads at its update what to
+    | do (SELF_HOSTING.md, "The places of the files").
+    */
+    'settings_of_before' => [
+        'UPLOADS_DISK' => env('UPLOADS_DISK'),
+        'COURSE_MATERIALS_DISK' => env('COURSE_MATERIALS_DISK'),
+        'UPLOADS_PUBLIC_URL' => env('UPLOADS_PUBLIC_URL'),
     ],
 
     'disks' => [
@@ -81,18 +84,6 @@ return [
         'replays' => [
             'driver' => 'local',
             'root' => storage_path('app/replays'),
-            'throw' => false,
-        ],
-
-        's3' => [
-            'driver' => 's3',
-            'key' => env('AWS_ACCESS_KEY_ID'),
-            'secret' => env('AWS_SECRET_ACCESS_KEY'),
-            'region' => env('AWS_DEFAULT_REGION'),
-            'bucket' => env('AWS_BUCKET'),
-            'url' => env('AWS_URL'),
-            'endpoint' => env('AWS_ENDPOINT'),
-            'use_path_style_endpoint' => env('AWS_USE_PATH_STYLE_ENDPOINT', false),
             'throw' => false,
         ],
 

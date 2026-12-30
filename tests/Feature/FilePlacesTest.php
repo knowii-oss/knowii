@@ -299,9 +299,9 @@ test('the migration gives the images of before the disk of the setting, and it c
     expect($checks())->not->toHaveKey('users_avatar_disk_check');
     DB::table('community_resources')->where('id', $unmeasured->id)->update(['captured_images_bytes' => null]);
 
-    config()->set('filesystems.uploads_disk', 'archive');
+    config()->set('filesystems.settings_of_before.UPLOADS_DISK', 'archive');
     $migration->up();
-    config()->set('filesystems.uploads_disk', 'public');
+    config()->set('filesystems.settings_of_before.UPLOADS_DISK', 'public');
     $disks = static fn (): array => [
         DB::table('users')->where('id', $user->id)->value('avatar_disk'), DB::table('users')->where('id', test()->c['owner']->id)->value('avatar_disk'),
         DB::table('resources')->where('id', $article->resource_id)->value('cover_image_disk'), DB::table('resources')->where('id', $article->resource_id)->value('favicon_disk'),
@@ -690,12 +690,12 @@ test('a delete that the disk refuses is an error in the log', function () {
 test('the migration stops before its first change when the configuration does not have the disk of the setting', function () {
     $migration = require database_path('migrations/2027_01_06_100000_name_the_disk_of_each_image.php');
     $migration->down();
-    config()->set('filesystems.uploads_disk', 'gone');
+    config()->set('filesystems.settings_of_before.UPLOADS_DISK', 'gone');
 
     expect(fn () => $migration->up())->toThrow(RuntimeException::class, 'The disk "gone" (UPLOADS_DISK) is not in config/filesystems.php')
         ->and(Schema::hasColumn('users', 'avatar_disk'))->toBeFalse();
 
-    config()->set('filesystems.uploads_disk', 'public');
+    config()->set('filesystems.settings_of_before.UPLOADS_DISK', 'public');
     $migration->up();
     expect(Schema::hasColumn('users', 'avatar_disk'))->toBeTrue();
 });

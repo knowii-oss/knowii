@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -10,11 +11,51 @@ use Illuminate\Support\Facades\Schema;
  *
  * The defaults stay: the version of before writes a community without these columns, and an update that fails goes back to it. The
  * names are literals: the code changes over time, a migration must not.
+ *
+ * It stops before its first change when a row names a disk that is no place for its kind of file, or when a setting of before still has
+ * a value of its own. So every file of the instance can be opened after the update, or the operator reads what to do.
  */
 return new class extends Migration
 {
+    /**
+     * Table, column of the disk, the kind of the files
+     */
+    private const array FILES = [
+        ['uploads', 'disk', 'images'],
+        ['community_resources', 'captured_images_disk', 'images'],
+        ['users', 'avatar_disk', 'pictures'],
+        ['resources', 'cover_image_disk', 'pictures'],
+        ['resources', 'favicon_disk', 'pictures'],
+        ['course_materials', 'disk', 'course_files'],
+        ['replays', 'disk', 'films'],
+    ];
+
+    /**
+     * The kinds that ask for a right. A place holds them, or the others
+     */
+    private const array PRIVATE_KINDS = ['course_files', 'films'];
+
+    /**
+     * The settings that nothing reads any more, with the value of the examples, and what else to do
+     */
+    private const array SETTINGS = [
+        'UPLOADS_DISK' => ['public', 'Take this line out of .env.'],
+        'COURSE_MATERIALS_DISK' => ['local', 'Take this line out of .env.'],
+        'UPLOADS_PUBLIC_URL' => ['', 'Write this origin in CSP_IMG_SRC, and in CSP_MEDIA_SRC when films come from there, and take this line out of .env.'],
+    ];
+
     public function up(): void
     {
+        if (! config()->has('filesystems.places')) {
+            throw new RuntimeException('The stored configuration is the one of the release before. Run php artisan config:clear, then run the migrations again. Nothing is changed.');
+        }
+
+        $problems = [...self::placesOfTwoGroups(), ...self::filesElsewhere(), ...self::settingsInUse()];
+        if ($problems !== []) {
+            throw new RuntimeException("The files of this instance need a decision before this version can start. Nothing is changed.\n- "
+                .implode("\n- ", $problems)."\nThe steps are in SELF_HOSTING.md, \"The places of the files\". Then run the migrations again.");
+        }
+
         Schema::table('communities', static function (Blueprint $table) {
             $table->string('images_place', 64)->default('public');
             $table->string('course_files_place', 64)->default('local');
@@ -27,5 +68,67 @@ return new class extends Migration
         Schema::table('communities', static function (Blueprint $table) {
             $table->dropColumn(['images_place', 'course_files_place', 'films_place']);
         });
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function filesElsewhere(): array
+    {
+        $problems = [];
+        foreach (self::FILES as [$table, $column, $kind]) {
+            /** @var array<string, int> $disks */
+            $disks = DB::table($table)->whereNotNull($column)->groupBy($column)->orderBy($column)->selectRaw("{$column} AS disk, count(*) AS files")->pluck('files', 'disk')->all();
+            foreach ($disks as $disk => $files) {
+                if (! in_array($kind, self::places()[$disk] ?? [], true)) {
+                    $problems[] = "{$files} rows of \"{$table}\" name the disk \"{$disk}\" ({$column}), and this disk is no place for {$kind} in the list \"places\" of config/filesystems.php.";
+                }
+            }
+        }
+
+        return $problems;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function placesOfTwoGroups(): array
+    {
+        $problems = [];
+        foreach (self::places() as $place => $kinds) {
+            $private = array_intersect($kinds, self::PRIVATE_KINDS);
+            if ($private !== [] && count($private) < count($kinds)) {
+                $problems[] = "The place \"{$place}\" of config/filesystems.php holds ".implode(', ', $kinds).'. A place holds course_files and films, or images and pictures, and never both.';
+            }
+        }
+
+        return $problems;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function settingsInUse(): array
+    {
+        $problems = [];
+        foreach (self::SETTINGS as $name => [$usual, $step]) {
+            $value = config("filesystems.settings_of_before.{$name}");
+            if ($value !== null && $value !== '' && $value !== $usual) {
+                $problems[] = $name.' is '.json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES).", and nothing reads this setting any more. {$step}";
+            }
+        }
+
+        return $problems;
+    }
+
+    /**
+     * @return array<string, list<string>>
+     */
+    private static function places(): array
+    {
+        /** @var array<string, list<string>> $places */
+        $places = config()->array('filesystems.places');
+
+        return $places;
     }
 };
