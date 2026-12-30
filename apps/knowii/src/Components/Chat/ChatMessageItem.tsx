@@ -152,9 +152,11 @@ function ThreadSummary({ message, onOpenThread }: ChatMessageItemProps) {
     <button
       type="button"
       onClick={(event) => onOpenThread?.(message, event.currentTarget)}
-      className="touch-target w-fit cursor-pointer gap-1 rounded text-sm font-bold text-secondary-text hover:underline"
+      className="touch-target w-fit cursor-pointer gap-1 rounded text-sm font-bold"
     >
-      {message.reply_count === 1 ? '1 reply' : `${message.reply_count} replies`}
+      <span className="text-secondary-text underline underline-offset-2">
+        {message.reply_count === 1 ? '1 reply' : `${message.reply_count} replies`}
+      </span>
       {message.last_reply_at && (
         <span className="font-normal text-muted">
           {' '}

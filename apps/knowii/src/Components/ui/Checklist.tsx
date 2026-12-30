@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { FaCircleCheck, FaRegCircle } from 'react-icons/fa6';
 import { cn } from './cn';
+import { textLinkClasses } from './text-link';
 import { useToolkit } from './ToolkitContext';
 
 export interface ChecklistItem {
@@ -46,10 +47,7 @@ export function Checklist({ items, className }: ChecklistProps) {
               <div className="min-w-0 wrap-anywhere">
                 <span className="sr-only">{done ? 'Done: ' : 'To do: '}</span>
                 {href ? (
-                  <Link
-                    href={href}
-                    className="touch-target rounded font-bold text-secondary-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                  >
+                  <Link href={href} className={cn(textLinkClasses, 'font-bold')}>
                     {label}
                   </Link>
                 ) : (

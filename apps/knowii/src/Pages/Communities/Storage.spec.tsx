@@ -62,6 +62,18 @@ describe('the page "Storage" (#1909)', () => {
     ).toEqual([]);
   });
 
+  it('gives each kind a color of its own, the same in the bar and in the list, and in the same order (#1602)', () => {
+    const kinds = storageOf().kinds.map((one) => ({ ...one, bytes: GB, files: 1 }));
+    renderPage({ kinds });
+
+    const colorOf = (element: Element | null | undefined) => element?.className.match(/bg-tag-\w+/)?.[0];
+    const inBar = [...screen.getByTestId('storage-bar').children].map(colorOf);
+    const lines = within(screen.getByRole('region', { name: 'In use' })).getAllByRole('listitem');
+    expect(inBar).toEqual(lines.map((line) => colorOf(line.firstElementChild)));
+    expect(new Set(inBar).size).toBe(4);
+    expect(inBar).not.toContain(undefined);
+  });
+
   it('says how much is left from 80 %, and what happens when it is full', () => {
     renderPage({ used_bytes: 8.5 * GB, left_bytes: 1.5 * GB, state: 'nearly_full' });
 

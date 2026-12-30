@@ -60,6 +60,7 @@ export * from './StepOutline';
 export * from './Stepper';
 export * from './Switch';
 export * from './Textarea';
+export * from './text-link';
 export * from './theme';
 export * from './ThemeToggle';
 export * from './TextInput';

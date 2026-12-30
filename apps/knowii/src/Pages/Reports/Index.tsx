@@ -26,6 +26,8 @@ import {
   LinkTabs,
   LoadMoreButton,
   PageHeading,
+  textLinkClasses,
+  cn,
   useAccountTimeZone,
   useFocusAfterRender,
 } from '@/Components/ui';
@@ -41,8 +43,7 @@ interface Props {
   nextOffset: number | null;
 }
 
-const linkClasses =
-  'touch-target w-fit rounded text-secondary-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
+const linkClasses = cn(textLinkClasses, 'w-fit');
 const rowClasses =
   'flex scroll-mt-24 scroll-mb-4 flex-col gap-2 rounded-lg border border-border p-4 outline-none focus:outline-2 focus:outline-offset-2 focus:outline-solid focus:outline-primary';
 

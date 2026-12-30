@@ -4,7 +4,7 @@ import type { Community, Program, ProgramStep } from '@knowii/common';
 import { PAGE_URL, PROGRAM_URL } from '@knowii/common';
 import { FaChevronDown, FaCircleCheck } from 'react-icons/fa6';
 import type { StepOutlineItem } from '@/Components/ui';
-import { cn, StepOutline, useAccountTimeZone } from '@/Components/ui';
+import { cn, StepOutline, textLinkClasses, useAccountTimeZone } from '@/Components/ui';
 import { closedWords, eventState, hasStages, isStageDone, numberOf, pathOf, shownSteps, stepHref, stepPlace } from './program-steps';
 import { dayText, PROGRAM_WORDS, timeText } from './program-words';
 import { ProgramProgressBar } from './ProgramProgressBar';
@@ -74,10 +74,7 @@ export function ProgramOutline({ community, program, step, layout, course }: Pro
   const title = (className: string) => (
     <Link
       href={route(PROGRAM_URL, { communitySlug: community.slug, programSlug: program.slug })}
-      className={cn(
-        'touch-target max-w-full self-start rounded text-secondary-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-        className,
-      )}
+      className={cn(textLinkClasses, 'max-w-full self-start', className)}
     >
       <span dir="auto" className="min-w-0 wrap-break-word">
         {program.title}

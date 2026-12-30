@@ -18,7 +18,7 @@ import { MessageWindow } from '@/Components/Moderation/MessageWindow';
 import { ModerationDecisionForm } from '@/Components/Moderation/ModerationDecisionForm';
 import { caseDate, caseTitle, copiedOn, goneText, MODERATION_WORDS, stateLine } from '@/Components/Moderation/moderation-words';
 import type { BreadcrumbItem } from '@/Components/ui';
-import { PageHeading, sentence, useAccountTimeZone, useFocusAfterRender } from '@/Components/ui';
+import { PageHeading, sentence, textLinkClasses, useAccountTimeZone, useFocusAfterRender } from '@/Components/ui';
 
 interface Props {
   // WARNING: aligned with ModerationCasePageController::show
@@ -28,9 +28,6 @@ interface Props {
   // `can_remove_member` and `next_case_cuid`
   moderationCase: ModerationCase;
 }
-
-const linkClasses =
-  'touch-target rounded text-secondary-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 
 /**
  * The page of one report for the team (#1394, reports design 6.4 points 5 to 9): the content as it was reported, the
@@ -107,7 +104,7 @@ export default function ModerationShowPage({ community, spaceGroups, moderationC
               <p>
                 <Link
                   href={route(MODERATION_CASE_URL, { communitySlug: community.slug, moderationCase: moderationCase.next_case_cuid })}
-                  className={linkClasses}
+                  className={textLinkClasses}
                 >
                   {MODERATION_WORDS.nextCase}
                 </Link>
@@ -142,7 +139,7 @@ export default function ModerationShowPage({ community, spaceGroups, moderationC
                 {moderationCase.current.url !== null && (
                   <>
                     {' '}
-                    <Link href={moderationCase.current.url} className={linkClasses}>
+                    <Link href={moderationCase.current.url} className={textLinkClasses}>
                       {MODERATION_WORDS.openCurrent}
                     </Link>
                   </>
@@ -152,7 +149,7 @@ export default function ModerationShowPage({ community, spaceGroups, moderationC
             {/* The copy of an event leaves out its meeting link and its place: they are on its page */}
             {kind === 'event' && isOpen && moderationCase.current?.url && !moderationCase.current.changed && (
               <p className="text-sm">
-                <Link href={moderationCase.current.url} className={linkClasses}>
+                <Link href={moderationCase.current.url} className={textLinkClasses}>
                   {MODERATION_WORDS.openEvent}
                 </Link>
               </p>
@@ -177,7 +174,7 @@ export default function ModerationShowPage({ community, spaceGroups, moderationC
                         <Link
                           dir="auto"
                           href={route(MEMBER_URL, { communitySlug: community.slug, username: report.reporter.username })}
-                          className={`${linkClasses} min-w-0 wrap-anywhere`}
+                          className={`${textLinkClasses} min-w-0 wrap-anywhere`}
                         >
                           {report.reporter.name}
                         </Link>

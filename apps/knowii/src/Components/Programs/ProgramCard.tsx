@@ -29,7 +29,7 @@ export function ProgramCard({ community, program, level = 2 }: ProgramCardProps)
       <div className="flex min-w-0 grow flex-col gap-2">
         {/* An advice for a start says nothing to a person who completed it */}
         {program.start_here_for && !program.progress?.completed_at && (
-          <p className="-mb-1 text-sm font-bold wrap-break-word text-secondary-text">
+          <p className="-mb-1 text-sm font-bold wrap-break-word text-muted">
             <span dir="auto">{program.start_here_for}</span>
           </p>
         )}

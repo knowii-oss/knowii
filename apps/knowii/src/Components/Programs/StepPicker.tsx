@@ -485,7 +485,7 @@ export function StepPicker({
             id={`${id}-course-${course.cuid}`}
             aria-expanded={isOpen}
             aria-label={`Lessons of ${course.name}`}
-            className="flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-lg px-3 text-sm text-secondary-text hover:bg-overlay/5 focus-visible:-outline-offset-2"
+            className="flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-lg px-3 text-sm font-bold hover:bg-overlay/5 focus-visible:-outline-offset-2"
             onClick={() => {
               setOpenCourse(isOpen ? null : course.cuid);
               if (!isOpen && courses.get(course.cuid)?.status !== 'ready') {

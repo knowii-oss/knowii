@@ -37,7 +37,7 @@ export function ModerationCaseList({ cases, communitySlug, label, busy = false }
               <Link
                 href={route(MODERATION_CASE_URL, { communitySlug, moderationCase: moderationCase.cuid })}
                 data-case-cuid={moderationCase.cuid}
-                className="touch-target rounded text-secondary-text underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                className="touch-target rounded underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 {caseLine(moderationCase)}
               </Link>

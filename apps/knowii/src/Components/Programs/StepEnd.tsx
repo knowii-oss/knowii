@@ -11,7 +11,7 @@ import {
   FaLock,
   FaTriangleExclamation,
 } from 'react-icons/fa6';
-import { Button, cn, LinkButton, useAccountTimeZone } from '@/Components/ui';
+import { Button, cn, LinkButton, textLinkClasses, useAccountTimeZone } from '@/Components/ui';
 import { NextButton, quietLink, spaceNameOf } from './NextButton';
 import { NextEvent } from './NextEvent';
 import { NextPrograms } from './NextPrograms';
@@ -402,10 +402,7 @@ export function Passed({ community, program, steps }: { community: StepEndProps[
       <p className="flex min-w-0 flex-wrap items-center gap-x-2">
         <span>{PROGRAM_WORDS.notOpenYet(steps.map((step) => stepNumber(program, step)))}</span>
         {space && (
-          <Link
-            href={lockedSpaceHref(community, space)}
-            className="touch-target rounded text-secondary-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          >
+          <Link href={lockedSpaceHref(community, space)} className={textLinkClasses}>
             <WayInWords space={space.name} />
           </Link>
         )}
@@ -470,7 +467,7 @@ export function EndLink({ program }: { program: Program }) {
       <span className="font-bold">{PROGRAM_WORDS[endOf(program)]}</span>{' '}
       <button
         type="button"
-        className="touch-target cursor-pointer rounded text-secondary-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        className={cn(textLinkClasses, 'cursor-pointer')}
         onClick={() => document.querySelector<HTMLElement>('[data-program-end]')?.focus()}
       >
         {PROGRAM_WORDS.toTheEnd}

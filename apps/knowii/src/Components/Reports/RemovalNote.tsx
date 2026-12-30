@@ -1,5 +1,6 @@
 import { Link } from '@inertiajs/react';
 import { USER_REPORTS_DECISION_QUERY_PARAM, USER_REPORTS_URL, USER_REPORTS_VIEW_QUERY_PARAM } from '@knowii/common';
+import { textLinkClasses } from '@/Components/ui';
 import { decisionAnchor } from './anchors';
 
 export interface RemovalNoteProps {
@@ -21,10 +22,7 @@ export function RemovalNote({ communityName, caseCuid }: RemovalNoteProps) {
   return (
     <p className="text-sm">
       Removed by the team of {communityName}.{' '}
-      <Link
-        href={`${href}#${decisionAnchor(caseCuid)}`}
-        className="touch-target rounded text-secondary-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-      >
+      <Link href={`${href}#${decisionAnchor(caseCuid)}`} className={textLinkClasses}>
         See why
       </Link>
     </p>
