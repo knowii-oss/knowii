@@ -218,6 +218,18 @@ final class FakeMediaServer implements MediaServer
         return true;
     }
 
+    public function markRoom(string $room, string $mark): bool
+    {
+        MediaRoom::checkName($room);
+        $this->answer('markRoom');
+        if (! isset($this->rooms[$room])) {
+            return false;
+        }
+        $this->rooms[$room]['room'] = new MediaRoom($room, $this->rooms[$room]['room']->madeAt, $mark);
+
+        return true;
+    }
+
     public function signPlace(MediaPlace $place): string
     {
         // The same signature as the real client
@@ -294,6 +306,7 @@ final class FakeMediaServer implements MediaServer
             isHidden: $isRecorder,
             // The place of a recorder names none: it sends nothing
             sources: array_map(KnowiiMediaSource::from(...), $claims->video->canPublishSources ?? []),
+            place: $claims->metadata ?? '',
         );
 
         return 101;
@@ -333,7 +346,7 @@ final class FakeMediaServer implements MediaServer
      */
     private static function with(MediaPerson $person, ?array $tracks = null, ?array $sources = null): MediaPerson
     {
-        return new MediaPerson($person->identity, $person->session, $person->joinedAt, $tracks ?? $person->tracks, $person->isHidden, $sources ?? $person->sources);
+        return new MediaPerson($person->identity, $person->session, $person->joinedAt, $tracks ?? $person->tracks, $person->isHidden, $sources ?? $person->sources, $person->place);
     }
 
     /**

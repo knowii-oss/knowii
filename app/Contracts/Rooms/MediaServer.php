@@ -80,6 +80,16 @@ interface MediaServer
     public function allow(MediaPlace $place): bool;
 
     /**
+     * Write what everybody in the room reads about it (#1939): the pages that are there get it at once, and the next ones when they
+     * come in. An empty text takes it away
+     *
+     * @return bool False when the room is not there
+     *
+     * @throws MediaServerException|InvalidArgumentException
+     */
+    public function markRoom(string $room, string $mark): bool;
+
+    /**
      * The signed place of one person in one room. The media server is not asked
      */
     public function signPlace(MediaPlace $place): string;

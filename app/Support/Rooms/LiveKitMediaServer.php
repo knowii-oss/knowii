@@ -73,7 +73,7 @@ final readonly class LiveKitMediaServer implements MediaServer
     {
         $rooms = [];
         foreach ($this->answeredRows($this->ask('ListRooms', [], ['roomList' => true]) ?? new stdClass, 'rooms') as $row) {
-            $rooms[] = new MediaRoom(self::text($row, 'name'), self::time($row, 'creation_time'));
+            $rooms[] = new MediaRoom(self::text($row, 'name'), self::time($row, 'creation_time'), self::text($row, 'metadata'));
         }
 
         return $rooms;
@@ -106,6 +106,7 @@ final readonly class LiveKitMediaServer implements MediaServer
                 $tracks,
                 $permission instanceof stdClass && ($permission->hidden ?? false) === true,
                 self::sourcesOf($permission instanceof stdClass ? $permission : new stdClass),
+                self::text($row, 'metadata'),
             );
         }
 
@@ -159,6 +160,13 @@ final readonly class LiveKitMediaServer implements MediaServer
         ]]) !== null;
     }
 
+    public function markRoom(string $room, string $mark): bool
+    {
+        MediaRoom::checkName($room);
+
+        return $this->askAbout($room, 'UpdateRoomMetadata', ['metadata' => $mark]) !== null;
+    }
+
     public function signPlace(MediaPlace $place): string
     {
         return $this->sign([
@@ -170,7 +178,7 @@ final readonly class LiveKitMediaServer implements MediaServer
             'canSubscribe' => true,
             'canPublishData' => false,
             'canUpdateOwnMetadata' => false,
-        ], MediaPlace::SECONDS, $place->identity);
+        ], MediaPlace::SECONDS, $place->identity, $place->id);
     }
 
     public function signRecorder(string $room, string $identity): string
@@ -305,13 +313,14 @@ final readonly class LiveKitMediaServer implements MediaServer
     /**
      * @param  array<string, string|bool|list<string>>  $rights
      */
-    private function sign(array $rights, int $seconds, ?string $identity = null): string
+    private function sign(array $rights, int $seconds, ?string $identity = null, string $metadata = ''): string
     {
         $now = now()->getTimestamp();
 
         return JWT::encode([
             'iss' => $this->apiKey,
             ...($identity === null ? [] : ['sub' => $identity]),
+            ...($metadata === '' ? [] : ['metadata' => $metadata]),
             'nbf' => $now,
             'exp' => $now + $seconds,
             'video' => $rights,

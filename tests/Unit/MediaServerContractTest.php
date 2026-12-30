@@ -363,6 +363,40 @@ test('a participant that nobody sees is in the list, and is no person who counts
     $server->endRoom($room);
 })->with('media servers');
 
+test('a person has the name of their place, whatever changes about them, and the next place has another (#1939)', function (MediaServer $server) {
+    $server->makeRoom($room = newRoomName(), 5);
+    $placeOf = static fn (): ?string => array_find($server->people($room), static fn (MediaPerson $person): bool => $person->identity === 'first')?->place;
+
+    enterRoom($server, $server->signPlace(new MediaPlace($room, 'first', [KnowiiMediaSource::Microphone], 'place-one')));
+    enterAs($server, $room, 'second');
+    expect($placeOf())->toBe('place-one')
+        ->and(array_find($server->people($room), static fn (MediaPerson $person): bool => $person->identity === 'second')?->place)->toBe('');
+    // A new right names no place
+    $server->allow(new MediaPlace($room, 'first', [KnowiiMediaSource::Microphone, KnowiiMediaSource::Camera]));
+    expect($placeOf())->toBe('place-one');
+
+    enterRoom($server, $server->signPlace(new MediaPlace($room, 'first', [KnowiiMediaSource::Microphone], 'place-two')));
+    expect(waitUntil(static fn (): bool => $placeOf() === 'place-two'))->toBeTrue();
+    $server->endRoom($room);
+})->with('media servers');
+
+test('a room has a mark until our server takes it away, and a room that is gone takes none (#1939)', function (MediaServer $server) {
+    $server->makeRoom($room = newRoomName(), 5);
+    $mark = static fn (): ?string => array_find($server->rooms(), static fn (MediaRoom $one): bool => $one->name === $room)?->mark;
+    expect($mark())->toBe('');
+
+    foreach (['{"recording":"on"}', '{"recording":"on"}', ''] as $text) {
+        expect($server->markRoom($room, $text))->toBeTrue()
+            ->and(waitUntil(static fn (): bool => $mark() === $text))->toBeTrue();
+    }
+    $server->markRoom($room, 'before');
+    $server->endRoom($room);
+    expect($server->markRoom($room, 'after'))->toBeFalse();
+    $server->makeRoom($room, 5);
+    expect($mark())->toBe('');
+    $server->endRoom($room);
+})->with('media servers');
+
 test('a track goes off, and stays off', function (MediaServer $server) {
     $server->makeRoom(GUEST_ROOM, 5);
     if ($server instanceof FakeMediaServer) {
@@ -406,6 +440,7 @@ test('a wrong room or a wrong person never leaves the application', function (Me
             static fn () => $server->removePerson('room', $wrong),
             static fn () => $server->mute($wrong, 'first', KnowiiMediaSource::Camera),
             static fn () => $server->mute('room', $wrong, KnowiiMediaSource::Camera),
+            static fn () => $server->markRoom($wrong, 'mark'),
             static fn () => new MediaPlace($wrong, 'first', []),
             static fn () => new MediaPlace('room', $wrong, []),
             static fn () => $server->signRecorder($wrong, 'recorder'),
