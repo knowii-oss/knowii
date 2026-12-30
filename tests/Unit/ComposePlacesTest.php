@@ -36,7 +36,7 @@ test('the image has the folder, and the image and the repository have none of it
 test('the backup of the application leaves the other disks out, also one with a folder that only root can read', function () {
     $root = sys_get_temp_dir().'/knowii-backup-'.bin2hex(random_bytes(6));
     foreach (['app/Code.php', '.env', 'vendor/library.php', 'storage/app/public/image.webp', 'storage/framework/view.php', 'storage/places/disk2/films/film.mp4'] as $file) {
-        @mkdir(dirname($root.'/'.$file), 0755, true);
+        is_dir(dirname($root.'/'.$file)) || mkdir(dirname($root.'/'.$file), 0755, true);
         file_put_contents($root.'/'.$file, 'x');
     }
     mkdir($root.'/storage/places/disk2/lost+found', 0);
@@ -66,6 +66,25 @@ test('the backup of the application leaves the other disks out, also one with a 
         chmod($root, 0755);
     } finally {
         exec('rm -rf '.escapeshellarg($root));
+    }
+});
+
+test('an instance without the folder of the places gets the backup of before, and no warning, also not a hidden one', function () {
+    $root = sys_get_temp_dir().'/knowii-backup-'.bin2hex(random_bytes(6));
+    mkdir($root.'/storage', 0755, true);
+    $warnings = [];
+    set_error_handler(static function (int $level, string $message) use (&$warnings): bool {
+        $warnings[] = $message;
+
+        return true;
+    });
+
+    try {
+        expect(PlaceSettings::foldersOfTheBackup($root))->toBe([$root])->and($warnings)->toBe([]);
+    } finally {
+        restore_error_handler();
+        rmdir($root.'/storage');
+        rmdir($root);
     }
 });
 
