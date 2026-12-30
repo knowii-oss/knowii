@@ -18,6 +18,43 @@ export const roomPersonSchema = z.object({
 export type RoomPerson = z.infer<typeof roomPersonSchema>;
 
 /**
+ * What a person reads before they say yes to a recording. A yes counts for this version only
+ */
+export const recordingNoticeSchema = z.object({
+  version: z.string(),
+  title: z.string(),
+  what: z.string(),
+  texts: z.array(z.string()),
+  // What a no means
+  no: z.string(),
+});
+export type RecordingNotice = z.infer<typeof recordingNoticeSchema>;
+
+/**
+ * The recording of the open room (#1939, ADR 0095 and 0101), and what the reader said about it. Nobody reads the answer of another person
+ */
+export const roomRecordingSchema = z.object({
+  id: z.string().nullable(),
+  // `stopping`: the recorder has not said yet that it stopped. Null: nothing is recorded
+  state: z.enum(['starting', 'running', 'stopping']).nullable(),
+  started_by: z.string().nullable(),
+  // The event says that there will be a replay
+  is_planned: z.boolean(),
+  notice: recordingNoticeSchema,
+  // For the place that the reader has now. Null: they did not answer, or the notice changed since
+  your_answer: z.boolean().nullable(),
+  // For the people who run the room: why they cannot record, whether nobody said yes, whether the recorder is silent, and why it ended
+  cannot_start: planNoticeSchema.nullable().optional(),
+  is_empty: z.boolean().optional(),
+  has_no_answer: z.boolean().optional(),
+  last_ended_because: z
+    .enum(['asked', 'session', 'no_host', 'disk', 'too_long', 'connection', 'recorder', 'not_started', 'answer', 'off'])
+    .nullable()
+    .optional(),
+});
+export type RoomRecording = z.infer<typeof roomRecordingSchema>;
+
+/**
  * The live room of an event (#1931, ADR 0092), for the members who can join it and the people who run it. Everybody else, and
  * a person who was removed from the open session, gets the answer of an event that does not exist (404). For the removed person it
  * says why. WARNING: aligned with EventRoomResource.php
@@ -48,6 +85,8 @@ export const eventRoomSchema = z.object({
   people: z.array(roomPersonSchema).nullable(),
   // Only when the plan of the community has no live rooms (#1910): why the room cannot open, in the words for the reader
   cannot_open: planNoticeSchema.optional(),
+  // Only on an instance with a recorder
+  recording: roomRecordingSchema.optional(),
 });
 export type EventRoom = z.infer<typeof eventRoomSchema>;
 
@@ -59,5 +98,12 @@ export const roomPlaceSchema = z.object({
   url: z.string(),
   token: z.string(),
   expires_at: z.coerce.date(),
+  // Only on an instance with a recorder: the name of the place, for an answer about the recording
+  id: z.string().optional(),
 });
 export type RoomPlace = z.infer<typeof roomPlaceSchema>;
+
+/**
+ * The answer to PUT /room/answer. Null: nothing is recorded now
+ */
+export const roomAnswerSchema = z.object({ in_recording: z.boolean().nullable() });

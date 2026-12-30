@@ -4,11 +4,15 @@ namespace App\Actions\Rooms;
 
 use App\Constants;
 use App\Contracts\Rooms\JoinsRooms;
+use App\Exceptions\RecordingNoticeException;
 use App\Models\Event;
 use App\Models\User;
+use App\Support\Rooms\RecordingNotice;
+use App\Support\Rooms\Recordings;
 use App\Support\Rooms\RoomPlace;
 use App\Support\Rooms\RoomPlaces;
 use App\Support\Rooms\RoomRights;
+use App\Support\Rooms\RoomSessions;
 use App\Support\Rooms\RoomSources;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Validator;
@@ -24,14 +28,41 @@ class JoinRoom implements JoinsRooms
     final public function join(User $user, Event $event, array $input): RoomPlace
     {
         RoomRights::assertJoins($user, $event);
-        /** @var array{device?: string|null, again?: bool|int|string} $validated */
+        /** @var array{device?: string|null, again?: bool|int|string, recorded?: bool|int|string|null, notice_version?: string|null} $validated */
         $validated = Validator::make($input, [
             // Without it, nobody could say which device comes back
             'device' => ['nullable', 'required_if_accepted:again', ...self::DEVICE_RULES],
             'again' => ['boolean'],
+            // The answer about the recording (#1939). Without a recorder, nothing reads it
+            ...Recordings::exist() ? [
+                'recorded' => ['nullable', 'boolean'],
+                'notice_version' => ['nullable', 'required_if_accepted:recorded', 'string', 'max:16'],
+            ] : [],
         ])->validate();
+        $isAgain = filter_var($validated['again'] ?? false, FILTER_VALIDATE_BOOLEAN);
 
-        return RoomPlaces::give($user, $event, $validated['device'] ?? '', filter_var($validated['again'] ?? false, FILTER_VALIDATE_BOOLEAN));
+        return RoomPlaces::give($user, $event, $validated['device'] ?? '', $isAgain, self::answerIn($validated, $event, $isAgain));
+    }
+
+    /**
+     * What the person says about the recording. A page that comes back by itself is never refused for it: without a yes to the notice of
+     * today, the person is asked in the room
+     *
+     * @param  array{recorded?: bool|int|string|null, notice_version?: string|null}  $input
+     *
+     * @throws RecordingNoticeException They have to read the notice first
+     */
+    private static function answerIn(array $input, Event $event, bool $isAgain): ?bool
+    {
+        $answer = isset($input['recorded']) ? filter_var($input['recorded'], FILTER_VALIDATE_BOOLEAN) : null;
+        if ($answer === true && ($input['notice_version'] ?? '') !== RecordingNotice::version()) {
+            $answer = null;
+        } elseif ($answer !== null || $isAgain || ! Recordings::asksAtTheDoor($event, RoomSessions::openOf($event))) {
+            return $answer;
+        }
+        throw_if(! $isAgain, RecordingNoticeException::make());
+
+        return $answer;
     }
 
     final public function change(User $user, Event $event, array $input): void

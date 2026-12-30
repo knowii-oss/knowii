@@ -4,6 +4,7 @@ use App\Actions\Resources\CaptureResourcePage;
 use App\ApiRoutes;
 use App\Contracts\Comments\CreatesComments;
 use App\Contracts\Rooms\MediaServer;
+use App\Contracts\Rooms\Recorder;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiCourseMaterialKind;
@@ -32,6 +33,7 @@ use App\Models\Page;
 use App\Models\Post;
 use App\Models\Quiz;
 use App\Models\QuizResult;
+use App\Models\Recording;
 use App\Models\RoomSession;
 use App\Models\Space;
 use App\Models\SpaceGroup;
@@ -42,6 +44,9 @@ use App\Support\AccessNotices;
 use App\Support\AccessReason;
 use App\Support\NotificationMailWaits;
 use App\Support\Plans\PlansFile;
+use App\Support\Rooms\RecordingList;
+use App\Support\Rooms\RecordingNotice;
+use App\Support\Rooms\Recordings;
 use Carbon\CarbonImmutable;
 use Firebase\JWT\JWT;
 use GuzzleHttp\Handler\MockHandler;
@@ -67,6 +72,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Testing\Fakes\MailFake;
 use Illuminate\Testing\TestResponse;
 use Tests\Fakes\FakeMediaServer;
+use Tests\Fakes\FakeRecorder;
 use Tests\TestCase;
 use Visus\Cuid2\Cuid2;
 
@@ -1266,6 +1272,129 @@ function roomsConfigured(): FakeMediaServer
     app()->instance(MediaServer::class, $server);
 
     return $server;
+}
+
+/**
+ * An instance that records its live rooms (#1939), with a recorder in memory in the rooms of the media server. The storage of the files is
+ * a false one
+ */
+function recorderConfigured(FakeMediaServer $media): FakeRecorder
+{
+    config()->set('recorder', ['url' => 'http://recorder:8090', 'secret' => str_repeat('c3D4', 16), 'min_free_gb' => 5]);
+    Storage::fake('media-work');
+    $recorder = new FakeRecorder($media);
+    app()->instance(Recorder::class, $recorder);
+
+    return $recorder;
+}
+
+/**
+ * An open room with these people in it, on an instance with a recorder: `$this->recorder`, in memory
+ */
+function recordingSetUp(TestCase $test, string ...$people): RoomSession
+{
+    roomsSetUp($test);
+    $test->recorder = recorderConfigured($test->media);
+    // The name of the place of each person, and the number of their last answer
+    $test->places = new ArrayObject;
+    $test->numbers = new ArrayObject;
+    $session = roomOpen();
+    foreach ($people as $person) {
+        recordingEnter($person);
+    }
+
+    return $session;
+}
+
+/**
+ * This person goes in, with an answer about the recording or without one. The answer is the name of the place
+ */
+function recordingEnter(string $reader, ?bool $isYes = null, bool $isAgain = false): string
+{
+    $place = roomCall('POST', '/place', $reader, [
+        ...($isYes === null ? [] : ['recorded' => $isYes, 'notice_version' => RecordingNotice::version()]),
+        ...($isAgain ? ['again' => true, 'device' => 'one'] : ['device' => 'one']),
+    ])->assertCreated();
+    expect(test()->media->join($place->json('data.token')))->toBe(101);
+    test()->places[$reader] = $place->json('data.id');
+    test()->numbers[$reader] = 0;
+
+    return $place->json('data.id');
+}
+
+/**
+ * This person says yes or no in the room
+ *
+ * @param  array<string, mixed>  $more
+ */
+function recordingAnswer(string $reader, bool $isYes, array $more = []): TestResponse
+{
+    return roomCall('PUT', '/answer', $reader, [
+        'recorded' => $isYes,
+        'place' => test()->places[$reader],
+        'number' => test()->numbers[$reader] = test()->numbers[$reader] + 1,
+        ...($isYes ? ['notice_version' => RecordingNotice::version()] : []),
+        ...$more,
+    ]);
+}
+
+/**
+ * The host starts to record, and the countdown passes
+ */
+function recordingRuns(string $by = 'host'): Recording
+{
+    roomCall('POST', '/recording', $by)->assertCreated()->assertJsonPath('data.recording.state', 'starting');
+    test()->travel(Recordings::COUNTDOWN_SECONDS)->seconds();
+    Recordings::advance(Recording::query()->active()->sole());
+
+    return Recording::query()->active()->sole();
+}
+
+/**
+ * Whom the recorder may store now, by the names of `$this->c`
+ *
+ * @return list<string>
+ */
+function recordedPeople(): array
+{
+    $names = array_map(static fn (string $cuid): string => (string) array_find_key(test()->c, static fn ($account): bool => $account->cuid === $cuid), test()->recorder->allowed(Recording::query()->latest('id')->firstOrFail()->cuid));
+    sort($names);
+
+    return $names;
+}
+
+/**
+ * The files of a recording, as the recorder writes them: one for each person and list, with its number in the name
+ *
+ * @param  list<array{0: string, 1: int, 2?: int}>  $files  The name in `$this->c`, the number of the list that allowed the track, and the bytes
+ */
+function recordingFiles(Recording $recording, array $files): void
+{
+    $disk = Storage::disk(RecordingList::DISK);
+    $folder = RecordingList::FOLDER.'/'.$recording->cuid.'/';
+    $lines = [['type' => 'start', 'version' => 1, 'recording' => $recording->cuid, 'started_at' => '2026-11-10T09:00:00.250Z']];
+    foreach ($files as $at => $file) {
+        [$person, $list, $bytes] = [...$file, 100];
+        $track = 't'.($at + 1);
+        $lines[] = ['type' => 'track', 'track' => $track, 'person' => test()->c[$person]->cuid, 'kind' => 'microphone', 'list' => $list, 'at' => 100];
+        $lines[] = ['type' => 'file', 'file' => "{$track}-1.mkv", 'track' => $track, 'codec' => 'opus', 'from' => 100];
+        $lines[] = ['type' => 'off', 'track' => $track, 'at' => 300];
+        $lines[] = ['type' => 'on', 'track' => $track, 'at' => 400];
+        $lines[] = ['type' => 'file_end', 'file' => "{$track}-1.mkv", 'from' => 100, 'to' => 9000, 'bytes' => $bytes];
+        $disk->put("{$folder}{$track}-1.mkv", str_repeat('x', $bytes));
+    }
+    $lines[] = ['type' => 'speaking', 'at' => 500, 'people' => array_values(array_unique(array_map(static fn (array $file): string => test()->c[$file[0]]->cuid, $files)))];
+    $lines[] = ['type' => 'stored', 'at' => 8000, 'files' => array_map(static fn (int $at): array => ['file' => 't'.($at + 1).'-1.mkv', 'to' => 8000, 'bytes' => 90], array_keys($files))];
+    $lines[] = ['type' => 'stop', 'at' => 10_000, 'why' => 'asked'];
+    $disk->put($folder.RecordingList::NAME, implode('', array_map(static fn (array $line): string => json_encode($line, JSON_THROW_ON_ERROR)."\n", $lines)));
+}
+
+/**
+ * What everybody in the room reads about the recording: its state, or null
+ */
+function recordingMark(): ?string
+{
+    return json_decode(test()->media->rooms()[0]->mark)?->recording->state;
 }
 
 /**

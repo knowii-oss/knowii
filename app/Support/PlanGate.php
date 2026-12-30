@@ -274,6 +274,28 @@ final readonly class PlanGate
     }
 
     /**
+     * A new recording of a live room (#1939). One that runs goes on, also when the plan ends
+     *
+     * @throws PlanRefusalException
+     */
+    public function recording(User $person): void
+    {
+        if (self::isOnlyInALargerPlan($this->community, KnowiiFeature::Recordings)) {
+            throw PlanRefusals::recording($this->community, $person);
+        }
+    }
+
+    /**
+     * Why a person who runs the room cannot record it, or null when the plan does not refuse it. Without a lock, because the start asks again
+     *
+     * @return array{message: string, plan_url?: string}|null
+     */
+    public static function cannotRecord(Community $community, User $reader): ?array
+    {
+        return self::isOnlyInALargerPlan($community, KnowiiFeature::Recordings) ? PlanRefusals::noticeOf(PlanRefusals::recording($community, $reader)) : null;
+    }
+
+    /**
      * Why the live room of an event cannot open, in the words for this reader, or null when it can. For a room without an open session.
      * Without a lock, because the opening asks again
      *

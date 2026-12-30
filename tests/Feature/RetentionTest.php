@@ -82,6 +82,7 @@ test('the periods of the privacy policy come from the configuration (ADR 0030)',
         ->and($periods['notifications_read'])->toBe('60 days')
         ->and($periods['notifications_unread'])->toBe('90 days')
         ->and($periods['event_answers'])->toBe('90 days')
+        ->and($periods['recording_parts'])->toBe('30 days')
         ->and($periods['invite_link_uses'])->toBe('365 days')
         ->and($periods['ended_grants'])->toBe('365 days')
         ->and($periods['reports'])->toBe('190 days')
@@ -172,7 +173,7 @@ test('the dry run of the retention prune deletes nothing (#1306)', function () {
     $old = invitationCreatedDaysAgo($community, 60);
 
     $this->artisan('retention:prune', ['--dry-run' => true])
-        ->expectsTable(['Data', 'To delete'], [['invitations', 1], ['invitation_imports', 0], ['invitation_mails', 0], ['api_tokens', 0], ['failed_jobs', 0], ['password_reset_tokens', 0], ['sessions', 0], ['cache', 0], ['notifications', 0], ['event_answers', 0], ['exports', 0], ['pending_emails', 0], ['email_pauses', 0]])
+        ->expectsTable(['Data', 'To delete'], [['invitations', 1], ['invitation_imports', 0], ['invitation_mails', 0], ['api_tokens', 0], ['failed_jobs', 0], ['password_reset_tokens', 0], ['sessions', 0], ['cache', 0], ['notifications', 0], ['event_answers', 0], ['recording_parts', 0], ['exports', 0], ['pending_emails', 0], ['email_pauses', 0]])
         ->assertSuccessful();
 
     expect(CommunityInvitation::query()->whereKey($old->id)->exists())->toBeTrue();

@@ -115,6 +115,14 @@ final class Retention
     }
 
     /**
+     * The raw files of a recording stay this many days at most after the end of the session (#1939, ADR 0094)
+     */
+    public static function recordingPartsDays(): int
+    {
+        return self::int('retention.recording_parts_days', 30);
+    }
+
+    /**
      * The record of a join through an invite link stays this many days after the join (#1391, ADR 0062)
      */
     public static function inviteLinkUsesDays(): int
@@ -227,6 +235,7 @@ final class Retention
             'event_answers' => self::count(self::eventAnswersDays(), 'day'),
             // Who is in a live room, or was there a moment ago (#1931)
             'room_places' => self::minutes(RoomNote::MINUTES),
+            'recording_parts' => self::count(self::recordingPartsDays(), 'day'),
             'invite_link_uses' => self::count(self::inviteLinkUsesDays(), 'day'),
             'ended_grants' => self::count(self::endedGrantsDays(), 'day'),
             'reports' => self::count(self::reportsDays(), 'day'),

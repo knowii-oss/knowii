@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Support\AccountDeletion;
 use App\Support\Files\FilePlaces;
 use App\Support\LiveConnections;
+use App\Support\Rooms\RecordingParts;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
@@ -171,6 +172,9 @@ class DeleteUser implements DeletesAccounts, DeletesUsers
         // conversations are locked, and a conversation that has nobody left once the account goes is deleted with its
         // messages: nobody can read it any more
         $this->leavesConversations->forDeletedAccount($user);
+
+        // Its voice and its picture in the raw files of the recordings go too (#1939). The proof of the yes stays without the person
+        RecordingParts::accountGoes($user);
 
         // Remove the user account
         $user->delete();

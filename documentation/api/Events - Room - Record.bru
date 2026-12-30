@@ -1,0 +1,19 @@
+meta {
+  name: Events - Room - Record
+  type: http
+  seq: 330
+}
+
+post {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of an events space>/events/<cuid of an event with a live room>/room/recording
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Record the open live room (#1939): the host, the owner and the admins, on an instance that has the feature recordings. Everybody in the room is asked, and only the people who say yes are stored. It begins after a countdown of 5 seconds. 201 with the room, whose recording says how far it is, and 200 when a recording runs already. 403 when the plan of the community has no recordings. 422 when the room is not open, the storage of the community is full, the server has too little space, or the recording before is not over yet. 503 when it did not start: the session goes on. 10 a minute. Ability rooms:run.
+}

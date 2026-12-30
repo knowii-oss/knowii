@@ -85,6 +85,19 @@ final class PlanRefusals
     }
 
     /**
+     * The recording of a live room (#1939), for a person who runs it
+     */
+    public static function recording(Community $community, User $reader): PlanRefusalException
+    {
+        $what = 'This session cannot be recorded:';
+
+        return self::refusal($community, $reader, static fn (string $plan): string => "{$what} recordings are in the plan {$plan}.",
+            "{$what} no plan of this site has recordings.",
+            self::isPersonal($community) ? "{$what} a personal community has no recordings on this site." : "{$what} this community has no recordings at the moment. Ask the owner or an admin.",
+            KnowiiFeature::Recordings);
+    }
+
+    /**
      * The same room, for a person who can only join it. It says nothing about the community
      *
      * @param  bool  $isOver  The event is over: another place helps nobody any more

@@ -26,6 +26,8 @@ class RoomPlaceResource extends AbstractKnowiiJsonResource
             'token' => $place->token,
             // The place opens the room until this moment. A connection goes on after it
             'expires_at' => $place->expiresAt,
+            // Only on an instance with recordings (#1939): PUT /room/answer names it
+            ...($place->id === '' ? [] : ['id' => $place->id]),
         ];
     }
 }

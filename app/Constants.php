@@ -650,6 +650,12 @@ class Constants
     // Cameras turned on and off in the live rooms, per minute and per member (#1933)
     public const int ROOM_CAMERAS_PER_MINUTE = 30;
 
+    // Answers about the recording of a live room, per minute and per member (#1939): a page tries a no again until it is confirmed
+    public const int ROOM_ANSWERS_PER_MINUTE = 120;
+
+    // Recordings started, per minute and per member (#1939)
+    public const int ROOM_RECORDINGS_PER_MINUTE = 10;
+
     // Microphones and screens turned off, and people removed, in the live rooms, per minute and per member (#1931)
     public const int ROOM_PEOPLE_PER_MINUTE = 30;
 

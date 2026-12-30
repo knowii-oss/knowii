@@ -15,5 +15,7 @@ final readonly class RoomPlace
         public string $url,
         #[SensitiveParameter] public string $token,
         public CarbonInterface $expiresAt,
+        /** The name of the place, for an answer about the recording (#1939). "": the instance has no recordings */
+        public string $id = '',
     ) {}
 }

@@ -1,0 +1,19 @@
+meta {
+  name: Events - Room - Stop recording
+  type: http
+  seq: 331
+}
+
+delete {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of an events space>/events/<cuid of an event with a live room>/room/recording
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Stop the recording of the open live room (#1939): the host, the owner and the admins. 200 with the room, also when nothing is recorded. While recording.state is stopping, the recorder has not said yet that it stopped. Ability rooms:run.
+}
