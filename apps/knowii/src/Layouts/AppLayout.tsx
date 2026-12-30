@@ -49,7 +49,9 @@ import {
   LinkButton,
   NavItem,
 } from '@/Components/ui';
+import { opensMemberPages } from '@/member-account';
 import { PAGE_NAMES } from '@/page-names';
+import type { PageName } from '@/page-names';
 import { TitleBarEndContext } from './title-bar-end';
 import { visitInWords } from '@/visit-action';
 
@@ -75,15 +77,38 @@ interface Props {
   children: ReactNode;
 }
 
+/**
+ * An entry of the user menu that opens a page: the name of the page, marked on the page itself
+ */
+function UserMenuPage({ name, routeName, icon }: { name: PageName; routeName: string; icon: ReactNode }) {
+  const href = useRoute()(routeName);
+  return (
+    <DropdownMenuItem>
+      <NavItem
+        href={href}
+        preserveState={true}
+        current={isCurrentUrl(href, useTypedPage().url)}
+        icon={icon}
+        className={dropdownMenuItemClasses}
+      >
+        {PAGE_NAMES[name]}
+      </NavItem>
+    </DropdownMenuItem>
+  );
+}
+
 export default function AppLayout(props: Props) {
   const page = useTypedPage();
   const route = useRoute();
   const user = page.props.auth.user;
   // Nobody is signed in: a visitor reads the public spaces (#1387)
   const isVisitor = !user;
-  // A visitor has no start page: "Home" goes to the home page of the site (#1485). A member has "Home" in the header: on a phone, the
-  // path does not repeat it (#1580)
-  const breadcrumbHome = props.breadcrumbHome && { ...props.breadcrumbHome, ...(isVisitor ? { href: HOME_URL } : { wideOnly: true }) };
+  // A person who did not verify their address yet has the header of the site with a short menu: nothing leads to a page that does not
+  // open for them (#1580)
+  const isMember = opensMemberPages(page.props);
+  // Only a member has a start page: "Home" of the others goes to the home page of the site (#1485). A member has "Home" in the
+  // header: on a phone, the path does not repeat it (#1580)
+  const breadcrumbHome = props.breadcrumbHome && { ...props.breadcrumbHome, ...(isMember ? { wideOnly: true } : { href: HOME_URL }) };
   const steps = props.breadcrumbItems ?? [];
 
   // React renders again with the element before the browser paints: the bar never shows without the button of its end
@@ -148,13 +173,10 @@ export default function AppLayout(props: Props) {
         <PageHeader
           compact={true}
           addLinkOnLogo={true}
-          showRegisterButton={false}
-          showLoginButton={false}
-          showLogoutButton={false}
-          memberHome={isVisitor ? undefined : { isOpen: isCurrentUrl(route(DASHBOARD_URL), page.url) }}
+          memberHome={!isMember ? undefined : { isOpen: isCurrentUrl(route(DASHBOARD_URL), page.url) }}
         >
           {isVisitor ? (
-            // A visitor has no menu and no dashboard: the way in, and the theme switch of the header
+            // A visitor has no menu and no start page: the way in, and the theme switch of the header
             <>
               <LinkButton href={route(LOGIN_URL)} variant="secondary" className="max-md:h-11 max-md:px-3">
                 Sign in
@@ -166,9 +188,9 @@ export default function AppLayout(props: Props) {
           ) : (
             <>
               {/* The bell of the notifications: members only, so a visitor opens no connection (#1484) */}
-              <NotificationBell />
+              {isMember && <NotificationBell />}
 
-              {/* Everything about the person (#1580): their pages, their settings, "Log out" */}
+              {/* Everything about the person (#1580): their pages, their settings, "Log out". Each entry opens for its reader */}
               <DropdownMenu
                 // The button shows the initials without a picture, and when the picture cannot load: its name holds them.
                 // Not in parentheses: axe and WCAG 2.5.3 do not count such a part of a name
@@ -187,79 +209,25 @@ export default function AppLayout(props: Props) {
                   </div>
                 }
               >
-                {/* The bell shows the last ones, this is the page */}
-                <DropdownMenuItem>
-                  <NavItem
-                    href={route(NOTIFICATIONS_URL)}
-                    preserveState={true}
-                    current={isCurrentUrl(route(NOTIFICATIONS_URL), page.url)}
-                    icon={<FaBell />}
-                    className={dropdownMenuItemClasses}
-                  >
-                    {PAGE_NAMES.notifications}
-                  </NavItem>
-                </DropdownMenuItem>
-                {/* "Your events" (#1515): the events that the member answered and the ones they host, in all their communities */}
-                <DropdownMenuItem>
-                  <NavItem
-                    href={route(MY_EVENTS_URL)}
-                    preserveState={true}
-                    current={isCurrentUrl(route(MY_EVENTS_URL), page.url)}
-                    icon={<FaRegCalendar />}
-                    className={dropdownMenuItemClasses}
-                  >
-                    {PAGE_NAMES.events}
-                  </NavItem>
-                </DropdownMenuItem>
-                {page.props.hasPrograms && (
-                  <DropdownMenuItem>
-                    <NavItem
-                      href={route(MY_PROGRAMS_URL)}
-                      preserveState={true}
-                      current={isCurrentUrl(route(MY_PROGRAMS_URL), page.url)}
-                      icon={<FaRoute />}
-                      className={dropdownMenuItemClasses}
-                    >
-                      {PAGE_NAMES.programs}
-                    </NavItem>
-                  </DropdownMenuItem>
+                {isMember && (
+                  <>
+                    {/* The bell shows the last ones, this is the page */}
+                    <UserMenuPage name="notifications" routeName={NOTIFICATIONS_URL} icon={<FaBell />} />
+                    {/* The events that the member answered and the ones they host, in all their communities (#1515) */}
+                    <UserMenuPage name="events" routeName={MY_EVENTS_URL} icon={<FaRegCalendar />} />
+                    {page.props.hasPrograms && <UserMenuPage name="programs" routeName={MY_PROGRAMS_URL} icon={<FaRoute />} />}
+                    {/* The reports that the member sent, and the decisions about their content (#1394) */}
+                    <UserMenuPage name="reports" routeName={USER_REPORTS_URL} icon={<FaRegFlag />} />
+                    <DropdownMenuSeparator />
+                  </>
                 )}
-                {/* "Your reports" (#1394): the reports that the member sent, and the decisions about their content */}
-                <DropdownMenuItem>
-                  <NavItem
-                    href={route(USER_REPORTS_URL)}
-                    preserveState={true}
-                    current={isCurrentUrl(route(USER_REPORTS_URL), page.url)}
-                    icon={<FaRegFlag />}
-                    className={dropdownMenuItemClasses}
-                  >
-                    {PAGE_NAMES.reports}
-                  </NavItem>
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem>
-                  <NavItem
-                    href={route(USER_PROFILE_URL)}
-                    preserveState={true}
-                    current={isCurrentUrl(route(USER_PROFILE_URL), page.url)}
-                    icon={<FaGear />}
-                    className={dropdownMenuItemClasses}
-                  >
-                    {PAGE_NAMES.account}
-                  </NavItem>
-                </DropdownMenuItem>
-                <DropdownMenuItem>
-                  <NavItem
-                    href={route(USER_NOTIFICATIONS_URL)}
-                    preserveState={true}
-                    current={isCurrentUrl(route(USER_NOTIFICATIONS_URL), page.url)}
-                    icon={<FaSliders />}
-                    className={dropdownMenuItemClasses}
-                  >
-                    {PAGE_NAMES.notificationSettings}
-                  </NavItem>
-                </DropdownMenuItem>
-                <ThemeMenuItem />
+                <UserMenuPage name="account" routeName={USER_PROFILE_URL} icon={<FaGear />} />
+                {isMember && (
+                  <>
+                    <UserMenuPage name="notificationSettings" routeName={USER_NOTIFICATIONS_URL} icon={<FaSliders />} />
+                    <ThemeMenuItem />
+                  </>
+                )}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem>
                   <NavItem
@@ -279,7 +247,7 @@ export default function AppLayout(props: Props) {
         </PageHeader>
 
         {/* The question about the time zone (#1476): members only, a plain region, never a dialog */}
-        {!isVisitor && <TimeZoneAsk />}
+        {isMember && <TimeZoneAsk />}
 
         {(breadcrumbHome || steps.length > 0 || pageActions) && (
           <div
@@ -287,7 +255,7 @@ export default function AppLayout(props: Props) {
             className={cn(
               'border-b border-border bg-surface',
               // Only the title of the page, which its content shows too: on a phone the bar stays for a control at its end ("Spaces")
-              !isVisitor && steps.length < 2 && !pageActions && 'max-md:not-has-[[data-slot=title-bar-end]>*]:hidden',
+              isMember && steps.length < 2 && !pageActions && 'max-md:not-has-[[data-slot=title-bar-end]>*]:hidden',
             )}
           >
             <div className="page-container py-3 max-md:py-0">
@@ -324,7 +292,7 @@ export default function AppLayout(props: Props) {
     <VisitorProvider value={isVisitor}>
       <AccountTimeZoneProvider value={user?.time_zone ?? null}>
         {/* The bell number, the tab title, the pop-up and the live region share one provider: members only (#1484, #1476) */}
-        {isVisitor ? layout : <NotificationsProvider userCuid={user?.cuid ?? ''}>{layout}</NotificationsProvider>}
+        {isMember ? <NotificationsProvider userCuid={user?.cuid ?? ''}>{layout}</NotificationsProvider> : layout}
       </AccountTimeZoneProvider>
     </VisitorProvider>
   );

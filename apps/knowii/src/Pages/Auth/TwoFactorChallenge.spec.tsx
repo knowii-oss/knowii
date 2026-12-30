@@ -11,6 +11,7 @@ vi.mock('@inertiajs/react', async () => {
   const React = await import('react');
   return {
     Head: () => null,
+    usePage: () => ({ props: { auth: { user: null } }, url: '/' }),
     Link: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
     useForm: (initial: Record<string, string>) => {
       const [data, setState] = React.useState(initial);

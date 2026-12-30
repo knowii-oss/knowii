@@ -1,7 +1,7 @@
 import type { PropsWithChildren } from 'react';
 import { Link } from '@inertiajs/react';
 import { useRoute } from 'ziggy-js';
-import { DASHBOARD_URL, HOME_URL, LOGIN_URL, LOGOUT_URL, REGISTER_URL, removeWhatIsKeptOfAccount } from '@knowii/common';
+import { DASHBOARD_URL, HOME_URL, LOGOUT_URL, removeWhatIsKeptOfAccount } from '@knowii/common';
 import { FaSignOutAlt } from 'react-icons/fa';
 import ApplicationMark from '@/Components/ApplicationMark';
 import ApplicationName from '@/Components/ApplicationName';
@@ -16,17 +16,15 @@ interface Props {
    */
   addLinkOnLogo: boolean;
   /**
-   * The way home of a signed-in person (#1580): the logo is the link to their start page, in the place of the one to the home page
-   * of the site, and the theme is in their user menu. `isOpen`: the start page is the open page
+   * The way home of a member (#1580): the logo is the link to their start page, in the place of the one to the home page of the
+   * site, and the theme is in their user menu. `isOpen`: the start page is the open page
    */
   memberHome?: { isOpen: boolean } | undefined;
-  showLoginButton: boolean;
-  showLogoutButton: boolean;
+  showLogoutButton?: boolean;
   /**
    * The signed-in account: "Log out" removes the texts that it did not send from the browser (#1622)
    */
   accountCuid?: string | null | undefined;
-  showRegisterButton: boolean;
 }
 
 // The mark stays in line with the content: the room of the target around it goes over the edge
@@ -132,21 +130,6 @@ export default function PageHeader(props: PropsWithChildren<Props>) {
               }}
             >
               <FaSignOutAlt aria-hidden="true" />
-            </LinkButton>
-          )}
-          {props.showLoginButton && (
-            <LinkButton
-              href={route(LOGIN_URL)}
-              variant="secondary"
-              size={props.compact ? 'md' : 'lg'}
-              className={cn(!props.compact && 'min-w-48')}
-            >
-              Log in
-            </LinkButton>
-          )}
-          {props.showRegisterButton && (
-            <LinkButton href={route(REGISTER_URL)} size={props.compact ? 'md' : 'lg'} className={cn(!props.compact && 'min-w-48')}>
-              Register
             </LinkButton>
           )}
 
