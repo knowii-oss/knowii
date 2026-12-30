@@ -1,5 +1,7 @@
 <?php
 
+use App\Enums\KnowiiFileKind;
+
 return [
 
     /*
@@ -33,6 +35,20 @@ return [
     | instance (#1945, ADR 0098). A disk with the driver "local": the application sends the images that are not on "public".
     */
     'uploads_disk' => env('UPLOADS_DISK', 'public'),
+
+    /*
+    | The places of the files of the members (#1943, ADR 0100), and the kinds of files that each one holds. A place is a disk of this
+    | file. The row of a file names its place, and the row of a community names the places of its new files (App\Support\Files\FilePlaces).
+    | A disk that is not in this list holds no file of a member.
+    |
+    | A place holds files that ask for a right (courses, films), or images and pictures, and never both: the web server sends the
+    | files of "public" by itself.
+    */
+    'places' => [
+        'public' => [KnowiiFileKind::Images->value, KnowiiFileKind::Pictures->value],
+        'local' => [KnowiiFileKind::CourseFiles->value],
+        'replays' => [KnowiiFileKind::Films->value],
+    ],
 
     'disks' => [
 

@@ -48,6 +48,9 @@ use Illuminate\Support\Facades\DB;
  * @property ?string $plan_key The plan of the community, by its key in the file of the instance (#1910, ADR 0090). Only CommunityPlan writes it and the next two, and Features answers what they mean. Null: no plan was ever settled
  * @property ?string $kept_plan_key The plan of before, which counts until the end of the change to a smaller one
  * @property ?Carbon $plan_lost_on The day of that change
+ * @property-read string $images_place Where the new images of the community go (#1943, ADR 0100). FilePlaces reads it and the next two. The row of a file says where the file is
+ * @property-read string $course_files_place Where the new files of its courses go
+ * @property-read string $films_place Where its new films go
  * @property Carbon $created_at
  * @property Carbon $updated_at
  * @property int $owner_id
@@ -135,6 +138,9 @@ class Community extends Model
         'plan_key',
         'kept_plan_key',
         'plan_lost_on',
+        'images_place',
+        'course_files_place',
+        'films_place',
     ];
 
     /**
