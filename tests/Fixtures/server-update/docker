@@ -72,6 +72,13 @@ image)
         ;;
     esac
     ;;
+logs)
+    [ -f "$f/logs-fail" ] && exit 1
+    # As Docker: one part goes to the output, the other one to the errors
+    answer "logs-${*: -1}"
+    printf 'the end of %s\n' "${*: -1}" >&2
+    exit 0
+    ;;
 inspect)
     format="$3"
     shift 3
