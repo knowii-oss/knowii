@@ -1,18 +1,18 @@
 import type { FormEventHandler } from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FaLock } from 'react-icons/fa';
-import type { CommunityMember } from '@knowii/common';
-import { knowiiApiClient, useAppData } from '@knowii/common';
+import { COMMUNITY_ROLE_LABELS, knowiiApiClient, useAppData } from '@knowii/common';
 import ActionSection from '@/Components/ActionSection';
-import type { SelectOption } from '@/Components/ui';
-import { Button, Dialog, InputError, PasswordInput, Select, Spinner, TextInput, sentence, LoadError } from '@/Components/ui';
+import type { ComboboxOption } from '@/Components/ui';
+import { Button, Callout, Combobox, Dialog, InputError, PasswordInput, Spinner, TextInput, sentence, LoadError } from '@/Components/ui';
 import { wordsBesideFields } from '@/refusal-words';
+import { useMembersToChoose } from './use-members-to-choose';
 
 interface Props {
   communityCuid: string;
   communityName: string;
   /**
-   * Changes when the members changed: the list of admins loads again
+   * Changes when the members changed: the list of members loads again
    */
   refreshKey?: number;
   /**
@@ -23,60 +23,67 @@ interface Props {
    * The owner has two-factor authentication: the dialog asks for a code of the authenticator app or a recovery code too
    */
   twoFactor?: boolean;
+  /**
+   * The team has no free place on the plan of the community (#1910): an owner who gives it to a plain member becomes a member
+   */
+  isTeamFull?: boolean;
+  /**
+   * The server knows that the team is full and the page did not: the page reads the places again
+   */
+  onTeamFull?: () => void;
 }
 
-// The owner comes first, then the admins: one page holds every admin of a normal community
-const ADMINS_PAGE_SIZE = 100;
+const TEAM_FULL_NOW = 'The team has no free place any more. Read what you become now, then press "Transfer" again.';
 
 /**
- * The owner gives the community to one of its admins and becomes an admin (#1339, ADR 0035). They confirm with their
- * password, and with a code of their authenticator app or a recovery code when two-factor authentication is on: they
- * cannot take the community back by themselves.
+ * The owner gives the community to one of its members (#1339, #1910, ADR 0035). Before the password, the dialog says what both people
+ * become: the owner stays as an admin, or as a member when the team has no place for them. They confirm with their password, and with a
+ * code of their authenticator app or a recovery code when two-factor authentication is on: they cannot take the community back by
+ * themselves.
  */
-export default function TransferOwnershipForm({ communityCuid, communityName, refreshKey = 0, onTransferred, twoFactor = false }: Props) {
+export default function TransferOwnershipForm({
+  communityCuid,
+  communityName,
+  refreshKey = 0,
+  onTransferred,
+  twoFactor = false,
+  isTeamFull = false,
+  onTeamFull,
+}: Props) {
   const { showToast } = useAppData();
 
   const [open, setOpen] = useState(false);
-  const [admins, setAdmins] = useState<CommunityMember[] | null>(null);
-  // The list did not come: never "no admin", which a failed load does not know (#1595)
-  const [adminsFailed, setAdminsFailed] = useState(false);
-  const [tries, setTries] = useState(0);
+  const [query, setQuery] = useState('');
+  const {
+    people,
+    hasFailed,
+    isRetry,
+    retry,
+    isSearching,
+    searchError,
+    reset: resetPeople,
+  } = useMembersToChoose({ communityCuid, open, refreshKey, query });
   const [memberCuid, setMemberCuid] = useState<string | null>(null);
+  // The new owner for whom the server said that the team has no place for the person
+  const [refusedFor, setRefusedFor] = useState<string | null>(null);
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   const [errors, setErrors] = useState<Record<string, string[]>>({});
   const [busy, setBusy] = useState(false);
   const passwordRef = useRef<HTMLInputElement | null>(null);
 
+  // The members are there: the focus goes to the first field (the dialog holds it while the list loads)
+  const hasPeople = people !== null && people.length > 0;
   useEffect(() => {
-    if (!open) {
-      return;
-    }
-    let cancelled = false;
-    void knowiiApiClient.communities.members.list(communityCuid, ADMINS_PAGE_SIZE, 0).then((result) => {
-      if (cancelled) {
-        return;
-      }
-      setAdminsFailed(!result.ok);
-      if (!result.ok) {
-        return;
-      }
-      const found = result.data.items.filter((member) => member.role === 'admin');
-      setAdmins(found);
-      setMemberCuid((current) => (found.some((member) => member.cuid === current) ? current : null));
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [open, communityCuid, refreshKey, tries]);
-
-  // The admins are there: the focus goes to the first field (the dialog holds it while the list loads)
-  const hasLoadedAdmins = admins !== null && admins.some((member) => member.role === 'admin');
-  useEffect(() => {
-    if (open && hasLoadedAdmins) {
+    if (open && hasPeople) {
       document.getElementById('transfer-ownership-member')?.focus();
     }
-  }, [open, hasLoadedAdmins]);
+  }, [open, hasPeople]);
+
+  // A person who left meanwhile is not in the list any more
+  const newOwner = people?.find((member) => member.cuid === memberCuid) ?? null;
+  // An admin or a moderator leaves their place in the team to the owner before
+  const becomesMember = newOwner !== null && ((isTeamFull && newOwner.role === 'member') || refusedFor === newOwner.cuid);
 
   // A wrong password or code: the focus goes to its field. The two fields are read-only while the form is sent, and not
   // disabled: a disabled field loses the focus, and Enter in a field sends the form
@@ -96,9 +103,15 @@ export default function TransferOwnershipForm({ communityCuid, communityName, re
     }
   }, [busy, passwordError, codeError]);
 
-  const options = useMemo<SelectOption<string>[]>(
-    () => (admins ?? []).map((member) => ({ value: member.cuid, label: `${member.name} (@${member.username})` })),
-    [admins],
+  const options = useMemo<ComboboxOption<string>[]>(
+    () =>
+      (people ?? []).map((member) => ({
+        value: member.cuid,
+        label: member.name,
+        description: `@${member.username} · ${COMMUNITY_ROLE_LABELS[member.role]}`,
+        keywords: [member.username, `@${member.username}`],
+      })),
+    [people],
   );
 
   const close = () => {
@@ -112,9 +125,9 @@ export default function TransferOwnershipForm({ communityCuid, communityName, re
     setCode('');
     setErrors({});
     setMemberCuid(null);
-    setAdmins(null);
-    setAdminsFailed(false);
-    setTries(0);
+    setRefusedFor(null);
+    setQuery('');
+    resetPeople();
   };
 
   const transfer: FormEventHandler = async (event) => {
@@ -122,38 +135,48 @@ export default function TransferOwnershipForm({ communityCuid, communityName, re
     if (busy) {
       return;
     }
-    if (memberCuid === null) {
+    if (newOwner === null) {
       setErrors({ member: ['Choose the new owner.'] });
       return;
     }
     setBusy(true);
     setErrors({});
-    const result = asksCode
-      ? await knowiiApiClient.communities.transferOwnership(communityCuid, memberCuid, password, code)
-      : await knowiiApiClient.communities.transferOwnership(communityCuid, memberCuid, password);
+    const result = await knowiiApiClient.communities.transferOwnership(communityCuid, {
+      member: newOwner.cuid,
+      password,
+      ...(asksCode ? { code } : {}),
+      // Only what the person read
+      ...(becomesMember ? { accept_member_role: true } : {}),
+    });
     setBusy(false);
     if (!result.ok) {
       setErrors(result.errors);
-      const beside = wordsBesideFields(result, (field) => ['member', 'password', 'code'].includes(field));
+      if (result.errors['accept_member_role']?.length) {
+        setRefusedFor(newOwner.cuid);
+        onTeamFull?.();
+      }
+      const beside = wordsBesideFields(result, (field) => ['member', 'password', 'code', 'accept_member_role'].includes(field));
       if (beside !== null) {
         showToast({ severity: 'error', summary: beside });
       }
       return;
     }
-    const newOwner = admins?.find((member) => member.cuid === memberCuid);
-    showToast({ severity: 'success', summary: sentence`${newOwner?.name ?? 'The new owner'} now owns ${communityName}` });
+    showToast({ severity: 'success', summary: sentence`${newOwner.name} now owns ${communityName}` });
     setOpen(false);
     onTransferred();
   };
 
-  const loading = admins === null;
-  const hasAdmins = options.length > 0;
+  const loading = people === null;
+  const memberError = errors['member']?.[0] ?? searchError;
 
   return (
-    <ActionSection title="Transfer the ownership" description="Give this community to one of its admins.">
+    <ActionSection title="Transfer the ownership" description="Give this community to one of its members.">
       <div className="max-w-xl text-sm text-muted">
-        The new owner can change the details of the community, choose its admins and delete it. You become an admin. Only the new owner can
-        give the community back to you.
+        The new owner can change the details of the community, choose its admins and delete it.{' '}
+        {isTeamFull
+          ? 'You become an admin when the new owner is an admin or a moderator now. Else you become a member, because the team has no free place.'
+          : 'You become an admin.'}{' '}
+        Only the new owner can give the community back to you.
       </div>
 
       <div className="mt-5 flex items-center">
@@ -172,7 +195,7 @@ export default function TransferOwnershipForm({ communityCuid, communityName, re
             <Button variant="secondary" onClick={close} disabled={busy}>
               Cancel
             </Button>
-            {hasAdmins && (
+            {hasPeople && (
               <Button type="submit" form="transfer-ownership-form" variant="danger" loading={busy}>
                 Transfer
               </Button>
@@ -180,52 +203,68 @@ export default function TransferOwnershipForm({ communityCuid, communityName, re
           </>
         }
       >
-        {loading && (adminsFailed || tries > 0) && (
+        {loading && (hasFailed || isRetry) && (
           <LoadError
-            message="The admins of the community did not load."
-            retrying={!adminsFailed}
-            onRetry={() => {
-              setAdminsFailed(false);
-              setTries((all) => all + 1);
-            }}
-            // With an admin, the first field takes the focus
+            message="The members of the community did not load."
+            retrying={!hasFailed}
+            onRetry={retry}
+            // With a member, the first field takes the focus
             focusAfterLoad={() => document.getElementById('transfer-ownership-none')}
           />
         )}
 
-        {loading && !adminsFailed && tries === 0 && (
+        {loading && !hasFailed && !isRetry && (
           <div className="flex justify-center py-6">
-            <Spinner size="lg" label="Loading the admins" />
+            <Spinner size="lg" label="Loading the members" />
           </div>
         )}
 
-        {!loading && !hasAdmins && (
+        {!loading && !hasPeople && (
           <p id="transfer-ownership-none" tabIndex={-1} className="text-sm" role="status">
-            This community has no admin. Make a member an admin first, in the members list: only an admin can become the owner.
+            You are the only person in this community. Invite somebody first: only a member can become the owner.
           </p>
         )}
 
-        {!loading && hasAdmins && (
+        {!loading && hasPeople && (
           <form id="transfer-ownership-form" onSubmit={(event) => void transfer(event)} noValidate className="flex flex-col gap-4">
             <div>
-              <label htmlFor="transfer-ownership-member" className="text-sm">
-                New owner (an admin of the community)
+              <label id="transfer-ownership-member-label" htmlFor="transfer-ownership-member" className="mb-1 block text-sm">
+                New owner (a member of the community)
               </label>
-              <Select<string>
+              <Combobox<string>
                 id="transfer-ownership-member"
-                className="mt-1"
+                aria-labelledby="transfer-ownership-member-label"
                 options={options}
-                value={memberCuid}
+                value={newOwner?.cuid ?? null}
                 onChange={(value) => {
                   setMemberCuid(value);
-                  setErrors((current) => ({ ...current, member: [] }));
+                  setErrors((current) => ({ ...current, member: [], accept_member_role: [] }));
                 }}
-                placeholder="Choose an admin"
-                invalid={!!errors['member']?.length}
+                onSearch={setQuery}
+                placeholder="Search by name or username"
+                noResultsText={isSearching ? 'Searching…' : (searchError ?? 'No member has this name or username')}
+                invalid={memberError !== undefined}
                 disabled={busy}
-                aria-describedby={errors['member']?.[0] ? 'transfer-ownership-member-error' : undefined}
+                aria-describedby={
+                  [memberError && 'transfer-ownership-member-error', newOwner && 'transfer-ownership-result'].filter(Boolean).join(' ') ||
+                  undefined
+                }
               />
-              <InputError id="transfer-ownership-member-error" className="mt-2" message={errors['member']?.[0]} />
+              <InputError id="transfer-ownership-member-error" className="mt-2" message={memberError} />
+              {/* Stays in the page: a screen reader reads what the choice does */}
+              <div role="status">
+                {newOwner !== null && (
+                  <Callout id="transfer-ownership-result" tone={becomesMember ? 'warning' : 'neutral'} className="mt-3">
+                    <p>{sentence`${newOwner.name} becomes the owner of ${communityName}.`}</p>
+                    <p className="mt-1">
+                      {becomesMember
+                        ? 'You become a member, because the team has no free place on this plan. You cannot manage this community any more.'
+                        : 'You become an admin.'}
+                    </p>
+                  </Callout>
+                )}
+              </div>
+              <InputError className="mt-2" message={errors['accept_member_role']?.[0] ? TEAM_FULL_NOW : undefined} />
             </div>
             <div>
               <label htmlFor="transfer-ownership-password" className="text-sm">
