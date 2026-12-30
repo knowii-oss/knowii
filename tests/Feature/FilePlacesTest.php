@@ -404,9 +404,9 @@ test('the files of a community go when one row of each kind names a disk that is
 
     app(DeletesCommunities::class)->delete($c['owner'], $c['community']);
 
-    // The folder of the films goes as a whole. The other two files are for the operator
+    // The folder of the films goes as a whole. The other two files are for the operator, and the folder of the films at the place that is gone
     expect($left())->toBe([3, 1, 0]);
-    Log::shouldHaveReceived('error')->with('Files that a delete could not take are still on their disk', Mockery::on(static fn (array $context): bool => $context['disk'] === 'gone'))->times(3);
+    Log::shouldHaveReceived('error')->with('Files that a delete could not take are still on their disk', Mockery::on(static fn (array $context): bool => $context['disk'] === 'gone'))->times(4);
 });
 
 test('the export of a community stops at a place that is not in the settings, and says what to do', function (string $table) {
