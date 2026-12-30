@@ -424,7 +424,8 @@ export const PROGRAM_WORDS = {
   nextHelp: 'People see these programs on the page and at the end. Choose 3 at most.',
   nextNone: 'This community has no other program yet. When it has one, you can put it here.',
   nextDraft: 'Members see this program here when it is published.',
-  nextHidden: (state: 'draft' | 'archived') => `${state === 'draft' ? 'Draft' : 'Archived'}, members do not see it here`,
+  // After the label of the state: "Draft", "Archived"
+  nextHidden: 'Members do not see it here.',
   nextArchived: 'This program is archived: members do not see it here. Choose another one.',
   nextForGroups: 'Only some access groups can start it. The others see "Not open for you yet".',
   nextFull: (count: number) => `A program has ${count} next programs at most.`,

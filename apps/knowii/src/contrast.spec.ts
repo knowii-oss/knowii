@@ -48,7 +48,7 @@ const PAIRS: Record<Theme, readonly Pair[]> = {
   dark: [
     { token: 'primary', surfaces: ALL_SURFACES, min: TEXT, usedBy: 'all text' },
     { token: 'muted', surfaces: ALL_SURFACES, min: TEXT, usedBy: 'secondary text, the lines of the bell panel (#1568)' },
-    { token: 'secondary-text', surfaces: ALL_SURFACES, min: TEXT, usedBy: 'links, mentions, "Pinned", the chat (#1562)' },
+    { token: 'secondary-text', surfaces: ALL_SURFACES, min: TEXT, usedBy: 'links, mentions, the chat (#1562)' },
     { token: 'danger-text', surfaces: ALL_SURFACES, min: TEXT, usedBy: 'error messages, the alerts of raised panels (#1648)' },
     { token: 'success', surfaces: ['background', 'surface', 'well'], min: TEXT, usedBy: 'status messages, quiz results' },
     { token: 'warning', surfaces: ALL_SURFACES, min: TEXT, usedBy: 'the word and the icon of a draft, a warning (#1602)' },
@@ -63,7 +63,7 @@ const PAIRS: Record<Theme, readonly Pair[]> = {
   light: [
     { token: 'primary', surfaces: ALL_SURFACES, min: TEXT, usedBy: 'all text' },
     { token: 'muted', surfaces: ALL_SURFACES, min: TEXT, usedBy: 'secondary text' },
-    { token: 'secondary-text', surfaces: ALL_SURFACES, min: TEXT, usedBy: 'links, mentions, "Pinned", the chat' },
+    { token: 'secondary-text', surfaces: ALL_SURFACES, min: TEXT, usedBy: 'links, mentions, the chat' },
     { token: 'danger-text', surfaces: ALL_SURFACES, min: TEXT, usedBy: 'error messages' },
     { token: 'success', surfaces: ALL_SURFACES, min: TEXT, usedBy: 'status messages, quiz results on the well (#1648)' },
     {

@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import { Link } from '@inertiajs/react';
 import type { Post, ReactionSummary } from '@knowii/common';
 import { FaRegFaceSmile, FaThumbtack } from 'react-icons/fa6';
-import { Card, RelativeTime } from '@/Components/ui';
+import { Badge, Card, RelativeTime } from '@/Components/ui';
 import { MemberIdentity } from '@/Components/Members/MemberIdentity';
 import { ContentMenu } from '@/Components/Content/ContentMenu';
 import type { ReactionBarHandle } from '@/Components/Reactions/ReactionBar';
@@ -54,9 +54,8 @@ export function PostCard({ post, href, communityCuid, communitySlug, canReact, o
     <Card as="article" aria-labelledby={headingId} className="group/item flex flex-col gap-2 p-4">
       <header className="flex flex-col gap-2">
         {post.is_pinned && (
-          <p className="flex items-center gap-1 text-xs font-bold text-secondary-text">
-            <FaThumbtack aria-hidden="true" />
-            Pinned
+          <p className="flex">
+            <Badge icon={<FaThumbtack />}>Pinned</Badge>
           </p>
         )}
         <div className="flex items-start justify-between gap-2">

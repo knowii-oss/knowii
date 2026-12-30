@@ -17,6 +17,7 @@ import {
   notificationSettingsLinkName,
 } from '@knowii/common';
 import {
+  Badge,
   Avatar,
   Button,
   cn,
@@ -108,8 +109,8 @@ export function NotificationLine(props: NotificationLineProps) {
   // The space after the word keeps "New" and the name apart in the accessible name of the link
   const newWord = isNew && (
     <>
-      <span className="mr-1 inline-block rounded border border-primary px-1.5 py-px align-middle text-xs font-bold uppercase">
-        {NOTIFICATION_NEW_MARKER}
+      <span className="mr-1 inline-block align-middle">
+        <Badge variant="accent">{NOTIFICATION_NEW_MARKER}</Badge>
       </span>{' '}
     </>
   );

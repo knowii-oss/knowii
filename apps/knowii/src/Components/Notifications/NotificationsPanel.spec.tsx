@@ -245,7 +245,9 @@ describe('the Notifications panel (#1484)', () => {
 
       await screen.findByText('Title of fresh');
       const fresh = lineOf('Title of fresh');
-      expect(within(fresh).getByText('New')).toBeInTheDocument();
+      // The same label as a new step of a program, and a word of its own in the name of the link
+      expect(within(fresh).getByText('New').parentElement).toHaveClass('bg-secondary', 'text-white');
+      expect(within(fresh).getByRole('link')).toHaveAccessibleName(/^New /);
       // A long name breaks
       expect(within(fresh).getByRole('link')).toHaveClass('font-bold', 'wrap-anywhere');
       expect(within(lineOf('Title of old')).queryByText('New')).toBeNull();

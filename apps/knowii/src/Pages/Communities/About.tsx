@@ -30,7 +30,7 @@ import { YourAccess } from '@/Components/Communities/AccessReasons';
 import { ACCESS_ONCE, comeBackSentence, LEAVE_GROUP_CONVERSATIONS, TEAM_SECTION_ID } from '@/Components/Communities/membership-texts';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 import type { BreadcrumbItem } from '@/Components/ui';
-import { Avatar, buttonClasses, Card, CardBody, CardHeader, cn, PageHeading, RelativeTime } from '@/Components/ui';
+import { Avatar, Badge, buttonClasses, Card, CardBody, CardHeader, cn, PageHeading, RelativeTime } from '@/Components/ui';
 
 interface Props {
   community: Community;
@@ -208,7 +208,9 @@ export default function CommunityAboutPage(props: Props) {
                           </Link>
                           <span className="text-sm wrap-anywhere text-muted">@{member.username}</span>
                         </div>
-                        <span className="shrink-0 rounded-full bg-overlay/10 px-3 py-1 text-sm">{COMMUNITY_ROLE_LABELS[member.role]}</span>
+                        <span className="shrink-0">
+                          <Badge>{COMMUNITY_ROLE_LABELS[member.role]}</Badge>
+                        </span>
                       </li>
                     ))}
                   </ul>
@@ -231,7 +233,7 @@ export default function CommunityAboutPage(props: Props) {
                             <span className="font-bold">{labels[right].name}</span>
                             <span className="block text-sm text-muted">{labels[right].description}</span>
                           </span>
-                          <span className={community.moderator_permissions?.[right] ? 'font-bold text-success' : 'text-muted'}>
+                          <span className={community.moderator_permissions?.[right] ? 'font-bold' : 'text-muted'}>
                             {community.moderator_permissions?.[right] ? 'Yes' : 'No'}
                           </span>
                         </li>

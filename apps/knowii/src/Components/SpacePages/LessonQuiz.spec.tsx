@@ -142,6 +142,12 @@ describe('LessonQuiz', () => {
     expect(within(items[1] as HTMLElement).getAllByText('Correct answer')).toHaveLength(2);
     expect(within(items[1] as HTMLElement).getAllByText('Your answer')).toHaveLength(1);
     expect(screen.queryByRole('radio')).toBeNull();
+    // Each result has an icon beside its word, and only "Question 1" is in capitals
+    for (const word of ['Correct', 'Not correct', 'Correct answer']) {
+      const badge = screen.getAllByText(word)[0]?.parentElement;
+      expect(badge?.querySelector('svg')).not.toBeNull();
+      expect(badge?.closest('.uppercase')).toBeNull();
+    }
   });
 
   it('lets the member try again at once, with the focus on the first choice (#1335)', async () => {

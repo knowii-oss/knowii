@@ -131,8 +131,8 @@ describe('what comes next (#1868)', () => {
     show(followedOf(programOf(done, { next_programs: hidden }), COMPLETED));
 
     const rows = within(screen.getByRole('region', { name: 'What comes next' })).getAllByRole('listitem');
-    expect(rows[0]).toHaveTextContent('Draft, members do not see it here');
-    expect(rows[1]).toHaveTextContent('Archived, members do not see it here');
+    expect(rows[0]).toHaveTextContent(/Draft Members do not see it here\.$/);
+    expect(rows[1]).toHaveTextContent(/Archived Members do not see it here\.$/);
     expect(screen.queryByText('Not open for you yet')).toBeNull();
   });
 

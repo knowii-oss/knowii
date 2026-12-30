@@ -3,7 +3,8 @@ import { Link } from '@inertiajs/react';
 import type { Community, NextProgram } from '@knowii/common';
 import { PROGRAM_URL } from '@knowii/common';
 import { FaArrowRight, FaCircleCheck, FaLock } from 'react-icons/fa6';
-import { cn, Collapsible } from '@/Components/ui';
+import { Badge, cn, Collapsible } from '@/Components/ui';
+import { PROGRAM_STATE_BADGES } from './program-state-badges';
 import { PROGRAM_WORDS } from './program-words';
 
 export interface NextProgramsProps {
@@ -88,7 +89,11 @@ function Rows({ community, programs, labelledBy, label }: NextProgramsProps & { 
 function Note({ program: { can_start, progress, state } }: { program: NextProgram }) {
   // For the people who write the programs only: a member does not get this row
   if (state === 'draft' || state === 'archived') {
-    return <p className="pt-0.5 text-sm font-bold text-muted">{PROGRAM_WORDS.nextHidden(state)}</p>;
+    return (
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1 text-sm text-muted">
+        <Badge {...PROGRAM_STATE_BADGES[state]} /> {PROGRAM_WORDS.nextHidden}
+      </p>
+    );
   }
   const isStarted = progress.started_at !== null;
   if (!isStarted && can_start) {

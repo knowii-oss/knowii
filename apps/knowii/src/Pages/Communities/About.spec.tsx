@@ -159,10 +159,14 @@ describe('CommunityAboutPage', () => {
     // A long name and a long username break, and the role keeps its place: jsdom has no layout, the class is what a test can see
     expect(within(teamList).getByRole('link', { name: 'Olivia' })).toHaveClass('wrap-anywhere');
     expect(within(teamList).getByText('@olivia')).toHaveClass('wrap-anywhere');
-    expect(within(teamList).getByText('Moderator')).toHaveClass('shrink-0');
+    const role = within(teamList).getByText('Moderator').parentElement;
+    expect(role).toHaveClass('rounded-md', 'border');
+    expect(role?.parentElement).toHaveClass('shrink-0');
     const rights = screen.getByRole('region', { name: 'What moderators can do' });
     expect(within(rights).getAllByText('Yes')).toHaveLength(2);
     expect(within(rights).getAllByText('No')).toHaveLength(2);
+    // The words say it: a color of a state is for a state (#1602)
+    expect(rights.querySelector('[class*="text-success"]')).toBeNull();
   });
 
   it('does not show the headline of a member of the team: the second line stays the username (#1688)', () => {
