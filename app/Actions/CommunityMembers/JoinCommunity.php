@@ -7,6 +7,7 @@ use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiGettingStartedState;
 use App\Events\CommunityMembers\CommunityMembersChanged;
 use App\Exceptions\BusinessException;
+use App\Exceptions\JoinPausedException;
 use App\Exceptions\PlanRefusalException;
 use App\Models\Community;
 use App\Models\User;
@@ -31,8 +32,8 @@ class JoinCommunity implements JoinsCommunities
      * a person becomes a member (#1386, ADR 0047): in a community that has rules, a read of the entitlements of the person
      * is queued (the same hook as an accepted invitation).
      *
-     * A new member needs a free place in the plan of the community (#1910, ADR 0090). It is the last question: a person who cannot join for
-     * another reason hears that reason.
+     * During a pause of the joins (#1910), nobody new comes in here. A new member also needs a free place in the plan of the community
+     * (#1910, ADR 0090). These are the last two questions, in this order: a person who cannot join for another reason hears that reason.
      *
      * @throws BusinessException
      */
@@ -61,6 +62,10 @@ class JoinCommunity implements JoinsCommunities
                 throw new BusinessException('You cannot join this community by yourself. Ask the team for an invitation.');
             }
 
+            $paused = $locked->joinsPausedUntil();
+            if ($paused !== null) {
+                throw new JoinPausedException($locked, $user, $paused);
+            }
             $refusal = $gate->member();
             if ($refusal !== null) {
                 return $refusal;

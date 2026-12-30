@@ -244,7 +244,7 @@ test('one class refuses, and one class has the words', function () {
         // The actions that ask, and the pages that say it before a press
         ->and($that('/\bPlanGate::lockForPlan\(/'))->toBe(['app/Actions/CommunityMembers/InviteCommunityMember.php', 'app/Actions/CommunityMembers/JoinCommunity.php', 'app/Actions/Events/CreateEvent.php', 'app/Actions/Events/SetEventState.php', 'app/Actions/Events/UpdateEvent.php', 'app/Actions/Programs/CreateProgram.php', 'app/Actions/Programs/ProgramInputRules.php', 'app/Support/Rooms/Recordings.php', 'app/Support/Rooms/RoomSessions.php'])
         // An action that counts, or that changes the community itself, takes the lock that holds without plans too
-        ->and($that('/\bPlanGate::lockToChange\(/'))->toBe(['app/Actions/Communities/TransferCommunityOwnership.php', 'app/Actions/Communities/UpdateCommunity.php', 'app/Actions/Communities/UpdateCommunityJoinPolicy.php'])
+        ->and($that('/\bPlanGate::lockToChange\(/'))->toBe(['app/Actions/Communities/PauseJoins.php', 'app/Actions/Communities/TransferCommunityOwnership.php', 'app/Actions/Communities/UpdateCommunity.php', 'app/Actions/Communities/UpdateCommunityJoinPolicy.php'])
         ->and($that('/\bPlanGate::lockToCount\(/'))->toBe(['app/Actions/CommunityMembers/AcceptCommunityInvitation.php', 'app/Actions/CommunityMembers/UpdateCommunityMemberRole.php', 'app/Actions/InvitationImports/ConfirmInvitationImport.php', 'app/Actions/InviteLinks/JoinCommunityThroughInviteLink.php', 'app/Actions/Spaces/CreateSpace.php'])
         // The preview of a file: "Send" asks again under the lock
         ->and($that('/\bPlanGate::freeTeamNow\(/'))->toBe(['app/Actions/InvitationImports/CreateInvitationImport.php'])

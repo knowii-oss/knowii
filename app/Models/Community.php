@@ -43,6 +43,7 @@ use Override;
  * @property array<string, bool> $moderator_permissions
  * @property bool $direct_messages_enabled The owner turns direct messages off (#1186)
  * @property KnowiiCommunityJoinPolicy $join_policy Who can join: by invitation or open (#1486)
+ * @property ?Carbon $joins_paused_until Until when nobody new can join by themselves (#1910). joinsPausedUntil() says whether it is over
  * @property bool $indexing_enabled Search engines may index the public spaces: off by default (#1487)
  * @property ?Carbon $dpa_accepted_at When the owner accepted the data processing agreement; null for a personal community (#1353), and when the instance had no agreement text (#1653)
  * @property ?Carbon $dpa_version The `updated` date of the agreement at that time; null when it is not known (#1353)
@@ -121,6 +122,7 @@ class Community extends Model
         'moderator_permissions',
         'direct_messages_enabled',
         'join_policy',
+        'joins_paused_until',
         'indexing_enabled',
         'dpa_accepted_at',
         'dpa_version',
@@ -137,6 +139,7 @@ class Community extends Model
         'invitations',
         'owner_id',
         'landing_space_id',
+        'joins_paused_until',
         'plan_key',
         'kept_plan_key',
         'plan_lost_on',
@@ -184,6 +187,7 @@ class Community extends Model
             'moderator_permissions' => 'array',
             'direct_messages_enabled' => 'boolean',
             'join_policy' => KnowiiCommunityJoinPolicy::class,
+            'joins_paused_until' => 'datetime',
             'indexing_enabled' => 'boolean',
             'dpa_accepted_at' => 'datetime',
             'dpa_version' => 'date',
@@ -305,6 +309,15 @@ class Community extends Model
     final public function joinPolicy(): KnowiiCommunityJoinPolicy
     {
         return array_key_exists('join_policy', $this->getAttributes()) ? $this->join_policy : KnowiiCommunityJoinPolicy::Invitation;
+    }
+
+    /**
+     * Until when nobody new can join by themselves, or null: no pause (#1910). The one place that compares with the clock: a pause ends by
+     * itself.
+     */
+    final public function joinsPausedUntil(): ?Carbon
+    {
+        return $this->joins_paused_until?->isFuture() === true ? $this->joins_paused_until : null;
     }
 
     /**

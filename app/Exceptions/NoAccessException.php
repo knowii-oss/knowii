@@ -23,8 +23,8 @@ use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
  * Never the name of the space, the post, the page, the resource or a member.
  *
  * A community that is public and open offers "Join" at each page that its members read (#1910, ADR 0044, "Who can join", point 7), also
- * without a public page: the page then gets the four fields that "Join" needs, with `is_full` when the community has no free place
- * (JoinDoor), and nothing else. It is the same page for each of these
+ * without a public page: the page then gets the four fields that "Join" needs, with `is_full` when the community has no free place, or
+ * `joins_paused_until` during a pause (JoinDoor), and nothing else. It is the same page for each of these
  * addresses, so it does not say whether there is something at this one. The settings with their
  * pages, the reports, the questions of the lessons and the direct messages never come here.
  *

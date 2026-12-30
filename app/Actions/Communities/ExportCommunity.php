@@ -191,6 +191,8 @@ final class ExportCommunity implements ExportsCommunities
             'description' => $community->description,
             'visibility' => $community->visibility->value,
             'join_policy' => $community->joinPolicy()->value,
+            // Until when nobody new can join by themselves (#1910), also after it is over
+            'joins_paused_until' => $this->date($community->joins_paused_until),
             'indexing_enabled' => $community->allowsIndexing(),
             // Where a new member lands after a join, or null for the community home (#1398, ADR 0083)
             'landing_space' => $community->landingSpace?->cuid,
@@ -1076,7 +1078,7 @@ final class ExportCommunity implements ExportsCommunities
             '',
         ];
         $descriptions = [
-            'community.json' => 'the community, who can join it, the landing space of new members, its members, invitations (with who sent each one, the access groups and the member tags that it gives at the join, for how many days it gives the groups (`access_days`, empty without an end), and whether it hides the person from the member lists at the join), the imports of invitations from a file with their rows (the address, the role, the names of the groups and the tags, the result and the reason), the people removed who cannot join again by themselves, access groups (whether every new member gets each, its members, and why each one is in it: the kind of the reason, who gave it or took it away, the invite link, the dates, the number of days that an invitation or a link gave and the note, and the reasons that ended), member tags (the name, the color, who sees it and the members who have it), invite links (the name, the state, the end, the maximum and the count of the joins, the access groups (with the number of days) and the member tags that each gives, and who joined through it and when; never the address of a link), space groups and spaces',
+            'community.json' => 'the community, who can join it and until when nobody new can join (`joins_paused_until`), the landing space of new members, its members, invitations (with who sent each one, the access groups and the member tags that it gives at the join, for how many days it gives the groups (`access_days`, empty without an end), and whether it hides the person from the member lists at the join), the imports of invitations from a file with their rows (the address, the role, the names of the groups and the tags, the result and the reason), the people removed who cannot join again by themselves, access groups (whether every new member gets each, its members, and why each one is in it: the kind of the reason, who gave it or took it away, the invite link, the dates, the number of days that an invitation or a link gave and the note, and the reasons that ended), member tags (the name, the color, who sees it and the members who have it), invite links (the name, the state, the end, the maximum and the count of the joins, the access groups (with the number of days) and the member tags that each gives, and who joined through it and when; never the address of a link), space groups and spaces',
             'posts.json' => 'the posts (Markdown)',
             'comments.json' => 'the comments on posts, on resources, on events and on lessons and pages (Markdown)',
             'pages.json' => 'the pages and the lessons (Markdown)',
