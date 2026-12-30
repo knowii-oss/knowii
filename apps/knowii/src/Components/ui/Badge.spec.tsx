@@ -17,6 +17,22 @@ describe('Badge', () => {
     expect(badge?.querySelector('[data-badge-mark]')).toBeNull();
   });
 
+  it.each([
+    ['success', 'border-success', 'text-success'],
+    ['warning', 'border-warning', 'text-warning'],
+    ['danger', 'border-danger-text', 'text-danger-text'],
+  ] as const)('gives a state "%s" its own color, on the border and on the icon (#1602)', (variant, border, color) => {
+    render(
+      <Badge variant={variant} icon={<FaCheck />}>
+        A state
+      </Badge>,
+    );
+
+    const badge = screen.getByText('A state').parentElement;
+    expect(badge).toHaveClass(border, 'text-primary');
+    expect(badge?.querySelector('svg')?.parentElement).toHaveClass(color);
+  });
+
   it('fills the label of something new as the count of what is new, and keeps a border for forced colors (#1602)', () => {
     render(<Badge variant="accent">New</Badge>);
 

@@ -7,6 +7,7 @@ import type { AccessGroup, AccessGroupMember, Author, Paginated, SpaceGroup } fr
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
 import { accessReason } from '@/test-utils/access-reasons';
+import { badgeWith } from '@/test-utils/badges';
 import { sentenceText } from '@/test-utils/sentence-text';
 import { AccessGroupsManager } from './AccessGroupsManager';
 
@@ -667,7 +668,7 @@ describe('AccessGroupsManager and the setting "New members" (#1398, design 6.1)'
     renderManager(false, false, true);
 
     await screen.findByText('Free tier');
-    expect(within(rowOf('Free tier')).getByText('Every new member')).toBeInTheDocument();
+    expect(badgeWith('Every new member', rowOf('Free tier'))).toHaveClass('border-border-strong');
     expect(within(rowOf('Paid members')).queryByText('Every new member')).toBeNull();
     expect((await axe.run(document.body, AXE_OPTIONS)).violations).toEqual([]);
   });

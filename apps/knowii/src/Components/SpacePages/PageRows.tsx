@@ -71,8 +71,8 @@ export function PageRows({ pages, href, progress = null, currentCuid, rowProps, 
             {...rowProps?.(page.cuid)}
             className={cn(
               'flex items-center',
-              isOutline ? 'relative gap-2 py-1 pr-2 pl-3 text-sm' : 'gap-3 px-4 py-2',
-              isCurrent && ['bg-overlay/10', currentItemClasses],
+              isOutline ? 'gap-2 py-1 pr-2 pl-3 text-sm' : 'gap-3 px-4 py-2',
+              isCurrent && ['relative bg-overlay/10', currentItemClasses],
               focusClasses,
             )}
           >

@@ -9,6 +9,7 @@ import { ReportContext } from '@/Components/Reports/report-context';
 import { handleRefusedReload, reloadWorked } from '@/Components/Spaces/refused-reload';
 import type { Readers } from '@/Components/Spaces/readers';
 import PostPage from './Show';
+import { badgeWith } from '@/test-utils/badges';
 import { MODERATION_RULES, SPAM_RULE } from '@/test-utils/moderation-rules';
 import { dropAndReconnect, emitSocketEvent } from '@/test-utils/fake-echo';
 import { sentenceText } from '@/test-utils/sentence-text';
@@ -148,7 +149,7 @@ describe('the post page on a phone (#1873)', () => {
     renderPage([], author, { ...post, is_pinned: true });
 
     expect(screen.getByRole('heading', { level: 1 }).closest('header > *')).toHaveClass('max-md:order-first');
-    expect(screen.getByText('Pinned').closest('header > *')).not.toHaveClass('max-md:order-first');
+    expect(badgeWith('Pinned').closest('header > *')).not.toHaveClass('max-md:order-first');
   });
 });
 

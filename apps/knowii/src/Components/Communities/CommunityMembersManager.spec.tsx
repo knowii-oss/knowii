@@ -15,6 +15,7 @@ import { AppDataProvider, canActOnRole, grantableRoles, knowiiApiClient } from '
 import { Toaster } from '@/Components/ui';
 import { INVITATION_WORDS } from './invitation-words';
 import { CommunityMembersManager } from './CommunityMembersManager';
+import { badgesWith, badgeWith } from '@/test-utils/badges';
 import { WithModerationRules } from '@/test-utils/moderation-rules';
 
 vi.mock('@inertiajs/react', () => ({
@@ -135,6 +136,16 @@ describe('CommunityMembersManager', () => {
     await screen.findByText('Pending invitations');
     expect(screen.getByLabelText('Invite by email')).toHaveFocus();
     window.location.hash = '';
+  });
+
+  it('says with a label that an invitation expired, and says nothing on another one (#1602)', async () => {
+    const old = { ...invitation, cuid: 'i-old', email: 'old@example.com', is_expired: true };
+    vi.spyOn(knowiiApiClient.communities.invitations, 'list').mockResolvedValue({ ok: true, message: '', data: page([invitation, old]) });
+    renderManager('owner');
+
+    const row = (await screen.findByText('old@example.com')).closest('li') as HTMLElement;
+    expect(badgeWith('Expired', row)).toHaveClass('border-border-strong');
+    expect(badgesWith('Expired')).toHaveLength(1);
   });
 
   it('leaves the focus where it is without that address', async () => {
