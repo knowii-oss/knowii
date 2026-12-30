@@ -270,7 +270,7 @@ final class SearchIndex
      */
     private static function wordsOf(KnowiiSearchKind $kind, object $row): string
     {
-        $place = "'={$row->community_id}.{$kind->value}'";
+        $place = self::place($row->community_id, $kind);
         $words = $place.' '.SearchText::vector($row->title, $row->body_html);
         if (strlen($words) <= self::MAX_BYTES) {
             return $words;
@@ -283,6 +283,14 @@ final class SearchIndex
         }
 
         return $words;
+    }
+
+    /**
+     * The word of a community and a kind, as each entry has it and as a question asks for it
+     */
+    public static function place(int $communityId, KnowiiSearchKind $kind): string
+    {
+        return "'={$communityId}.{$kind->value}'";
     }
 
     /**
