@@ -393,6 +393,21 @@ describe('an image that waits in a thread or in an edit (#1581)', () => {
     },
   );
 
+  it('says who reads the edit until its message is deleted: its words can only be copied then, and no key sends them', async () => {
+    const update = vi.spyOn(chat, 'update');
+    render(room({ readers: { who: 'accounts', community: 'Tests', anyoneCanJoin: false, free: null } }));
+    const field = await startEdit('message-m1');
+    await userEvent.type(field, ', and more');
+    await addImage(field);
+    expect(field).toHaveAccessibleDescription(/^Anyone with an account can read this/);
+
+    await comes(message('m1', '', 'me', { deleted_at: new Date() }));
+    expect(field).not.toHaveAccessibleDescription(/can read this/);
+    await userEvent.type(field, '{Control>}{Enter}{/Control}{Enter}');
+    expect(update).not.toHaveBeenCalled();
+    expect(editField()).toBe(field);
+  });
+
   it('closes the edit of a deleted message once nothing waits in it and no word changed', async () => {
     render(room());
     await addImage(await startEdit('message-m1'));
