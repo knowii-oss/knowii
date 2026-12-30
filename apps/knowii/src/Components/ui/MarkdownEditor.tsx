@@ -14,6 +14,7 @@ import {
   FaVideo,
 } from 'react-icons/fa6';
 import { countMarkdownImages, markdownImage, MAX_IMAGES_PER_CONTENT, MAX_IMAGES_PER_INSERT, parseVideoUrl } from '@knowii/common';
+import { activeEntryClasses } from './active-entry';
 import { cn } from './cn';
 import { FormattingHelp } from './FormattingHelp';
 import type { ImageInsertPanelProps, PendingImageItem } from './ImageInsertPanel';
@@ -1200,15 +1201,15 @@ export function MarkdownEditor({
                 id={`${listboxId}-${index}`}
                 role="option"
                 aria-selected={index === activeSuggestion}
+                data-focus={index === activeSuggestion ? '' : undefined}
                 onMouseDown={(event) => {
                   // Keep the focus in the textarea
                   event.preventDefault();
                   insertMention(suggestion);
                 }}
                 className={cn(
-                  'flex cursor-pointer items-baseline gap-2 rounded-md px-3 py-1.5 text-sm',
-                  // The look of `activeEntryClasses`, for a list whose active entry has no `data-focus`
-                  index === activeSuggestion ? 'bg-overlay/10 text-primary outline-2 -outline-offset-2 outline-primary' : 'text-primary/90',
+                  'flex cursor-pointer items-baseline gap-2 rounded-md px-3 py-1.5 text-sm text-primary/90 data-focus:text-primary',
+                  activeEntryClasses,
                 )}
               >
                 <span className="font-bold">@{suggestion.username}</span>{' '}

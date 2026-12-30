@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { classTextsOf } from './source-texts';
+import ts from 'typescript';
+import { classTextsOf, linesOf } from './source-texts';
 
 const textsOf = (source: string) => classTextsOf(source).map(({ text }) => text);
 
@@ -31,7 +32,25 @@ describe('the class texts of a source file (#1602)', () => {
     expect(textsOf(source)).toEqual(['flex gap-2', 'p-1 w-full', 'border', 'size-11', 'More']);
   });
 
+  it('takes a constant of the file as a part of each element that names it, and not alone', () => {
+    const source = `
+      const row = 'flex';
+      const wide = cn(row, 'w-full');
+      const a = <p className={cn(wide, 'p-1')} />;
+      const b = <p className={row} />;
+      const c = one.row;
+    `;
+    expect(textsOf(source)).toEqual(['flex w-full p-1', 'flex']);
+  });
+
   it('says the line where the element has its class', () => {
     expect(classTextsOf("\n\nconst row = 'flex';")).toEqual([{ line: 3, text: 'flex' }]);
+  });
+});
+
+describe('the lines of a source file with a node (#1602)', () => {
+  it('finds the node, and not the same words in a comment', () => {
+    const source = '// FaBell\nconst a = 1;\nconst b = <FaBell />;';
+    expect(linesOf(source, (node) => ts.isIdentifier(node) && node.text === 'FaBell')).toEqual([3]);
   });
 });

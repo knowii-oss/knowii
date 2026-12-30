@@ -38,9 +38,9 @@ export default function CommunityBox({ community, link, isDescribed = false }: P
           'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary',
         )}
       >
-        {/* With large text on a phone, the word about who sees it goes under the name, which keeps its room */}
+        {/* On a phone, the word about who sees it goes under a name that needs the whole line */}
         <div className="flex items-center gap-x-3 max-md:flex-wrap">
-          <h3 className="flex min-w-0 grow items-center gap-3 leading-tight font-extrabold max-md:basis-40 md:gap-2 md:text-lg md:leading-tight">
+          <h3 className="flex min-w-0 grow items-center gap-3 leading-tight font-extrabold md:gap-2 md:text-lg md:leading-tight">
             <PRODUCT_ICONS.community aria-hidden="true" className="shrink-0 text-muted" />
             <span dir="auto" className="line-clamp-2 min-w-0 wrap-anywhere">
               {community.name}

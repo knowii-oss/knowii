@@ -99,7 +99,7 @@
   /* Brand */
   --color-secondary: #e5007d; /* signature magenta: fills and buttons, never text (white text on it: 4.54:1) */
   --color-secondary-hover: #cc006f;
-  --color-secondary-text: #ffafdb; /* text accent pink, hue of the magenta (links, mentions, labels): 7.00 / 5.39 / 4.62 / 8.54 */
+  --color-secondary-text: #ffafdb; /* text accent pink, hue of the magenta (links, mentions): 7.00 / 5.39 / 4.62 / 8.54 */
 
   /* A person without a picture (#1602): a neutral disc, and two letters that are text. The magenta marks what to do */
   --color-avatar: #687588; /* on background / surface / surface-elevated / well: 2.53 / 1.95 / 1.67 / 3.09 */
@@ -114,7 +114,7 @@
 
   /* Status */
   --color-success: #4ade80; /* 6.80 / 5.24 / 4.49 / 8.30 */
-  --color-warning: #fbbf24; /* accent yellow (icons) */
+  --color-warning: #fbbf24; /* yellow (icons) */
   --color-danger: #dc2626; /* fills (white text on it: 4.83:1) */
   --color-danger-hover: #b91c1c;
   --color-danger-text: #fdbaba; /* error text: 7.28 / 5.61 / 4.81 / 8.89 (#1648) */
@@ -145,6 +145,8 @@
   --breakpoint-2xl: 2440px;
 
   --shadow-glow: 0 10px 25px -10px rgb(229 0 125 / 0.6);
+  /* shadow-lg, turned: for a raised bar at the bottom of the window (#1602) */
+  --shadow-up: 0 -10px 15px -3px rgb(0 0 0 / 0.15), 0 -4px 6px -4px rgb(0 0 0 / 0.15);
 
   --animate-toast-in: toast-in 200ms ease-out;
 

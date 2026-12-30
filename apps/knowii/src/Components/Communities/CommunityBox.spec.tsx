@@ -68,9 +68,9 @@ describe('A community of the start page (#1580)', () => {
     expect(inRow(word)).toBe(true);
     expect(screen.getByText(word)).toHaveClass('text-muted');
     expect(screen.getByText(word).className).not.toMatch(/\b(bg|border|rounded|px)-/);
-    // With large text it goes under the name, which keeps its room
+    // On a phone it goes under a name that needs the whole line: a name has two lines at most, and keeps its room
     expect(screen.getByText(word).parentElement).toHaveClass('max-md:flex-wrap');
-    expect(screen.getByRole('heading', { level: 3 })).toHaveClass('max-md:basis-40');
+    expect(screen.getByRole('heading', { level: 3 }).className).not.toMatch(/basis-/);
   });
 
   it('has the same icon for each visibility, in the color of a muted text', () => {

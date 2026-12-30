@@ -87,6 +87,16 @@ describe('the Notifications panel (#1484)', () => {
       expect(screen.getByText('Everything is quiet. That is fine.')).toBeInTheDocument();
     });
 
+    it('shows a deleted member with "?", as beside a comment, and not with the letters of "Deleted member"', async () => {
+      api.list.mockResolvedValue(page([makeNotification('a', { actor: null, actors: [], title: 'Which herbs?' })]));
+      renderBell();
+      await openPanel();
+
+      const line = (await within(panel()).findByText(/Which herbs\?/)).closest('li')!;
+      expect(within(line).getByText('?')).toHaveClass('bg-avatar');
+      expect(within(line).queryByText('DM')).toBeNull();
+    });
+
     it('shows an error with "Try again", which gets the focus and loads again', async () => {
       api.list.mockResolvedValueOnce(failure());
       renderBell();

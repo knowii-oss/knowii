@@ -139,7 +139,7 @@ export function NotificationLine(props: NotificationLineProps) {
           {mark === 'event' && <FaRegCalendar className="size-4" />}
         </span>
       ) : (
-        <Avatar name={avatar ? avatar.name : 'Deleted member'} imageUrl={avatar?.avatar_url ?? null} size="sm" />
+        <Avatar name={avatar?.name} imageUrl={avatar?.avatar_url ?? null} size="sm" />
       )}
       <div className="flex min-w-0 grow flex-col gap-1">
         {href ? (
