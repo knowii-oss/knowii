@@ -72,6 +72,8 @@ afterEach(() => {
 });
 
 const FULL = 'Harbour of Links is full at the moment. You can join when there is a place. Ask the person who sent you this link.';
+// As the server writes it: the name always has its marks of direction (PlanRefusals::ISOLATED)
+const REFUSED = FULL.replace('Harbour of Links', '\u2068Harbour of Links\u2069');
 
 describe('The page of an invite link of a full community (#1910)', () => {
   it('a visitor reads why, with no way to make an account for nothing, and a member signs in', () => {
@@ -84,13 +86,12 @@ describe('The page of an invite link of a full community (#1910)', () => {
     expect(screen.queryByText(INVITE_LINK_WORDS.visitorHint)).toBeNull();
   });
 
-  it('another refusal is an alert of its own beside the sentence, and takes no focus', () => {
+  it('another refusal is an alert of its own beside the sentence, which has the focus of the button', () => {
     const newer = 'This browser opened another invite link after this page. The community is Harbour of Links now.';
     renderPage('join', true, { join: newer }, true);
 
-    expect(screen.getByText(FULL)).toBeInTheDocument();
+    expect(screen.getByText(FULL)).toHaveFocus();
     expect(screen.getByRole('alert')).toHaveTextContent(newer);
-    expect(document.body).toHaveFocus();
   });
 
   it('a signed-in person reads why in the place of "Join"', () => {
@@ -104,18 +105,32 @@ describe('The page of an invite link of a full community (#1910)', () => {
     expect(document.body).toHaveFocus();
   });
 
-  it('the last place went while the page was open: the sentence stands there one time, with the focus', () => {
-    const { rerender } = renderPage('join');
-    page.errors = { join: FULL };
-    rerender(
-      <AppDataProvider>
-        <InviteLinkPage community={community} state="join" is_full />
-      </AppDataProvider>,
-    );
+  // A name of right-to-left letters has its marks of direction on the page too
+  it.each(['Harbour of Links', 'נמל הקישורים'])(
+    'the last place of %s went while the page was open: one sentence, with the focus',
+    (name) => {
+      const { rerender } = renderPage('join');
+      page.errors = { full: REFUSED.replace('Harbour of Links', name) };
+      rerender(
+        <AppDataProvider>
+          <InviteLinkPage community={{ ...community, name }} state="join" is_full />
+        </AppDataProvider>,
+      );
 
-    expect(screen.getByText(FULL)).toHaveFocus();
-    expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Join' })).toBeNull();
+      const sentences = screen.getAllByText(/is full at the moment/);
+      expect(sentences).toHaveLength(1);
+      expect(sentences[0]).toHaveTextContent(name);
+      expect(sentences[0]).toHaveFocus();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Join' })).toBeNull();
+    },
+  );
+
+  it('a place got free after the refusal: the reason stands under "Join", which works again', () => {
+    renderPage('join', true, { full: REFUSED });
+
+    expect(screen.getByRole('alert')).toHaveTextContent('is full at the moment');
+    expect(screen.getByRole('button', { name: 'Join' })).toHaveAccessibleDescription(/is full at the moment/);
   });
 });
 

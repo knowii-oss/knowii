@@ -16,6 +16,7 @@ use App\Enums\KnowiiSpaceVisibility;
 use App\Events\CommunityMembers\CommunityMembersChanged;
 use App\Exceptions\BusinessException;
 use App\Exceptions\PlanRefusalException;
+use App\Http\Controllers\Inertia\InviteLinkController;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Mail\CommunityInvitation as CommunityInvitationMail;
 use App\Models\AccessGroup;
@@ -30,6 +31,7 @@ use App\Models\SpaceGroup;
 use App\Models\User;
 use App\Support\InviteLinkTexts;
 use App\Support\PlanGate;
+use Illuminate\Mail\Markdown;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Testing\TestResponse;
@@ -176,7 +178,8 @@ test('the page of a link says it after a press too, and the browser keeps the li
     $this->actingAs($this->c['outsider'])->get(route('invite-links.open', ['inviteLinkToken' => $link->token]))->assertRedirect();
 
     $this->post(route('invite-links.join'), ['community' => $this->community->cuid])->assertRedirect(route('invite-links.show'))
-        ->assertSessionHasErrors(['join' => FULL_BY_THEMSELVES.' Ask the person who sent you this link.']);
+        ->assertSessionHasErrors([InviteLinkController::FULL_KEY => FULL_BY_THEMSELVES.' Ask the person who sent you this link.'])
+        ->assertSessionDoesntHaveErrors([InviteLinkController::ERROR_KEY]);
     $this->get(route('invite-links.show'))->assertOk()->assertInertia(fn ($page) => $page->where('state', 'join')->where('is_full', true));
 });
 
@@ -437,6 +440,25 @@ test('the email of an invitation to a full community says it first, before a per
         ->and($full)->not->toMatch('/\bplans?\b/i');
     membersOfThePlans(5);
     expect($mail())->not->toContain('is full');
+});
+
+test('the email of an invitation differs only by that sentence when the community is full', function () {
+    $this->travelTo('2026-12-29 13:20:00');
+    $invitation = planInvitation(newPerson());
+    $mail = (new CommunityInvitationMail($invitation, $this->c['owner']))->build();
+    $parts = static function (bool $isFull) use ($mail): array {
+        $data = [...$mail->viewData, 'isFull' => $isFull];
+
+        return ['html' => (string) app(Markdown::class)->render('emails.community-invitation', $data), 'text' => (string) app(Markdown::class)->renderText('emails.community-invitation', $data)];
+    };
+    [$full, $free] = [$parts(true), $parts(false)];
+    $sentence = 'Writers Club is full at the moment. You can join when there is a place, until Jan 5, 2027.';
+
+    expect($full['text'])->toContain($sentence)
+        ->and(preg_replace('/\s+/', ' ', str_replace($sentence, '', $full['text'])))->toBe(preg_replace('/\s+/', ' ', $free['text']))
+        ->and(preg_replace('#<p[^>]*>'.preg_quote($sentence, '#').'</p>\s*#', '', $full['html']))->toBe($free['html'])
+        // Without it, one empty line stands between the first two sentences, as before
+        ->and($free['text'])->toContain("community on Knowii.\n\nIf you do not have an account");
 });
 
 // ---------------------------------------------------------------------------------------------------------------------

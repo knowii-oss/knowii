@@ -92,7 +92,7 @@ function renderManager(
   permissions: Omit<typeof allRights, 'canRemoveMembersForContent'> = allRights,
   more: Partial<React.ComponentProps<typeof CommunityMembersManager>> = {},
 ) {
-  const manager = (refreshKey: number) => (
+  const manager = (refreshKey: number, changes: typeof more = {}) => (
     <AppDataProvider>
       <CommunityMembersManager
         communityCuid="c1"
@@ -101,13 +101,14 @@ function renderManager(
         permissions={permissions}
         refreshKey={refreshKey}
         {...more}
+        {...changes}
       />
       <Toaster />
     </AppDataProvider>
   );
   const { rerender } = render(manager(0), { wrapper: WithModerationRules });
   // Another manager changed the members or the invitations
-  return { changeElsewhere: () => act(async () => rerender(manager(1))) };
+  return { changeElsewhere: (changes?: typeof more) => act(async () => rerender(manager(1, changes))) };
 }
 
 beforeEach(() => {
@@ -293,7 +294,9 @@ describe('CommunityMembersManager', () => {
       const create = vi
         .spyOn(knowiiApiClient.communities.invitations, 'create')
         .mockResolvedValue({ ...refusal, errors: { role: [words] } });
-      renderManager('owner');
+      const onPlacesChanged = vi.fn();
+      renderManager('owner', allRights, { onPlacesChanged });
+      expect(screen.getByLabelText('Role')).not.toHaveAttribute('aria-describedby');
       await userEvent.type(screen.getByLabelText('Invite by email'), 'edsger@example.com');
       await userEvent.click(screen.getByRole('button', { name: 'Invite' }));
 
@@ -306,11 +309,13 @@ describe('CommunityMembersManager', () => {
       expect(list).toBeInvalid();
       expect(screen.getByLabelText('Invite by email')).toHaveValue('edsger@example.com');
       expect(screen.getAllByText(words)).toHaveLength(1);
+      expect(onPlacesChanged).not.toHaveBeenCalled();
 
       create.mockResolvedValue({ ok: false, status: 400, message: '', errors: { email: ['Already invited'] } });
       await userEvent.click(screen.getByRole('button', { name: 'Invite' }));
       expect(await screen.findByText('Already invited')).toBeInTheDocument();
       expect(screen.getByLabelText('Role')).toBeValid();
+      expect(screen.getByLabelText('Role')).not.toHaveAttribute('aria-describedby');
       expect(screen.queryByText(words)).toBeNull();
 
       // Another choice takes the sentence away
@@ -328,10 +333,43 @@ describe('CommunityMembersManager', () => {
       await userEvent.type(screen.getByLabelText('Invite by email'), 'edsger@example.com');
       await userEvent.click(screen.getByRole('button', { name: 'Invite' }));
 
-      expect(await screen.findByText(INVITATION_WORDS.roleNeedsPlace)).toBeInTheDocument();
-      expect(screen.getByLabelText('Role')).toHaveAccessibleDescription(INVITATION_WORDS.roleNeedsPlace);
+      expect(await screen.findByText('The team has no free place. Choose the role Member.')).toBeInTheDocument();
+      expect(screen.getByLabelText('Role')).toHaveAccessibleDescription('The team has no free place. Choose the role Member.');
       expect(screen.getAllByText(words)).toHaveLength(1);
       expect(screen.getAllByRole('link', { name: /^See the plans/ })).toHaveLength(1);
+    });
+
+    it('says the number one time also when the box comes after the refusal', async () => {
+      vi.spyOn(knowiiApiClient.communities.invitations, 'create').mockResolvedValue({ ...refusal, errors: { role: [words] } });
+      const { changeElsewhere } = renderManager('owner');
+      await userEvent.type(screen.getByLabelText('Invite by email'), 'edsger@example.com');
+      await userEvent.click(screen.getByRole('button', { name: 'Invite' }));
+      expect(await screen.findByText(words)).toBeInTheDocument();
+
+      await changeElsewhere({ fullTeam: { message: words, plan_url: '/tests/plan' } });
+      expect(screen.getAllByText(words)).toHaveLength(1);
+      expect(screen.getAllByRole('link', { name: /^See the plans/ })).toHaveLength(1);
+      expect(screen.getByLabelText('Role')).toHaveAccessibleDescription('The team has no free place. Choose the role Member.');
+    });
+
+    it.each([
+      ['with the box', { message: words }],
+      ['without the box', undefined],
+    ])('%s: a refusal of the role that is not about the plan keeps its own words, also after one of the plan', async (_, fullTeam) => {
+      const create = vi
+        .spyOn(knowiiApiClient.communities.invitations, 'create')
+        .mockResolvedValue({ ...refusal, errors: { role: [words] } });
+      renderManager('owner', allRights, { fullTeam });
+      await userEvent.type(screen.getByLabelText('Invite by email'), 'edsger@example.com');
+      await userEvent.click(screen.getByRole('button', { name: 'Invite' }));
+      await waitFor(() => expect(screen.getByLabelText('Role')).toBeInvalid());
+
+      create.mockResolvedValue({ ok: false, status: 400, message: '', errors: { role: ['You cannot give this role'] } });
+      await userEvent.click(screen.getByRole('button', { name: 'Invite' }));
+      expect(await screen.findByText('You cannot give this role')).toBeInTheDocument();
+      expect(screen.getByLabelText('Role')).toHaveAccessibleDescription('You cannot give this role');
+      expect(screen.queryByText(INVITATION_WORDS.roleNeedsPlace)).toBeNull();
+      expect(screen.queryAllByText(words)).toHaveLength(fullTeam ? 1 : 0);
     });
   });
 

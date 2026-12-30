@@ -361,6 +361,32 @@ describe('the door of a community without a free place (#1910)', () => {
     expect(screen.getByRole('link', { name: 'Go to your communities' })).toBeInTheDocument();
   });
 
+  it.each(['open', 'program'] as const)(
+    '%s: the last place goes while the page is open, and no text says any more that anyone can join',
+    async (kind) => {
+      const { is_full: _, ...free } = full;
+      const page = (state: typeof free | typeof full) => (
+        <AppDataProvider>
+          <NoAccessPage kind={kind} community={state} />
+        </AppDataProvider>
+      );
+      vi.spyOn(knowiiApiClient.communities.members, 'join').mockResolvedValue({
+        ok: false,
+        status: 403,
+        message: sentence,
+        errors: {},
+        isOfPlan: true,
+      });
+      const { rerender } = render(page(free));
+      router.reload.mockImplementationOnce(() => rerender(page(full)));
+      expect(screen.getByText(/Anyone/)).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Join Writers Club' }));
+
+      expect(await screen.findByText(sentence)).toHaveFocus();
+      expect(screen.queryByText(/can join this community|Anyone/)).toBeNull();
+    },
+  );
+
   it('a page of a community that has a public page says it too', () => {
     render(
       <AppDataProvider>
