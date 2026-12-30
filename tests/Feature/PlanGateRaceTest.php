@@ -38,6 +38,7 @@ use App\Models\Event;
 use App\Models\InvitationImport;
 use App\Models\InvitationImportRow;
 use App\Models\InviteLink;
+use App\Models\MemberTag;
 use App\Models\ModerationCase;
 use App\Models\Program;
 use App\Models\ProgramStage;
@@ -50,6 +51,7 @@ use App\Support\CommunityPlan;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /*
  * The gate of the plans and another change at the same moment (#1910): the one that comes second reads what the first one left. Each
@@ -354,7 +356,7 @@ test('a file that is sent and waits reads the plan, and the rank of the person, 
     });
 })->with(['the end of a plan' => ['the end of a plan', 'moderator', 'team_full'], 'a transfer' => ['a transfer', 'admin', 'role_not_allowed']]);
 
-test('after a deadlock each act that asks for a place runs again, one time', function (string $what, string $statement) {
+test('after a deadlock each act that takes or gives a place runs again, one time', function (string $what, string $statement) {
     $run = static function (Closure $act) use ($statement): void {
         $ended = deadlockOnce($statement);
         expect($act())->toBe('done')->and($ended)->toHaveCount(1);
@@ -363,6 +365,10 @@ test('after a deadlock each act that asks for a place runs again, one time', fun
         'a role' => planTeamRace(true, function (Community $community, User $owner, User $admin, User $member, Closure $role) use ($run): void {
             $run($role($owner, 'moderator'));
             expect($community->getMemberById($member->id)?->role)->toBe(KnowiiCommunityMemberRole::Moderator);
+        }),
+        'a removal' => planTeamRace(true, function (Community $community, User $owner, User $admin, User $member) use ($run): void {
+            $run(static fn (): string => planRaceAnswer(static fn () => app(RemovesCommunityMembers::class)->remove($owner->fresh(), $community->fresh(), $member->cuid)));
+            expect($community->users()->whereKey($member->id)->exists())->toBeFalse()->and(CommunityJoinBlock::query()->count())->toBe(1);
         }),
         'an invitation' => planTeamRace(true, function (Community $community, User $owner) use ($run): void {
             $run(static fn (): string => planRaceAnswer(static fn () => app(InvitesCommunityMembers::class)->invite($owner->fresh(), $community->fresh(), ['email' => 'new@example.com', 'role' => 'moderator'])));
@@ -375,6 +381,7 @@ test('after a deadlock each act that asks for a place runs again, one time', fun
     };
 })->with([
     'a role' => ['a role', 'update "community_members"'],
+    'a removal' => ['a removal', 'insert into "community_join_blocks"'],
     'an invitation' => ['an invitation', 'insert into "community_invitations"'],
     'a join by themselves' => ['by themselves', 'insert into "community_members"'],
     'a join with an invitation' => ['with an invitation', 'delete from "community_invitations"'],
@@ -467,18 +474,17 @@ test('one person who comes in by two ways at the same moment, without plans: the
     });
 })->with([
     'by themselves, after an invitation' => ['with an invitation', 'by themselves', '/from "communities" .* for update$/', 'You are already a member of this community'],
-    'with an invitation, after a join by themselves' => ['by themselves', 'with an invitation', '/from "communities" .* for key share$/', 'done'],
-    // No lock of the community stops these two: the unique rule of the members does
-    'through a link, after an invitation' => ['with an invitation', 'through a link', '/^insert into "community_members"/', 'You are already a member of this community'],
-    'with an invitation, after a link' => ['through a link', 'with an invitation', '/^insert into "community_members"/', 'done'],
+    'with an invitation, after a join by themselves' => ['by themselves', 'with an invitation', PLAN_LOCK, 'done'],
+    'through a link, after an invitation' => ['with an invitation', 'through a link', PLAN_LOCK, 'You are already a member of this community'],
+    'with an invitation, after a link' => ['through a link', 'with an invitation', PLAN_LOCK, 'done'],
 ]);
 
 test('a member whom a manager removes comes back only with an invitation, also at the same moment', function (string $way, bool $hasPlans, bool $isDecision) {
-    planJoinRace($hasPlans, function (Community $community, User $owner, Closure $join) use ($way, $hasPlans, $isDecision): void {
+    planJoinRace($hasPlans, function (Community $community, User $owner, Closure $join) use ($way, $isDecision): void {
         $person = User::query()->where('email', CommunityInvitation::query()->sole()->email)->sole();
         $community->users()->attach($person, ['role' => KnowiiCommunityMemberRole::Member]);
         $remove = fn () => app(RemovesCommunityMembers::class)->remove(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id), $person->cuid, $isDecision ? ['ground' => 'policy_spam', 'note' => 'Ten adverts.'] : []);
-        $answer = changesAtTheSameMoment($remove, $join($way), $way === 'by themselves' ? FULL_LOCK : ($hasPlans ? PLAN_LOCK : '/from "communities" .* for key share$/'));
+        $answer = changesAtTheSameMoment($remove, $join($way), $way === 'by themselves' ? FULL_LOCK : PLAN_LOCK);
 
         $isBack = $way === 'with an invitation';
         expect($answer)->toBe($isBack ? 'done' : 'You cannot join this community by yourself. Ask the team for an invitation.')
@@ -487,10 +493,10 @@ test('a member whom a manager removes comes back only with an invitation, also a
     });
 })->with(['by themselves', 'with an invitation', 'through a link'])->with(['with plans' => true, 'without plans' => false])->with(['a removal' => false, 'a removal with a rule' => true]);
 
-test('a removal and a decision on a report that removes the member take the full lock of the community before any other row', function (string $what) {
+test('a removal and a decision that removes the member lock the community before any other row, and a decision that keeps the member does not', function (string $what, string $first) {
     $c = communityWithMembers();
     $case = null;
-    if ($what === 'a decision') {
+    if (str_starts_with($what, 'a decision')) {
         app(ReportsContent::class)->report($c['moderator'], $c['community'], ['item_kind' => 'profile', 'item_cuid' => $c['member']->cuid, 'reason' => 'spam']);
         $case = ModerationCase::query()->sole();
     }
@@ -503,9 +509,109 @@ test('a removal and a decision on a report that removes the member take the full
 
     $case === null
         ? app(RemovesCommunityMembers::class)->remove($c['owner'], $c['community'], $c['member']->cuid, $what === 'with a rule' ? ['ground' => 'policy_spam', 'note' => 'Ten adverts.'] : [])
-        : app(DecidesModerationCases::class)->decide($c['owner'], $c['community'], $case, ['content_action' => 'kept', 'remove_member' => true, 'ground' => 'policy_spam', 'note' => 'Ten adverts.']);
-    expect($locks[0])->toBe('communities for update')->and($c['community']->users()->whereKey($c['member']->id)->exists())->toBeFalse();
+        : app(DecidesModerationCases::class)->decide($c['owner'], $c['community'], $case, $what === 'a decision that keeps' ? ['content_action' => 'kept'] : ['content_action' => 'kept', 'remove_member' => true, 'ground' => 'policy_spam', 'note' => 'Ten adverts.']);
+    expect($locks[0])->toBe($first)->and($c['community']->users()->whereKey($c['member']->id)->exists())->toBe($what === 'a decision that keeps')
+        // The full lock would stop each post and each message of the community, and could meet one of them
+        ->and($locks)->not->toContain('communities for update');
+})->with([
+    ['for another reason', 'communities for no key update'], ['with a rule', 'communities for no key update'], ['a decision', 'communities for no key update'],
+    ['a decision that keeps', 'moderation_cases for update'],
+]);
+
+test('the people who write in the community do not wait for a removal or for a decision that removes the member', function (string $what) {
+    planTeamRace(false, function (Community $community, User $owner, User $admin, User $member) use ($what): void {
+        if ($what === 'a decision') {
+            app(ReportsContent::class)->report($admin->fresh(), $community, ['item_kind' => 'profile', 'item_cuid' => $member->cuid, 'reason' => 'spam']);
+        }
+        config(['database.connections.second_change' => config('database.connections.'.(string) config('database.default'))]);
+        $other = DB::connection('second_change');
+        $other->statement("set lock_timeout = '300ms'");
+        // The lock that the insert of a post, a message or an answer takes, at the last step of the removal
+        $written = [];
+        DB::listen(static function ($query) use (&$written, $other, $community): void {
+            if ($written === [] && str_starts_with($query->sql, 'insert into "community_join_blocks"')) {
+                $written = $other->select('select id from communities where id = ? for key share', [$community->id]);
+            }
+        });
+        $rule = ['ground' => 'policy_spam', 'note' => 'Ten adverts.'];
+        try {
+            $what === 'a decision'
+                ? app(DecidesModerationCases::class)->decide($owner->fresh(), $community, ModerationCase::query()->sole(), ['content_action' => 'kept', 'remove_member' => true, ...$rule])
+                : app(RemovesCommunityMembers::class)->remove($owner->fresh(), $community, $member->cuid, $what === 'with a rule' ? $rule : []);
+        } finally {
+            DB::purge('second_change');
+        }
+        expect($written)->toHaveCount(1)->and($community->users()->whereKey($member->id)->exists())->toBeFalse();
+    });
 })->with(['for another reason', 'with a rule', 'a decision']);
+
+test('a removal reads the right and the member of now, after a change of a role or a transfer at the same moment', function (string $what, array $input) {
+    planTeamRace(false, function (Community $community, User $owner, User $admin, User $member, Closure $role) use ($what, $input): void {
+        $transfer = fn () => app(TransfersCommunityOwnership::class)->transfer(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id), ['member' => $admin->cuid, 'password' => 'password']);
+        [$first, $by, $target] = match ($what) {
+            'the admin loses the role' => [fn () => app(UpdatesCommunityMemberRoles::class)->update(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id), $admin->cuid, ['role' => 'member']), $admin, $member],
+            'the member becomes an admin' => [$role($owner, 'admin'), $admin, $member],
+            'the admin becomes the owner' => [$transfer, $owner, $admin],
+            // An admin removes no other admin
+            'the owner becomes an admin' => [$transfer, $owner, $member],
+        };
+        $what === 'the owner becomes an admin' && $community->users()->updateExistingPivot($member->id, ['role' => KnowiiCommunityMemberRole::Admin]);
+        $answer = changesAtTheSameMoment($first, static function () use ($by, $target, $community, $input): string {
+            try {
+                app(RemovesCommunityMembers::class)->remove(User::query()->findOrFail($by->id), Community::query()->findOrFail($community->id), $target->cuid, $input);
+            } catch (AuthorizationException|BusinessException|ModelNotFoundException) {
+                return 'refused';
+            }
+
+            return 'done';
+        }, PLAN_LOCK);
+
+        expect($answer)->toBe('refused')->and(CommunityJoinBlock::query()->count())->toBe(0)
+            ->and($target->fresh()->belongsToCommunity($community->fresh()))->toBeTrue();
+    });
+})->with(['the admin loses the role', 'the member becomes an admin', 'the admin becomes the owner', 'the owner becomes an admin'])->with(['for another reason' => [[]], 'with a rule' => [['ground' => 'policy_spam', 'note' => 'Ten adverts.']]]);
+
+test('a removal that cannot write its block removes nobody', function () {
+    $c = communityWithMembers();
+    CommunityJoinBlock::creating(static fn () => throw new RuntimeException('No block today'));
+
+    expect(fn () => app(RemovesCommunityMembers::class)->remove($c['owner'], $c['community'], $c['member']->cuid))->toThrow(RuntimeException::class, 'No block today')
+        ->and($c['community']->users()->whereKey($c['member']->id)->exists())->toBeTrue();
+});
+
+test('an admin who becomes the owner at the same moment and accepts an old invitation gets no second place, and gets its tag', function () {
+    planTeamRace(true, function (Community $community, User $owner, User $admin): void {
+        $old = $community->communityInvitations()->create(['email' => $admin->email, 'role' => KnowiiCommunityMemberRole::Moderator]);
+        $old->memberTags()->attach(MemberTag::query()->create(['community_id' => $community->id, 'name' => 'Early', 'color' => 'blue']));
+        changesAtTheSameMoment(
+            fn () => app(TransfersCommunityOwnership::class)->transfer(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id), ['member' => $admin->cuid, 'password' => 'password']),
+            fn () => app(AcceptsCommunityInvitations::class)->accept(User::query()->findOrFail($admin->id), CommunityInvitation::query()->findOrFail($old->id)),
+            PLAN_LOCK,
+        );
+        expect($community->fresh()->owner_id)->toBe($admin->id)->and($community->users()->whereKey($admin->id)->exists())->toBeFalse()
+            ->and(CommunityInvitation::query()->count())->toBe(0)->and(DB::table('member_tag_members')->where('user_id', $admin->id)->count())->toBe(1);
+    });
+});
+
+test('an owner who gives the community away replaces no invitation of an admin any more', function () {
+    planTeamRace(true, function (Community $community, User $owner, User $admin): void {
+        $community->communityInvitations()->create(['email' => 'new@example.com', 'role' => KnowiiCommunityMemberRole::Admin]);
+        $answer = changesAtTheSameMoment(
+            fn () => app(TransfersCommunityOwnership::class)->transfer(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id), ['member' => $admin->cuid, 'password' => 'password']),
+            static function () use ($owner, $community): string {
+                try {
+                    app(InvitesCommunityMembers::class)->invite(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id), ['email' => 'new@example.com', 'role' => 'member']);
+                } catch (AuthorizationException|BusinessException|ValidationException $e) {
+                    return $e->getMessage();
+                }
+
+                return 'done';
+            },
+            PLAN_LOCK,
+        );
+        expect($answer)->toContain('a role that you cannot give')->and(CommunityInvitation::query()->sole()->role)->toBe(KnowiiCommunityMemberRole::Admin);
+    });
+});
 
 /**
  * An events space of the community, with an event of the owner in a live room that starts after this many hours. Oak is the smallest plan
