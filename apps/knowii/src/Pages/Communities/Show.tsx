@@ -161,13 +161,13 @@ export default function CommunityPage(props: Props) {
         </PageHeading>
         {/* Two columns need a wide window and a wide place: with large text, the cards stand under each other. The narrow one
             keeps the room of its title */}
-        <div className="flex flex-col gap-6 lg:@xl:flex-row">
+        <div className="flex flex-col gap-6 lg:@4xl:flex-row">
           {/* First Column */}
           <div
             ref={content}
             data-focus-place
             tabIndex={-1}
-            className={cn('flex min-w-0 flex-col gap-6', isPersonal ? 'grow' : 'lg:@xl:w-4/5', focusTargetClasses)}
+            className={cn('flex min-w-0 flex-col gap-6', isPersonal ? 'grow' : 'lg:@4xl:w-4/5', focusTargetClasses)}
           >
             {/* The program of the member (#1864): one press to the next step. It is first, because the member came back for it */}
             {props.runningProgram ? (
@@ -282,7 +282,7 @@ export default function CommunityPage(props: Props) {
 
           {/* Third Column. A personal community has one member */}
           {!isPersonal && (
-            <div className="flex flex-col gap-6 lg:@xl:h-full lg:@xl:w-1/5 lg:@xl:min-w-40">
+            <div className="flex flex-col gap-6 lg:@4xl:h-full lg:@4xl:w-1/5 lg:@4xl:min-w-40">
               <Card aria-labelledby="members-title">
                 <CardHeader title={<span id="members-title">Members</span>} icon={<PRODUCT_ICONS.members aria-hidden="true" />} />
                 <CardBody className="flex flex-col gap-2">

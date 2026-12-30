@@ -63,7 +63,10 @@ function renderPage(curator: CommunityResource['curator'], visibility: Space['vi
 it('leaves room between the buttons and the line where the comments start', () => {
   renderPage(null, 'public');
   expect(screen.getByText('Anyone on the internet can read this, with your name.').parentElement).toHaveClass('mt-6');
-  expect(screen.getByRole('button', { name: 'Delete the resource' }).parentElement).toHaveClass('mt-4');
+  const remove = screen.getByRole('button', { name: 'Delete the resource' });
+  expect(remove.parentElement).toHaveClass('mt-4');
+  // At the right edge, a button that is too long goes out of the page at the left, where nobody can scroll
+  expect(remove).toHaveClass('max-w-full', 'whitespace-normal');
 });
 
 async function openDialog() {

@@ -35,7 +35,7 @@ export function WayIn({ community, program }: WayInProps) {
 
 type Look = 'primary' | 'secondary' | 'link';
 // A text of the managers can be long: the button grows to more lines
-const wraps = 'h-auto min-h-12 shrink py-2.5 whitespace-normal wrap-anywhere text-center';
+const longText = 'h-auto min-h-12 shrink py-2.5 whitespace-normal wrap-anywhere text-center';
 
 // Beside another action that is the main one
 const quietLook = cn(textLinkClasses, 'max-w-full gap-2 self-start');
@@ -52,7 +52,7 @@ export function GetAccess({ community, wayIn, look }: { community: WayInProps['c
           href={href}
           target="_blank"
           rel="noopener noreferrer"
-          className={look === 'link' ? quietLook : cn(buttonClasses({ size: 'lg', variant: look }), actionSize, wraps)}
+          className={look === 'link' ? quietLook : cn(buttonClasses({ size: 'lg', variant: look }), actionSize, longText)}
         >
           <span dir="auto" className="min-w-0">
             {wayIn.name}
