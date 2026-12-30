@@ -10,7 +10,7 @@ This page is the contract between the recorder and the application: the calls, t
 
 1. It enters a room as a hidden participant, with a place that the application signs (`MediaServer::signRecorder`). It never has the secret of the media server. Nobody in the room gets its name or what it writes on its own place. The media server tells everybody one thing: that a recorder is in the room (`active_recording`, `isRecording` in the browser). This is so from `start` on, also while nothing is stored, so the mark "Recorded" never follows it.
 2. It stores a track only while the last list of our server has it (`people`, below). A recording begins with an empty list, so nobody is stored without one. A new list counts at once: every packet of somebody who is not in it is thrown away on arrival. The recorder reads no answer from the media server. When the connection to the media server is away, nobody is stored until it is back and the recorder knows again who is in the room. It takes a list in that time too. The state says `away`, and the list has a `gap`. The recorder notices a silent connection within about 5 seconds, and within about 15 when only one direction is silent. A new list counts at once in that time too. **The recorder says nothing about people who are not stored**: not in its state, not in its log and not in its files. The application knows the answers, and decides what the replay says.
-3. It writes the tracks as they arrive and decodes nothing. The film is made after the session.
+3. It writes the tracks as they arrive and decodes nothing. The film is made after the session, by [the film maker](film-maker.md).
 4. It decides nothing else. The application starts it, asks it and stops it. The recorder never calls the application.
 5. It knows a person by the identifier in the room only, and its log names nobody: a line has the identifier of the recording and what happened.
 
@@ -27,6 +27,7 @@ This page is the contract between the recorder and the application: the calls, t
 | `media/internal/codec`     | Opus, VP8 and H.264: what a packet holds                                                                      |
 | `media/internal/matroska`  | The files                                                                                                     |
 | `media/internal/disk`      | The free space and the mark of the volume                                                                     |
+| `media/internal/web`       | What the calls of the recorder and of the film maker share                                                    |
 
 ## The calls
 

@@ -54,8 +54,8 @@ echo '== The image'
 docker build --quiet --tag "$name:local" media >/dev/null
 [ "$(docker image inspect --format '{{.Config.User}}' "$name:local")" = 1000:1000 ] || fail 'the image has another user'
 files="$(docker create --name "$name" "$name:local" >/dev/null && docker export "$name" | tar --list | sort)"
-more="$(grep --invert-match --extended-regexp '^(licenses/|fonts/(Noto[A-Za-z-]+\.(ttf|otf))?$|media-work/$|dev/|etc/|proc/|sys/|\.dockerenv$)' <<<"$files" | xargs)"
-[ "$more" = 'ffmpeg recorder' ] || fail "the image holds something else than its programs: $more"
+more="$(grep --invert-match --extended-regexp '^(licenses/|fonts/(Noto[A-Za-z-]+\.(ttf|otf))?$|media-(work|films)/$|dev/|etc/|proc/|sys/|\.dockerenv$)' <<<"$files" | xargs)"
+[ "$more" = 'ffmpeg films recorder' ] || fail "the image holds something else than its programs: $more"
 for part in ffmpeg x264 freetype harfbuzz fribidi glibc; do
   grep --quiet "^licenses/$part/SOURCE$" <<<"$files" || fail "the image does not say where the source of $part is"
 done
@@ -65,15 +65,13 @@ done
 docker rm "$name" >/dev/null
 
 # Without its settings a program stops, and says which one. With them it is ready, and says its version
-# One program today, and the film maker is the next one
-# shellcheck disable=SC2043
-for program in recorder; do
+for program in recorder films; do
   if message="$(docker run --rm --name "$name" --entrypoint "/$program" "$name:local" 2>&1)"; then
     fail "$program starts without a secret"
   fi
   [[ "$message" == *MEDIA_SECRET* ]] || fail "$program does not name the setting: $message"
   docker run --detach --name "$name" --entrypoint "/$program" --network none --read-only --cap-drop ALL \
-    --tmpfs /media-work:uid=1000,gid=1000 \
+    --tmpfs /media-work:uid=1000,gid=1000 --tmpfs /media-films:uid=1000,gid=1000 \
     --env MEDIA_SECRET="$(printf 'x%.0s' {1..32})" --env MEDIA_SERVER_URL=ws://livekit:7880 "$name:local" >/dev/null
   for try in $(seq 1 20); do
     if docker exec "$name" "/$program" health; then
