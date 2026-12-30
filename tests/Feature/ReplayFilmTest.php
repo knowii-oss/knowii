@@ -426,6 +426,10 @@ test('the web server gets no address of a disk that is away, or of a film behind
         rename($root.'/'.dirname((string) $film->path), $root.'/elsewhere');
         symlink($root.'/elsewhere', $root.'/'.dirname((string) $film->path));
     }],
+    'the folder of the films is a link' => [function (Replay $film, string $root): void {
+        rename($root.'/films', $root.'/elsewhere');
+        symlink($root.'/elsewhere', $root.'/films');
+    }],
 ])->with(['PHP' => [null], 'the web server' => ['web-server']]);
 
 test('a row names no other file of another disk (#1943)', function (string $path, ?string $sentBy) {

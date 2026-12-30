@@ -36,7 +36,8 @@ final class FilmResponse
     /** The same for the folder of the added places (#1943): /_places/<place>/films/<community>/<name>.mp4. WARNING: aligned as HEADER */
     public const string ADDRESS_OF_PLACES = '/_places/';
 
-    private const string FILE_PATTERN = '/\A[A-Za-z0-9]{1,80}\.mp4\z/';
+    /** WARNING: aligned as HEADER */
+    public const string FILE_PATTERN = '/\A[A-Za-z0-9]{1,80}\.mp4\z/';
 
     private const string TYPE = 'video/mp4';
 
@@ -122,13 +123,15 @@ final class FilmResponse
         if ($stored === null) {
             return null;
         }
-        $films = FilePlaces::pathOnThisServer((string) $film->disk, MediaDisk::FILMS);
-        [$folder, $path] = [$films === null ? false : realpath($films), realpath($stored)];
+        // The folder of the films of today can be a link of the operator. On an added place no part of the path is one
+        $isAdded = FilePlaces::isAdded((string) $film->disk);
+        $above = FilePlaces::pathOnThisServer((string) $film->disk, $isAdded ? '' : MediaDisk::FILMS);
+        [$folder, $path] = [$above === null ? false : realpath($above), realpath($stored)];
 
         return match (true) {
-            $folder !== false && $path === implode(DIRECTORY_SEPARATOR, [$folder, $parts[1], $parts[2]]) => [self::addressOf((string) $film->disk, $parts[1].'/'.$parts[2]), $path],
+            $folder !== false && $path === implode(DIRECTORY_SEPARATOR, [$folder, ...($isAdded ? $parts : [$parts[1], $parts[2]])]) => [self::addressOf((string) $film->disk, $parts[1].'/'.$parts[2]), $path],
             // It is there, behind a link
-            FilePlaces::isAdded((string) $film->disk) => throw FilePlaces::notGiven((string) $film->disk, (string) $film->path),
+            $isAdded => throw FilePlaces::notGiven((string) $film->disk, (string) $film->path),
             default => null,
         };
     }
