@@ -26,6 +26,7 @@ use App\Http\Controllers\Inertia\OpenIdConnectController;
 use App\Http\Controllers\Inertia\PageController;
 use App\Http\Controllers\Inertia\PostController;
 use App\Http\Controllers\Inertia\ProgramController;
+use App\Http\Controllers\Inertia\SearchController;
 use App\Http\Controllers\Inertia\SignUpLinkController;
 use App\Http\Controllers\Inertia\SpaceController;
 use App\Http\Controllers\Inertia\SpaceLockScreenController;
@@ -115,6 +116,8 @@ Route::middleware([
 
     // The member directory (#148, ADR 0056): the members of the community, for its members. Limited with the API list
     Route::get('/community/{communitySlug}/members', [MemberController::class, 'index'])->middleware('throttle:member-lists')->name('members.index');
+    // The search (#123, ADR 0099). The controller asks the limiter `searches`: a refusal is a state of the page, and keeps the question
+    Route::get('/community/{communitySlug}/search', [SearchController::class, 'index'])->name('search.index');
     Route::get('/community/{communitySlug}/member/{username}', [MemberController::class, 'show'])->name('members.show');
     // The programs (#1862, ADR 0085): the catalog and the page of one program, for the members; the editor, for the people
     // who write them (#1863)

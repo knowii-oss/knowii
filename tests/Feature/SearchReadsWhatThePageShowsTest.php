@@ -27,6 +27,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
+use Illuminate\Testing\TestResponse;
 
 /*
  * A search answers as if everything that the reader cannot open did not exist (#123, ADR 0099): for each reader and each kind, the results
@@ -184,7 +185,14 @@ test('each reader finds the items that the policies open to them, and no other o
     foreach (KnowiiSearchKind::cases() as $index => $kind) {
         $open = searchReachOf($reader, $kind);
         // The numbers say that the policies open more to some readers than to others, so this test compares something
-        expect(searchFindsAll($reader, $kind, SEARCH_WORD))->toEqualCanonicalizing($open)->toHaveCount($numbers[$index]);
+        expect($found = searchFindsAll($reader, $kind, SEARCH_WORD))->toEqualCanonicalizing($open)->toHaveCount($numbers[$index]);
+
+        // The search page has the same ones, in the same order, and the same numbers when it shows every kind
+        $tab = ['Post' => 'posts', 'Page' => 'pages', 'Comment' => 'comments'][$kind->name];
+        $ask = fn (array $query): array => previewAsk($reader, 'GET', route('search.index', ['communitySlug' => $this->c['community']->slug, 'query' => SEARCH_WORD, ...$query]))->assertOk()->json('props.search.results');
+        expect(array_column($ask(['kind' => $tab, 'shown' => 500])[$tab]['items'], 'cuid'))->toBe($found);
+        $all = $ask([]);
+        expect(array_column($all[$tab]['items'], 'cuid'))->toBe(array_slice($found, 0, 3))->and($all[$tab]['total'])->toBe(count($found));
     }
 })->with([
     'owner' => ['owner', [4, 24, 72]],
@@ -204,6 +212,9 @@ test('a person who is not a member gets no answer, also when the community has p
         expect($refused->getContent())->toBe(searchAsk($this->c['outsider'], $kind, 'nothing')->getContent())->toBe(searchAsk($this->c['outsider'], $kind, '')->assertForbidden()->getContent());
         searchAsk(null, $kind, SEARCH_WORD)->assertUnauthorized();
     }
+    // The page: the same answer for each question
+    $page = fn (string $question): TestResponse => previewAsk($this->c['outsider'], 'GET', route('search.index', ['communitySlug' => $this->c['community']->slug, 'query' => $question]))->assertForbidden();
+    expect(json_encode($page(SEARCH_WORD)->json('props')))->toBe(json_encode($page('nothing')->json('props')))->not->toContain(SEARCH_WORD);
 });
 
 test('the person of a personal community finds everything in it, and nobody else (#123)', function () {

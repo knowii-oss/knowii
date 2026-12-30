@@ -386,10 +386,13 @@ class Constants
     // The search of a community (#123, ADR 0099): one budget for each account, for the page and the API together
     public const int SEARCHES_PER_MINUTE = 30;
 
-    // The results of one answer of the search
+    // The results of one answer of the search, and of one "Load more" of its page. WARNING: aligned with SEARCH_PAGE_SIZE (constants.ts)
     public const int SEARCH_PAGE_SIZE = 20;
 
     public const int SEARCH_MAX_PAGE_SIZE = 50;
+
+    // The results of each kind when the search page shows them all
+    public const int SEARCH_FIRST_RESULTS = 3;
 
     public const int INVITATIONS_PER_MINUTE = 10;
 
