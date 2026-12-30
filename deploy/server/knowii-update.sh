@@ -384,10 +384,27 @@ download_commit_files() {
     fi
 }
 
+# The last lines of each container of the image $1 that did not start, for the journal: the way back removes the container with its log.
+# It never stops the way back
+show_what_did_not_start() {
+    local container facts
+    while IFS= read -r container; do
+        [ -n "$container" ] || continue
+        facts="$(docker inspect --format '{{index .Config.Labels "com.docker.compose.service"}} {{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' "$container" 2>/dev/null)" || continue
+        case "$facts" in
+        # It works, or it waits for the one that did not start
+        *' running ' | *' running healthy' | *' created '*) continue ;;
+        esac
+        fail "the last lines of ${facts%% *} (${facts#* }):"
+        docker logs --tail 20 "$container" >&2 2>&1 || true
+    done <<<"$(compose_with "$1" ps --all --quiet 2>/dev/null || true)"
+}
+
 # Starts the image $1 with the files in place, waits for every health check, then runs the deep check
 failed_step=''
 start_and_check() {
     if ! compose_with "$1" up --detach --remove-orphans --wait --wait-timeout "$KNOWII_WAIT_TIMEOUT"; then
+        show_what_did_not_start "$1"
         failed_step='the start (a service did not become healthy)'
         return 1
     fi

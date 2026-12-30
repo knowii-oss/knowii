@@ -404,6 +404,31 @@ test('a service that does not become healthy: the image of before comes back (#1
         ->and(file_get_contents($this->folders['state'].'/failed'))->toBe(serverUpdateDigest('b')."\n");
 });
 
+test('the last lines of a container that did not start are in the journal before the way back removes it (#1943)', function (bool $logs) {
+    serverUpdateImages($this->folders, 'a', 'b');
+    serverUpdateCommit($this->folders, 'b');
+    $fake = $this->folders['fake'];
+    file_put_contents($fake.'/up-fails', serverUpdateImage('b')."\n");
+    file_put_contents($fake.'/containers', "c-app\nc-queue\nc-postgres\nc-reverb\nc-gone\n");
+    foreach (['c-app' => 'app restarting unhealthy', 'c-queue' => 'queue created ', 'c-postgres' => 'postgres running healthy', 'c-reverb' => 'reverb running '] as $container => $state) {
+        file_put_contents($fake.'/state-'.$container, $state."\n");
+    }
+    file_put_contents($fake.'/logs-c-app', "STORAGE: the reason of the start that failed\n");
+    if (! $logs) {
+        touch($fake.'/logs-fail');
+    }
+
+    $run = serverUpdateRun($this->folders);
+
+    $calls = serverUpdateCalls($this->folders);
+    $position = static fn (string ...$parts): int|false => array_find_key($calls, static fn (string $call): bool => array_all($parts, static fn (string $part): bool => str_contains($call, $part))) ?? false;
+    // Without the lines, the way back is the same
+    expect($run->getExitCode())->toBe(3)->and($run->getErrorOutput())->toContain('the last lines of app (restarting unhealthy):')
+        ->and(str_contains($run->getErrorOutput(), 'STORAGE: the reason of the start that failed'))->toBe($logs)->and(str_contains($run->getErrorOutput(), 'the end of c-app'))->toBe($logs)
+        ->and(serverUpdateCallsWith($this->folders, 'docker logs'))->toBe(['KNOWII_IMAGE= docker logs --tail 20 c-app'])
+        ->and($position('docker logs'))->toBeLessThan($position('KNOWII_IMAGE='.serverUpdateImage('a'), ' up '));
+})->with(['with its lines' => true, 'with a Docker that gives none' => false]);
+
 test('a record of the failed digest that cannot be written never stops the roll back (#1172)', function () {
     serverUpdateImages($this->folders, 'a', 'b');
     serverUpdateCommit($this->folders, 'b');
