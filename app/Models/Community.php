@@ -14,6 +14,7 @@ use App\Events\Communities\CommunityUpdated;
 use App\Http\Resources\CommunityResource;
 use App\Support\AccessGroupMemberships;
 use App\Support\ContentFiles;
+use App\Support\Files\PlacesOfNewCommunities;
 use App\Support\Rooms\RoomSessions;
 use App\Traits\GeneratesCuid;
 use Carbon\Carbon;
@@ -28,6 +29,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Override;
 
 /**
  * App\Models\Community
@@ -142,6 +144,22 @@ class Community extends Model
         'course_files_place',
         'films_place',
     ];
+
+    /**
+     * A new community gets the places of the settings for its files (#1943), whoever makes it. Without these settings, the defaults of
+     * the database are the places of today
+     */
+    #[Override]
+    protected static function booted(): void
+    {
+        static::creating(static function (Community $community): void {
+            foreach (PlacesOfNewCommunities::columns() as $column => $place) {
+                if ($community->getAttribute($column) === null) {
+                    $community->setAttribute($column, $place);
+                }
+            }
+        });
+    }
 
     /**
      * The event map for the model.

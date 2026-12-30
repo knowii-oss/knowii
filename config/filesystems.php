@@ -57,6 +57,16 @@ return [
     'place_problems' => $added->problems,
 
     /*
+    | Where the files of a new community go (App\Support\Files\PlacesOfNewCommunities). Empty: the places of today. The communities that
+    | exist stay where they are. Images have no other place in this version.
+    */
+    'places_of_new_communities' => [
+        'course_files' => env('STORAGE_COURSE_FILES'),
+        'films' => env('STORAGE_FILMS'),
+        'images' => env('STORAGE_IMAGES'),
+    ],
+
+    /*
     | Settings of before the places (#1943). Only the migrations read them: an instance that still uses one reads at its update what to
     | do (SELF_HOSTING.md, "The places of the files").
     */
