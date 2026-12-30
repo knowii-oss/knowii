@@ -10,6 +10,7 @@ use App\Models\Community;
 use App\Models\CourseMaterial;
 use App\Models\Replay;
 use App\Models\Space;
+use App\Models\StoragePlace;
 use App\Support\Files\FilePlaces;
 use App\Support\Files\PlaceMark;
 use Illuminate\Filesystem\LocalFilesystemAdapter;
@@ -176,6 +177,29 @@ test('each use of a file gives a true answer, whatever is with the disk', functi
     $folder = dirname((string) $this->file->path);
     Log::shouldHaveReceived('error')->withArgs(static fn (string $message, array $context): bool => $message === 'Files that a delete could not take are still on their disk' && $context['disk'] === 'disk2' && $context['path'] === $folder);
 })->with(array_keys(placeStates()));
+
+test('a community takes the folder of its films with it at each place, and no other folder', function () {
+    $folder = 'films/'.$this->c['community']->cuid;
+    $other = communityWithMembers();
+    DB::table('communities')->where('id', $other['community']->id)->update(['films_place' => 'disk2']);
+    $film = placeFilm($other['community']);
+    // Files that no row names: a film that was half made, at the place of today, at the one of new films and at one of before
+    OtherDisk::settings([], 'disk2', 'disk3');
+    config()->set('filesystems.disks.disk3', ['driver' => 'local', 'root' => OtherDisk::root('disk3')]);
+    PlaceMark::make(OtherDisk::root('disk3'), 'three');
+    StoragePlace::query()->create(['name' => 'disk3', 'holds' => 'private-files', 'mark' => 'three', 'opened_at' => now()]);
+    DB::table('communities')->where('id', $this->c['community']->id)->update(['films_place' => 'disk3']);
+    foreach (['disk2', 'disk3', 'replays'] as $place) {
+        Storage::disk($place)->put($folder.'/half.mp4', 'x');
+    }
+
+    app(DeletesCommunities::class)->delete($this->c['owner'], $this->c['community']);
+
+    foreach (['disk2', 'disk3', 'replays'] as $place) {
+        expect(Storage::disk($place)->exists($folder))->toBeFalse();
+    }
+    expect(OtherDisk::root().'/'.$film->path)->toBeFile();
+});
 
 test('the rest of the site works while a disk is away', function () {
     OtherDisk::goAway();

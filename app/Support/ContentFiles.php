@@ -34,6 +34,7 @@ final class ContentFiles
      * @param  list<array{disk: string, path: string}>  $materials  the files of course materials (#1336)
      * @param  list<array{disk: string, path: string}>  $films  the stored films of the replays (#1937)
      * @param  ?string  $filmFolder  the folder of the films of a community that goes
+     * @param  list<string>  $filmPlaces  each place that can have this folder
      */
     private function __construct(
         private readonly array $uploads,
@@ -42,6 +43,7 @@ final class ContentFiles
         private readonly array $materials = [],
         private readonly array $films = [],
         private readonly ?string $filmFolder = null,
+        private readonly array $filmPlaces = [],
     ) {}
 
     /**
@@ -49,13 +51,18 @@ final class ContentFiles
      */
     public static function ofCommunity(Community $community): self
     {
+        $films = self::films(Replay::query()->where('community_id', $community->id));
+        // The place of its new films, the one of today, and each one that a film names. Not the model of the caller: the row knows
+        $place = Community::query()->whereKey($community->id)->value('films_place');
+
         return new self(
             self::uploads(Upload::query()->where('community_id', $community->id)),
             self::resourceIds(CommunityResource::query()->where('community_id', $community->id)),
             self::articles(CommunityResource::query()->where('community_id', $community->id)),
             self::materials(CourseMaterial::query()->where('community_id', $community->id)),
-            self::films(Replay::query()->where('community_id', $community->id)),
+            $films,
             self::filmFolder($community),
+            array_values(array_unique([MediaDisk::DISK, ...(is_string($place) ? [$place] : []), ...array_column($films, 'disk')])),
         );
     }
 
@@ -142,7 +149,9 @@ final class ContentFiles
             FilePlaces::deleteFile($film['disk'], $film['path']);
         }
         if ($this->filmFolder !== null) {
-            FilePlaces::deleteFolderOn(MediaDisk::DISK, $this->filmFolder);
+            foreach ($this->filmPlaces as $place) {
+                FilePlaces::deleteFolderOn($place, $this->filmFolder);
+            }
         }
 
         // The captured content of the community resources (ADR 0018): the database deletes their rows by cascade
