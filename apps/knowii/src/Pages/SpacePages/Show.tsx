@@ -614,13 +614,19 @@ export default function SpacePage(props: Props) {
         </div>
       </CommunityShell>
 
-      {props.permissions.canManagePages && (
+      {/* The right can go while the person writes: the form stays with the words until they close it */}
+      {(props.permissions.canManagePages || edited !== null) && (
         <PageEditor
           open={edited !== null}
           communityCuid={community.cuid}
           spaceCuid={space.cuid}
           spaceName={space.name}
-          readers={readersOf(community, space, { free: page.free_preview ? (isCourse ? 'lesson' : 'page') : null })}
+          // Only the people who manage the pages get the mark "Free preview": without the right, who reads is not known
+          readers={
+            props.permissions.canManagePages
+              ? readersOf(community, space, { free: page.free_preview ? (isCourse ? 'lesson' : 'page') : null })
+              : null
+          }
           page={edited ?? page}
           mode={isCourse ? 'lesson' : 'page'}
           onClose={() => setEdited(null)}
