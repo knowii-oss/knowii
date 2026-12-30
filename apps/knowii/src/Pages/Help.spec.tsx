@@ -199,6 +199,16 @@ describe('the page Help (#1580)', () => {
     expect(screen.queryByRole('link', { name: /See the team/ })).toBeNull();
   });
 
+  it.each(['member of nothing', 'member', 'owner of two'] as const)(
+    'names the page where a community starts, and leads to it: "%s"',
+    (reader) => {
+      show(reader);
+
+      expect(screen.getByText(/Press "New community" on the page "Home"\./)).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', 'dashboard');
+    },
+  );
+
   it('says nothing about a community to a member of nothing, but how to join one', () => {
     show('member of nothing');
 
