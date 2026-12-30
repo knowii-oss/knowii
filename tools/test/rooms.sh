@@ -54,7 +54,7 @@ app=(docker compose --project-directory "$folder/app" --file "$folder/app/compos
 media=(docker compose --project-directory "$folder/media" --file "$folder/media/compose.media.yaml" --profile rooms --profile recordings)
 
 clean_up() {
-  docker rm --force "$project-guest" "$project-yes" "$project-no" "$project-routes" >/dev/null 2>&1 || true
+  docker rm --force "$project-guest" "$project-yes" "$project-no" "$project-low" "$project-middle" "$project-high" "$project-routes" >/dev/null 2>&1 || true
   "${media[@]}" down --volumes >/dev/null 2>&1 || true
   "${app[@]}" down --volumes >/dev/null 2>&1 || true
   [ -z "$built" ] || docker image rm "$built" >/dev/null 2>&1 || true
@@ -245,6 +245,43 @@ export ROOMS_TEST_RECORDER_URL="http://$host:$recorder_port" ROOMS_TEST_RECORDER
   docker logs --tail 20 "$recorder" >&2
   fail 'the contract test of the recorder failed'
 }
+
+echo '== No file holds the voice of a person without a yes (#1939)'
+declare -A pitches=([low]=330 [middle]=550 [high]=770)
+for name in low middle high; do
+  docker run --rm --network none --user "$(id -u):$(id -g)" --volume "$folder/guest:/guest" "$ffmpeg_image" \
+    -loglevel error -f lavfi -i "sine=frequency=${pitches[$name]}:duration=900" -ac 1 -ar 48000 -c:a libopus -b:a 24k -page_duration 20000 "/guest/$name.ogg"
+  guest "$name" --publish "/guest/$name.ogg" contract-voices
+done
+"${pest[@]}" --fail-on-skipped --filter 'follows each answer' tests/Unit/RecordingOfVoicesTest.php </dev/null || {
+  docker logs --tail 20 "$project-low" >&2
+  docker logs --tail 20 "$recorder" >&2
+  fail 'the recorder does not follow the answers'
+}
+# How loud one height is in a file, in decibels below the loudest sound
+loudness() {
+  docker run --rm --network none --volume "$root/$files/recordings/voices0000001:/files:ro" "$ffmpeg_image" -hide_banner -nostats -i "/files/$1" \
+    -af "bandpass=f=$2:width_type=h:w=20,bandpass=f=$2:width_type=h:w=20,volumedetect" -f null - 2>&1 | sed -n 's/.*mean_volume: -\([0-9]*\).*/\1/p'
+}
+mkdir -p "$files"
+docker cp --quiet "$recorder:/media-work/." "$files/"
+chmod -R a+rwX "$files"
+ROOMS_TEST_FILES="$files" "${pest[@]}" --fail-on-skipped --filter 'the time of their yes' tests/Unit/RecordingOfVoicesTest.php </dev/null || fail 'the list of the voices is not good'
+heard=0
+while read -r file person; do
+  for name in low middle high; do
+    loud="$(loudness "$file" "${pitches[$name]}")"
+    [ -n "$loud" ] || fail "nobody can listen to $file"
+    if [ "$name" = "$person" ]; then
+      [ "$loud" -lt 35 ] || fail "$file does not hold the voice of its person ($loud dB down)"
+    else
+      [ "$loud" -gt 55 ] || fail "$file holds the voice of somebody else ($loud dB down)"
+    fi
+  done
+  heard=$((heard + 1))
+done < <(grep . "$files/heard.txt")
+[ "$heard" -eq "$(find "$files/recordings/voices0000001" -name '*.mkv' | wc -l)" ] || fail 'a file is in no list'
+docker rm --force "$project-low" "$project-middle" "$project-high" >/dev/null
 
 echo '== A stop by force leaves files that play'
 "${pest[@]}" --fail-on-skipped --filter 'begins and goes on' tests/Unit/RecordingByForceTest.php </dev/null || fail 'no recording to stop'

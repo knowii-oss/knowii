@@ -66,6 +66,7 @@ jobs:
             tests/Unit/MediaServerContractTest.php
             tests/Unit/RecorderContractTest.php
             tests/Unit/RecordingByForceTest.php
+            tests/Unit/RecordingOfVoicesTest.php
             tests/Unit/RoomWebhookSignatureTest.php
             tools/test/room-browser.mjs
             tools/test/room-line.mjs
