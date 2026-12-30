@@ -274,9 +274,9 @@ test('a token reads the kinds that need no other ability, and the others with th
     expect($query->getBindings())->toBe(array_column($kinds, 'value'))
         ->and($query->toSql())->toContain('"kind" in (')->not->toContain('not in');
 })->with([
-    'no other ability' => [['notifications:read'], [KnowiiNotificationKind::ModerationDecision, KnowiiNotificationKind::ReportResult, KnowiiNotificationKind::ReportNew, KnowiiNotificationKind::Storage]],
-    'reports:read' => [['notifications:read', 'reports:read'], [KnowiiNotificationKind::ReportNew, KnowiiNotificationKind::Storage]],
-    'moderation:read' => [['notifications:read', 'moderation:read'], [KnowiiNotificationKind::ModerationDecision, KnowiiNotificationKind::ReportResult, KnowiiNotificationKind::Storage]],
+    'no other ability' => [['notifications:read'], [KnowiiNotificationKind::ModerationDecision, KnowiiNotificationKind::ReportResult, KnowiiNotificationKind::ReportNew, KnowiiNotificationKind::Storage, KnowiiNotificationKind::MemberPlaces]],
+    'reports:read' => [['notifications:read', 'reports:read'], [KnowiiNotificationKind::ReportNew, KnowiiNotificationKind::Storage, KnowiiNotificationKind::MemberPlaces]],
+    'moderation:read' => [['notifications:read', 'moderation:read'], [KnowiiNotificationKind::ModerationDecision, KnowiiNotificationKind::ReportResult, KnowiiNotificationKind::Storage, KnowiiNotificationKind::MemberPlaces]],
     'communities:read' => [['notifications:read', 'communities:read'], [KnowiiNotificationKind::ModerationDecision, KnowiiNotificationKind::ReportResult, KnowiiNotificationKind::ReportNew]],
     'all' => [['notifications:read', 'reports:read', 'moderation:read', 'communities:read'], []],
 ]);

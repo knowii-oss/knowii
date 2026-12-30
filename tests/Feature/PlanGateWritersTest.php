@@ -250,8 +250,10 @@ test('each act that a plan gives takes the gate before its first row, and a smal
         gateAndWrites($act, $strengths, $refused);
     } catch (PlanRefusalException) {
         $isRefused = true;
-        // It asked before it wrote something: the last step is the gate, or there is none for a new community
-        expect($isNew ? $refused : end($refused))->toBe($isNew ? [] : 'gate', $name);
+        // It asked before it wrote something: the last step is the gate, or there is none for a new community. A join ends its transaction
+        // with the refusal, so the message to the managers stays
+        $last = in_array($name, ['a person who joins', 'a person who accepts an invitation', 'a person who joins through a link'], true) ? ['gate', 'end'] : ['gate'];
+        expect($isNew ? $refused : array_slice($refused, -count($last)))->toBe($isNew ? [] : $last, $name);
     } catch (Throwable) {
         // Another rule stops it
     }

@@ -684,14 +684,14 @@ final class ExportUser implements ExportsUsers
      * The notifications of the member (#1474, ADR 0042): the kind, the community, the items by cuid and the dates. Never
      * a text of content and never the name of the member who caused them. A line about a decision on a report (#1480) names
      * the report of the member, or the decision about them, as `reports.json` does. A line about a new report names the community
-     * only: the case is about other people. A line about a full storage (#1909) has its numbers.
+     * only: the case is about other people. A line about a full storage (#1909) or a full community (#1910) has its numbers.
      *
      * @return Generator<int, Row>
      */
     private function notifications(User $user): Generator
     {
         $reports = Report::query()->where('reporter_id', $user->id)->get(['id', 'cuid', 'moderation_case_id'])->keyBy('moderation_case_id');
-        foreach (Notification::query()->where('user_id', $user->id)->with(['post:id,cuid', 'comment:id,cuid', 'chatMessage:id,cuid', 'event:id,cuid', 'moderationCase:id,cuid', 'storageAlert', 'accessGroupGrant:id,access_group_id', 'accessGroupGrant.accessGroup:id,cuid'])->lazyById(self::CHUNK) as $notification) {
+        foreach (Notification::query()->where('user_id', $user->id)->with(['post:id,cuid', 'comment:id,cuid', 'chatMessage:id,cuid', 'event:id,cuid', 'moderationCase:id,cuid', 'storageAlert', 'accessGroupGrant:id,access_group_id', 'accessGroupGrant.accessGroup:id,cuid', 'memberAlert'])->lazyById(self::CHUNK) as $notification) {
             yield [
                 'cuid' => $notification->cuid,
                 'kind' => $notification->kind->value,
@@ -705,6 +705,8 @@ final class ExportUser implements ExportsUsers
                 'moderation_decision' => $notification->kind === KnowiiNotificationKind::ModerationDecision ? $notification->moderationCase?->cuid : null,
                 // How much the storage took when the person was told that it is nearly full or full (#1909)
                 'storage' => $notification->storageAlert?->only(['percent', 'used_bytes', 'limit_bytes']),
+                // How many members the community had when the person was told that it is nearly full or full (#1910). Only such a line has it
+                ...$notification->memberAlert === null ? [] : ['member_places' => $notification->memberAlert->only(['percent', 'used', 'most'])],
                 'seen_at' => $this->date($notification->seen_at),
                 'read_at' => $this->date($notification->read_at),
                 'created_at' => $this->date($notification->created_at),

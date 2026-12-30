@@ -7,6 +7,7 @@ use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiGettingStartedState;
 use App\Events\CommunityMembers\CommunityMembersChanged;
 use App\Exceptions\BusinessException;
+use App\Exceptions\PlanRefusalException;
 use App\Models\Community;
 use App\Models\User;
 use App\Support\CarriedMemberListChoice;
@@ -41,7 +42,7 @@ class JoinCommunity implements JoinsCommunities
             throw new BusinessException('Verify your email address before you join a community');
         }
 
-        $join = static function () use ($user, $community): void {
+        $join = static function () use ($user, $community): ?PlanRefusalException {
             // Two joins at once come one after the other, so nobody is added twice, and the second one counts the member of the first one.
             // Nobody passes a removal or a change of who can join that happens now: the lock is the full one, with and without plans
             $gate = PlanGate::lockForPlan($community, isAlone: true);
@@ -60,7 +61,10 @@ class JoinCommunity implements JoinsCommunities
                 throw new BusinessException('You cannot join this community by yourself. Ask the team for an invitation.');
             }
 
-            $gate->member();
+            $refusal = $gate->member();
+            if ($refusal !== null) {
+                return $refusal;
+            }
 
             // The "Getting started" card of the new member is open (#1398, ADR 0083)
             $locked->users()->attach($user, ['role' => KnowiiCommunityMemberRole::Member, 'getting_started' => KnowiiGettingStartedState::Open]);
@@ -68,9 +72,16 @@ class JoinCommunity implements JoinsCommunities
             JoinGrants::apply($locked, $user, NewMemberGrants::lockDefaults($locked), [], isNew: true);
             // The choice that an invitation carries applies at every way to join (#1396, ADR 0079)
             CarriedMemberListChoice::applyAtJoin($locked, $user);
+            $gate->joined();
+
+            return null;
         };
-        // 3 attempts, as each other way in: a deadlock or a serialization failure runs the join again
-        DB::transaction($join, 3);
+        // 3 attempts, as each other way in: a deadlock or a serialization failure runs the join again. The refusal of the plan comes out of
+        // it as a value, because the message to the managers stays
+        $refusal = DB::transaction($join, 3);
+        if ($refusal !== null) {
+            throw $refusal;
+        }
 
         // The memberships and the access groups of this request are loaded again: the person is a member from now on, with
         // the groups that the join gave (#1398, design 3.11.1)

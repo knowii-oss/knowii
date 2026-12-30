@@ -41,6 +41,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property ?int $moderation_case_id The case of a line about a report or a decision on a report (#1480)
  * @property ?int $storage_alert_id The message of a line about a storage that is nearly full or full (#1909)
  * @property ?int $access_group_grant_id The reason of a line about the end of an access (#1452)
+ * @property ?int $member_alert_id The message of a line about a community that is nearly full or full (#1910)
  * @property ?KnowiiEventChange $event_change What a line of the kind `event_changed` says (#1482); null for the other kinds
  * @property string $dedupe_key
  * @property ?Carbon $seen_at
@@ -60,6 +61,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property-read ?ModerationCase $moderationCase
  * @property-read ?StorageAlert $storageAlert
  * @property-read ?AccessGroupGrant $accessGroupGrant
+ * @property-read ?MemberAlert $memberAlert
  * @property-read Collection<int, User> $bundledActors The authors that a bundled row names (set by the list, not stored)
  * @property-read int $others_count The authors that a bundled row does not name (set by the list, not stored)
  * @property-read int $items_count The live posts, comments, replies or lessons that a bundled row holds (set by the list, not stored)
@@ -133,6 +135,7 @@ class Notification extends Model
         'moderation_case_id',
         'storage_alert_id',
         'access_group_grant_id',
+        'member_alert_id',
         'event_change',
         'dedupe_key',
         'seen_at',
@@ -157,6 +160,7 @@ class Notification extends Model
         'moderation_case_id',
         'storage_alert_id',
         'access_group_grant_id',
+        'member_alert_id',
         'dedupe_key',
         'unseen_since',
     ];
@@ -281,6 +285,16 @@ class Notification extends Model
     final public function accessGroupGrant(): BelongsTo
     {
         return $this->belongsTo(AccessGroupGrant::class);
+    }
+
+    /**
+     * The item of a line about a community that is nearly full or full (#1910): App\Support\MemberAlertMessages gives its words
+     *
+     * @return BelongsTo<MemberAlert, covariant $this>
+     */
+    final public function memberAlert(): BelongsTo
+    {
+        return $this->belongsTo(MemberAlert::class);
     }
 
     /**

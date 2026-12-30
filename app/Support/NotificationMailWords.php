@@ -224,6 +224,7 @@ final class NotificationMailWords
             KnowiiNotificationEmailGroup::ImportantNews => 'important news',
             KnowiiNotificationEmailGroup::WeeklySummary => 'the weekly summary',
             KnowiiNotificationEmailGroup::Events => 'events',
+            KnowiiNotificationEmailGroup::MemberPlaces => 'places for members',
         };
     }
 

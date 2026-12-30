@@ -52,10 +52,10 @@ final class PruneNotifications implements PrunesNotifications
         NotificationAccess::pruneChoices($community, $space);
 
         // The rows about a new report have no space (#1480): their rule reads the role, the right and the space of the case. The
-        // ones about a full storage have none either (#1909): their rule reads the role
+        // ones about a full storage (#1909) and a full community (#1910) have none either: their rule reads the role
         return NotificationAccess::prune($rows)
             + NotificationAccess::prune(self::ofNewReports()->where('community_id', $community->id))
-            + NotificationAccess::prune(Notification::query()->where('kind', KnowiiNotificationKind::Storage->value)->where('community_id', $community->id));
+            + NotificationAccess::prune(Notification::query()->whereIn('kind', [KnowiiNotificationKind::Storage->value, KnowiiNotificationKind::MemberPlaces->value])->where('community_id', $community->id));
     }
 
     final public function forMember(User $member, Community $community): int

@@ -227,7 +227,7 @@ test('a group sends email when the member did not stop it, and "Never" stops the
 
     $never = nmrChoices(rhythm: KnowiiNotificationEmailRhythm::Never);
     $allowed = array_filter(KnowiiNotificationEmailGroup::cases(), static fn (KnowiiNotificationEmailGroup $group): bool => $never->allows($group));
-    expect(array_values($allowed))->toBe([KnowiiNotificationEmailGroup::ImportantNews, KnowiiNotificationEmailGroup::WeeklySummary, KnowiiNotificationEmailGroup::Events]);
+    expect(array_values($allowed))->toBe([KnowiiNotificationEmailGroup::ImportantNews, KnowiiNotificationEmailGroup::WeeklySummary, KnowiiNotificationEmailGroup::Events, KnowiiNotificationEmailGroup::MemberPlaces]);
 });
 
 test('a pause ends at its moment (#1393)', function () {

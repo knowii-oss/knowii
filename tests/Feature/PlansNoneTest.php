@@ -41,6 +41,7 @@ use App\Models\CommunityPlanGrant;
 use App\Models\Event;
 use App\Models\InvitationImport;
 use App\Models\InviteLink;
+use App\Models\Notification;
 use App\Models\Page;
 use App\Models\Program;
 use App\Models\ProgramStage;
@@ -54,6 +55,7 @@ use App\Support\InvitationImports\InvitationCsv;
 use App\Support\StorageUse;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Laravel\Jetstream\Jetstream;
@@ -294,6 +296,34 @@ test('nothing counts the people of a community: not a door, not a join, not a ro
     app(AcceptsCommunityInvitations::class)->accept($people[2], $invitation);
     app(UpdatesCommunityMemberRoles::class)->update($this->c['owner'], $this->community, $people[0]->cuid, ['role' => 'admin']);
     expect($counted)->toBe([])->and($this->community->users()->count())->toBe(6);
+})->with('no plans');
+
+test('no message about the members exists: no row, no question to its table, no line, no email and no switch', function (Closure $noPlans) {
+    $noPlans();
+    config('plans.plans') === null || config()->set(['plans.plans.0.limits.members' => 5, 'plans.plans.0.limits.team' => 0]);
+    Mail::fake();
+    $this->community->forceFill(['visibility' => 'public', 'join_policy' => 'open'])->save();
+    $asked = [];
+    DB::listen(static function ($query) use (&$asked): void {
+        if (str_contains($query->sql, 'member_alerts')) {
+            $asked[] = $query->sql;
+        }
+    });
+    foreach (User::factory()->withUserProfile()->count(4)->create() as $person) {
+        app(JoinsCommunities::class)->join($person, $this->community->fresh());
+    }
+    $this->actingAs($this->c['owner']);
+    $this->getJson(ApiRoutes::path(ApiRoutes::NOTIFICATIONS))->assertOk()->assertJsonCount(0, 'data');
+    $settings = $this->getJson(ApiRoutes::path(ApiRoutes::NOTIFICATIONS_EMAIL_SETTINGS))->assertOk()->json('data');
+    $status = $this->getJson(ApiRoutes::path(ApiRoutes::NOTIFICATIONS_EMAIL_STATUS))->assertOk()->json('data');
+    expect($asked)->toBe([])
+        ->and(Notification::factory()->make()->toResource()->resolve()['target'])->not->toHaveKey('member_alert_cuid')
+        ->and(array_keys($settings['groups']))->toBe(['replies_and_mentions', 'direct_messages'])
+        ->and(array_column($status['email_choices'], 'group'))->toBe(['replies_and_mentions', 'direct_messages', 'important_news', 'weekly_summary', 'events'])
+        ->and($this->patchJson(ApiRoutes::path(ApiRoutes::NOTIFICATIONS_EMAIL_SETTINGS), ['groups' => ['member_places' => false]])->assertStatus(400)->json('message'))
+        ->toBe($this->patchJson(ApiRoutes::path(ApiRoutes::NOTIFICATIONS_EMAIL_SETTINGS), ['groups' => ['a_word' => false]])->assertStatus(400)->json('message'))
+        ->and(DB::table('member_alerts')->count())->toBe(0);
+    Mail::assertNothingOutgoing();
 })->with('no plans');
 
 test('an event and its live room have the keys of today, for each reader', function (Closure $noPlans) {

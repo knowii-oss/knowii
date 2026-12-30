@@ -16,11 +16,13 @@ use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Models\AccessGroup;
 use App\Models\EventAnswer;
+use App\Models\MemberAlert;
 use App\Models\Notification;
 use App\Models\Post;
 use App\Models\Space;
 use App\Models\StorageAlert;
 use App\Models\User;
+use App\Support\MemberAlerts;
 use App\Support\Rooms\RoomPlaces;
 use App\Support\StorageAlerts;
 use Illuminate\Support\Facades\DB;
@@ -192,4 +194,15 @@ test('the list of the people in a chat space has three admins who read it by the
         ->assertOk()->json('data.*.cuid');
 
     expect($shown)->toEqualCanonicalizing(array_slice($cuids, 0, 3));
+});
+
+test('the message about the places for members goes to the owner and to three admins', function () {
+    plansConfigured();
+    $this->c['community']->forceFill(['plan_key' => 'acorn'])->save();
+    config()->set('plans.plans.0.limits.members', 10);
+    $alert = MemberAlert::query()->create(['community_id' => $this->c['community']->id, 'percent' => MemberAlert::NEARLY_FULL, 'used' => 8, 'most' => 10]);
+
+    MemberAlerts::tell($alert);
+
+    expect(severalTold(KnowiiNotificationKind::MemberPlaces))->toBe(severalIds([$this->c['owner'], ...$this->admins]));
 });
