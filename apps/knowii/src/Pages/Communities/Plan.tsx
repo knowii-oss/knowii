@@ -3,7 +3,6 @@ import { COMMUNITY_SETTINGS_URL, COMMUNITY_URL, useTypedPage } from '@knowii/com
 import { FaCheck, FaGear } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
-import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import {
   actInWords,
   allowedNames,
@@ -39,7 +38,6 @@ export default function CommunityPlanPage({ community, plan, isOwner }: Communit
     {
       label: community.name,
       href: route(COMMUNITY_URL, { communitySlug: community.slug }),
-      icon: <CommunityIcon visibility={community.visibility} />,
     },
     { label: 'Settings', href: route(COMMUNITY_SETTINGS_URL, { communitySlug: community.slug }), icon: <FaGear /> },
     { label: PLAN_WORDS.title },

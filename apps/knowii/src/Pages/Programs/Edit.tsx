@@ -5,7 +5,6 @@ import { COMMUNITY_URL, isolate, PROGRAM_URL, PROGRAMS_URL, useTypedPage } from 
 import { FaRoute } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
-import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { PlanRefusal } from '@/Components/Communities/PlanRefusal';
 import { NoNewProgram } from '@/Components/Programs/NoNewProgram';
 import { PROGRAM_WORDS } from '@/Components/Programs/program-words';
@@ -53,7 +52,6 @@ export default function EditProgramPage({ community, spaceGroups, program, cours
         {
           label: community.name,
           href: route(COMMUNITY_URL, { communitySlug: community.slug }),
-          icon: <CommunityIcon visibility={community.visibility} />,
         },
         {
           label: PROGRAM_WORDS.title,

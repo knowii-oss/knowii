@@ -5,7 +5,6 @@ import { COMMUNITY_URL, DASHBOARD_URL } from '@knowii/common';
 import { FaLock, FaRoute } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
-import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { JoinCommunity } from '@/Components/Communities/JoinCommunity';
 import {
   NO_ACCESS_BY_INVITATION,
@@ -115,7 +114,6 @@ function NoAccess({ kind, community }: Exclude<NoAccessPageProps, { kind: 'open'
         {
           label: community.name,
           href: route(COMMUNITY_URL, { communitySlug: community.slug }),
-          icon: <CommunityIcon visibility={community.visibility} />,
         },
         { label: NO_ACCESS_TITLE },
       ]

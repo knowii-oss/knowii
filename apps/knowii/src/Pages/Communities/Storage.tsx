@@ -3,7 +3,6 @@ import { COMMUNITY_SETTINGS_URL, COMMUNITY_URL } from '@knowii/common';
 import { FaGear } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
-import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { LargestFiles } from '@/Components/Communities/LargestFiles';
 import { STORAGE_WORDS } from '@/Components/Communities/storage-words';
 import { StorageMeter } from '@/Components/Communities/StorageMeter';
@@ -27,7 +26,6 @@ export default function CommunityStoragePage({ community, storage }: CommunitySt
     {
       label: community.name,
       href: route(COMMUNITY_URL, { communitySlug: community.slug }),
-      icon: <CommunityIcon visibility={community.visibility} />,
     },
     { label: 'Settings', href: route(COMMUNITY_SETTINGS_URL, { communitySlug: community.slug }), icon: <FaGear /> },
     { label: STORAGE_WORDS.title },

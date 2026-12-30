@@ -56,7 +56,6 @@ const OPEN_WORDS = {
 const visibilityOptions = communityVisibilityOptions.map((option) => ({
   value: option.visibility,
   label: option.name,
-  icon: <CommunityIcon visibility={option.visibility} />,
 }));
 
 const sharedVisibilityOptions = visibilityOptions.filter((option) => option.value !== 'personal');

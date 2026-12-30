@@ -4,7 +4,6 @@ import { COMMUNITY_URL, PROGRAMS_URL } from '@knowii/common';
 import { FaRoute } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
-import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { FoldedNextPrograms } from '@/Components/Programs/NextPrograms';
 import { LeaveProgram } from '@/Components/Programs/LeaveProgram';
 import { hasStages, isOverFor, nextStepOf, shownSteps } from '@/Components/Programs/program-steps';
@@ -47,7 +46,6 @@ function TheProgram({ community, spaceGroups, program: loaded }: Props) {
         {
           label: community.name,
           href: route(COMMUNITY_URL, { communitySlug: community.slug }),
-          icon: <CommunityIcon visibility={community.visibility} />,
         },
         {
           label: PROGRAM_WORDS.title,

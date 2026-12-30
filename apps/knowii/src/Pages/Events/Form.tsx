@@ -11,7 +11,6 @@ import type {
 import { COMMUNITY_URL, EVENT_URL, formatShortStart, SPACE_TYPE_LABELS, SPACE_URL, useTypedPage } from '@knowii/common';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
-import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { EventForm } from '@/Components/Events/EventForm';
 import { EVENT_WORDS } from '@/Components/Events/event-words';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
@@ -63,7 +62,6 @@ export default function EventFormPage({
     {
       label: community.name,
       href: route(COMMUNITY_URL, { communitySlug: community.slug }),
-      icon: <CommunityIcon visibility={community.visibility} />,
     },
     {
       label: space.name,

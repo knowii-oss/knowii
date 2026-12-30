@@ -15,7 +15,6 @@ import { Link } from '@inertiajs/react';
 import { PROGRAM_WORDS } from '@/Components/Programs/program-words';
 import { useReloadAtFocus } from '@/Components/ShownAgain/use-reload-at-focus';
 import { UserProgramCard } from '@/Components/Programs/UserProgramCard';
-import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { Button, CardGroup, EmptyState, PageHeading, Select, TextInput } from '@/Components/ui';
 import { PAGE_NAMES } from '@/page-names';
 
@@ -26,7 +25,6 @@ const NO_MATCH = 'No community matches';
 const visibilityFilterOptions = communityVisibilityOptions.map((option) => ({
   value: option.visibility,
   label: option.name,
-  icon: <CommunityIcon visibility={option.visibility} />,
 }));
 
 interface Props {

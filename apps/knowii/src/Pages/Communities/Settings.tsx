@@ -11,7 +11,6 @@ import {
   useTypedPage,
 } from '@knowii/common';
 import { breadcrumbHome } from '../../Components/BreadcrumbHome';
-import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { leaveWithoutQuestion } from '@/Components/LeaveGuard/LeaveGuard';
 import { cameFromHistory } from '@/history-moves';
 import { AccessGroupsManager } from '@/Components/Communities/AccessGroupsManager';
@@ -156,7 +155,6 @@ export default function CommunitySettingsPage(props: Props) {
     {
       label: props.community.name,
       href: route(COMMUNITY_URL, { communitySlug: props.community.slug }),
-      icon: <CommunityIcon visibility={props.community.visibility} />,
     },
     { label: 'Settings', icon: <FaGear /> },
   ];

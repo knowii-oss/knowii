@@ -2,7 +2,6 @@ import type { Community, FreePreviewLink, LockedSpace, NavigationSpaceGroup, Loc
 import { COMMUNITY_URL, lockedSpaceEmoji } from '@knowii/common';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
-import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 import { LockScreen } from '@/Components/Spaces/LockScreen';
 import type { BreadcrumbItem } from '@/Components/ui';
@@ -42,7 +41,6 @@ export default function LockedSpacePage({ community, spaceGroups, space, lockScr
     {
       label: community.name,
       href: route(COMMUNITY_URL, { communitySlug: community.slug }),
-      icon: <CommunityIcon visibility={community.visibility} />,
     },
     { label: space.name, ...(emoji !== '' ? { icon: <span aria-hidden="true">{emoji}</span> } : {}) },
   ];

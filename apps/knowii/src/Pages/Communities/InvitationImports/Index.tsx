@@ -14,7 +14,6 @@ import {
 import { FaFileCsv, FaGear } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
-import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import type { BreadcrumbItem } from '@/Components/ui';
 import {
   Button,
@@ -62,7 +61,6 @@ export function invitationImportBreadcrumb(community: Community, href: string | 
     {
       label: community.name,
       href: route(COMMUNITY_URL, { communitySlug: community.slug }),
-      icon: <CommunityIcon visibility={community.visibility} />,
     },
     { label: 'Settings', href: route(COMMUNITY_SETTINGS_URL, { communitySlug: community.slug }), icon: <FaGear /> },
     href === null ? { label: INVITATION_WORDS.importTitle } : { label: INVITATION_WORDS.importTitle, href },

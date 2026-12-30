@@ -4,7 +4,6 @@ import { POST_URL } from '@knowii/common';
 import { FaRegNewspaper } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
-import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { JoinCommunity } from '@/Components/Communities/JoinCommunity';
 import { NextEvents } from '@/Components/Events/NextEvents';
 import { MemberIdentity } from '@/Components/Members/MemberIdentity';
@@ -29,7 +28,7 @@ interface Props {
  * public posts. No team, no member count and no member list: the server sends none of it.
  */
 export default function PublicCommunityPage({ community, spaceGroups, newestPosts, nextEvents }: Props) {
-  const breadcrumbItems: BreadcrumbItem[] = [{ label: community.name, icon: <CommunityIcon visibility={community.visibility} /> }];
+  const breadcrumbItems: BreadcrumbItem[] = [{ label: community.name }];
 
   return (
     <AppLayout browserPageTitle={community.name} breadcrumbItems={breadcrumbItems} breadcrumbHome={breadcrumbHome()} titleInContent>

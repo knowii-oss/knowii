@@ -4,7 +4,6 @@ import { COMMUNITY_URL, NEW_PROGRAM_URL } from '@knowii/common';
 import { FaArrowsUpDown, FaPlus, FaRoute } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
-import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { PlanRefusal } from '@/Components/Communities/PlanRefusal';
 import { HaveCourse } from '@/Components/Programs/HaveCourse';
 import { PROGRAM_WORDS } from '@/Components/Programs/program-words';
@@ -86,7 +85,6 @@ export default function ProgramsPage({ community, spaceGroups, programs: loaded,
         {
           label: community.name,
           href: route(COMMUNITY_URL, { communitySlug: community.slug }),
-          icon: <CommunityIcon visibility={community.visibility} />,
         },
         { label: PROGRAM_WORDS.title, icon: <FaRoute aria-hidden="true" /> },
       ]}
