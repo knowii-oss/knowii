@@ -178,6 +178,7 @@ test('after a transfer the owner before is an admin when the team has a place fo
     Log::shouldHaveReceived('info')->withArgs(static fn (string $message, array $context = []): bool => $message === 'Community ownership transferred' && $context['former_owner_role'] === $becomes)->once();
     // An admin reads every space, as the owner before. A member does not
     Queue::assertPushed(EndLiveConnections::class, $becomes === 'member' ? 1 : 0);
+    Queue::assertNotPushed(EndLiveConnections::class, static fn (EndLiveConnections $job): bool => $job->userCuids !== [$owner->cuid]);
 })->with([
     'a member, with a free place' => ['member', 3, 'admin'],
     'a member, and the team is full' => ['member', 2, 'member'],

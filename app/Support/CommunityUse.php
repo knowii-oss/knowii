@@ -30,7 +30,8 @@ final class CommunityUse
      */
     public static function members(Community $community): int
     {
-        return $community->users()->count() + 1;
+        // The rows alone, without the accounts: a join counts them while it holds the lock of the community
+        return DB::table('community_members')->where('community_id', $community->id)->count() + 1;
     }
 
     /**
