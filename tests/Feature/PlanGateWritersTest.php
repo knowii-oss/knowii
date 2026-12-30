@@ -36,6 +36,7 @@ use App\Models\Event;
 use App\Models\InvitationImport;
 use App\Models\InvitationImportRow;
 use App\Models\InviteLink;
+use App\Models\OwnershipOffer;
 use App\Models\Page;
 use App\Models\Program;
 use App\Models\ProgramStage;
@@ -111,6 +112,12 @@ function gatedActs(): array
 {
     $c = test()->c;
     $owner = fn (): User => User::query()->findOrFail($c['owner']->id);
+    // The owner asked before, and agreed to become a member
+    $yes = static function (User $member) use ($c): Community {
+        OwnershipOffer::query()->create(['community_id' => $c['community']->id, 'owner_id' => $c['owner']->id, 'user_id' => $member->id, 'accept_member_role' => true, 'ends_at' => now()->addDay()]);
+
+        return app(TransfersCommunityOwnership::class)->accept(User::query()->findOrFail($member->id), Community::query()->findOrFail($c['community']->id), questionOf($c['community']));
+    };
     $community = fn (): Community => Community::query()->findOrFail($c['community']->id);
     // The community as it was before the act
     $with = function (array $values) use ($community): Community {
@@ -144,8 +151,8 @@ function gatedActs(): array
 
         'a program goes back to draft' => ['never: the way out', fn () => app(UnpublishesPrograms::class)->unpublish($owner(), $published())],
         'a program goes to the archive' => ['never: the way out', fn () => app(ArchivesPrograms::class)->archive($owner(), $published())],
-        'a transfer' => ['never: the owner and an admin change places', fn () => app(TransfersCommunityOwnership::class)->transfer($owner(), $community(), ['member' => $c['admin']->cuid, 'password' => 'password'])],
-        'a transfer to a member' => ['goes on', fn () => app(TransfersCommunityOwnership::class)->transfer($owner(), $community(), ['member' => $c['member']->cuid, 'password' => 'password', 'accept_member_role' => true])],
+        'a transfer' => ['never: the owner and an admin change places', fn () => $yes($c['admin'])],
+        'a transfer to a member' => ['goes on', fn () => $yes($c['member'])],
         'a copy of an event' => ['never: the copy is a draft, and its publication asks', fn () => app(DuplicatesEvents::class)->duplicate($owner(), $event())],
 
         'a space' => ['asks', fn () => app(CreatesSpaces::class)->create($owner(), $community(), ['name' => 'One more', 'type' => 'discussion', 'visibility' => 'members', 'posting_policy' => 'members', 'space_group_cuid' => test()->group->cuid])],

@@ -13,9 +13,11 @@ use App\Http\Resources\GettingStartedResource;
 use App\Http\Resources\MemberWithRoleResource;
 use App\Http\Resources\NewestPostResource;
 use App\Http\Resources\NextProgramResource;
+use App\Http\Resources\OwnershipOfferResource;
 use App\Http\Resources\UserProgramResource;
 use App\Models\Community;
 use App\Models\ModerationCase;
+use App\Models\OwnershipOffer;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
@@ -33,6 +35,7 @@ use App\Support\MemberTagsOfMembers;
 use App\Support\NextPrograms;
 use App\Support\NoAccess;
 use App\Support\OidcEntitlements;
+use App\Support\OwnershipOffers;
 use App\Support\PlanGate;
 use App\Support\PublicCommunity;
 use App\Support\RunningPrograms;
@@ -122,6 +125,8 @@ class CommunityController extends Controller
             // The answers of the member and the places load once for the list (#1515)
             'nextEvents' => EventAnswers::forList($nextEvents, $request->user(), $community, static fn (): array => $nextEvents->toResourceCollection()->resolve($request)),
             'spaceGroups' => SpaceTree::forNavigation($community, $request->user(), $request),
+            // The owner asks this person to become the owner (#1910), or null
+            'ownershipOffer' => static fn (): ?OwnershipOfferResource => ($offer = self::ownershipOffer($request, $community)) !== null && $offer->user_id === $request->user()?->id ? OwnershipOfferResource::make($offer) : null,
             // What this person can do first here (#1575), or null
             'nextStep' => $nextStep,
             ...$gates,
@@ -253,8 +258,17 @@ class CommunityController extends Controller
             ],
             // The member management screen offers only the roles below this one (#1242)
             'currentRole' => $this->currentRole($request, $community),
+            // The question of the owner to a member that is still open (#1910), or null
+            'ownershipOffer' => static fn (): ?OwnershipOfferResource => $permissions['canTransferOwnership'] && ($offer = self::ownershipOffer($request, $community)) !== null ? OwnershipOfferResource::make($offer) : null,
             ...PlanGate::closed($community, $request->user(), KnowiiPlanGate::Private, KnowiiPlanGate::Invitation, KnowiiPlanGate::Spaces, KnowiiPlanGate::Members, KnowiiPlanGate::Team),
         ]);
+    }
+
+    private static function ownershipOffer(Request $request, Community $community): ?OwnershipOffer
+    {
+        $user = $request->user();
+
+        return $user instanceof User ? OwnershipOffers::for($user, $community) : null;
     }
 
     /**

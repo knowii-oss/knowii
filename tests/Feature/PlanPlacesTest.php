@@ -10,6 +10,7 @@ use App\Models\InvitationImport;
 use App\Models\InvitationImportRow;
 use App\Models\InviteLink;
 use App\Models\MemberAlert;
+use App\Models\OwnershipOffer;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\Process\Process;
@@ -260,27 +261,30 @@ function placeOf(Community $community, User $person): ?string
     return $community->fresh()?->owner_id === $person->id ? 'owner' : DB::table('community_members')->where('community_id', $community->id)->where('user_id', $person->id)->value('role');
 }
 
-test('the owner gives the community to a member while somebody takes the last place in the team: the owner is an admin, or keeps the community, or is a member who agreed', function () {
+test('a member says yes to the owner while somebody takes the last place in the team: the owner is an admin, or keeps the community, or is a member who agreed', function () {
     withoutTestTransaction(function (): void {
         plansConfigured();
-        $acts = ['transfer', 'transfer, also as a member', 'transfer', 'transfer, also as a member', 'transfer', 'transfer, also as a member'];
-        $communities = array_map(static fn (): array => placesTeam(), $acts);
+        $agrees = [false, true, false, true, false, true];
+        $communities = array_map(static fn (): array => placesTeam(), $agrees);
+        foreach ($communities as $round => [$community, $owner, , $members]) {
+            transferAsked($owner, $community, $members[0], ['accept_member_role' => $agrees[$round]]);
+        }
         $row = static fn (Community $community, User $member): int => $community->getMemberById($member->id)->id;
-        $answers = atTheLastPlace(array_map(static fn (array $of, string $act): array => [
-            ['act' => $act, 'person' => $of[1]->id, 'about' => $row($of[0], $of[3][0])],
+        $answers = atTheLastPlace(array_map(static fn (array $of): array => [
+            ['act' => 'yes', 'person' => $of[3][0]->id, 'about' => $of[0]->id],
             ['act' => 'role', 'person' => $of[2]->id, 'about' => $row($of[0], $of[3][1])],
-        ], $communities, $acts));
+        ], $communities));
 
         foreach ($answers as $round => [$transfer, $role]) {
             [$community, $owner, , $members] = $communities[$round];
-            $name = "{$acts[$round]}: {$transfer} | {$role}";
+            $name = "round {$round}: {$transfer} | {$role}";
             // One of the two has the place, and the team is never over its number
             $isAdmin = placeOf($community, $owner) === 'admin';
             expect(teamPlaces($community))->toBe(2, $name)
                 ->and([$isAdmin, placeOf($community, $members[1]) === 'moderator'])->toBe($role === 'done' ? [false, true] : [true, false], $name)
                 ->and($role === 'done' || str_starts_with($role, 'All 2 places for admins and moderators are in use.'))->toBeTrue($name);
-            if ($acts[$round] === 'transfer' && ! $isAdmin) {
-                expect($transfer)->toBe(TransferCommunityOwnership::BECOMES_A_MEMBER)->and([placeOf($community, $owner), placeOf($community, $members[0])])->toBe(['owner', 'member'], $name);
+            if (! $agrees[$round] && ! $isAdmin) {
+                expect($transfer)->toContain('has no free place for')->and([placeOf($community, $owner), placeOf($community, $members[0])])->toBe(['owner', 'member'], $name);
             } else {
                 expect($transfer)->toBe('done')->and([placeOf($community, $owner), placeOf($community, $members[0])])->toBe([$isAdmin ? 'admin' : 'member', 'owner'], $name);
             }
@@ -288,15 +292,17 @@ test('the owner gives the community to a member while somebody takes the last pl
     });
 });
 
-test('the owner gives the community away two times at the same moment, or to a person who leaves: it has one owner, and nobody is in twice', function () {
+test('a member says yes while the owner takes the question back, or while they leave: the community has one owner, and nobody is in twice', function () {
     withoutTestTransaction(function (): void {
         plansConfigured();
         $communities = array_map(static fn (): array => placesTeam(), range(1, 6));
-        $row = static fn (Community $community, User $member): int => $community->getMemberById($member->id)->id;
+        foreach ($communities as [$community, $owner, , $members]) {
+            transferAsked($owner, $community, $members[0]);
+        }
         $answers = atTheLastPlace(array_map(static fn (array $of, int $round): array => [
-            ['act' => 'transfer', 'person' => $of[1]->id, 'about' => $row($of[0], $of[3][0])],
+            ['act' => 'yes', 'person' => $of[3][0]->id, 'about' => $of[0]->id],
             $round % 2 === 0
-                ? ['act' => 'transfer', 'person' => $of[1]->id, 'about' => $row($of[0], $of[3][1])]
+                ? ['act' => 'take back', 'person' => $of[1]->id, 'about' => $of[0]->id]
                 : ['act' => 'leave', 'person' => $of[3][0]->id, 'about' => $of[0]->id],
         ], $communities, array_keys($communities)));
 
@@ -305,17 +311,16 @@ test('the owner gives the community away two times at the same moment, or to a p
             $name = "round {$round}: {$first} | {$second}";
             $newOwner = $community->fresh()->owner_id;
             expect(DB::table('community_members')->where('community_id', $community->id)->where('user_id', $newOwner)->exists())->toBeFalse($name)
-                ->and([$first, $second])->toContain('done');
+                ->and([$first, $second])->toContain('done')->and(OwnershipOffer::query()->where('community_id', $community->id)->exists())->toBeFalse($name);
             if ($round % 2 === 0) {
-                // The other one reads the new owner, or the team that the first one filled, and changes nothing
-                $refused = array_values(array_diff([$first, $second], ['done']));
-                expect($refused)->toHaveCount(1)->and($refused[0])->toBeIn([TransferCommunityOwnership::OTHER_OWNER, TransferCommunityOwnership::BECOMES_A_MEMBER, 'not allowed'], $name)
-                    ->and($newOwner)->toBe($first === 'done' ? $members[0]->id : $members[1]->id, $name)->and($community->users()->count())->toBe(4, $name);
+                // The other one finds no question, and changes nothing
+                expect(array_values(array_diff([$first, $second], ['done'])))->toBe([TransferCommunityOwnership::OVER], $name)
+                    ->and($newOwner)->toBe($first === 'done' ? $members[0]->id : $owner->id, $name)->and($community->users()->count())->toBe(4, $name);
             } elseif ($first === 'done') {
                 // The new owner came first, and an owner cannot leave
                 expect($newOwner)->toBe($members[0]->id, $name)->and($second)->not->toBe('done');
             } else {
-                expect($first)->toBeIn([TransferCommunityOwnership::NOT_A_MEMBER, 'not there'], $name)->and($newOwner)->toBe($owner->id, $name)->and($community->users()->count())->toBe(3, $name);
+                expect($first)->toBeIn([TransferCommunityOwnership::OVER, 'not allowed'], $name)->and($newOwner)->toBe($owner->id, $name)->and($community->users()->count())->toBe(3, $name);
             }
         }
     });

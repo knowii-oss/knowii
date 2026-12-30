@@ -1,7 +1,6 @@
 <?php
 
 use App\Contracts\Auth\SendsMagicLinks;
-use App\Contracts\Communities\TransfersCommunityOwnership;
 use App\Contracts\CommunityMembers\InvitesCommunityMembers;
 use App\Contracts\Users\ChangesEmailAddresses;
 use App\Enums\KnowiiCommunityMemberRole;
@@ -635,7 +634,7 @@ test('no other mail has the one-click headers: every mail class that is not a no
     $unverified = User::factory()->unverified()->create(['email' => 'grace@example.com']);
     app(SendsMagicLinks::class)->send(['email' => 'ada@example.com']);
     app(InvitesCommunityMembers::class)->invite($c['owner'], $c['community'], ['email' => 'new@example.com', 'role' => KnowiiCommunityMemberRole::Member->value]);
-    app(TransfersCommunityOwnership::class)->transfer($c['owner'], $c['community'], ['member' => $c['admin']->cuid, 'password' => 'password']);
+    givesCommunity($c['owner'], $c['community'], $c['admin']);
     app(ChangesEmailAddresses::class)->request($this->ada, 'ada.new@example.com');
     Mail::to('ops@example.com')->send(new MailBudgetAlert(CarbonImmutable::parse('2026-11-01'), 80, 100, 80, 'count', 95, null));
     $unverified->notify(new VerifyEmailAddress);
@@ -643,7 +642,8 @@ test('no other mail has the one-click headers: every mail class that is not a no
     Password::broker();
 
     $sent = msSent();
-    expect(count($sent))->toBe(7);
+    // The question to the new owner, what they own now, and the answer to the owner before
+    expect(count($sent))->toBe(9);
     foreach ($sent as $message) {
         expect($message->getHeaders()->has('List-Unsubscribe'))->toBeFalse()
             ->and($message->getHeaders()->has('List-Unsubscribe-Post'))->toBeFalse();

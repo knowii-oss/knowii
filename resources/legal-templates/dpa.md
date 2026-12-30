@@ -5,7 +5,7 @@ draft: true
 
 # Data processing agreement
 
-This data processing agreement ("DPA") applies between the owner of a community on Knowii (the "Controller") and {{operator}}, [TODO: the street address and the country of the operator], company number [TODO: the company number] (the "Processor"). It is part of the [terms of service](/terms-of-service) and follows article 28 of the General Data Protection Regulation (GDPR). The Controller accepts it when it creates a community. Knowii records the date.
+This data processing agreement ("DPA") applies between the owner of a community on Knowii (the "Controller") and {{operator}}, [TODO: the street address and the country of the operator], company number [TODO: the company number] (the "Processor"). It is part of the [terms of service](/terms-of-service) and follows article 28 of the General Data Protection Regulation (GDPR). The Controller accepts it when it creates a community, or when it becomes the owner of one. Knowii records the date.
 
 For the accounts on this site themselves, {{operator}} is the controller: see the [privacy policy](/privacy-policy).
 

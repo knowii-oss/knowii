@@ -48,6 +48,7 @@ use App\Http\Controllers\API\NotificationEmailSettingsApiController;
 use App\Http\Controllers\API\NotificationLevelApiController;
 use App\Http\Controllers\API\OnboardingApiController;
 use App\Http\Controllers\API\OnlineMemberApiController;
+use App\Http\Controllers\API\OwnershipOfferApiController;
 use App\Http\Controllers\API\OwnMarkApiController;
 use App\Http\Controllers\API\PageApiController;
 use App\Http\Controllers\API\PageCommentApiController;
@@ -192,8 +193,12 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
         Route::put(ApiRoutes::COMMUNITY_ONBOARDING, [OnboardingApiController::class, 'update'])->middleware('ability:communities:write');
         // Search engines may index the public spaces of the community (#1487)
         Route::patch(ApiRoutes::COMMUNITY_INDEXING, [IndexingApiController::class, 'update'])->middleware('ability:communities:write');
-        // The owner gives the community to one of its members, with their password (#1339, #1910): rate limited against password guessing
-        Route::post(ApiRoutes::COMMUNITY_OWNERSHIP, [CommunityApiController::class, 'transferOwnership'])->middleware('ability:communities:write')->middleware('throttle:ownership-transfers');
+        // The owner gives the community to a member who says yes first (#1339, #1910). The question asks for the password: rate limited
+        // against password guessing
+        Route::post(ApiRoutes::COMMUNITY_OWNERSHIP_OFFER, [OwnershipOfferApiController::class, 'store'])->middleware('ability:communities:write')->middleware('throttle:ownership-transfers');
+        Route::get(ApiRoutes::COMMUNITY_OWNERSHIP_OFFER, [OwnershipOfferApiController::class, 'show'])->middleware('ability:communities:read');
+        Route::delete(ApiRoutes::COMMUNITY_OWNERSHIP_OFFER, [OwnershipOfferApiController::class, 'destroy'])->middleware('ability:communities:write');
+        Route::post(ApiRoutes::COMMUNITY_OWNERSHIP_OFFER_ACCEPTANCE, [OwnershipOfferApiController::class, 'accept'])->middleware('ability:communities:write');
 
         // Space groups and spaces (#1173). scopeBindings: a space group or space of another community gives a 404
         Route::scopeBindings()->group(function () {

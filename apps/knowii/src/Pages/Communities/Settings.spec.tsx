@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { AccessGroup, Community, CommunityPermissions, SpaceGroup } from '@knowii/common';
+import type { AccessGroup, Community, CommunityPermissions, OwnershipOffer, SpaceGroup } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { router } from '@inertiajs/react';
 import * as history from '@/history-moves';
@@ -19,6 +19,7 @@ const live = vi.hoisted(() => ({
   states: new Set<(states: { previous: string; current: string }) => void>(),
   before: [] as unknown[],
   left: vi.fn(),
+  user: null as Record<string, unknown> | null,
 }));
 type BeforeListener = (event: { detail: { visit: unknown }; preventDefault: () => void }) => void;
 
@@ -29,7 +30,7 @@ vi.mock('@inertiajs/react', () => ({
     </a>
   ),
   Head: () => null,
-  usePage: () => ({ props: { auth: { user: null } } }),
+  usePage: () => ({ props: { auth: { user: live.user } } }),
   router: {
     // As the router: it asks the guards first, and leaves when none stops the visit
     visit: (href: string) => {
@@ -134,11 +135,12 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   live.left.mockReset();
+  live.user = null;
 });
 
 const renderPage = (
   changes: Partial<CommunityPermissions> = {},
-  more: Pick<React.ComponentProps<typeof CommunitySettingsPage>, 'closed_gates'> = {},
+  more: Pick<React.ComponentProps<typeof CommunitySettingsPage>, 'closed_gates' | 'ownershipOffer'> = {},
 ) =>
   render(
     <AppDataProvider>
@@ -256,7 +258,7 @@ describe('the section "New members" of the community settings (#1398, design 6.1
     await waitFor(() => expect(screen.queryByText('Free tier')).toBeNull());
     // The spaces of the select too, and the rights of the reader
     expect(router.reload).toHaveBeenCalledWith(
-      expect.objectContaining({ only: ['community', 'permissions', 'currentRole', 'spaceGroups', 'closed_gates'] }),
+      expect.objectContaining({ only: ['community', 'permissions', 'currentRole', 'ownershipOffer', 'spaceGroups', 'closed_gates'] }),
     );
     // The box of the group that went is no change of this page any more
     expect(live.before).toHaveLength(0);
@@ -308,90 +310,120 @@ describe('the section "New members" of the community settings (#1398, design 6.1
     expect(router.reload).toHaveBeenCalledWith({ only: ['spaceGroups', 'closed_gates'] });
   });
 
-  it('gives the page of an admin to the owner who hands the community over, and keeps a change of "New members" (#1580)', async () => {
+  describe('the question to a new owner (#1910)', () => {
     const grace = { cuid: 'g', name: 'Grace', username: 'grace', role: 'admin' };
-    vi.spyOn(knowiiApiClient.communities.members, 'list').mockResolvedValue({
-      ok: true,
-      message: '',
-      data: { items: [grace], pagination: { nextOffset: null } },
-    } as never);
-    vi.spyOn(knowiiApiClient.communities, 'transferOwnership').mockResolvedValue({ ok: true, message: '', data: {} } as never);
-    renderPage({ canTransferOwnership: true });
-    const setting = await screen.findByRole('form', { name: 'New members' });
-    await userEvent.click(within(setting).getByRole('checkbox', { name: 'Free tier' }));
-    vi.mocked(router.reload).mockClear();
-
-    await userEvent.click(screen.getByRole('button', { name: 'Transfer the ownership' }));
-    const dialog = await screen.findByRole('dialog', { name: /^Transfer the ownership of/ });
-    await userEvent.click(await within(dialog).findByRole('combobox', { name: 'New owner (a member of the community)' }));
-    await userEvent.click(await screen.findByRole('option', { name: /^Grace/ }));
-    await userEvent.type(within(dialog).getByLabelText('Your password, to confirm'), 'secret');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Transfer' }));
-
-    // Everything that the server gives this page: the rights and the role of the person changed. By name, so that no guard asks
-    await waitFor(() =>
-      expect(router.reload).toHaveBeenCalledExactlyOnceWith({
-        only: ['community', 'permissions', 'currentRole', 'spaceGroups', 'closed_gates'],
-      }),
-    );
-    expect(within(setting).getByRole('checkbox', { name: 'Free tier' })).toBeChecked();
-  });
-
-  it('tells the owner of a full team that they become a member, and leads them to the community after it (#1910)', async () => {
     const ursula = { cuid: 'u', name: 'Ursula', username: 'ursula', role: 'member' };
-    vi.spyOn(knowiiApiClient.communities.members, 'list').mockResolvedValue({
-      ok: true,
-      message: '',
-      data: { items: [ursula], pagination: { nextOffset: null } },
-    } as never);
-    vi.spyOn(knowiiApiClient.communities, 'transferOwnership').mockResolvedValue({ ok: true, message: '', data: {} } as never);
-    renderPage({ canTransferOwnership: true }, { closed_gates: { team: { message: 'All 3 places are in use.' } } });
-    await userEvent.click(within(await screen.findByRole('form', { name: 'New members' })).getByRole('checkbox', { name: 'Free tier' }));
-    vi.mocked(router.reload).mockClear();
-    live.left.mockClear();
+    const offer = {
+      cuid: 'q1',
+      owner: { cuid: 'o', name: 'Olivia', username: 'olivia' },
+      member: ursula,
+      accept_member_role: false,
+      created_at: '2026-12-30T09:00:00.000000Z',
+      ends_at: '2027-01-06T09:00:00.000000Z',
+    } as OwnershipOffer;
+    const RIGHTS = ['permissions', 'currentRole', 'ownershipOffer', 'closed_gates'];
+    const membersOf = (person: typeof grace) =>
+      vi.spyOn(knowiiApiClient.communities.members, 'list').mockResolvedValue({
+        ok: true,
+        message: '',
+        data: { items: [person], pagination: { nextOffset: null } },
+      } as never);
+    const membersChanged = () => [...live.handlers].find(([event]) => event.endsWith('community.members.changed'))?.[1]();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Transfer the ownership' }));
-    const dialog = await screen.findByRole('dialog', { name: /^Transfer the ownership of/ });
-    await userEvent.click(await within(dialog).findByRole('combobox', { name: 'New owner (a member of the community)' }));
-    await userEvent.click(await screen.findByRole('option', { name: /^Ursula/ }));
-    expect(within(dialog).getByText(/^You become a member, because the team has no free place on this plan\./)).toBeInTheDocument();
-    await userEvent.type(within(dialog).getByLabelText('Your password, to confirm'), 'secret');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Transfer' }));
+    it('reads the page of now after the question, by name, and keeps a change of "New members" (#1580)', async () => {
+      membersOf(grace);
+      vi.spyOn(knowiiApiClient.communities, 'askNewOwner').mockResolvedValue({ ok: true, message: '', data: offer });
+      renderPage({ canTransferOwnership: true });
+      const setting = await screen.findByRole('form', { name: 'New members' });
+      await userEvent.click(within(setting).getByRole('checkbox', { name: 'Free tier' }));
+      vi.mocked(router.reload).mockClear();
 
-    // A member does not open the settings. No question about a change that they cannot save any more
-    await waitFor(() => expect(live.left).toHaveBeenCalledExactlyOnceWith('/communities.show/atlas'));
-    expect(router.reload).not.toHaveBeenCalled();
-  });
+      await userEvent.click(screen.getByRole('button', { name: 'Ask a member' }));
+      const dialog = await screen.findByRole('dialog', { name: /^Ask a member to become the owner of/ });
+      await userEvent.click(await within(dialog).findByRole('combobox', { name: 'New owner (a member of the community)' }));
+      await userEvent.click(await screen.findByRole('option', { name: /^Grace/ }));
+      await userEvent.type(within(dialog).getByLabelText('Your password, to confirm'), 'secret');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Send the question' }));
 
-  it('a community that is full of members can have a place in the team, and the dialog reads the places and the members again (#1910)', async () => {
-    const ursula = { cuid: 'u', name: 'Ursula', username: 'ursula', role: 'member' };
-    const list = vi.spyOn(knowiiApiClient.communities.members, 'list').mockResolvedValue({
-      ok: true,
-      message: '',
-      data: { items: [ursula], pagination: { nextOffset: null } },
-    } as never);
-    vi.spyOn(knowiiApiClient.communities, 'transferOwnership').mockResolvedValue({
-      ok: false,
-      status: 400,
-      message: 'Invalid',
-      errors: { accept_member_role: ['No place'] },
+      // By name, so that no guard asks
+      await waitFor(() => expect(router.reload).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ only: RIGHTS })));
+      expect(within(setting).getByRole('checkbox', { name: 'Free tier' })).toBeChecked();
     });
-    renderPage({ canTransferOwnership: true }, { closed_gates: { members: { message: 'All 5 places for members are in use.' } } });
-    await userEvent.click(await screen.findByRole('button', { name: 'Transfer the ownership' }));
-    const dialog = await screen.findByRole('dialog', { name: /^Transfer the ownership of/ });
-    await userEvent.click(await within(dialog).findByRole('combobox', { name: 'New owner (a member of the community)' }));
-    await userEvent.click(await screen.findByRole('option', { name: /^Ursula/ }));
-    expect(within(dialog).getByText('You become an admin.')).toBeInTheDocument();
 
-    vi.mocked(router.reload).mockClear();
-    await userEvent.type(within(dialog).getByLabelText('Your password, to confirm'), 'secret');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Transfer' }));
-    await waitFor(() => expect(router.reload).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ only: ['closed_gates'] })));
+    it.each([
+      ['an instance with plans', {}, true],
+      ['an instance without plans', undefined, false],
+    ])('says what the owner can become after a yes of a plain member: %s', async (_case, closed_gates, canBecomeMember) => {
+      membersOf(ursula);
+      renderPage({ canTransferOwnership: true }, closed_gates ? { closed_gates } : {});
+      await userEvent.click(await screen.findByRole('button', { name: 'Ask a member' }));
+      const dialog = await screen.findByRole('dialog', { name: /^Ask a member to become the owner of/ });
+      await userEvent.click(await within(dialog).findByRole('combobox', { name: 'New owner (a member of the community)' }));
+      await userEvent.click(await screen.findByRole('option', { name: /^Ursula/ }));
+      expect(within(dialog).queryByText(/or a member when the team has no free place/) !== null).toBe(canBecomeMember);
+    });
 
-    // Somebody comes or goes while the dialog is open
-    list.mockClear();
-    await act(async () => [...live.handlers].find(([event]) => event.endsWith('community.members.changed'))?.[1]());
-    await waitFor(() => expect(list).toHaveBeenCalledWith(community.cuid, 100, 0));
+    it.each([
+      ['this page', offer],
+      ['another tab', null],
+    ])(
+      'reads the rights of the owner again when the members change: a member can say yes to a question of %s',
+      async (_from, ownershipOffer) => {
+        membersOf(ursula);
+        renderPage({ canTransferOwnership: true }, { ownershipOffer });
+        await userEvent.click(
+          within(await screen.findByRole('form', { name: 'New members' })).getByRole('checkbox', { name: 'Free tier' }),
+        );
+        expect(screen.getByRole('button', { name: ownershipOffer ? 'Take the question back' : 'Ask a member' })).toBeInTheDocument();
+        vi.mocked(router.reload).mockClear();
+        live.left.mockClear();
+
+        await act(async () => membersChanged());
+        expect(router.reload).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ only: RIGHTS }));
+        const options = vi.mocked(router.reload).mock.calls[0]?.[0];
+        // No network, or the server restarts: the page stays, and nothing covers it
+        expect(options?.onNetworkError?.(new Error('offline'))).toBe(false);
+        expect(options?.onHttpException?.({ status: 503, data: null } as never)).toBe(false);
+        // Another page is the answer: the router shows it
+        expect(options?.onHttpException?.({ status: 409, data: null } as never)).toBeUndefined();
+        expect(live.left).not.toHaveBeenCalled();
+        // A member does not open the settings. No question about a change that they cannot save any more
+        expect(options?.onHttpException?.({ status: 403, data: null } as never)).toBe(false);
+        expect(live.left).toHaveBeenCalledExactlyOnceWith('/communities.show/atlas');
+      },
+    );
+
+    it('reads the members again while the dialog is open', async () => {
+      const list = membersOf(ursula);
+      renderPage({ canTransferOwnership: true });
+      await userEvent.click(await screen.findByRole('button', { name: 'Ask a member' }));
+      await screen.findByRole('combobox', { name: 'New owner (a member of the community)' });
+      list.mockClear();
+
+      await act(async () => membersChanged());
+      await waitFor(() => expect(list).toHaveBeenCalledWith(community.cuid, 100, 0));
+    });
+
+    it.each([
+      ['with', '2026-12-01T10:00:00.000000Z', true],
+      ['without', null, false],
+    ])('asks an owner %s a second factor for what they have', async (_case, two_factor_confirmed_at, isAsked) => {
+      live.user = { two_factor_enabled: true, two_factor_confirmed_at };
+      membersOf(ursula);
+      renderPage({ canTransferOwnership: true });
+      await userEvent.click(await screen.findByRole('button', { name: 'Ask a member' }));
+      await screen.findByLabelText('Your password, to confirm');
+      expect(screen.queryByLabelText('The code of your authenticator app or a recovery code') !== null).toBe(isAsked);
+    });
+
+    it('reads only the places for an admin, who does not transfer the community', async () => {
+      renderPage({ canTransferOwnership: false }, { closed_gates: {} });
+      await screen.findByRole('form', { name: 'New members' });
+      expect(screen.queryByText('Transfer the ownership')).not.toBeInTheDocument();
+      vi.mocked(router.reload).mockClear();
+      await act(async () => membersChanged());
+      expect(router.reload).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ only: ['closed_gates'] }));
+    });
   });
 
   it('a deleted community leaves the page without a question, also with changes that are not saved', async () => {
@@ -496,21 +528,20 @@ describe('the storage in the community settings (#1909)', () => {
 });
 
 describe('the settings after "Back" (#1575)', () => {
+  const READ_AGAIN = 'spaceGroups,closed_gates,permissions,currentRole,ownershipOffer';
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
   it.each([
-    ['read the spaces again: the first one can be there now', true, 1],
+    ['read the spaces and the owner again: the first space can be there now, and a member can have said yes', true, 1],
     ['read nothing again at a usual visit', false, 0],
   ])('%s', (_what, fromHistory, times) => {
     vi.spyOn(history, 'cameFromHistory').mockReturnValue(fromHistory);
     vi.mocked(router.reload).mockClear();
     renderPage({ canManageSpaces: true });
 
-    expect(vi.mocked(router.reload).mock.calls.filter(([options]) => options?.only?.join() === 'spaceGroups,closed_gates')).toHaveLength(
-      times,
-    );
+    expect(vi.mocked(router.reload).mock.calls.filter(([options]) => options?.only?.join() === READ_AGAIN)).toHaveLength(times);
   });
 });
 

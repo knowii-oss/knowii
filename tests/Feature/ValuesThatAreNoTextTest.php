@@ -29,7 +29,7 @@ function noTextRequest(string $field, mixed $value, array $cookies, User $user, 
     if (str_starts_with($field, 'new API token')) {
         $browser->postJson('/user/confirm-password', ['password' => 'password'])->assertStatus(201);
     }
-    $transfer = ApiRoutes::path(ApiRoutes::COMMUNITY_OWNERSHIP, [ApiRoutes::PARAM_COMMUNITY => $owned->cuid]);
+    $transfer = ApiRoutes::path(ApiRoutes::COMMUNITY_OWNERSHIP_OFFER, [ApiRoutes::PARAM_COMMUNITY => $owned->cuid]);
 
     return match ($field) {
         'confirmation: password' => $browser->postJson('/user/confirm-password', ['password' => $value]),

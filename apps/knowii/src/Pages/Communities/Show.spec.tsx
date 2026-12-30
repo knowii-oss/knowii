@@ -9,6 +9,7 @@ import type {
   CommunityPermissions,
   CommunityResource,
   GettingStarted,
+  OwnershipOffer,
   SpaceEvent,
   UserProgram,
 } from '@knowii/common';
@@ -91,6 +92,53 @@ describe('the home of a community and the "Catch up" card (#1476)', () => {
     </AppDataProvider>
   );
 
+  it('shows the question of the owner first, before the program of the person (#1910)', () => {
+    const offer = {
+      cuid: 'q1',
+      owner: { cuid: 'o', name: 'Olivia', username: 'olivia' },
+      member: { cuid: 'u1', name: 'Ursula', username: 'ursula' },
+      accept_member_role: false,
+      created_at: '2026-12-30T09:00:00.000000Z',
+      ends_at: '2027-01-06T09:00:00.000000Z',
+      refusal: null,
+      owned_max: null,
+    } as OwnershipOffer;
+    const home = (of: Community) => (
+      <AppDataProvider>
+        <NotificationsProvider userCuid="u1">
+          <CommunityPage
+            community={of}
+            permissions={permissions}
+            recentResources={[]}
+            nextEvents={[]}
+            spaceGroups={spaceGroups}
+            ownershipOffer={offer}
+            nextStep={null}
+            gettingStarted={null}
+            runningProgram={userProgramOf()}
+            afterProgram={null}
+          />
+        </NotificationsProvider>
+      </AppDataProvider>
+    );
+    const { rerender } = render(home(community));
+
+    const card = screen.getByRole('region', { name: 'Olivia asks you to become the owner of Knowii' });
+    expect(within(card).getByRole('button', { name: 'Become the owner' })).toBeInTheDocument();
+    const program = screen.getByRole('region', { name: 'Notes that work' });
+    expect(card.compareDocumentPosition(program)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+
+    // The owner takes it back while this page is open
+    vi.mocked(router.reload).mockReset();
+    act(() => emitSocketEvent(`community.${community.cuid}`, 'community.members.changed', { community_cuid: community.cuid }));
+    expect(router.reload).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ only: ['community', 'nextStep', 'ownershipOffer'] }));
+
+    // Each community has a card of its own: an answer that is under way in one does not close the buttons of the next one
+    rerender(home({ ...community, cuid: 'another', name: 'Writers Club' }));
+    expect(card).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Olivia asks you to become the owner of Writers Club' })).toBeInTheDocument();
+  });
+
   it('shows the program that the member goes on with (#1864)', () => {
     renderHome([], null, userProgramOf());
 
@@ -153,6 +201,7 @@ describe('the home of a community and the "Catch up" card (#1476)', () => {
       only: [
         'spaceGroups',
         'gettingStarted',
+        'ownershipOffer',
         'permissions',
         'recentResources',
         'nextEvents',
@@ -635,7 +684,7 @@ describe('the first steps on the home (#1575)', () => {
 
     act(() => emitSocketEvent('community.c1', 'community.members.changed', { community_cuid: 'c1' }));
 
-    expect(router.reload).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ only: ['community', 'nextStep'] }));
+    expect(router.reload).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ only: ['community', 'nextStep', 'ownershipOffer'] }));
     // The home stays when the server refuses or does not answer
     const [options] = vi.mocked(router.reload).mock.calls[0] ?? [];
     expect([options?.onHttpException?.({} as never), options?.onNetworkError?.({} as never)]).toEqual([false, false]);

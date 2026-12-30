@@ -1049,7 +1049,7 @@
       "path": "/community/{garden}/settings",
       "roles": ["owner"],
       "component": "Pages/Communities/Settings.tsx",
-      "steps": [["click", "role=button[name=/^Transfer/]"], ["waitDialog"]]
+      "steps": [["click", "role=button[name=/^Ask a member/]"], ["waitDialog"]]
     },
     {
       "area": "settings",

@@ -207,8 +207,10 @@ final class ApiRoutes
     // Search engines may index the public spaces of the community (#1487)
     public const COMMUNITY_INDEXING = self::COMMUNITY.'/indexing';
 
-    // The owner gives the community to a member (#1339)
-    public const COMMUNITY_OWNERSHIP = self::COMMUNITY.'/ownership';
+    // The owner asks a member to become the owner (#1339, #1910), and the yes of this member
+    public const COMMUNITY_OWNERSHIP_OFFER = self::COMMUNITY.'/ownership-offer';
+
+    public const COMMUNITY_OWNERSHIP_OFFER_ACCEPTANCE = self::COMMUNITY_OWNERSHIP_OFFER.'/acceptance';
 
     // The newest posts of the public discussion spaces, for the public page of the community (#1485)
     public const COMMUNITY_NEWEST_POSTS = self::COMMUNITY.'/newest-posts';

@@ -1,0 +1,26 @@
+meta {
+  name: Communities - New owner - End
+  type: http
+  seq: 338
+}
+
+delete {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/ownership-offer
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "offer": "<cuid of the question>"
+  }
+}
+
+docs {
+  The owner takes the question back, or the member who is asked says no (#1910, ADR 0035). The owner gets an email about a no. Nothing else changes. `offer` is the `cuid` of the question that the person read ("New owner - Read"). Answers 204. Errors: 400 without `offer`, 403 for a person who is not in the community, 409 when the question is over, is another one now, or was for somebody else.
+}

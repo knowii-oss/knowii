@@ -1,0 +1,28 @@
+meta {
+  name: Communities - New owner - Yes
+  type: http
+  seq: 339
+}
+
+post {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/ownership-offer/acceptance
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "offer": "<cuid of the question>"
+  }
+}
+
+docs {
+  The member who is asked says yes (#1910, ADR 0035): they own the community now, and it counts among the communities that they can own. The owner before becomes an admin, or a member when the team has no free place at that moment and they agreed. Both get an email. With the yes, the new owner accepts the data processing agreement of the instance, when it has one. `offer` is the `cuid` of the question that the member read ("New owner - Read"). Returns the community.
+
+  Errors: 400 without `offer`. 403 for a person who is not in the community, or whose email address is not confirmed. 409 when the question is over, is another one now, or was for somebody else. 422, with words for the member, when they already own the most shared communities that one account can own here (`COMMUNITY_MAX_OWNED`, ADR 0077), or when the team has no free place for the owner before, who did not agree to become a member: nothing changes, and the question stays open.
+}

@@ -19,6 +19,8 @@ use App\Mail\MailBudgetAlert;
 use App\Mail\MemberPlaces;
 use App\Mail\NeedsYou;
 use App\Mail\NewReports;
+use App\Mail\OwnershipAnswered;
+use App\Mail\OwnershipAsked;
 use App\Mail\PlanNotice;
 use App\Mail\ProofLink;
 use App\Mail\ReportHandled;
@@ -31,6 +33,7 @@ use App\Models\CommunityPlanGrant;
 use App\Models\MemberAlert;
 use App\Models\ModerationCase;
 use App\Models\Notification;
+use App\Models\OwnershipOffer;
 use App\Models\Post;
 use App\Models\Report;
 use App\Models\Space;
@@ -131,6 +134,28 @@ function mailPlainTextCase(string $class): array
                 'values' => 2,
                 'subject' => 'You are now the owner of '.MAIL_PLAIN_TEXT_PRINTED.' on Knowii',
                 'anchors' => [['Open the settings of the community', 'https://knowii.test/community/'.$community->slug.'/settings', true]],
+            ];
+        case OwnershipAsked::class:
+            $owner = $person();
+            $community = Community::factory()->create(['owner_id' => $owner->id, 'name' => MAIL_PLAIN_TEXT_TYPED, 'slug' => 'notes', 'visibility' => KnowiiCommunityVisibility::Private]);
+            $offer = OwnershipOffer::query()->create(['community_id' => $community->id, 'owner_id' => $owner->id, 'user_id' => ($member = $person())->id, 'ends_at' => now()->addDay()]);
+
+            return [
+                'send' => $to(new OwnershipAsked($member, $offer)),
+                // The first sentence, and why the email came
+                'values' => 2,
+                'subject' => MAIL_PLAIN_TEXT_PRINTED.' asks you to become the owner of '.MAIL_PLAIN_TEXT_PRINTED,
+                'anchors' => [['Read the question', 'https://knowii.test/community/notes#ownership', true]],
+            ];
+        case OwnershipAnswered::class:
+            $owner = $person();
+            $community = Community::factory()->create(['owner_id' => $owner->id, 'name' => MAIL_PLAIN_TEXT_TYPED, 'slug' => 'notes', 'visibility' => KnowiiCommunityVisibility::Private]);
+
+            return [
+                'send' => $to(new OwnershipAnswered($owner, $community, $person(), null)),
+                'values' => 2,
+                'subject' => MAIL_PLAIN_TEXT_PRINTED.' does not want to become the owner of '.MAIL_PLAIN_TEXT_PRINTED,
+                'anchors' => [['Open the settings of the community', 'https://knowii.test/community/notes/settings', true]],
             ];
         case ConfirmNewEmailAddress::class:
             $url = 'https://knowii.test/email/change/1/abc?expires=1795600000&signature=0123abcd';

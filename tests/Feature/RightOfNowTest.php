@@ -5,7 +5,6 @@ use App\Contracts\AccessGroups\DeletesAccessGroups;
 use App\Contracts\AccessGroups\SetsAccessGroupRules;
 use App\Contracts\AccessGroups\UpdatesAccessGroups;
 use App\Contracts\Communities\DeletesCommunities;
-use App\Contracts\Communities\TransfersCommunityOwnership;
 use App\Contracts\Communities\UpdatesCommunityIndexing;
 use App\Contracts\Communities\UpdatesModeratorPermissions;
 use App\Contracts\Communities\UpdatesOnboarding;
@@ -147,18 +146,10 @@ test('two changes of the rights of the moderators at the same moment both stay',
     });
 });
 
-/**
- * The owner gives the community to the admin
- */
-function rightTransfer(User $owner, Community $community, User $admin): void
-{
-    app(TransfersCommunityOwnership::class)->transfer(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id), ['member' => $admin->cuid, 'password' => 'password']);
-}
-
 test('a community is deleted for its owner of now', function () {
     rightRace(function (Community $community, User $owner, User $admin): void {
         $answer = changesAtTheSameMoment(
-            fn () => rightTransfer($owner, $community, $admin),
+            transferAsked($owner, $community, $admin),
             fn (): string => rightAnswer(fn () => app(DeletesCommunities::class)->deleteWithName(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id), ['name' => $community->name])),
             RIGHT_LOCK,
         );

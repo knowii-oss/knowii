@@ -36,6 +36,7 @@ use App\Models\NotificationEmailCommunityStop;
 use App\Models\NotificationEmailSetting;
 use App\Models\NotificationFollow;
 use App\Models\NotificationSpaceLevel;
+use App\Models\OwnershipOffer;
 use App\Models\Page;
 use App\Models\Post;
 use App\Models\ProgramEnrolment;
@@ -142,6 +143,7 @@ final class ExportUser implements ExportsUsers
                     'invitations_sent' => $this->invitationsSent($user),
                     'invitation_import_rows' => $this->invitationImportRows($user),
                     'join_blocks' => $this->joinBlocks($user),
+                    'ownership_offers' => $this->ownershipOffers($user),
                     'invite_link_uses' => $this->inviteLinkUses($user),
                 ]],
                 'activity.json' => [[], [
@@ -467,6 +469,27 @@ final class ExportUser implements ExportsUsers
             yield [
                 ...$this->place($block->community_id, null),
                 'removed_at' => $this->date($block->created_at),
+            ];
+        }
+    }
+
+    /**
+     * The open questions about a new owner of a community (#1910): who asked, who was asked, and until when. Of the other person, the
+     * username
+     *
+     * @return Generator<int, Row>
+     */
+    private function ownershipOffers(User $user): Generator
+    {
+        $offers = OwnershipOffer::query()->where(fn ($query) => $query->where('user_id', $user->id)->orWhere('owner_id', $user->id))->where('ends_at', '>', now())->with(['owner', 'member']);
+        foreach ($offers->lazyById(self::CHUNK) as $offer) {
+            yield [
+                ...$this->place($offer->community_id, null),
+                'asked_by' => $offer->owner->username,
+                'member' => $offer->member->username,
+                'accept_member_role' => $offer->accept_member_role,
+                'created_at' => $this->date($offer->created_at),
+                'ends_at' => $this->date($offer->ends_at),
             ];
         }
     }
@@ -1495,7 +1518,7 @@ final class ExportUser implements ExportsUsers
         ];
         $descriptions = [
             'account.json' => 'your account and your profile, with the choice of who sees each profile field, and the accounts of other providers that you connected to sign in (the provider, your identifier there and the dates), with the entitlement keys that the provider reported for you and the date of the last check, your time zone, the date of your last visit (a date, no hour), your choice to be in the member lists and your choice of pop-ups, whether the notification emails to your address are stopped after a report of our mail provider (the reason, the date, the address and the count of temporary failures), the groups of notification emails that you stopped (and when, for a stop with the link of an email), the communities whose notification emails you stopped (and when), and when you get notification emails (the rhythm, the quiet hours and the end of a pause)',
-            'memberships.json' => 'your communities, your role and the state of your "Getting started" card in each (`getting_started`: open, hidden by you, or done; empty without a card), the communities you own, your access groups and why you have each one (`reasons`: added by a manager, an invitation, an invite link, a group of every new member, or a rule on your account at the sign-in provider, with the dates, the number of days when you got it for a time, and the note, and the ones that ended; `joined_at` is empty for a group that you are not in any more), the tags that the managers of a community put on you (the name, who sees it: the members or the managers only, and the date), the invitations sent to your email address (with the access groups and the member tags that each gives when you join, whether it hides you from the member lists when you join, and whether our mail provider reported that the invitation email could not be delivered), the invitations that you sent and that nobody accepted yet (the address, the role, the access groups with the number of days, the tags and the date), the rows of the imports of invitations from a file with your address (the community, the date, whether the invitation hides you from the member lists, whether the invitation went out and why a row was refused), the communities where a manager removed you and where you cannot join again by yourself, and the invite links through which you joined a community (the community, the cuid and the name of the link, and the date)',
+            'memberships.json' => 'your communities, your role and the state of your "Getting started" card in each (`getting_started`: open, hidden by you, or done; empty without a card), the communities you own, your access groups and why you have each one (`reasons`: added by a manager, an invitation, an invite link, a group of every new member, or a rule on your account at the sign-in provider, with the dates, the number of days when you got it for a time, and the note, and the ones that ended; `joined_at` is empty for a group that you are not in any more), the tags that the managers of a community put on you (the name, who sees it: the members or the managers only, and the date), the invitations sent to your email address (with the access groups and the member tags that each gives when you join, whether it hides you from the member lists when you join, and whether our mail provider reported that the invitation email could not be delivered), the invitations that you sent and that nobody accepted yet (the address, the role, the access groups with the number of days, the tags and the date), the rows of the imports of invitations from a file with your address (the community, the date, whether the invitation hides you from the member lists, whether the invitation went out and why a row was refused), the communities where a manager removed you and where you cannot join again by yourself, the open questions about a new owner of a community that you asked or that you were asked (`ownership_offers`), and the invite links through which you joined a community (the community, the cuid and the name of the link, and the date)',
             'activity.json' => 'the lessons you marked as done, your quiz results, the programs that you started (with the step that you opened last and the dates), the steps that you marked as done in them, and the stages whose result you said you have, your answers to events (the event by its identifier and its title, and your answer: yes, replay only or no), the live sessions that you opened (the event by its identifier and its title, the start and the end), what you read in chat spaces and conversations, the members you blocked, where you were mentioned, your notifications (kind, community, the items by identifier, with the report that you sent or the decision about you, only the community for a new report that you could decide on, and the dates, never a text), the threads that you follow or muted and the level that you chose for each space, the date when you last visited each space, your API tokens, your sessions, the invitation emails that you sent in the last days (the community and the time), and the record of each email that we sent you (its kind, its state, its dates, the number that our mail provider gave it and the identifiers of the notifications and the conversations that it held, without its subject or its text)',
             'posts.json' => 'your posts (Markdown)',
             'comments.json' => 'your comments (Markdown) on posts, resources, events, lessons and pages, with the cuid and the title of what they answer',

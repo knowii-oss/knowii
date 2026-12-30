@@ -9,7 +9,6 @@ use App\Contracts\AccessGroups\SetsAccessGroupSpaceGroups;
 use App\Contracts\Auth\EndsOtherSessions;
 use App\Contracts\Auth\TakesOverUnverifiedAccounts;
 use App\Contracts\Communities\DeletesCommunities;
-use App\Contracts\Communities\TransfersCommunityOwnership;
 use App\Contracts\Communities\UpdatesCommunities;
 use App\Contracts\Communities\UpdatesModeratorPermissions;
 use App\Contracts\CommunityMembers\LeavesCommunities;
@@ -119,7 +118,7 @@ function endsThroughLiveConnections(): array
             plansConfigured();
             config()->set('plans.plans.2.limits.team', 1);
             DB::table('communities')->update(['plan_key' => 'oak']);
-        }, fn () => app(TransfersCommunityOwnership::class)->transfer(User::query()->findOrFail($owner()->id), test()->community, ['member' => test()->c['member']->cuid, 'password' => 'password', 'accept_member_role' => true]), true, 'owner'],
+        }, fn () => givesCommunity($owner(), test()->community, test()->c['member'], ['accept_member_role' => true]), true, 'owner'],
         'the moderators lose a right' => ['Actions/Communities/UpdateModeratorPermissions.php', fn () => test()->community->update(['moderator_permissions' => ['manage_members' => true]]), fn () => app(UpdatesModeratorPermissions::class)->update($owner(), test()->community, ['manage_members' => false]), false, 'moderator'],
         'a member is taken out of a group' => ['Support/AccessNews.php', fn () => endsForPaid(), fn () => app(RemovesAccessGroupMembers::class)->remove($owner(), test()->paid, test()->c['member']->cuid), true],
         'a member is taken out of a group, and a rule keeps them in it' => ['Support/AccessNews.php', function () {
@@ -301,7 +300,7 @@ test('what changes who may join the event is asked again at once', function (Clo
     'the event is for the ones who said Yes now' => [fn () => null, fn () => app(UpdatesEvents::class)->update($this->c['owner'], $this->event, ['location_visibility' => 'going']), ['owner']],
     'the event is for the ones who said Yes now, and the person did' => [fn () => EventAnswer::factory()->create(['event_id' => $this->event->id, 'community_id' => $this->event->community_id, 'user_id' => $this->c['member']->id, 'answer' => 'yes']), fn () => app(UpdatesEvents::class)->update($this->c['owner'], $this->event, ['location_visibility' => 'going']), ['member', 'owner']],
     'another host' => [fn () => endsForYes([]), fn () => app(UpdatesEvents::class)->update($this->c['owner'], $this->event, ['host_cuid' => $this->c['admin']->cuid]), ['owner'], 'host'],
-    'another owner of the community' => [fn () => endsForYes([]), fn () => app(TransfersCommunityOwnership::class)->transfer(User::query()->findOrFail($this->c['owner']->id), $this->community, ['member' => $this->c['admin']->cuid, 'password' => 'password']), ['admin', 'owner'], 'admin'],
+    'another owner of the community' => [fn () => endsForYes([]), fn () => givesCommunity($this->c['owner'], $this->community, $this->c['admin']), ['admin', 'owner'], 'admin'],
 ]);
 
 test('an event without a room any more ends the session, for everybody at once', function (Closure $change, ?KnowiiRoomEndReason $reason) {

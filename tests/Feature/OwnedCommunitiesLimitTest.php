@@ -4,6 +4,7 @@ use App\ApiRoutes;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Events\CommunityMembers\CommunityMembersChanged;
+use App\Exceptions\BusinessException;
 use App\Models\Community;
 use App\Models\User;
 use App\Support\OwnedCommunities;
@@ -80,7 +81,7 @@ test('a community transferred out frees a place; one transferred in to an accoun
     oclOwn($c['admin'], 10);
 
     $this->actingAs($c['owner'])
-        ->postJson(ApiRoutes::path(ApiRoutes::COMMUNITY_OWNERSHIP, [ApiRoutes::PARAM_COMMUNITY => $c['community']->cuid]), ['member' => $c['admin']->cuid, 'password' => 'password'])
+        ->postJson(ApiRoutes::path(ApiRoutes::COMMUNITY_OWNERSHIP_OFFER, [ApiRoutes::PARAM_COMMUNITY => $c['community']->cuid]), ['member' => $c['admin']->cuid, 'password' => 'password'])
         ->assertStatus(422)
         // How many communities a person owns is a fact about their account
         ->assertJsonPath('message', 'This member cannot own a community at the moment. Choose another new owner');
@@ -90,15 +91,17 @@ test('a community transferred out frees a place; one transferred in to an accoun
     $other = $c['admin']->ownedCommunities()->firstOrFail();
     $member = User::factory()->withUserProfile()->create();
     $other->users()->attach($member, ['role' => KnowiiCommunityMemberRole::Admin]);
-    app('auth')->forgetGuards();
-    $this->actingAs(User::query()->findOrFail($c['admin']->id))
-        ->postJson(ApiRoutes::path(ApiRoutes::COMMUNITY_OWNERSHIP, [ApiRoutes::PARAM_COMMUNITY => $other->cuid]), ['member' => $member->cuid, 'password' => 'password'])
-        ->assertOk();
+    givesCommunity($c['admin'], $other, $member);
 
-    app('auth')->forgetGuards();
-    $this->actingAs(User::query()->findOrFail($c['owner']->id))
-        ->postJson(ApiRoutes::path(ApiRoutes::COMMUNITY_OWNERSHIP, [ApiRoutes::PARAM_COMMUNITY => $c['community']->cuid]), ['member' => $c['admin']->cuid, 'password' => 'password'])
-        ->assertOk();
+    $yes = transferAsked($c['owner'], $c['community'], $c['admin']);
+    // They fill the place again before the answer: the yes counts too, and says why to the person whose account it is
+    $last = Community::factory()->create(['owner_id' => $c['admin']->id, 'visibility' => KnowiiCommunityVisibility::Private]);
+    expect($yes)->toThrow(BusinessException::class, 'You own 10 communities, which is the most that one account can own here. You can say yes when you own fewer.')
+        ->and($c['community']->refresh()->owner_id)->toBe($c['owner']->id);
+
+    // The question is still open
+    $last->delete();
+    $yes();
     expect($c['community']->refresh()->owner_id)->toBe($c['admin']->id);
 });
 
@@ -177,8 +180,5 @@ test('a create of a shared community and a transfer lock the row of the account 
     expect(oclUserLocks($user, fn () => oclCreate($user, 'A shared one')->assertCreated()))->not->toBeEmpty();
 
     $c = communityWithMembers();
-    $locks = oclUserLocks($c['admin'], fn () => $this->actingAs($c['owner'])
-        ->postJson(ApiRoutes::path(ApiRoutes::COMMUNITY_OWNERSHIP, [ApiRoutes::PARAM_COMMUNITY => $c['community']->cuid]), ['member' => $c['admin']->cuid, 'password' => 'password'])
-        ->assertOk());
-    expect($locks)->not->toBeEmpty();
+    expect(oclUserLocks($c['admin'], transferAsked($c['owner'], $c['community'], $c['admin'])))->not->toBeEmpty();
 });

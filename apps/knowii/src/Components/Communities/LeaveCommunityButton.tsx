@@ -20,8 +20,8 @@ interface Props {
 }
 
 /**
- * A member leaves the community by themselves (#1338), after a confirmation. The owner never sees it: they transfer
- * the ownership first, or delete the community.
+ * A member leaves the community by themselves (#1338), after a confirmation. The owner never sees it: they ask a
+ * member to become the owner first, or delete the community.
  */
 export default function LeaveCommunityButton({ communityCuid, communityName, comeBack, hasAccessOnce, className }: Props) {
   const { showToast } = useAppData();

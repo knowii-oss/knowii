@@ -8,12 +8,14 @@ use App\Enums\KnowiiApiResponseType;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Events\CommunityMembers\CommunityMembersChanged;
-use App\Exceptions\BusinessException;
 use App\Exceptions\ConflictException;
 use App\Mail\CommunityOwnershipTransferred;
+use App\Mail\OwnershipAnswered;
+use App\Mail\OwnershipAsked;
 use App\Models\AccessGroup;
 use App\Models\Community;
 use App\Models\MemberTag;
+use App\Models\OwnershipOffer;
 use App\Models\User;
 use App\Support\AccountDeletion;
 use App\Support\CommunityRoles;
@@ -24,13 +26,15 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
 use Laravel\Sanctum\Sanctum;
 use PragmaRX\Google2FA\Google2FA;
 
 /*
- * Transfer the ownership of a community (#1339, ADR 0035).
+ * A community gets another owner (#1339, #1910, ADR 0035): the owner asks a member, with the password and the code, and the member says
+ * yes. The rules of the question itself are in OwnershipOfferTest.
  */
 
 beforeEach(function () {
@@ -41,17 +45,32 @@ beforeEach(function () {
 
 function ownershipPath(Community $community): string
 {
-    return ApiRoutes::path(ApiRoutes::COMMUNITY_OWNERSHIP, [ApiRoutes::PARAM_COMMUNITY => $community->cuid]);
+    return ApiRoutes::path(ApiRoutes::COMMUNITY_OWNERSHIP_OFFER, [ApiRoutes::PARAM_COMMUNITY => $community->cuid]);
 }
 
 /**
- * The body of a transfer: the factory password of every test user is "password".
+ * The body of the question: the factory password of every test user is "password".
  *
  * @return array{member: string, password: string}
  */
 function ownershipBody(User $member, string $password = 'password'): array
 {
     return ['member' => $member->cuid, 'password' => $password];
+}
+
+/**
+ * The owner asks this member, who says yes: the answer to the yes. Each of the two with a new browser
+ *
+ * @param  array<string, mixed>  $more  More of the question
+ */
+function ownershipGiven(User $owner, Community $community, User $member, array $more = []): TestResponse
+{
+    newBrowser();
+    test()->actingAs(reloadedUser($owner))->postJson(ownershipPath($community), [...ownershipBody($member), ...$more])->assertCreated();
+    expect($community->fresh()->owner_id)->toBe($owner->id);
+    newBrowser();
+
+    return test()->actingAs(reloadedUser($member))->postJson(ApiRoutes::path(ApiRoutes::COMMUNITY_OWNERSHIP_OFFER_ACCEPTANCE, [ApiRoutes::PARAM_COMMUNITY => $community->cuid]), questionOf($community));
 }
 
 function reloadedUser(User $user): User
@@ -65,8 +84,7 @@ test('the owner gives the community to an admin and becomes an admin (#1339)', f
     $owner = $this->c['owner'];
     $admin = $this->c['admin'];
 
-    $this->actingAs($owner)
-        ->postJson(ownershipPath($community), ownershipBody($admin))
+    ownershipGiven($owner, $community, $admin)
         ->assertOk()
         ->assertJsonPath('type', KnowiiApiResponseType::Success->value)
         ->assertJsonPath('data.cuid', $community->cuid)
@@ -87,21 +105,26 @@ test('the owner gives the community to an admin and becomes an admin (#1339)', f
         && $mail->formerOwner->is($owner)
         && $mail->formerOwnerRole === KnowiiCommunityMemberRole::Admin
         && $mail->community->is($community));
-    Mail::assertQueuedCount(1);
+    // The owner before reads the answer, and what they are now
+    Mail::assertQueued(OwnershipAnswered::class, fn (OwnershipAnswered $mail) => $mail->reader->is($owner) && $mail->member->is($admin) && $mail->role === KnowiiCommunityMemberRole::Admin);
+    Mail::assertQueued(OwnershipAsked::class, 1);
+    Mail::assertQueuedCount(3);
     Event::assertDispatched(CommunityMembersChanged::class, fn (CommunityMembersChanged $event) => $event->communityCuid === $community->cuid);
 });
 
 test('after a deadlock the transfer runs again, and changes the owner and both memberships (#1824)', function (string $statement) {
     withoutTestTransaction(function () use ($statement): void {
         $c = communityWithMembers();
+        $yes = transferAsked($c['owner'], $c['community'], $c['admin']);
         $ended = deadlockOnce($statement);
 
-        app(TransfersCommunityOwnership::class)->transfer($c['owner'], $c['community'], ownershipBody($c['admin']));
+        $given = $yes();
 
         $stored = Community::query()->findOrFail($c['community']->id);
         expect($ended)->toHaveCount(1)
             ->and($stored->owner_id)->toBe($c['admin']->id)
-            ->and($c['community']->owner_id)->toBe($c['admin']->id)
+            ->and($given->owner_id)->toBe($c['admin']->id)
+            ->and(OwnershipOffer::query()->count())->toBe(0)
             ->and($stored->users()->whereKey($c['admin']->id)->exists())->toBeFalse()
             ->and($stored->getMemberById($c['owner']->id)?->role)->toBe(KnowiiCommunityMemberRole::Admin);
         Mail::assertQueued(CommunityOwnershipTransferred::class, 1);
@@ -113,9 +136,11 @@ test('after a deadlock the transfer runs again, and changes the owner and both m
     'after the change of the owner' => ['insert into "community_members"'],
 ]);
 
-test('each attempt of the transfer reads the owner and the new owner again under the lock (#1824)', function (int $attempt, string $change, string $exception, string $message) {
-    withoutTestTransaction(function () use ($attempt, $change, $exception, $message): void {
+test('each attempt of the transfer reads the question, the owner and the new owner again under the lock (#1824)', function (int $attempt, string $change) {
+    withoutTestTransaction(function () use ($attempt, $change): void {
         $c = communityWithMembers();
+        $yes = transferAsked($c['owner'], $c['community'], $c['admin']);
+        Mail::fake();
         if ($attempt === 2) {
             deadlockOnce('insert into "community_members"');
         }
@@ -129,27 +154,27 @@ test('each attempt of the transfer reads the owner and the new owner again under
             match ($change) {
                 'another owner' => DB::table('communities')->where('id', $c['community']->id)->update(['owner_id' => $c['outsider']->id]),
                 'removed' => $membership->delete(),
+                'taken back' => DB::table('ownership_offers')->delete(),
+                'ended' => DB::table('ownership_offers')->update(['ends_at' => now()]),
             };
         });
 
-        expect(fn () => app(TransfersCommunityOwnership::class)->transfer($c['owner'], $c['community'], ownershipBody($c['admin'])))->toThrow($exception, $message);
+        expect($yes)->toThrow(ConflictException::class, TransferCommunityOwnership::OVER);
 
         expect($locks)->toBe($attempt)
             ->and($c['community']->fresh()->owner_id)->toBe($c['owner']->id);
         Mail::assertNothingQueued();
     });
-})->with([1, 2])->with([
-    'another owner' => ['another owner', ConflictException::class, TransferCommunityOwnership::OTHER_OWNER],
-    'removed' => ['removed', BusinessException::class, TransferCommunityOwnership::NOT_A_MEMBER],
-]);
+})->with([1, 2])->with(['another owner', 'removed', 'taken back', 'ended']);
 
 test('the transfer reads the role of the new owner with the row locked, after the community (#1824)', function () {
+    $yes = transferAsked($this->c['owner'], $this->c['community'], $this->c['admin']);
     $statements = [];
     DB::listen(function (QueryExecuted $query) use (&$statements): void {
         $statements[] = $query->sql;
     });
 
-    app(TransfersCommunityOwnership::class)->transfer($this->c['owner'], $this->c['community'], ownershipBody($this->c['admin']));
+    $yes();
 
     $community = array_keys(preg_grep('/from "communities" where .* for no key update$/', $statements));
     $membership = array_keys(preg_grep('/from "community_members" where .* for update$/', $statements));
@@ -160,7 +185,7 @@ test('the transfer reads the role of the new owner with the row locked, after th
 
 test('after the transfer the new owner has the rights of the owner and the former owner those of an admin (#1339)', function () {
     $community = $this->c['community'];
-    $this->actingAs($this->c['owner'])->postJson(ownershipPath($community), ownershipBody($this->c['admin']))->assertOk();
+    ownershipGiven($this->c['owner'], $community, $this->c['admin'])->assertOk();
     $communityPath = ApiRoutes::path(ApiRoutes::COMMUNITY, [ApiRoutes::PARAM_COMMUNITY => $community->cuid]);
 
     $this->app['auth']->forgetGuards();
@@ -173,10 +198,8 @@ test('after the transfer the new owner has the rights of the owner and the forme
 
     $this->app['auth']->forgetGuards();
     $this->actingAs(reloadedUser($this->c['admin']))->patchJson($communityPath, ['description' => 'Mine now'])->assertOk();
-    // And the new owner can give it back
-    $this->actingAs(reloadedUser($this->c['admin']))
-        ->postJson(ownershipPath($community), ownershipBody($this->c['owner']))
-        ->assertOk();
+    // And the new owner can give it back, when the owner before wants it
+    ownershipGiven($this->c['admin'], $community, $this->c['owner'])->assertOk();
     expect($community->fresh()->owner_id)->toBe($this->c['owner']->id);
 });
 
@@ -187,7 +210,7 @@ test('the new owner keeps their access groups and the name of the community stay
     $name = $community->name;
     $slug = $community->slug;
 
-    $this->actingAs($this->c['owner'])->postJson(ownershipPath($community), ownershipBody($this->c['admin']))->assertOk();
+    ownershipGiven($this->c['owner'], $community, $this->c['admin'])->assertOk();
 
     expect($group->members()->count())->toBe(1);
     expect($community->fresh()->name)->toBe($name);
@@ -198,7 +221,7 @@ test('a moderator and a member can receive the community, and the owner becomes 
     [$community, $newOwner] = [$this->c['community'], $this->c[$who]];
 
     // Without plans there is always a place in the team, also for a person who would take less
-    $this->actingAs($this->c['owner'])->postJson(ownershipPath($community), [...ownershipBody($newOwner), ...$more])->assertOk()->assertJsonPath('data.member_count', 4);
+    ownershipGiven($this->c['owner'], $community, $newOwner, $more)->assertOk()->assertJsonPath('data.member_count', 4);
 
     $community->refresh();
     expect($community->owner_id)->toBe($newOwner->id)
@@ -209,7 +232,7 @@ test('a moderator and a member can receive the community, and the owner becomes 
     Mail::assertQueued(CommunityOwnershipTransferred::class, fn (CommunityOwnershipTransferred $mail) => $mail->hasTo($newOwner->email) && $mail->formerOwnerRole === KnowiiCommunityMemberRole::Admin);
 })->with(['moderator', 'member'])->with(['the field is not there' => [[]], 'the owner agrees to less' => [['accept_member_role' => true]]]);
 
-test('a person who cannot own the community does not receive it (#1339, #1910)', function (string $who, string $words) {
+test('a person who cannot own the community is not asked (#1339, #1910)', function (string $who, string $words) {
     $community = $this->c['community'];
     $who === 'owner' || $this->c[$who]->forceFill(['email_verified_at' => null])->save();
 
@@ -235,7 +258,7 @@ test('the field about the role of the former owner is a yes or a no (#1910)', fu
     expect($this->c['community']->fresh()->owner_id)->toBe($this->c['owner']->id);
 });
 
-test('a user who is not a member cannot receive the community: 404 (#1339)', function () {
+test('a user who is not a member is not asked: 404 (#1339)', function () {
     $community = $this->c['community'];
 
     $this->actingAs($this->c['owner'])->postJson(ownershipPath($community), ownershipBody($this->c['outsider']))->assertNotFound();
@@ -299,15 +322,15 @@ test('the transfer asks an owner with two-factor authentication for the code', f
     Mail::assertNothingQueued();
 });
 
-test('the transfer of an owner with two-factor authentication passes with a code or with a recovery code', function (string $kind) {
+test('the question of an owner with two-factor authentication passes with a code or with a recovery code', function (string $kind) {
     $community = $this->c['community'];
     $owner = $this->c['owner'];
     $secret = ownershipTwoFactor($owner);
     $code = $kind === 'code' ? app(Google2FA::class)->getCurrentOtp($secret) : 'recovery-one';
 
-    $this->actingAs($owner)->postJson(ownershipPath($community), [...ownershipBody($this->c['admin']), 'code' => $code])->assertOk();
+    $this->actingAs($owner)->postJson(ownershipPath($community), [...ownershipBody($this->c['admin']), 'code' => $code])->assertCreated();
 
-    expect($community->fresh()->owner_id)->toBe($this->c['admin']->id);
+    expect(OwnershipOffer::query()->sole()->user_id)->toBe($this->c['admin']->id);
     if ($kind === 'recovery code') {
         expect($owner->fresh()->recoveryCodes())->not->toContain('recovery-one');
     }
@@ -330,9 +353,9 @@ test('the transfer checks the new owner before the code: a refused transfer keep
         ->and(RateLimiter::attempts('second-factor-tries:minute:'.$owner->cuid))->toBe(0)
         ->and(RateLimiter::attempts('second-factor-tries:hour:'.$owner->cuid))->toBe(0);
 
-    // The recovery code still works for a transfer to an admin
-    $this->actingAs($owner)->postJson(ownershipPath($community), [...ownershipBody($this->c['admin']), 'code' => 'recovery-one'])->assertOk();
-    expect($community->fresh()->owner_id)->toBe($this->c['admin']->id);
+    // The recovery code still works for a question to an admin
+    $this->actingAs($owner)->postJson(ownershipPath($community), [...ownershipBody($this->c['admin']), 'code' => 'recovery-one'])->assertCreated();
+    expect($owner->fresh()->recoveryCodes())->not->toContain('recovery-one');
 })->with([
     'the owner' => ['owner', 422],
     'a member whose address is not confirmed' => ['member', 422],
@@ -356,7 +379,7 @@ test('the wrong codes of a transfer count with the other places that check a cod
     expect($community->fresh()->owner_id)->toBe($owner->id);
 });
 
-test('only the owner transfers the ownership (#1339)', function (string $who) {
+test('only the owner asks (#1339)', function (string $who) {
     $community = $this->c['community'];
     $other = User::factory()->withUserProfile()->create();
     $community->users()->attach($other, ['role' => KnowiiCommunityMemberRole::Admin]);
@@ -384,13 +407,22 @@ test('the transfer needs a session or a token with communities:write, and a veri
     expect($community->fresh()->owner_id)->toBe($this->c['owner']->id);
 
     Sanctum::actingAs($this->c['owner'], ['communities:write']);
-    $this->postJson(ownershipPath($community), ownershipBody($this->c['admin']))->assertOk();
-    expect($community->fresh()->owner_id)->toBe($this->c['admin']->id);
+    $this->postJson(ownershipPath($community), ownershipBody($this->c['admin']))->assertCreated();
 
+    // The yes too
+    $yes = ApiRoutes::path(ApiRoutes::COMMUNITY_OWNERSHIP_OFFER_ACCEPTANCE, [ApiRoutes::PARAM_COMMUNITY => $community->cuid]);
     $this->app['auth']->forgetGuards();
-    $newOwner = reloadedUser($this->c['admin']);
-    $newOwner->forceFill(['email_verified_at' => null])->save();
-    $this->actingAs($newOwner)->postJson(ownershipPath($community), ownershipBody($this->c['owner']))->assertForbidden();
+    $answer = questionOf($community);
+    $this->postJson($yes, $answer)->assertUnauthorized();
+    Sanctum::actingAs($this->c['admin'], ['communities:read']);
+    $this->postJson($yes, $answer)->assertForbidden();
+    $this->c['admin']->forceFill(['email_verified_at' => null])->save();
+    Sanctum::actingAs($this->c['admin'], ['communities:write']);
+    $this->postJson($yes, $answer)->assertForbidden();
+    expect($community->fresh()->owner_id)->toBe($this->c['owner']->id);
+    $this->c['admin']->forceFill(['email_verified_at' => now()])->save();
+    $this->postJson($yes, $answer)->assertOk();
+    expect($community->fresh()->owner_id)->toBe($this->c['admin']->id);
 });
 
 test('the transfer limits the wrong passwords: the tries of the password are limited (#1339)', function () {
@@ -411,8 +443,7 @@ test('the transfer limits the wrong passwords: the tries of the password are lim
         ->and($community->fresh()->owner_id)->toBe($this->c['owner']->id);
 
     $this->travel(Constants::PASSWORD_TRIES_MINUTES)->minutes();
-    $this->postJson(ownershipPath($community), ownershipBody($this->c['admin']))->assertOk();
-    expect($community->fresh()->owner_id)->toBe($this->c['admin']->id);
+    $this->postJson(ownershipPath($community), ownershipBody($this->c['admin']))->assertCreated();
 });
 
 test('the transfer has its own limit per minute, also with the right password (#1339)', function () {
@@ -428,11 +459,12 @@ test('the transfer has its own limit per minute, also with the right password (#
     expect($community->fresh()->owner_id)->toBe($this->c['owner']->id);
 });
 
-test('the action checks the owner by itself (#1339, ADR 0006)', function () {
+test('the action checks the right by itself (#1339, ADR 0006)', function () {
     $action = app(TransfersCommunityOwnership::class);
 
-    expect(fn () => $action->transfer($this->c['admin'], $this->c['community'], ownershipBody($this->c['moderator'])))
-        ->toThrow(AuthorizationException::class);
+    expect(fn () => $action->ask($this->c['admin'], $this->c['community'], ownershipBody($this->c['moderator'])))->toThrow(AuthorizationException::class)
+        ->and(fn () => $action->accept($this->c['outsider'], $this->c['community'], []))->toThrow(AuthorizationException::class)
+        ->and(fn () => $action->end($this->c['outsider'], $this->c['community'], []))->toThrow(AuthorizationException::class);
 });
 
 test('the email names the community and the former owner, and says what they are now (#1339, #1910)', function (KnowiiCommunityMemberRole $role, string $words) {
@@ -442,7 +474,12 @@ test('the email names the community and the former owner, and says what they are
     $mail->assertSeeInHtml($this->c['community']->name, false);
     $mail->assertSeeInHtml($this->c['owner']->name, false);
     $mail->assertSeeInHtml(route('communities.settings', ['communitySlug' => $this->c['community']->slug]), false);
-    $mail->assertSeeInHtml('If you do not want to own this community, you can give it back: transfer the ownership in the settings.', false);
+    $mail->assertSeeInHtml('If you do not want to own this community any more, ask another member in the settings. The person must say yes.', false);
+    $mail->assertSeeInOrderInText([
+        'You said yes to ', ': you are the owner of the ', ' community on Knowii now.',
+        'As the owner, you can change the details of the community, choose its admins, give the community to another member and delete it.',
+        'Open the settings of the community',
+    ]);
     expect($mail->build()->subject)->toContain($this->c['community']->name);
 
     // The name of a person is shown as they typed it, and makes no link
@@ -463,7 +500,7 @@ test('a transfer keeps the member tags of the former owner and of the new owner 
     MemberTagAssignments::add($staff, $this->c['owner']);
     MemberTagAssignments::add($staff, $this->c['admin']);
 
-    $this->actingAs($this->c['owner'])->postJson(ownershipPath($community), ownershipBody($this->c['admin']))->assertOk();
+    ownershipGiven($this->c['owner'], $community, $this->c['admin'])->assertOk();
 
     expect($founder->members()->pluck('users.id')->all())->toBe([$this->c['owner']->id])
         ->and($staff->members()->orderBy('users.id')->pluck('users.id')->all())->toBe(collect([$this->c['owner']->id, $this->c['admin']->id])->sort()->values()->all())

@@ -20,7 +20,7 @@ class LeaveCommunity implements LeavesCommunities
      * removed member (Community::removeUser). What they wrote stays in the community, and they lose the rights on it
      * (authorization audit, rule 2).
      *
-     * The owner cannot leave: a community always has an owner. They transfer the ownership first (#1339) or delete
+     * The owner cannot leave: a community always has an owner. They ask a member to become the owner first (#1339) or delete
      * the community. The transaction locks the community and reads its owner again, as a transfer and a removal do: a member
      * who gets the community at the same moment stays in it.
      *
@@ -50,7 +50,7 @@ class LeaveCommunity implements LeavesCommunities
     private static function assertNotOwner(User $user, Community $community): void
     {
         if ($user->ownsCommunity($community)) {
-            throw new BusinessException('The owner cannot leave the community. Transfer the ownership first, or delete the community');
+            throw new BusinessException('The owner cannot leave the community. Ask a member to become the owner first, or delete the community');
         }
     }
 }

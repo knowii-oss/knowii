@@ -5,7 +5,6 @@ use App\Actions\Fortify\EnableTwoFactorAuthentication;
 use App\Contracts\Comments\CreatesComments;
 use App\Contracts\Communities\DeletesCommunities;
 use App\Contracts\Communities\ExportsCommunities;
-use App\Contracts\Communities\TransfersCommunityOwnership;
 use App\Contracts\Communities\UpdatesCommunityIndexing;
 use App\Contracts\Communities\UpdatesModeratorPermissions;
 use App\Contracts\CommunityMembers\InvitesCommunityMembers;
@@ -151,7 +150,7 @@ function neverStoppedActs(): array
         'take a role away' => fn () => app(UpdatesCommunityMemberRoles::class)->update($owner, $community, $moderator->cuid, ['role' => 'member'])->exists,
         'change an admin into a moderator' => fn () => app(UpdatesCommunityMemberRoles::class)->update($owner, $community, $c['admin']->cuid, ['role' => 'moderator'])->exists,
         'give the community to an admin' => function () use ($owner, $community, $c): bool {
-            app(TransfersCommunityOwnership::class)->transfer($owner, $community, ['member' => $c['admin']->cuid, 'password' => 'password']);
+            givesCommunity($owner, $community, $c['admin']);
 
             return $community->fresh()->owner_id === $c['admin']->id && $community->getMemberById($owner->id)?->role->value === 'admin';
         },

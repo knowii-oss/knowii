@@ -1,0 +1,675 @@
+<?php
+
+use App\Actions\Communities\TransferCommunityOwnership;
+use App\ApiRoutes;
+use App\Constants;
+use App\Contracts\Communities\TransfersCommunityOwnership;
+use App\Contracts\CommunityMembers\LeavesCommunities;
+use App\Contracts\CommunityMembers\RemovesCommunityMembers;
+use App\Contracts\Retention\PrunesExpiredData;
+use App\Enums\KnowiiCommunityMemberRole;
+use App\Enums\KnowiiCommunityVisibility;
+use App\Events\CommunityMembers\CommunityMembersChanged;
+use App\Exceptions\BusinessException;
+use App\Jobs\EndLiveConnections;
+use App\Mail\CommunityOwnershipTransferred;
+use App\Mail\OwnershipAnswered;
+use App\Mail\OwnershipAsked;
+use App\Models\AccessGroup;
+use App\Models\Community;
+use App\Models\OwnershipOffer;
+use App\Models\User;
+use App\Support\NotificationMailGate;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Testing\TestResponse;
+use Laravel\Jetstream\Contracts\DeletesUsers;
+use Laravel\Sanctum\Sanctum;
+
+/*
+ * The question of the owner to a member: "Do you want to become the owner?" (#1910, ADR 0035). What a yes changes is in
+ * TransferCommunityOwnershipTest.
+ */
+
+const QUESTION_NOW = '2026-12-30 14:05:27.4';
+const QUESTION_END = '2027-01-06T14:06:00.000000Z';
+const QUESTION_LOCK = '/from "communities" .* for no key update$/';
+
+beforeEach(function () {
+    $this->travelTo(QUESTION_NOW);
+    $this->c = communityWithMembers();
+    $this->community = $this->c['community'];
+    $this->community->update(['name' => 'Writers Club']);
+    $this->c['owner']->forceFill(['name' => 'Mara Keller'])->save();
+    $this->c['member']->forceFill(['name' => 'Ada Lind'])->save();
+    Mail::fake();
+});
+
+/**
+ * One request of this person with a new browser. `asks`, `reads`, `ends` (takes back, or says no) and `accepts`
+ *
+ * @param  array<string, mixed>  $more  More of the body
+ */
+function ownerQuestion(string $act, User $person, ?User $member = null, array $more = []): TestResponse
+{
+    newBrowser();
+    [$method, $address, $body] = match ($act) {
+        'asks' => ['POST', ApiRoutes::COMMUNITY_OWNERSHIP_OFFER, ['member' => ($member ?? test()->c['member'])->cuid, 'password' => 'password', ...$more]],
+        'reads' => ['GET', ApiRoutes::COMMUNITY_OWNERSHIP_OFFER, []],
+        'ends' => ['DELETE', ApiRoutes::COMMUNITY_OWNERSHIP_OFFER, [...questionOf(test()->community), ...$more]],
+        'accepts' => ['POST', ApiRoutes::COMMUNITY_OWNERSHIP_OFFER_ACCEPTANCE, [...questionOf(test()->community), ...$more]],
+    };
+
+    return test()->actingAs(User::query()->findOrFail($person->id))->json($method, ApiRoutes::path($address, [ApiRoutes::PARAM_COMMUNITY => test()->community->cuid]), $body);
+}
+
+/**
+ * The owner, and the role of each other person
+ *
+ * @return array{int, array<int, string>}
+ */
+function ownersAndRoles(): array
+{
+    return [test()->community->fresh()->owner_id, DB::table('community_members')->where('community_id', test()->community->id)->orderBy('user_id')->pluck('role', 'user_id')->all()];
+}
+
+test('the owner asks a member: both read the question, the member gets an email, and nothing of the community changes', function () {
+    Event::fake([CommunityMembersChanged::class]);
+    $before = ownersAndRoles();
+
+    $question = ownerQuestion('asks', $this->c['owner'])->assertCreated()->json('data');
+    expect($question)->toHaveKeys(['owner.name', 'member.cuid'])->and(['offer' => $question['cuid']])->toBe(questionOf($this->community))->and($question['owner']['name'])->toBe('Mara Keller')->and($question['member']['cuid'])->toBe($this->c['member']->cuid)
+        ->and($question['accept_member_role'])->toBeFalse()->and($question['ends_at'])->toBe(QUESTION_END)
+        // Facts about the account of the member
+        ->and($question)->not->toHaveKeys(['refusal'])->and($question)->not->toHaveKeys(['owned_max'])
+        ->and((string) json_encode($question))->not->toContain($this->c['member']->email);
+
+    ownerQuestion('reads', $this->c['owner'])->assertOk()->assertExactJson(['type' => 'success', ...ownerQuestion('reads', $this->c['owner'])->json(), 'data' => $question]);
+    ownerQuestion('reads', $this->c['member'])->assertOk()->assertJsonPath('data', [...$question, 'refusal' => null, 'owned_max' => 10]);
+    expect(ownersAndRoles())->toBe($before);
+    Event::assertNotDispatched(CommunityMembersChanged::class);
+    Mail::assertQueued(OwnershipAsked::class, fn (OwnershipAsked $mail): bool => $mail->reader->is($this->c['member']) && $mail->owner->is($this->c['owner']));
+    Mail::assertQueuedCount(1);
+    // The log of the emails has it
+    expect(DB::table('mail_deliveries')->pluck('user_id')->all())->toBe([$this->c['member']->id]);
+});
+
+test('nobody else reads the question, or answers it', function (string $who, int $read, int $answer) {
+    ownerQuestion('asks', $this->c['owner'])->assertCreated();
+    $before = ownersAndRoles();
+
+    ownerQuestion('reads', $this->c[$who])->assertStatus($read);
+    ownerQuestion('accepts', $this->c[$who])->assertStatus($answer);
+    if ($who !== 'owner') {
+        ownerQuestion('ends', $this->c[$who])->assertStatus($answer);
+    }
+    expect(ownersAndRoles())->toBe($before)->and(OwnershipOffer::query()->count())->toBe(1);
+})->with([
+    // As when there is no question
+    'an admin' => ['admin', 404, 409],
+    'a moderator' => ['moderator', 404, 409],
+    'a person who is not a member' => ['outsider', 403, 403],
+    'the owner says no yes' => ['owner', 200, 409],
+]);
+
+test('the pages show the question to the two people only', function () {
+    $home = fn (User $person): mixed => $this->actingAs(User::query()->findOrFail($person->id))->get(route('communities.show', ['communitySlug' => $this->community->slug]))->assertOk()->viewData('page')['props']['ownershipOffer'];
+    $settings = fn (User $person): mixed => $this->actingAs(User::query()->findOrFail($person->id))->get(route('communities.settings', ['communitySlug' => $this->community->slug]))->assertOk()->viewData('page')['props']['ownershipOffer'];
+    expect($home($this->c['member']))->toBeNull()->and($settings($this->c['owner']))->toBeNull();
+    ownerQuestion('asks', $this->c['owner'])->assertCreated();
+
+    expect($home($this->c['member']))->toMatchArray(['accept_member_role' => false, 'refusal' => null, 'owned_max' => 10])
+        ->and($settings($this->c['owner'])['member']['name'])->toBe('Ada Lind')
+        // The owner reads it in the settings
+        ->and($home($this->c['owner']))->toBeNull()->and($home($this->c['admin']))->toBeNull()->and($settings($this->c['admin']))->toBeNull();
+
+    // An admin who is asked answers on the page of the community, also with the settings open to them
+    ownerQuestion('ends', $this->c['owner'])->assertNoContent();
+    ownerQuestion('asks', $this->c['owner'], $this->c['admin'])->assertCreated();
+    expect($home($this->c['admin']))->toMatchArray(['refusal' => null])->and($settings($this->c['admin']))->toBeNull();
+});
+
+test('a question belongs to one community, and ends with the leave of its person from this one only', function () {
+    $asked = $this->community;
+    ownerQuestion('asks', $this->c['owner'])->assertCreated();
+    $question = questionOf($asked);
+    $this->community = Community::factory()->create(['owner_id' => $this->c['owner']->id, 'visibility' => KnowiiCommunityVisibility::Private]);
+    $this->community->users()->attach($this->c['member'], ['role' => KnowiiCommunityMemberRole::Member]);
+
+    ownerQuestion('reads', $this->c['owner'])->assertNotFound();
+    ownerQuestion('accepts', $this->c['member'], more: $question)->assertConflict();
+    ownerQuestion('asks', $this->c['owner'])->assertCreated();
+    expect(OwnershipOffer::query()->count())->toBe(2)->and(Community::query()->where('owner_id', $this->c['owner']->id)->count())->toBe(2);
+
+    app(LeavesCommunities::class)->leave($this->c['member']->fresh(), $this->community);
+    app(LeavesCommunities::class)->leave($this->c['moderator']->fresh(), $asked);
+    expect(OwnershipOffer::query()->sole()->community_id)->toBe($asked->id);
+});
+
+test('one question at a time: the owner takes it back before the next one', function () {
+    ownerQuestion('asks', $this->c['owner'])->assertCreated();
+    foreach ([$this->c['member'], $this->c['admin']] as $person) {
+        ownerQuestion('asks', $this->c['owner'], $person)->assertConflict()->assertJsonPath('message', TransferCommunityOwnership::ASKED_ALREADY);
+    }
+    expect(OwnershipOffer::query()->sole()->user_id)->toBe($this->c['member']->id);
+
+    ownerQuestion('ends', $this->c['owner'])->assertNoContent();
+    // No email about it
+    Mail::assertQueuedCount(1);
+    ownerQuestion('accepts', $this->c['member'])->assertConflict()->assertJsonPath('message', TransferCommunityOwnership::OVER);
+    ownerQuestion('ends', $this->c['owner'])->assertConflict();
+    ownerQuestion('asks', $this->c['owner'], $this->c['admin'])->assertCreated();
+});
+
+test('a no leaves everything as it is, and the owner reads it', function () {
+    ownerQuestion('asks', $this->c['owner'])->assertCreated();
+    $before = ownersAndRoles();
+    Mail::fake();
+    Event::fake([CommunityMembersChanged::class]);
+
+    ownerQuestion('ends', $this->c['member'])->assertNoContent();
+    Event::assertDispatched(CommunityMembersChanged::class, fn (CommunityMembersChanged $event): bool => $event->communityCuid === $this->community->cuid);
+    expect(ownersAndRoles())->toBe($before)->and(OwnershipOffer::query()->count())->toBe(0);
+    Mail::assertQueued(OwnershipAnswered::class, fn (OwnershipAnswered $mail): bool => $mail->reader->is($this->c['owner']) && $mail->member->is($this->c['member']) && $mail->role === null);
+    Mail::assertQueuedCount(1);
+    ownerQuestion('ends', $this->c['member'])->assertConflict();
+    ownerQuestion('reads', $this->c['owner'])->assertNotFound();
+});
+
+test('the open pages hear each end of a question', function (string $who) {
+    ownerQuestion('asks', $this->c['owner'])->assertCreated();
+    Event::fake([CommunityMembersChanged::class]);
+    ownerQuestion('ends', $this->c[$who])->assertNoContent();
+    Event::assertDispatchedTimes(CommunityMembersChanged::class, 1);
+})->with(['member', 'owner']);
+
+test('the question ends after 7 days, at the minute that the texts say, and a new one takes its place', function () {
+    ownerQuestion('asks', $this->c['owner'])->assertCreated();
+    $before = ownersAndRoles();
+
+    $this->travelTo('2027-01-06 14:05:59');
+    ownerQuestion('reads', $this->c['member'])->assertOk();
+    $this->travelTo('2027-01-06 14:06:00');
+    foreach ([$this->c['member'], $this->c['owner']] as $person) {
+        ownerQuestion('reads', $person)->assertNotFound();
+        ownerQuestion('ends', $person)->assertConflict();
+    }
+    ownerQuestion('accepts', $this->c['member'])->assertConflict();
+    expect(ownersAndRoles())->toBe($before);
+
+    // Before the daily deletion too
+    expect(OwnershipOffer::query()->count())->toBe(1);
+    ownerQuestion('asks', $this->c['owner'], $this->c['admin'])->assertCreated();
+    expect(OwnershipOffer::query()->sole()->user_id)->toBe($this->c['admin']->id);
+});
+
+test('the daily deletion takes a question that ended, and no open one', function () {
+    transferAsked($this->c['owner'], $this->community, $this->c['member']);
+    $prune = app(PrunesExpiredData::class);
+    expect($prune->prune()['ownership_offers'])->toBe(0);
+    $this->travelTo('2027-01-06 14:06:01');
+    expect($prune->prune(true)['ownership_offers'])->toBe(1)->and(OwnershipOffer::query()->count())->toBe(1)
+        ->and($prune->prune()['ownership_offers'])->toBe(1)->and(OwnershipOffer::query()->count())->toBe(0);
+});
+
+test('the question ends with the membership, and does not come back with it', function (string $how) {
+    transferAsked($this->c['owner'], $this->community, $this->c['member']);
+    $other = communityWithMembers();
+    transferAsked($other['owner'], $other['community'], $other['member']);
+    match ($how) {
+        'leaves' => app(LeavesCommunities::class)->leave($this->c['member'], $this->community),
+        'removed' => app(RemovesCommunityMembers::class)->remove($this->c['admin'], $this->community, $this->c['member']->cuid, []),
+    };
+    $this->community->users()->attach($this->c['member'], ['role' => KnowiiCommunityMemberRole::Member]);
+
+    ownerQuestion('accepts', $this->c['member'])->assertConflict();
+    ownerQuestion('reads', $this->c['member'])->assertNotFound();
+    // The question of another community stays
+    expect(OwnershipOffer::query()->sole()->community_id)->toBe($other['community']->id);
+    ownerQuestion('asks', $this->c['owner'])->assertCreated();
+})->with(['leaves', 'removed']);
+
+test('the question ends with each of the two accounts', function (string $who) {
+    transferAsked($this->c['owner'], $this->community, $this->c['member']);
+    app(DeletesUsers::class)->delete($this->c[$who]->fresh());
+
+    expect(OwnershipOffer::query()->count())->toBe(0)->and(Community::query()->whereKey($this->community->id)->exists())->toBe($who === 'member');
+})->with(['member', 'owner']);
+
+test('the question of an owner of before is over', function () {
+    transferAsked($this->c['owner'], $this->community, $this->c['member']);
+    DB::table('communities')->where('id', $this->community->id)->update(['owner_id' => $this->c['outsider']->id]);
+
+    ownerQuestion('reads', $this->c['member'])->assertNotFound();
+    ownerQuestion('accepts', $this->c['member'])->assertConflict();
+    ownerQuestion('asks', $this->c['outsider'], $this->c['admin'])->assertCreated();
+});
+
+test('with the yes, the new owner accepts the agreement of the instance of now', function (?string $text, ?string $version) {
+    $this->community->forceFill(['dpa_accepted_at' => now()->subYear(), 'dpa_version' => '2025-01-01'])->save();
+    $this->useLegalFolder($text === null ? [] : ['dpa.md' => $text]);
+    transferAsked($this->c['owner'], $this->community, $this->c['member'])();
+
+    $community = $this->community->fresh();
+    expect($community->dpa_version?->toDateString())->toBe($version)->and($community->dpa_accepted_at?->toDateString())->toBe($text === null ? null : '2026-12-30');
+})->with([
+    'with an agreement' => ["---\ntitle: Agreement\nupdated: 2026-11-04\n---\n\n# Agreement\n", '2026-11-04'],
+    'without one' => [null, null],
+]);
+
+test('the card says before the press why the member cannot say yes, and the yes says the same', function (string $what, string $words) {
+    transferAsked($this->c['owner'], $this->community, $this->c['member']);
+    if ($what === 'the limit') {
+        config()->set('communities.max_owned', 1);
+        $own = Community::factory()->create(['owner_id' => $this->c['member']->id, 'visibility' => KnowiiCommunityVisibility::Private]);
+    } else {
+        // The team got full after the question
+        plansConfigured();
+        config()->set('plans.plans.0.limits.team', 2);
+        DB::table('communities')->update(['plan_key' => 'acorn']);
+    }
+    $before = ownersAndRoles();
+
+    ownerQuestion('reads', $this->c['member'])->assertOk()->assertJsonPath('data.refusal', $words);
+    ownerQuestion('accepts', $this->c['member'])->assertUnprocessable()->assertJsonPath('category', 'business')->assertJsonPath('message', $words);
+    expect(ownersAndRoles())->toBe($before);
+
+    // The question stays open, so it works when the reason is gone
+    $what === 'the limit' ? $own->delete() : config()->set('plans.plans.0.limits.team', 3);
+    ownerQuestion('reads', $this->c['member'])->assertJsonPath('data.refusal', null);
+    ownerQuestion('accepts', $this->c['member'])->assertOk();
+    expect($this->community->fresh()->owner_id)->toBe($this->c['member']->id);
+})->with([
+    'the limit' => ['the limit', 'You own 1 community, which is the most that one account can own here. You can say yes when you own fewer.'],
+    'the team' => ['the team', "The team has no free place for \u{2068}Mara Keller\u{2069} at the moment. Ask them to take the question back and to ask you again."],
+]);
+
+test('an admin who is asked leaves their place in a full team to the owner before', function () {
+    plansConfigured();
+    config()->set('plans.plans.0.limits.team', 2);
+    DB::table('communities')->update(['plan_key' => 'acorn']);
+    // The admin and the moderator have both places
+    ownerQuestion('asks', $this->c['owner'])->assertBadRequest()->assertJsonStructure(['errors' => ['accept_member_role']]);
+    ownerQuestion('asks', $this->c['owner'], $this->c['admin'])->assertCreated();
+
+    ownerQuestion('reads', $this->c['admin'])->assertOk()->assertJsonPath('data.refusal', null);
+    ownerQuestion('accepts', $this->c['admin'])->assertOk();
+    expect($this->community->getMemberById($this->c['owner']->id)?->role)->toBe(KnowiiCommunityMemberRole::Admin);
+});
+
+test('an account without a limit reads no number', function () {
+    config()->set('communities.max_owned', 0);
+    ownerQuestion('asks', $this->c['owner'])->assertCreated();
+    ownerQuestion('reads', $this->c['member'])->assertJsonPath('data.owned_max', null);
+    // The limit is not for a person who runs the instance
+    config()->set('communities.max_owned', 4);
+    ownerQuestion('reads', $this->c['member'])->assertJsonPath('data.owned_max', 4);
+    config()->set('communities.reserved_names_owners', [mb_strtolower($this->c['member']->email)]);
+    ownerQuestion('reads', $this->c['member'])->assertJsonPath('data.owned_max', null);
+});
+
+test('of two reasons, the person reads first the one that is about them', function () {
+    transferAsked($this->c['owner'], $this->community, $this->c['member']);
+    config()->set('communities.max_owned', 1);
+    Community::factory()->create(['owner_id' => $this->c['member']->id, 'visibility' => KnowiiCommunityVisibility::Private]);
+    plansConfigured();
+    config()->set('plans.plans.0.limits.team', 2);
+    DB::table('communities')->update(['plan_key' => 'acorn']);
+    expect(ownerQuestion('reads', $this->c['member'])->assertOk()->json('data.refusal'))->toStartWith('You own 1 community,');
+});
+
+test('a token reads the question with communities:read, and ends it with communities:write', function () {
+    ownerQuestion('asks', $this->c['owner'])->assertCreated();
+    $path = ApiRoutes::path(ApiRoutes::COMMUNITY_OWNERSHIP_OFFER, [ApiRoutes::PARAM_COMMUNITY => $this->community->cuid]);
+    newBrowser();
+    Sanctum::actingAs($this->c['member'], ['communities:read']);
+    $this->getJson($path)->assertOk();
+    $this->deleteJson($path, questionOf($this->community))->assertForbidden();
+    Sanctum::actingAs($this->c['member'], ['communities:write']);
+    $this->getJson($path)->assertForbidden();
+    $this->deleteJson($path, questionOf($this->community))->assertNoContent();
+});
+
+test('an account asks five times a day, and a refused question does not count and uses no recovery code', function () {
+    $this->c['owner']->forceFill(['two_factor_secret' => encrypt('JBSWY3DPEHPK3PXP'), 'two_factor_recovery_codes' => encrypt(json_encode(['one', 'two', 'three', 'four', 'five', 'six'])), 'two_factor_confirmed_at' => now()])->save();
+    foreach (['one', 'two', 'three', 'four', 'five'] as $code) {
+        ownerQuestion('asks', $this->c['owner'], $this->c['owner'], ['code' => $code])->assertUnprocessable();
+        ownerQuestion('asks', $this->c['owner'], more: ['code' => $code])->assertCreated();
+        ownerQuestion('asks', $this->c['owner'], more: ['code' => 'six'])->assertConflict();
+        ownerQuestion('ends', $this->c['owner'])->assertNoContent();
+        $this->travel(2)->minutes();
+    }
+    // Also in another community of the same account
+    $other = Community::factory()->create(['owner_id' => $this->c['owner']->id, 'visibility' => KnowiiCommunityVisibility::Private]);
+    $other->users()->attach($this->c['member'], ['role' => KnowiiCommunityMemberRole::Member]);
+    [$first, $this->community] = [$this->community, $other];
+    ownerQuestion('asks', $this->c['owner'], more: ['code' => 'six'])->assertUnprocessable()->assertJsonPath('message', 'You asked 5 times today. You can ask again tomorrow.')
+        // Not a refusal of the member
+        ->assertJsonPath('errors.questions.0', 'You asked 5 times today. You can ask again tomorrow.');
+    expect($this->c['owner']->fresh()->recoveryCodes())->toContain('six')->not->toContain('five');
+
+    // The next owner has their own number
+    $this->community = $first;
+    DB::table('communities')->where('id', $first->id)->update(['owner_id' => $this->c['outsider']->id]);
+    ownerQuestion('asks', $this->c['outsider'])->assertCreated();
+    expect(Constants::OWNERSHIP_QUESTIONS_PER_DAY)->toBe(5);
+});
+
+test('after five questions, the next one can come 24 hours after the first one', function () {
+    foreach (range(1, 5) as $question) {
+        ownerQuestion('asks', $this->c['owner'])->assertCreated();
+        ownerQuestion('ends', $this->c['owner'])->assertNoContent();
+    }
+    $this->travel(23)->hours();
+    ownerQuestion('asks', $this->c['owner'])->assertUnprocessable();
+    $this->travel(61)->minutes();
+    ownerQuestion('asks', $this->c['owner'])->assertCreated();
+});
+
+test('the question needs the password of the account, and a code that can be one', function () {
+    ownerQuestion('asks', $this->c['owner'], more: ['code' => str_repeat('1', 65)])->assertBadRequest()->assertJsonStructure(['errors' => ['code']]);
+    // An account of a sign-in provider sets a password first
+    DB::table('users')->where('id', $this->c['owner']->id)->update(['password' => null]);
+    ownerQuestion('asks', $this->c['owner'])->assertBadRequest()->assertJsonStructure(['errors' => ['password']]);
+    expect(OwnershipOffer::query()->count())->toBe(0);
+});
+
+test('a personal community has no question', function () {
+    $this->community->forceFill(['visibility' => KnowiiCommunityVisibility::Personal])->save();
+    foreach (['asks', 'accepts', 'ends'] as $act) {
+        ownerQuestion($act, $this->c['owner'])->assertForbidden();
+    }
+});
+
+test('an answer is for the question that the person read, and never for a newer one', function (string $act, string $who) {
+    $read = ownerQuestion('asks', $this->c['owner'])->assertCreated()->json('data.cuid');
+    ownerQuestion('ends', $this->c['owner'])->assertNoContent();
+    ownerQuestion('asks', $this->c['owner'], more: ['accept_member_role' => true])->assertCreated()->assertJsonPath('data.accept_member_role', true);
+    $before = ownersAndRoles();
+
+    ownerQuestion($act, $this->c[$who], more: ['offer' => $read])->assertConflict()->assertJsonPath('message', TransferCommunityOwnership::OVER);
+    foreach ([null, '', ['x'], 7] as $noText) {
+        ownerQuestion($act, $this->c[$who], more: ['offer' => $noText])->assertBadRequest()->assertJsonStructure(['errors' => ['offer']]);
+    }
+    expect(ownersAndRoles())->toBe($before)->and(OwnershipOffer::query()->count())->toBe(1);
+})->with([['accepts', 'member'], ['ends', 'member'], ['ends', 'owner']]);
+
+test('the yes reads the plan and the account of now, and not the ones of the page', function () {
+    plansConfigured();
+    config()->set('plans.plans.0.limits.team', 2);
+    DB::table('communities')->update(['plan_key' => 'oak']);
+    transferAsked($this->c['owner'], $this->community, $this->c['member']);
+    [$person, $community, $question] = [User::query()->findOrFail($this->c['member']->id), $this->community->fresh(), questionOf($this->community)];
+    $yes = fn () => app(TransfersCommunityOwnership::class)->accept($person, $community, $question);
+
+    DB::table('communities')->update(['plan_key' => 'acorn']);
+    expect($yes)->toThrow(BusinessException::class, 'The team has no free place for');
+    DB::table('communities')->update(['plan_key' => 'oak']);
+    DB::table('users')->where('id', $person->id)->update(['email_verified_at' => null]);
+    expect($yes)->toThrow(BusinessException::class, 'Confirm your email address first.')->and(OwnershipOffer::query()->count())->toBe(1);
+
+    // After the yes, the account of the request is the one of an owner
+    DB::table('users')->where('id', $person->id)->update(['email_verified_at' => now()]);
+    $person->load(['communities', 'ownedCommunities', 'accessGroups']);
+    $yes();
+    expect($person->ownedCommunities()->count())->toBe(1)->and($person->ownsCommunity($community))->toBeTrue()
+        ->and(array_keys($person->getRelations()))->not->toContain('communities')->not->toContain('ownedCommunities')->not->toContain('accessGroups');
+});
+
+test('an owner before who becomes an admin gets no group of the new members', function () {
+    $group = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Everybody', 'for_new_members' => true]);
+    givesCommunity($this->c['owner'], $this->community, $this->c['member']);
+    expect($this->community->getMemberById($this->c['owner']->id)?->role)->toBe(KnowiiCommunityMemberRole::Admin)->and($group->members()->count())->toBe(0);
+});
+
+test('what goes with a role changes for the owner before, and not for the person who says yes', function () {
+    plansConfigured();
+    config()->set('plans.plans.0.limits.team', 2);
+    DB::table('communities')->update(['plan_key' => 'acorn']);
+    $group = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Everybody', 'for_new_members' => true]);
+    $yes = transferAsked($this->c['owner'], $this->community, $this->c['member'], ['accept_member_role' => true]);
+    Queue::fake([EndLiveConnections::class]);
+    Mail::fake();
+    // The browser of the member sends the yes: the account of the request is not the owner before
+    Auth::setUser(User::query()->findOrFail($this->c['member']->id));
+    $yes();
+
+    expect($group->members()->pluck('users.id')->all())->toBe([$this->c['owner']->id])
+        ->and($this->community->getMemberById($this->c['owner']->id)?->role)->toBe(KnowiiCommunityMemberRole::Member);
+    Queue::assertPushed(EndLiveConnections::class, 1);
+    Queue::assertPushed(EndLiveConnections::class, fn (EndLiveConnections $job): bool => $job->userCuids === [$this->c['owner']->cuid]);
+    Mail::assertQueued(OwnershipAnswered::class, fn (OwnershipAnswered $mail): bool => $mail->reader->is($this->c['owner']) && $mail->role === KnowiiCommunityMemberRole::Member);
+    Mail::assertQueued(CommunityOwnershipTransferred::class, fn (CommunityOwnershipTransferred $mail): bool => $mail->hasTo($this->c['member']->email) && $mail->formerOwner->is($this->c['owner']) && $mail->formerOwnerRole === KnowiiCommunityMemberRole::Member);
+});
+
+test('the email of the question says who asks, what it means and until when, and does not go when the question is over', function () {
+    transferAsked($this->c['owner'], $this->community, $this->c['member']);
+    $mail = new OwnershipAsked($this->c['member']->fresh(), OwnershipOffer::query()->sole());
+    $mail->assertHasSubject('Mara Keller asks you to become the owner of Writers Club');
+    $mail->assertSeeInOrderInText([
+        'Mara Keller asks you to become the owner of Writers Club.',
+        'As the owner, you run the community and choose who helps you. You are responsible for the community and for the data of its members.',
+        'Nothing changes before you say yes. You can answer until 6 January 2027, 14:06.',
+        'You got this email because Mara Keller asked you. You cannot turn it off.',
+    ]);
+    $mail->assertSeeInHtml(route('communities.show', ['communitySlug' => $this->community->slug]).'#ownership');
+    // The end is in the time zone of the reader
+    $this->c['member']->forceFill(['time_zone' => 'Asia/Tokyo'])->save();
+    (new OwnershipAsked($this->c['member']->fresh(), OwnershipOffer::query()->sole()))->assertSeeInText('You can answer until 6 January 2027, 23:06.');
+    // A reader of the same year sees the year too
+    $this->travelTo('2027-01-03 14:05:27');
+    (new OwnershipAsked($this->c['member']->fresh(), OwnershipOffer::query()->sole()))->assertSeeInText('You can answer until 6 January 2027, 23:06.');
+    $this->travelTo(QUESTION_NOW);
+    expect($mail->refusal($this->c['member']->fresh()))->toBeNull();
+    // An address that gets no email gets none of these
+    $this->c['member']->forceFill(['email_verified_at' => null])->save();
+    expect($mail->refusal($this->c['member']->fresh()))->toBe(NotificationMailGate::ADDRESS_NOT_VERIFIED);
+    $this->c['member']->forceFill(['email_verified_at' => now()])->save();
+
+    app(TransfersCommunityOwnership::class)->end($this->c['owner'], $this->community, questionOf($this->community));
+    expect($mail->refusal($this->c['member']->fresh()))->toBe(OwnershipAsked::OVER);
+    // A new question of the same owner has its own email
+    transferAsked($this->c['owner'], $this->community, $this->c['member']);
+    expect($mail->refusal($this->c['member']->fresh()))->toBe(OwnershipAsked::OVER);
+});
+
+test('the email of the answer says what the owner before is now', function (?KnowiiCommunityMemberRole $role, string $subject, string $words, string $address, string $button) {
+    $mail = new OwnershipAnswered($this->c['owner']->fresh(), $this->community, $this->c['member']->fresh(), $role);
+    $mail->assertHasSubject($subject);
+    $mail->assertSeeInOrderInText([$subject.'.', $words, 'You got this email because you asked Ada Lind. You cannot turn it off.']);
+    $mail->assertSeeInHtml('href="'.route($address, ['communitySlug' => $this->community->slug]).'"', false);
+    $mail->assertSeeInText($button);
+    $role === null || $mail->assertDontSeeInText('Open the settings of the community');
+})->with([
+    'no' => [null, 'Ada Lind does not want to become the owner of Writers Club', 'You are still the owner, and nothing changed. You can ask another member in the settings of the community.', 'communities.settings', 'Open the settings of the community'],
+    'yes, and an admin' => [KnowiiCommunityMemberRole::Admin, 'Ada Lind is the owner of Writers Club now', 'You are an admin of the community now.', 'communities.show', 'Open the community'],
+    'yes, and a member' => [KnowiiCommunityMemberRole::Member, 'Ada Lind is the owner of Writers Club now', 'You are a member of the community now, because the team had no free place.', 'communities.show', 'Open the community'],
+]);
+
+test('the email of the answer does not go when it is not true any more', function (?KnowiiCommunityMemberRole $role) {
+    $gives = fn () => givesCommunity($this->c['owner'], $this->community, $this->c['admin']);
+    if ($role !== null) {
+        $gives();
+    }
+    $refusal = fn (): ?string => (new OwnershipAnswered($this->c['owner']->fresh(), $this->community->fresh(), $this->c['admin'], $role))->refusal($this->c['owner']->fresh());
+    expect($refusal())->toBeNull();
+    $this->c['owner']->forceFill(['email_verified_at' => null])->save();
+    expect($refusal())->toBe(NotificationMailGate::ADDRESS_NOT_VERIFIED);
+    $this->c['owner']->forceFill(['email_verified_at' => now()])->save();
+    // The person who asked is something else before the send
+    $role === null ? $gives() : $this->community->users()->detach($this->c['owner']);
+    expect($refusal())->toBe(OwnershipAnswered::OUTDATED);
+})->with(['no' => [null], 'yes' => [KnowiiCommunityMemberRole::Admin]]);
+
+test('the email that says "you are an admin" does not go to a person who is a member by now', function () {
+    givesCommunity($this->c['owner'], $this->community, $this->c['admin']);
+    $mail = new OwnershipAnswered($this->c['owner']->fresh(), $this->community->fresh(), $this->c['admin'], KnowiiCommunityMemberRole::Admin);
+    expect($mail->refusal($this->c['owner']->fresh()))->toBeNull();
+    $this->community->users()->updateExistingPivot($this->c['owner']->id, ['role' => KnowiiCommunityMemberRole::Member]);
+    expect((new OwnershipAnswered($this->c['owner']->fresh(), $this->community->fresh(), $this->c['admin'], KnowiiCommunityMemberRole::Admin))->refusal($this->c['owner']->fresh()))->toBe(OwnershipAnswered::OUTDATED);
+});
+
+test('the delivery of an email about a question that is gone says so', function () {
+    transferAsked($this->c['owner'], $this->community, $this->c['member']);
+    $mail = unserialize(serialize(new OwnershipAsked($this->c['member']->fresh(), OwnershipOffer::query()->sole())));
+    app(TransfersCommunityOwnership::class)->end($this->c['member'], $this->community, questionOf($this->community));
+    // The job is still there: it holds no model of the question
+    expect($mail->refusal($this->c['member']->fresh()))->toBe(OwnershipAsked::OVER)
+        ->and(unserialize(serialize($mail))->question)->toBe($mail->question);
+});
+
+test('the table holds one question for a community, and a question goes with each of the two accounts', function (string $who) {
+    $row = static fn (Community $community, User $owner, User $member): OwnershipOffer => OwnershipOffer::query()->create(
+        ['community_id' => $community->id, 'owner_id' => $owner->id, 'user_id' => $member->id, 'accept_member_role' => false, 'created_at' => now(), 'ends_at' => now()->addDays(7)]
+    );
+    $question = $row($this->community, $this->c['admin'], $this->c['member']);
+    expect(fn () => DB::transaction(fn () => $row($this->community, $this->c['owner'], $this->c['member'])))->toThrow(UniqueConstraintViolationException::class);
+    // A page gets the cuid and never a number of a row
+    expect(array_keys($question->toArray()))->toContain('cuid')->not->toContain('id')->not->toContain('community_id')->not->toContain('owner_id')->not->toContain('user_id');
+
+    DB::table('users')->where('id', $this->c[$who]->id)->delete();
+    expect(OwnershipOffer::query()->count())->toBe(0)->and($this->community->fresh())->not->toBeNull();
+})->with(['who asked' => 'admin', 'who was asked' => 'member']);
+
+test('the exports of the two people and of the community have the open question', function () {
+    Storage::fake('local');
+    transferAsked($this->c['owner'], $this->community, $this->c['member'], ['accept_member_role' => true]);
+    $read = static function (string $command, array $arguments, string $file): array {
+        expect(Artisan::call($command, $arguments))->toBe(0);
+        $zip = new ZipArchive;
+        expect($zip->open(trim(Artisan::output())))->toBeTrue();
+
+        return ['readme' => (string) $zip->getFromName('README.txt'), ...(array) json_decode((string) $zip->getFromName($file), true)];
+    };
+    $question = ['asked_by' => $this->c['owner']->username, 'member' => $this->c['member']->username, 'accept_member_role' => true,
+        'created_at' => '2026-12-30T14:05:27+00:00', 'ends_at' => '2027-01-06T14:06:00+00:00'];
+
+    foreach (['owner', 'member'] as $who) {
+        ['ownership_offers' => $offers, 'readme' => $readme] = $read('users:export', ['email' => $this->c[$who]->email], 'memberships.json');
+        expect($readme)->toContain('the open questions about a new owner of a community that you asked or that you were asked (`ownership_offers`)')
+            ->and($offers)->toHaveCount(1)->and($offers[0])->toMatchArray(['community' => $this->community->cuid, ...$question]);
+    }
+    expect($read('users:export', ['email' => $this->c['admin']->email], 'memberships.json')['ownership_offers'])->toBe([])
+        ->and($read('communities:export', ['slug' => $this->community->slug], 'community.json')['community']['ownership_offer'])->toMatchArray($question);
+    expect($read('communities:export', ['slug' => $this->community->slug], 'community.json')['readme'])->toContain('the open question to a member about a new owner (`ownership_offer`)');
+    // A question that ended waits for the daily deletion
+    $this->travel(8)->days();
+    expect($read('users:export', ['email' => $this->c['member']->email], 'memberships.json')['ownership_offers'])->toBe([]);
+    expect($read('communities:export', ['slug' => $this->community->slug], 'community.json')['community']['ownership_offer'])->toBeNull();
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Two changes at the same moment
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * A community on real connections, with an open question to its member. The acts by name, each with its answer
+ *
+ * @param  Closure(array<string, mixed>, Closure(string): (Closure(): string)): void  $test
+ */
+function questionRace(Closure $test): void
+{
+    withoutTestTransaction(function () use ($test): void {
+        $c = communityWithMembers();
+        $yes = transferAsked($c['owner'], $c['community'], $c['member']);
+        $question = questionOf($c['community']);
+        $fresh = static fn (string $who): User => User::query()->findOrFail($c[$who]->id);
+        $community = static fn (): Community => Community::query()->findOrFail($c['community']->id);
+        $test($c, static fn (string $act): Closure => static function () use ($act, $c, $yes, $question, $fresh, $community): string {
+            try {
+                match ($act) {
+                    'yes' => $yes(),
+                    'no' => app(TransfersCommunityOwnership::class)->end($fresh('member'), $community(), $question),
+                    'takes back' => app(TransfersCommunityOwnership::class)->end($fresh('owner'), $community(), $question),
+                    'asks' => app(TransfersCommunityOwnership::class)->ask($fresh('owner'), $community(), ['member' => $c['member']->cuid, 'password' => 'password']),
+                    'asks the admin' => app(TransfersCommunityOwnership::class)->ask($fresh('owner'), $community(), ['member' => $c['admin']->cuid, 'password' => 'password']),
+                    'leaves' => app(LeavesCommunities::class)->leave($fresh('member'), $community()),
+                    'removed' => app(RemovesCommunityMembers::class)->remove($fresh('admin'), $community(), $c['member']->cuid, []),
+                };
+            } catch (BusinessException $e) {
+                return $e->getMessage();
+            }
+
+            return 'done';
+        });
+    });
+}
+
+test('of two answers at the same moment, the second one finds the question over', function (string $first, string $second) {
+    questionRace(function (array $c, Closure $act) use ($first, $second): void {
+        expect(changesAtTheSameMoment($act($first), $act($second), QUESTION_LOCK))->toBe(TransferCommunityOwnership::OVER)
+            ->and($c['community']->fresh()->owner_id)->toBe($first === 'yes' ? $c['member']->id : $c['owner']->id)
+            ->and($c['community']->users()->count())->toBe(in_array($first, ['leaves', 'removed'], true) ? 2 : 3)->and(OwnershipOffer::query()->count())->toBe(0);
+    });
+})->with([['yes', 'takes back'], ['takes back', 'yes'], ['no', 'yes'], ['yes', 'yes'], ['no', 'takes back'], ['leaves', 'yes'], ['removed', 'yes']]);
+
+test('a second question that waits for the first one is refused, and one that waits for a yes has no right any more', function () {
+    questionRace(function (array $c, Closure $act): void {
+        app(TransfersCommunityOwnership::class)->end($c['owner'], $c['community'], questionOf($c['community']));
+        $first = fn () => transferAsked($c['owner'], $c['community'], $c['member']);
+        expect(changesAtTheSameMoment($first, $act('asks the admin'), QUESTION_LOCK))->toBe(TransferCommunityOwnership::ASKED_ALREADY)
+            ->and(OwnershipOffer::query()->sole()->user_id)->toBe($c['member']->id)
+            // The two that were asked, and not the refused one
+            ->and(RateLimiter::attempts('ownership-questions:'.$c['owner']->id))->toBe(2);
+    });
+    questionRace(function (array $c, Closure $act): void {
+        // The question was over for the first look of the second one
+        DB::table('ownership_offers')->update(['ends_at' => now()->subMinute()]);
+        $again = static function () use ($act): void {
+            DB::table('ownership_offers')->update(['ends_at' => now()->addDay()]);
+            expect($act('yes')())->toBe('done');
+        };
+        expect(changesAtTheSameMoment($again, $act('asks the admin'), QUESTION_LOCK))->toBe(TransferCommunityOwnership::OTHER_OWNER)
+            ->and($c['community']->fresh()->owner_id)->toBe($c['member']->id)->and(OwnershipOffer::query()->count())->toBe(0);
+    });
+});
+
+test('a member who leaves while the owner asks takes the question with them', function () {
+    questionRace(function (array $c, Closure $act): void {
+        app(TransfersCommunityOwnership::class)->end($c['owner'], $c['community'], questionOf($c['community']));
+        $asks = fn () => transferAsked($c['owner'], $c['community'], $c['member']);
+        expect(changesAtTheSameMoment($asks, $act('leaves'), QUESTION_LOCK))->toBe('done')->and(OwnershipOffer::query()->count())->toBe(0);
+    });
+});
+
+test('a question that waits for the leave of its person is refused, sends nothing and does not count', function () {
+    questionRace(function (array $c, Closure $act): void {
+        app(TransfersCommunityOwnership::class)->end($c['owner'], $c['community'], questionOf($c['community']));
+        expect(changesAtTheSameMoment($act('leaves'), $act('asks'), QUESTION_LOCK))->toBe(TransferCommunityOwnership::NOT_A_MEMBER)
+            ->and(OwnershipOffer::query()->count())->toBe(0)
+            ->and(RateLimiter::attempts('ownership-questions:'.$c['owner']->id))->toBe(1);
+        Mail::assertQueued(OwnershipAsked::class, 1);
+    });
+});
+
+test('a question and its end run again after a deadlock, once each', function (string $act, string $statement, int $questions) {
+    questionRace(function (array $c, Closure $acts) use ($act, $statement, $questions): void {
+        if ($act === 'asks') {
+            app(TransfersCommunityOwnership::class)->end($c['owner'], $c['community'], questionOf($c['community']));
+        }
+        Mail::fake();
+        $ended = deadlockOnce($statement);
+        expect($acts($act)())->toBe('done')->and($ended)->toHaveCount(1)->and(OwnershipOffer::query()->count())->toBe($questions);
+        Mail::assertQueuedCount(1);
+    });
+})->with([['asks', 'insert into "ownership_offers"', 1], ['no', 'delete from "ownership_offers"', 0]]);
+
+test('two yes of one person for the last community that they can own: one is refused', function () {
+    questionRace(function (array $c, Closure $act): void {
+        config()->set('communities.max_owned', 1);
+        $other = communityWithMembers();
+        $other['community']->users()->attach($c['member'], ['role' => KnowiiCommunityMemberRole::Member]);
+        $second = transferAsked($other['owner'], $other['community'], $c['member']);
+
+        expect(changesAtTheSameMoment($second, $act('yes'), '/from "users" .* for update$/'))->toStartWith('You own 1 community,')
+            ->and(Community::query()->where('owner_id', $c['member']->id)->pluck('id')->all())->toBe([$other['community']->id])
+            ->and(OwnershipOffer::query()->sole()->community_id)->toBe($c['community']->id);
+    });
+});

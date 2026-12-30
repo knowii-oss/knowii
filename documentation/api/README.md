@@ -24,7 +24,7 @@ A personal API token (created on the page "API tokens" of "Account settings") ha
 | `user:write`        | Change the avatar, the online status, the choice to be in the member lists and the time zone; send the link of a change of the email address again, or cancel the change |
 | `account:delete`    | Delete your own account for good, with your password (and your two-factor code), `DELETE /v1/user`. Never in the default set of a new token |
 | `communities:read`  | Read communities, space groups, spaces, members and invitations, and your own access groups with the reasons for each. For the owner and the admins, also the storage and the plan of the community |
-| `communities:write` | Create and change communities; create, change and delete spaces, members, invitations; join an open community, leave a community, let a removed member join again, change who can join, choose the access groups of every new member (with `groups:write`) and the landing space, let search engines index the public spaces, transfer its ownership. It does not delete a community |
+| `communities:write` | Create and change communities; create, change and delete spaces, members, invitations; join an open community, leave a community, let a removed member join again, change who can join, choose the access groups of every new member (with `groups:write`) and the landing space, let search engines index the public spaces, ask a member to become its owner, or answer this question. It does not delete a community |
 | `communities:delete` | Delete a community that you own for good, with its name in the body, `DELETE /v1/communities/{community}`. Never in the default set of a new token |
 | `posts:read`        | Read posts, comments and reactions, preview Markdown                  |
 | `posts:write`       | Write posts and comments, pin, react, upload images                   |
@@ -366,7 +366,7 @@ The team is the admins and the moderators, without the owner. These routes ask f
 - `PATCH .../members/{member}`, when a member becomes an admin or a moderator. An admin who becomes a moderator, or the other way round, never asks;
 - `POST .../invitations` with the role `admin` or `moderator`, also for an address that has an invitation. An invitation that waits takes no place.
 
-A transfer (`POST .../ownership`) is never refused for the team. The owner before becomes an admin: always when the new owner was an admin or a moderator, who leaves a place, and else when the team has a free place. Without one, they become a member, and the request needs `accept_member_role: true`. Without this field the answer is 400, with the words in `errors.accept_member_role`, and nothing changes.
+The owner asks a member to become the owner (`POST .../ownership-offer`), and the member says yes (`POST .../ownership-offer/acceptance`). The owner before then becomes an admin: always when the new owner was an admin or a moderator, who leaves a place, and else when the team has a free place at that moment. Without one, they become a member, and only when the question had `accept_member_role: true`. Without this field and without a place, the question gets a 400, with the words in `errors.accept_member_role`, and the yes gets a 422. Nothing changes then, and an open question stays open.
 
 A person who accepts an invitation with a role when the team is full joins as a member. In a file of invitations, the first rows with a role take the free places. The others are refused with `team_full` at the upload, and again at the confirm. Nobody loses a role when a number gets smaller.
 

@@ -20,6 +20,8 @@ use App\Mail\ModerationMail;
 use App\Mail\NeedsYou;
 use App\Mail\NewReports;
 use App\Mail\NotificationMail;
+use App\Mail\OwnershipAnswered;
+use App\Mail\OwnershipAsked;
 use App\Mail\PlanNotice;
 use App\Mail\ProofLink;
 use App\Mail\ReportHandled;
@@ -65,6 +67,8 @@ final class MailKinds
         CommunityInvitation::class => KnowiiMailKind::Invitation,
         // About the account, not asked for
         CommunityOwnershipTransferred::class => KnowiiMailKind::Account,
+        OwnershipAsked::class => KnowiiMailKind::Account,
+        OwnershipAnswered::class => KnowiiMailKind::Account,
         EmailAddressChanged::class => KnowiiMailKind::Account,
         SecondFactorLocked::class => KnowiiMailKind::Account,
         // About a decision on a report: account mail with the hold of the notification mail (#1480, ADR 0081). The base is

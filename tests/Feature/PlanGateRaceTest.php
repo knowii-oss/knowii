@@ -2,7 +2,6 @@
 
 use App\Actions\Communities\TransferCommunityOwnership;
 use App\Contracts\Communities\DeletesCommunities;
-use App\Contracts\Communities\TransfersCommunityOwnership;
 use App\Contracts\Communities\UpdatesCommunities;
 use App\Contracts\Communities\UpdatesCommunityJoinPolicy;
 use App\Contracts\CommunityMembers\AcceptsCommunityInvitations;
@@ -140,7 +139,7 @@ test('a publication that waits for a transfer is refused in the words of the new
     planRace('acorn', function (Community $community, User $owner, User $admin, Program $program): void {
         config()->set('plans.plans', array_map(static fn (array $plan): array => [...$plan, 'features' => []], config()->array('plans.plans')));
         $answer = changesAtTheSameMoment(
-            fn () => app(TransfersCommunityOwnership::class)->transfer($owner->fresh(), $community->fresh(), ['member' => $admin->cuid, 'password' => 'password']),
+            transferAsked($owner, $community, $admin),
             fn (): string => planRaceAnswer(fn () => app(PublishesPrograms::class)->publish($owner->fresh(), Program::query()->findOrFail($program->id))),
             '/from "communities" .* for no key update$/',
         );
@@ -152,7 +151,7 @@ test('a change of the details that waits for a transfer has the right of the new
     planRace('oak', function (Community $community, User $owner, User $admin) use ($hasPlans): void {
         $hasPlans || config()->set('plans', null);
         $answer = changesAtTheSameMoment(
-            fn () => app(TransfersCommunityOwnership::class)->transfer($owner->fresh(), $community->fresh(), ['member' => $admin->cuid, 'password' => 'password']),
+            transferAsked($owner, $community, $admin),
             function () use ($owner, $community): string {
                 try {
                     app(UpdatesCommunities::class)->update($owner->fresh(), Community::query()->findOrFail($community->id), ['name' => 'Renamed']);
@@ -292,7 +291,7 @@ test('a role, and an invitation with one, that wait for the end of a plan read t
 test('a role that waits for a transfer needs the right of now, with and without plans', function (bool $hasPlans) {
     planTeamRace($hasPlans, function (Community $community, User $owner, User $admin, User $member, Closure $role): void {
         $answer = changesAtTheSameMoment(
-            fn () => app(TransfersCommunityOwnership::class)->transfer(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id), ['member' => $admin->cuid, 'password' => 'password']),
+            transferAsked($owner, $community, $admin),
             // Only the owner makes an admin
             $role($owner, 'admin'),
             PLAN_LOCK,
@@ -313,7 +312,7 @@ test('an admin who loses the role at the same moment gives none any more, with a
 })->with(['with plans' => true, 'without plans' => false]);
 
 /**
- * The owner gives the community to the member while this change is under way. Birch has two places in the team here, and the admin has one.
+ * The member says yes to the owner while this change is under way. Birch has two places in the team here, and the admin has one.
  * The answer: what the owner is now, or the words of the refusal
  *
  * @param  Closure(Community, User, User): mixed  $change  With the community, the member who is the new owner, and the owner of before
@@ -323,9 +322,10 @@ function transferThatWaits(Closure $change, bool $agrees, string $waitsAt = PLAN
     $answer = '';
     planTeamRace(true, function (Community $community, User $owner, User $admin, User $member) use ($change, $agrees, $waitsAt, &$answer): void {
         config()->set('plans.plans.1.limits.team', 2);
-        $transfer = static function () use ($community, $owner, $member, $agrees): string {
+        $yes = transferAsked($owner, $community, $member, ['accept_member_role' => $agrees]);
+        $transfer = static function () use ($yes): string {
             try {
-                app(TransfersCommunityOwnership::class)->transfer(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id), ['member' => $member->cuid, 'password' => 'password', 'accept_member_role' => $agrees]);
+                $yes();
             } catch (BusinessException|ValidationException $e) {
                 return $e->getMessage();
             }
@@ -351,25 +351,25 @@ function lastPlaceInTheTeam(Community $community, User $owner, User $person): vo
 }
 
 test('a transfer that waits reads the team, the new owner and their communities of now', function (Closure $change, bool $agrees, string $answer, string $waitsAt = PLAN_LOCK) {
-    expect(transferThatWaits($change, $agrees, $waitsAt))->toBe($answer);
+    expect(transferThatWaits($change, $agrees, $waitsAt))->toContain($answer);
 })->with([
     // The new owner leaves this place, and the owner before takes it
     'the new owner gets the last place in the team' => [fn (Community $community, User $member, User $owner) => lastPlaceInTheTeam($community, $owner, $member), false, 'admin'],
     'somebody else gets it, and the owner agreed to nothing' => [function (Community $community, User $member, User $owner): void {
         $community->users()->attach($other = User::factory()->withUserProfile()->create(), ['role' => KnowiiCommunityMemberRole::Member]);
         lastPlaceInTheTeam($community, $owner, $other);
-    }, false, TransferCommunityOwnership::BECOMES_A_MEMBER],
+    }, false, 'has no free place for'],
     'somebody else gets it, and the owner agreed to become a member' => [function (Community $community, User $member, User $owner): void {
         $community->users()->attach($other = User::factory()->withUserProfile()->create(), ['role' => KnowiiCommunityMemberRole::Member]);
         lastPlaceInTheTeam($community, $owner, $other);
     }, true, 'member'],
-    'the new owner leaves' => [fn (Community $community, User $member) => app(LeavesCommunities::class)->leave(User::query()->findOrFail($member->id), Community::query()->findOrFail($community->id)), false, TransferCommunityOwnership::NOT_A_MEMBER],
+    'the new owner leaves' => [fn (Community $community, User $member) => app(LeavesCommunities::class)->leave(User::query()->findOrFail($member->id), Community::query()->findOrFail($community->id)), false, TransferCommunityOwnership::OVER],
     // A create locks the row of its account too
     'the new owner makes the last community that one account can own' => [function (Community $community, User $member): void {
         config()->set('communities.max_owned', 1);
         User::query()->whereKey($member->id)->lockForUpdate()->value('id');
         Community::factory()->create(['owner_id' => $member->id, 'visibility' => KnowiiCommunityVisibility::Private]);
-    }, false, TransferCommunityOwnership::CANNOT_OWN, '/from "users" .* for update$/'],
+    }, false, 'You own 1 community, which is the most that one account can own here. You can say yes when you own fewer.', '/from "users" .* for update$/'],
 ]);
 
 test('two runs of the job of a message, or of its email, at the same moment write one line and one email for each manager', function (bool $isAboutTheEmail) {
@@ -397,7 +397,7 @@ test('an owner who gives the community away changes the role of no admin any mor
     planTeamRace(false, function (Community $community, User $owner, User $admin, User $member, Closure $role): void {
         $community->users()->updateExistingPivot($member->id, ['role' => KnowiiCommunityMemberRole::Admin]);
         $answer = changesAtTheSameMoment(
-            fn () => app(TransfersCommunityOwnership::class)->transfer(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id), ['member' => $admin->cuid, 'password' => 'password']),
+            transferAsked($owner, $community, $admin),
             $role($owner, 'moderator'),
             PLAN_LOCK,
         );
@@ -410,7 +410,7 @@ test('a person who loses the role at the same moment invites nobody with the rig
         $inviter = $by === 'the owner' ? $owner : $admin;
         $answer = changesAtTheSameMoment(
             $by === 'the owner'
-                ? fn () => app(TransfersCommunityOwnership::class)->transfer(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id), ['member' => $admin->cuid, 'password' => 'password'])
+                ? transferAsked($owner, $community, $admin)
                 : fn () => app(UpdatesCommunityMemberRoles::class)->update(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id), $admin->cuid, ['role' => 'member']),
             static function () use ($inviter, $community, $role): string {
                 try {
@@ -440,7 +440,7 @@ test('a person who loses the role at the same moment sends no file again with th
         InvitationImportRow::factory()->create(['invitation_import_id' => $import->id, 'email' => 'a@example.com', 'role' => $role, 'community_invitation_id' => $invitation->id, 'outcome' => 'sent', 'queued_at' => now()->subDays(4), 'sent_at' => now()->subDays(4), 'queued_count' => 1]);
         $answer = changesAtTheSameMoment(
             $by === 'the owner'
-                ? fn () => app(TransfersCommunityOwnership::class)->transfer(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id), ['member' => $admin->cuid, 'password' => 'password'])
+                ? transferAsked($owner, $community, $admin)
                 : fn () => app(UpdatesCommunityMemberRoles::class)->update(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id), $admin->cuid, ['role' => 'member']),
             static function () use ($sender, $import): string {
                 try {
@@ -468,7 +468,7 @@ test('a file that is sent and waits reads the plan, and the rank of the person, 
         changesAtTheSameMoment(
             $what === 'the end of a plan'
                 ? fn () => DB::table('communities')->where('id', $community->id)->update(['plan_key' => 'acorn'])
-                : fn () => app(TransfersCommunityOwnership::class)->transfer(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id), ['member' => $admin->cuid, 'password' => 'password']),
+                : transferAsked($owner, $community, $admin),
             fn () => app(ConfirmsInvitationImports::class)->confirm(User::query()->findOrFail($owner->id), InvitationImport::query()->findOrFail($import->id)),
             PLAN_LOCK,
         );
@@ -526,7 +526,7 @@ test('a member who gets the community while they leave stays its owner, with and
 
             return 'done';
         };
-        $transfer = fn () => app(TransfersCommunityOwnership::class)->transfer(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id), ['member' => $member->cuid, 'password' => 'password', 'accept_member_role' => true]);
+        $transfer = transferAsked($owner, $community, $member, ['accept_member_role' => true]);
 
         expect(changesAtTheSameMoment($transfer, $leave, PLAN_LOCK))->toStartWith('The owner cannot leave the community.')
             ->and($community->fresh()->owner_id)->toBe($member->id)
@@ -549,9 +549,9 @@ test('the owner who gives the community away while they delete it does not delet
 
             return 'done';
         };
-        $transfer = fn () => app(TransfersCommunityOwnership::class)->transfer(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id), ['member' => $member->cuid, 'password' => 'password', 'accept_member_role' => true]);
+        $yes = transferAsked($owner, $community, $member, ['accept_member_role' => true]);
 
-        expect(changesAtTheSameMoment($transfer, $delete, '/from "communities" .* for update$/'))->toBe('not the owner any more')
+        expect(changesAtTheSameMoment($yes, $delete, '/from "communities" .* for update$/'))->toBe('not the owner any more')
             ->and($community->fresh()?->owner_id)->toBe($member->id);
     });
 })->with(['with plans' => true, 'without plans' => false]);
@@ -715,7 +715,7 @@ test('the people who write in the community do not wait for a removal or for a d
 
 test('a removal reads the right and the member of now, after a change of a role or a transfer at the same moment', function (string $what, array $input) {
     planTeamRace(false, function (Community $community, User $owner, User $admin, User $member, Closure $role) use ($what, $input): void {
-        $transfer = fn () => app(TransfersCommunityOwnership::class)->transfer(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id), ['member' => $admin->cuid, 'password' => 'password']);
+        $transfer = transferAsked($owner, $community, $admin);
         [$first, $by, $target] = match ($what) {
             // Who may decide on a report does not always remove members
             'the admin becomes a moderator' => [fn () => app(UpdatesCommunityMemberRoles::class)->update(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id), $admin->cuid, ['role' => 'moderator']), $admin, $member],
@@ -774,7 +774,7 @@ test('an admin who becomes the owner at the same moment and accepts an old invit
         $old = $community->communityInvitations()->create(['email' => $admin->email, 'role' => KnowiiCommunityMemberRole::Moderator]);
         $old->memberTags()->attach(MemberTag::query()->create(['community_id' => $community->id, 'name' => 'Early', 'color' => 'blue']));
         changesAtTheSameMoment(
-            fn () => app(TransfersCommunityOwnership::class)->transfer(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id), ['member' => $admin->cuid, 'password' => 'password']),
+            transferAsked($owner, $community, $admin),
             fn () => app(AcceptsCommunityInvitations::class)->accept(User::query()->findOrFail($admin->id), CommunityInvitation::query()->findOrFail($old->id)),
             PLAN_LOCK,
         );
@@ -787,7 +787,7 @@ test('an owner who gives the community away replaces no invitation of an admin a
     planTeamRace(true, function (Community $community, User $owner, User $admin): void {
         $community->communityInvitations()->create(['email' => 'new@example.com', 'role' => KnowiiCommunityMemberRole::Admin]);
         $answer = changesAtTheSameMoment(
-            fn () => app(TransfersCommunityOwnership::class)->transfer(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id), ['member' => $admin->cuid, 'password' => 'password']),
+            transferAsked($owner, $community, $admin),
             static function () use ($owner, $community): string {
                 try {
                     app(InvitesCommunityMembers::class)->invite(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id), ['email' => 'new@example.com', 'role' => 'member']);

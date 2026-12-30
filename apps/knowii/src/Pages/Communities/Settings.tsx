@@ -1,5 +1,5 @@
 import AppLayout from '@/Layouts/AppLayout';
-import type { ClosedGates, Community, CommunityPermissions, CommunityRole, Space, SpaceGroup } from '@knowii/common';
+import type { ClosedGates, Community, CommunityPermissions, CommunityRole, OwnershipOffer, Space, SpaceGroup } from '@knowii/common';
 import {
   COMMUNITY_URL,
   DASHBOARD_URL,
@@ -21,6 +21,8 @@ import { FaGear } from 'react-icons/fa6';
 import DeleteCommunityForm from '@/Pages/Communities/Partials/DeleteCommunityForm';
 import TransferOwnershipForm from '@/Pages/Communities/Partials/TransferOwnershipForm';
 import { SpaceTreeEditor } from '@/Components/Spaces/SpaceTreeEditor';
+import type { RefusedAnswer } from '@/Components/Spaces/refused-reload';
+import { isPlainRefusal, isServerFailure } from '@/Components/Spaces/refused-reload';
 import { SHELL_RELOAD_GAP_MS, useSpacedRun } from '@/Components/Spaces/use-spaced-run';
 import { DirectMessagesSetting } from '@/Components/Communities/DirectMessagesSetting';
 import { IndexingSetting } from '@/Components/Communities/IndexingSetting';
@@ -43,13 +45,18 @@ interface Props {
   currentRole: CommunityRole;
   // What the plan of the community does not give, for a person who could do it (#1910). An instance without plans has no such prop
   closed_gates?: ClosedGates;
+  // The question of the owner to a member that is still open, or null (#1910)
+  ownershipOffer?: OwnershipOffer | null;
 }
 
 // The spaces, and whether the plan of the community has a place for one more
 const TREE_PROPS = ['spaceGroups', 'closed_gates'];
 
 // What the server gives this page
-const EVERY_PROP = ['community', 'permissions', 'currentRole', ...TREE_PROPS];
+const EVERY_PROP = ['community', 'permissions', 'currentRole', 'ownershipOffer', ...TREE_PROPS];
+
+// Who owns the community, and what this person can do in it
+const OWNER_PROPS = ['permissions', 'currentRole', 'ownershipOffer', 'closed_gates'];
 
 export default function CommunitySettingsPage(props: Props) {
   // The account of the page: the transfer of the ownership asks for the code of an owner with two-factor authentication
@@ -81,12 +88,32 @@ export default function CommunitySettingsPage(props: Props) {
     }
   };
 
-  // The person can have made the first space since the tab kept this page (#1575)
+  // An owner can be an admin after the yes of a member, or a member, who does not open the settings (#1910). By name and not the whole page,
+  // so that nothing asks to discard a change
+  const { slug } = props.community;
+  const readAgain = useCallback(
+    (only: string[], onFinish?: () => void) =>
+      router.reload({
+        only,
+        onHttpException: (response: RefusedAnswer) => {
+          if (isPlainRefusal(response)) {
+            leaveWithoutQuestion(route(COMMUNITY_URL, { communitySlug: slug }));
+            return false;
+          }
+          return isServerFailure(response) ? false : undefined;
+        },
+        onNetworkError: () => false,
+        ...(onFinish ? { onFinish } : {}),
+      }),
+    [slug],
+  );
+
+  // Since the tab kept this page, the person can have made the first space (#1575), or a member can have said yes
   useEffect(() => {
     if (cameFromHistory()) {
-      reloadSpaceTree();
+      readAgain([...TREE_PROPS, 'permissions', 'currentRole', 'ownershipOffer']);
     }
-  }, [reloadSpaceTree]);
+  }, [readAgain]);
 
   // The toast after a new space opens it (#1576)
   const spaceHref = (space: Space) => route(SPACE_URL, { communitySlug: props.community.slug, spaceSlug: space.slug });
@@ -123,7 +150,12 @@ export default function CommunitySettingsPage(props: Props) {
     event: 'community.members.changed',
     callback: () => {
       setMembersVersion((version) => version + 1);
-      readPlacesAgain();
+      // The question can come from another tab
+      if (props.permissions.canTransferOwnership) {
+        readAgain(OWNER_PROPS);
+      } else {
+        readPlacesAgain();
+      }
     },
   });
 
@@ -155,7 +187,7 @@ export default function CommunitySettingsPage(props: Props) {
     useSpacedRun((done) => {
       accessGroupsChanged();
       setMembersVersion((version) => version + 1);
-      router.reload({ only: EVERY_PROP, onFinish: done });
+      readAgain(EVERY_PROP, done);
     }, SHELL_RELOAD_GAP_MS),
   );
   const canSeeAccessGroups = props.permissions.canManageAccessGroups || props.permissions.canManageAccessGroupMembers;
@@ -339,16 +371,10 @@ export default function CommunitySettingsPage(props: Props) {
               communityCuid={props.community.cuid}
               communityName={props.community.name}
               refreshKey={membersVersion}
-              // Not the whole page, so that nothing asks to discard a change. "New members" keeps its change; the details of the community
-              // go away, because only the owner changes them. A member does not open the settings: they go to the community
-              onTransferred={(isMember) =>
-                isMember
-                  ? leaveWithoutQuestion(route(COMMUNITY_URL, { communitySlug: props.community.slug }))
-                  : router.reload({ only: EVERY_PROP })
-              }
+              offer={props.ownershipOffer ?? null}
+              onChanged={() => readAgain(OWNER_PROPS)}
               twoFactor={secondFactorIsOn(page.props.auth.user)}
-              isTeamFull={props.closed_gates?.team !== undefined}
-              onTeamFull={readPlacesAgain}
+              hasPlans={props.closed_gates !== undefined}
             />
           </>
         )}

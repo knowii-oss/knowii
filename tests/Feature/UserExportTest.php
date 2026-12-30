@@ -728,7 +728,7 @@ test('the export lists the joins of the member through an invite link, with the 
     $memberships = json_decode($files['memberships.json'], true);
     $keys = array_keys($memberships);
 
-    expect(array_search('invite_link_uses', $keys, true))->toBe(array_search('join_blocks', $keys, true) + 1)
+    expect(array_search('invite_link_uses', $keys, true))->toBe(array_search('ownership_offers', $keys, true) + 1)
         ->and($memberships['invite_link_uses'])->toBe([[
             'community' => $f['community']->cuid,
             'community_slug' => $f['community']->slug,

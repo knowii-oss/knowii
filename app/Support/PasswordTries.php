@@ -14,7 +14,7 @@ use Illuminate\Support\Str;
 /**
  * The tries of the current password. Every place that asks for it checks it here: the confirmation of the password, the
  * change of the password, "Sign out of other browsers", the deletion of the account (the page and the API), a change of
- * the email address in the profile form, and the transfer of the ownership of a community.
+ * the email address in the profile form, and the question to a new owner of a community.
  *
  * A wrong password counts for what signed the request in (App\Support\RequestCredential), in one of three counts:
  *

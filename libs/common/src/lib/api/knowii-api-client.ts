@@ -19,7 +19,8 @@ import {
   COMMUNITY_INVITATION_IMPORT_ROWS_API_PATH,
   COMMUNITY_INVITATION_IMPORTS_API_PATH,
   COMMUNITY_API_IS_NAME_AVAILABLE_PATH,
-  COMMUNITY_OWNERSHIP_API_PATH,
+  COMMUNITY_OWNERSHIP_OFFER_ACCEPTANCE_API_PATH,
+  COMMUNITY_OWNERSHIP_OFFER_API_PATH,
   USER_AVATAR_API_PATH,
   USER_BLOCKS_API_PATH,
   USER_FREQUENT_EMOJI_API_PATH,
@@ -312,8 +313,8 @@ import type {
 import { invitationImportRowSchema, invitationImportSchema } from '../types/invitation-import.schema';
 import { uploadSchema } from '../types/upload.schema';
 import type { CommunityResource } from '../types/community-resource.schema';
-import type { Community, CommunityJoinPolicy, ModeratorPermissions, NewCommunity } from '../types/community.schema';
-import { communitySchema } from '../types/community.schema';
+import type { Community, CommunityJoinPolicy, ModeratorPermissions, NewCommunity, OwnershipOffer } from '../types/community.schema';
+import { communitySchema, ownershipOfferSchema } from '../types/community.schema';
 import type { ModerationCase, ModerationCaseDecisionInput, ModerationDecision, Report, ReportInput } from '../types/report.schema';
 import { moderationCaseSchema, moderationDecisionSchema, reportSchema } from '../types/report.schema';
 import { communityResourceSchema } from '../types/community-resource.schema';
@@ -560,17 +561,41 @@ export const knowiiApiClient = {
     update: (communityCuid: string, input: Partial<NewCommunity> & { direct_messages_enabled?: boolean }): Promise<ApiResult<Community>> =>
       apiRequest('patch', communityPath(COMMUNITY_API_PATH, communityCuid), communitySchema, couldNot('save the community'), input),
     /**
-     * The owner gives the community to one of its members, with their own password, and the code of their authenticator app
-     * or a recovery code when two-factor authentication is on (#1339). `accept_member_role`: they read that they become a
-     * member, because the team has no free place (#1910). Returns the community.
+     * The owner asks a member to become the owner, with their own password, and the code of their authenticator app or a recovery code when
+     * two-factor authentication is on (#1339, #1910). `accept_member_role`: they read that they can become a member, when the team has no
+     * free place. Nothing changes before the yes. Returns the question.
      */
-    transferOwnership: (
+    askNewOwner: (
       communityCuid: string,
       { code, ...input }: { member: string; password: string; code?: string; accept_member_role?: boolean },
-    ): Promise<ApiResult<Community>> =>
-      apiRequest('post', communityPath(COMMUNITY_OWNERSHIP_API_PATH, communityCuid), communitySchema, couldNot('transfer the ownership'), {
-        ...input,
-        ...(code !== undefined && code !== '' ? { code } : {}),
+    ): Promise<ApiResult<OwnershipOffer>> =>
+      apiRequest(
+        'post',
+        communityPath(COMMUNITY_OWNERSHIP_OFFER_API_PATH, communityCuid),
+        ownershipOfferSchema,
+        couldNot('ask this person'),
+        {
+          ...input,
+          ...(code !== undefined && code !== '' ? { code } : {}),
+        },
+      ),
+    /**
+     * The person who is asked says yes to the question that they read: they own the community now. Returns the community.
+     */
+    becomeOwner: (communityCuid: string, offer: string): Promise<ApiResult<Community>> =>
+      apiRequest(
+        'post',
+        communityPath(COMMUNITY_OWNERSHIP_OFFER_ACCEPTANCE_API_PATH, communityCuid),
+        communitySchema,
+        couldNot('make you the owner'),
+        { offer },
+      ),
+    /**
+     * The owner takes the question back, or the person who is asked says no. A question that is over gives a 409.
+     */
+    endOwnershipOffer: (communityCuid: string, offer: string): Promise<ApiResult<void>> =>
+      apiRequest('delete', communityPath(COMMUNITY_OWNERSHIP_OFFER_API_PATH, communityCuid), null, couldNot('end this question'), {
+        offer,
       }),
     /**
      * Change who can join the community (owner and admins, #1486): by invitation or open. Returns the community.
@@ -2060,7 +2085,7 @@ export const knowiiApiClient = {
           couldNot('let the member join again'),
         ),
       /**
-       * The current member leaves the community (#1338). The owner gets a 422: they transfer the ownership first.
+       * The current member leaves the community (#1338). The owner gets a 422: they ask a member to become the owner first.
        */
       leave: (communityCuid: string): Promise<ApiResult<void>> =>
         apiRequest('delete', communityPath(COMMUNITY_MEMBERSHIP_API_PATH, communityCuid), null, couldNot('take you out of the community')),

@@ -2,7 +2,6 @@
 
 use App\ApiRoutes;
 use App\Contracts\Communities\PausesJoins;
-use App\Contracts\Communities\TransfersCommunityOwnership;
 use App\Contracts\Communities\UpdatesCommunityJoinPolicy;
 use App\Contracts\CommunityMembers\AcceptsCommunityInvitations;
 use App\Contracts\CommunityMembers\JoinsCommunities;
@@ -237,7 +236,7 @@ test('a pause stays when the community gets another owner, and when "Who can joi
     pauseJoins();
     app(UpdatesCommunityJoinPolicy::class)->update($this->c['admin'], $this->community->fresh(), ['join_policy' => 'invitation']);
     app(UpdatesCommunityJoinPolicy::class)->update($this->c['admin'], $this->community->fresh(), ['join_policy' => 'open']);
-    app(TransfersCommunityOwnership::class)->transfer($this->c['owner'], $this->community->fresh(), ['member' => $this->c['member']->cuid, 'password' => 'password']);
+    givesCommunity($this->c['owner'], $this->community->fresh(), $this->c['member']);
 
     expect($this->community->fresh()->joinsPausedUntil()?->toIso8601ZuluString())->toBe(PAUSE_END)
         ->and($this->community->fresh()->owner_id)->toBe($this->c['member']->id);

@@ -282,7 +282,7 @@ export default function CommunityAboutPage(props: Props) {
                 </CardBody>
               </Card>
 
-              {/* The owner cannot leave: they transfer the ownership first (#1338) */}
+              {/* The owner cannot leave: they ask a member to become the owner first (#1338) */}
               {currentRole !== 'owner' && (
                 <Card as="section" aria-labelledby="leave-title">
                   <CardHeader title={<span id="leave-title">Leave the community</span>} />

@@ -44,6 +44,7 @@ use App\Support\Files\TextAddresses;
 use App\Support\Films\MediaDisk;
 use App\Support\JsonExportFile;
 use App\Support\OpenFiles;
+use App\Support\OwnershipOffers;
 use App\Support\Plans\Plans;
 use Carbon\CarbonInterface;
 use Generator;
@@ -201,6 +202,14 @@ final class ExportCommunity implements ExportsCommunities
             'dpa_accepted_at' => $this->date($community->dpa_accepted_at),
             'dpa_version' => $community->dpa_version?->toDateString(),
             'owner' => $community->owner->cuid,
+            // The question about a new owner that the member did not answer yet (#1910)
+            'ownership_offer' => ($offer = OwnershipOffers::open($community)) === null ? null : [
+                'asked_by' => $offer->owner->username,
+                'member' => $offer->member->username,
+                'accept_member_role' => $offer->accept_member_role,
+                'created_at' => $this->date($offer->created_at),
+                'ends_at' => $this->date($offer->ends_at),
+            ],
             ...($this->withPlans ? [
                 'plan' => $this->plan($community->plan_key),
                 'plan_of_before' => $this->plan($community->kept_plan_key),
@@ -1078,7 +1087,7 @@ final class ExportCommunity implements ExportsCommunities
             '',
         ];
         $descriptions = [
-            'community.json' => 'the community, who can join it and until when nobody new can join (`joins_paused_until`), the landing space of new members, its members, invitations (with who sent each one, the access groups and the member tags that it gives at the join, for how many days it gives the groups (`access_days`, empty without an end), and whether it hides the person from the member lists at the join), the imports of invitations from a file with their rows (the address, the role, the names of the groups and the tags, the result and the reason), the people removed who cannot join again by themselves, access groups (whether every new member gets each, its members, and why each one is in it: the kind of the reason, who gave it or took it away, the invite link, the dates, the number of days that an invitation or a link gave and the note, and the reasons that ended), member tags (the name, the color, who sees it and the members who have it), invite links (the name, the state, the end, the maximum and the count of the joins, the access groups (with the number of days) and the member tags that each gives, and who joined through it and when; never the address of a link), space groups and spaces',
+            'community.json' => 'the community, who can join it and until when nobody new can join (`joins_paused_until`), the landing space of new members, its members, invitations (with who sent each one, the access groups and the member tags that it gives at the join, for how many days it gives the groups (`access_days`, empty without an end), and whether it hides the person from the member lists at the join), the imports of invitations from a file with their rows (the address, the role, the names of the groups and the tags, the result and the reason), the people removed who cannot join again by themselves, the open question to a member about a new owner (`ownership_offer`), access groups (whether every new member gets each, its members, and why each one is in it: the kind of the reason, who gave it or took it away, the invite link, the dates, the number of days that an invitation or a link gave and the note, and the reasons that ended), member tags (the name, the color, who sees it and the members who have it), invite links (the name, the state, the end, the maximum and the count of the joins, the access groups (with the number of days) and the member tags that each gives, and who joined through it and when; never the address of a link), space groups and spaces',
             'posts.json' => 'the posts (Markdown)',
             'comments.json' => 'the comments on posts, on resources, on events and on lessons and pages (Markdown)',
             'pages.json' => 'the pages and the lessons (Markdown)',

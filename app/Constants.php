@@ -532,7 +532,13 @@ class Constants
     // How long nobody new can join a community, after an owner or an admin asks for it (#1910). WARNING: aligned with constants.ts
     public const int JOIN_PAUSE_DAYS = 7;
 
-    // Ownership transfers (#1339) per minute, per session or per API token: each one checks the password of the owner
+    // How long a member can answer the question of the owner about a new owner, and how many questions an account asks in a day: each one
+    // sends an email (#1910)
+    public const int OWNERSHIP_QUESTION_DAYS = 7;
+
+    public const int OWNERSHIP_QUESTIONS_PER_DAY = 5;
+
+    // Questions about a new owner (#1339) per minute, per session or per API token: each one checks the password of the owner
     public const int OWNERSHIP_TRANSFERS_PER_MINUTE = 5;
 
     // Deletions of the own account through the API (#1492) per minute, per session or per API token: each one checks the
@@ -540,8 +546,8 @@ class Constants
     public const int ACCOUNT_DELETIONS_PER_MINUTE = 3;
 
     // Wrong codes of two-factor authentication per account, for every place that checks a code together (App\Support\
-    // SecondFactorTries): the challenge of the sign-in, the API sign-in, the deletion of the account, the transfer of a
-    // community. Per minute AND per hour
+    // SecondFactorTries): the challenge of the sign-in, the API sign-in, the deletion of the account, the question to a
+    // new owner. Per minute AND per hour
     public const int SECOND_FACTOR_TRIES_PER_MINUTE = 5;
 
     public const int SECOND_FACTOR_TRIES_PER_HOUR = 10;

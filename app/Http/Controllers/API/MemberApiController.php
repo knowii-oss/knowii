@@ -168,7 +168,7 @@ class MemberApiController extends Controller
 
     /**
      * Leave the community: the current member removes their own membership (#1338). They leave its access groups and
-     * lose their course progress; what they wrote stays. The owner gets a 422: they transfer the ownership first.
+     * lose their course progress; what they wrote stays. The owner gets a 422: they ask a member to become the owner first.
      *
      * @throws AuthenticationException
      */

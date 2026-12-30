@@ -1,0 +1,19 @@
+meta {
+  name: Communities - New owner - Read
+  type: http
+  seq: 337
+}
+
+get {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/ownership-offer
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  The open question about a new owner (#1910, ADR 0035), for the owner and for the member who is asked. Every other member gets a 404, as when there is no question, and a person who is not in the community a 403. `cuid` names the question for the yes, the no and the take-back. The member also gets `refusal`, why they cannot say yes now in words for them (null: they can), and `owned_max`, the most shared communities that they can own (null: no limit).
+}
