@@ -11,6 +11,7 @@ use App\Models\Community;
 use App\Models\MemberTag;
 use App\Models\User;
 use App\Support\PersonalCommunities;
+use App\Support\RightOfNow;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -35,9 +36,9 @@ class CreateMemberTag implements CreatesMemberTags
         MemberTagInputRules::ensureNameIsFree($community, $validated);
 
         try {
-            $tag = DB::transaction(static function () use ($community, $validated): MemberTag {
+            $tag = DB::transaction(static function () use ($user, $community, $validated): MemberTag {
                 // Two creates at once cannot pass the limit
-                Community::query()->whereKey($community->id)->lockForUpdate()->first(['id']);
+                RightOfNow::lock($user, 'manageMemberTags', $community, isAlone: true);
                 if ($community->memberTags()->count() >= Constants::MAX_MEMBER_TAGS_PER_COMMUNITY) {
                     throw new BusinessException('A community can have at most '.Constants::MAX_MEMBER_TAGS_PER_COMMUNITY.' member tags');
                 }

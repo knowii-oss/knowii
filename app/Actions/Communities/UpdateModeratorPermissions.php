@@ -10,6 +10,8 @@ use App\Models\Community;
 use App\Models\User;
 use App\Support\LiveConnections;
 use App\Support\PersonalCommunities;
+use App\Support\RightOfNow;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
@@ -32,13 +34,18 @@ class UpdateModeratorPermissions implements UpdatesModeratorPermissions
         /** @var array<string, bool> $validated */
         $validated = Validator::make($input, $rules)->validate();
 
-        $before = $community->moderatorPermissions();
-        $permissions = $before;
-        foreach ($validated as $key => $value) {
-            $permissions[$key] = (bool) $value;
-        }
+        // The rights of now: another person can have switched one since this request read them
+        [$community, $before, $permissions] = DB::transaction(static function () use ($user, $community, $validated): array {
+            $now = RightOfNow::lock($user, 'manageModeratorPermissions', $community);
+            $before = $now->moderatorPermissions();
+            $permissions = $before;
+            foreach ($validated as $key => $value) {
+                $permissions[$key] = (bool) $value;
+            }
+            $now->update(['moderator_permissions' => $permissions]);
 
-        $community->update(['moderator_permissions' => $permissions]);
+            return [$now, $before, $permissions];
+        });
 
         Log::info('Moderator rights updated', ['community' => $community->cuid, 'permissions' => $permissions]);
 

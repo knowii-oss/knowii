@@ -14,6 +14,7 @@ use App\Models\Community;
 use App\Models\Space;
 use App\Models\User;
 use App\Support\InvitationGrants;
+use App\Support\RightOfNow;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -105,7 +106,8 @@ class UpdateOnboarding implements UpdatesOnboarding
         $expected = $validated[self::FIELD_EXPECTED] ?? null;
 
         [$changed, $space] = DB::transaction(static function () use ($user, $community, $requested, $spaceCuid, $expected): array {
-            $locked = Community::query()->whereKey($community->id)->lockForUpdate()->firstOrFail(['id', 'landing_space_id']);
+            // The row and the right of now
+            $locked = RightOfNow::lock($user, 'manageOnboarding', $community, isAlone: true);
             $groups = AccessGroup::query()->where('community_id', $community->id)->orderBy('id')->lockForUpdate()->get();
             $byCuid = $groups->keyBy('cuid');
 

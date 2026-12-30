@@ -8,6 +8,7 @@ use App\Contracts\Users\DeletesAccounts;
 use App\Contracts\Users\DeletesMemberContent;
 use App\Enums\KnowiiAccountDeletionProof;
 use App\Exceptions\BusinessException;
+use App\Models\Community;
 use App\Models\CommunityInvitation;
 use App\Models\InvitationImportRow;
 use App\Models\ModerationCase;
@@ -196,8 +197,9 @@ class DeleteUser implements DeletesAccounts, DeletesUsers
      */
     final public function deleteCommunities(User $user): void
     {
-        // Remove owned communities: before the memberships, as every action takes the row of a community first
-        $ownedCommunities = $user->ownedCommunities;
+        // Remove owned communities: before the memberships, as every action takes the row of a community first. The list is the one of
+        // after the locks, so a community that got another owner at this moment stays
+        $ownedCommunities = Community::query()->where('owner_id', $user->id)->orderBy('id')->lockForUpdate()->get();
 
         foreach ($ownedCommunities as $community) {
             $this->deletesCommunities->delete($user, $community);

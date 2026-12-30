@@ -6,7 +6,9 @@ use App\Contracts\Communities\UpdatesCommunityIndexing;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Models\Community;
 use App\Models\User;
+use App\Support\RightOfNow;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
@@ -34,7 +36,12 @@ class UpdateCommunityIndexing implements UpdatesCommunityIndexing
             throw ValidationException::withMessages(['indexing_enabled' => 'A personal community has no public space']);
         }
 
-        $community->update(['indexing_enabled' => $validated['indexing_enabled']]);
+        $community = DB::transaction(static function () use ($user, $community, $validated): Community {
+            $now = RightOfNow::lock($user, 'manageIndexing', $community);
+            $now->update(['indexing_enabled' => $validated['indexing_enabled']]);
+
+            return $now;
+        });
 
         Log::info('Community indexing updated', ['community' => $community->cuid, 'indexing_enabled' => $validated['indexing_enabled']]);
 

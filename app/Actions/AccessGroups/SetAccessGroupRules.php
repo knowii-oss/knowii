@@ -9,6 +9,7 @@ use App\Jobs\SyncCommunityEntitlementRules;
 use App\Models\AccessGroup;
 use App\Models\User;
 use App\Support\OidcEntitlements;
+use App\Support\RightOfNow;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -37,8 +38,9 @@ class SetAccessGroupRules implements SetsAccessGroupRules
         ])->validate();
         $keys = $validated['entitlement_keys'];
 
-        [$added, $removed] = DB::transaction(function () use ($group, $keys): array {
-            // The mark and the rules of a group change under one lock: the row of the group, first, marked or not, before
+        [$added, $removed] = DB::transaction(function () use ($user, $community, $group, $keys): array {
+            RightOfNow::lock($user, 'manageAccessGroups', $community);
+            // The mark and the rules of a group change under one lock: the row of the group, marked or not, before
             // the read of the rules. It is the lock that UpdateOnboarding takes on the groups after the community (design
             // 4.7), so one of the two transactions waits for the other, and each reads what the other committed.
             AccessGroup::query()->whereKey($group->id)->lockForUpdate()->first(['id']);

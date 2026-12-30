@@ -7,6 +7,7 @@ use App\Models\InviteLink;
 use App\Models\User;
 use App\Support\InvitationGrants;
 use App\Support\InviteLinks;
+use App\Support\RightOfNow;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -53,9 +54,10 @@ class UpdateInviteLink implements UpdatesInviteLinks
             throw new AuthorizationException(InvitationGrants::CANNOT_GIVE_ACCESS_GROUPS);
         }
 
-        $changes = DB::transaction(static function () use ($link, $changes, $grants, $setsGroups, $setsTags, $setsDays, $days): array {
-            // The link first, then its groups, as a join takes them: two saves of one link run one after the other, so the
+        $changes = DB::transaction(static function () use ($user, $community, $link, $changes, $grants, $setsGroups, $setsTags, $setsDays, $days): array {
+            // The community, the link, then its groups, as a join takes them: two saves of one link run one after the other, so the
             // groups that the link stores do not change between the check and the write. A link deleted meanwhile is a 404
+            RightOfNow::lock($user, 'manageInviteLinks', $community);
             InviteLink::query()->whereKey($link->id)->lockForUpdate()->firstOrFail(['id']);
             $present = InviteLinkInputRules::lockGrants($grants, $link);
             $hasGroups = $setsGroups ? $present[InvitationGrants::FIELD_ACCESS_GROUPS]->isNotEmpty() : $link->accessGroups()->exists();
