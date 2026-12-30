@@ -7,6 +7,7 @@ use App\Enums\KnowiiMemberTagColor;
 use App\Enums\KnowiiMemberTagVisibility;
 use App\Models\MemberTag;
 use App\Models\User;
+use App\Support\RightOfNow;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -44,7 +45,10 @@ class UpdateMemberTag implements UpdatesMemberTags
 
         try {
             // In a transaction of its own: a refused statement then ends only this one
-            DB::transaction(static fn () => $tag->update($changes));
+            DB::transaction(static function () use ($user, $community, $tag, $changes): void {
+                RightOfNow::lock($user, 'manageMemberTags', $community);
+                $tag->update($changes);
+            });
         } catch (UniqueConstraintViolationException) {
             throw ValidationException::withMessages(['name' => MemberTagInputRules::NAME_TAKEN]);
         }

@@ -5,6 +5,8 @@ namespace App\Actions\InviteLinks;
 use App\Contracts\InviteLinks\DeletesInviteLinks;
 use App\Models\InviteLink;
 use App\Models\User;
+use App\Support\RightOfNow;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 
@@ -20,7 +22,10 @@ class DeleteInviteLink implements DeletesInviteLinks
         $community = $link->community;
         Gate::forUser($user)->authorize('manageInviteLinks', $community);
 
-        $link->delete();
+        DB::transaction(static function () use ($user, $community, $link): void {
+            RightOfNow::lock($user, 'manageInviteLinks', $community);
+            $link->delete();
+        });
 
         Log::info('Invite link deleted', ['community' => $community->cuid, 'link' => $link->cuid]);
     }

@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Support\InvitationGrants;
 use App\Support\InviteLinks;
 use App\Support\InviteLinkTexts;
+use App\Support\RightOfNow;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -35,9 +36,9 @@ class CreateInviteLink implements CreatesInviteLinks
         $days = InvitationGrants::readDays($input, $grants[InvitationGrants::FIELD_ACCESS_GROUPS]->isNotEmpty());
         $token = InviteLink::newToken();
 
-        $link = DB::transaction(static function () use ($community, $validated, $expiresAt, $grants, $days, $token): InviteLink {
+        $link = DB::transaction(static function () use ($user, $community, $validated, $expiresAt, $grants, $days, $token): InviteLink {
             // Two creates at once cannot pass the limit
-            Community::query()->whereKey($community->id)->lockForUpdate()->first(['id']);
+            RightOfNow::lock($user, 'manageInviteLinks', $community, isAlone: true);
             $present = InviteLinkInputRules::lockGrants($grants);
             if ($community->inviteLinks()->count() >= Constants::MAX_INVITE_LINKS_PER_COMMUNITY) {
                 throw new BusinessException(InviteLinkTexts::TOO_MANY);

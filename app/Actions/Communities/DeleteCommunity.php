@@ -6,9 +6,13 @@ use App\Contracts\Communities\DeletesCommunities;
 use App\Exceptions\TechnicalException;
 use App\Models\Community;
 use App\Models\User;
+use App\Support\ContentFiles;
+use App\Support\RightOfNow;
 use Exception;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Database\ConcurrencyErrorDetector;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -45,11 +49,13 @@ class DeleteCommunity implements DeletesCommunities
      * Delete the given community.
      *
      * A deadlock or a serialization failure goes out as it is, so that the transaction of the caller can run again (the
-     * deletion of an account, DeleteUser). Any other error of the deletion becomes a TechnicalException.
+     * deletion of an account, DeleteUser). Any other error of the deletion becomes a TechnicalException. The owner is asked for again under
+     * the lock of the community (RightOfNow).
      *
      * @throws TechnicalException
      * @throws ValidationException
      * @throws AuthorizationException
+     * @throws ModelNotFoundException<Community> When the community is gone at this moment
      */
     final public function delete(User $user, Community $community): void
     {
@@ -57,7 +63,13 @@ class DeleteCommunity implements DeletesCommunities
         app(ValidateCommunityDeletion::class)->validate($user, $community);
         try {
             // It gives the files of the rows that go: they are deleted after (#1265)
-            $files = $community->purge();
+            $files = DB::transaction(static function () use ($user, $community): ContentFiles {
+                RightOfNow::lock($user, 'delete', $community, isAlone: true);
+
+                return $community->purge();
+            });
+        } catch (AuthorizationException|ModelNotFoundException $e) {
+            throw $e;
         } catch (Exception $e) {
             if (app(ConcurrencyErrorDetector::class)->causedByConcurrencyError($e)) {
                 throw $e;

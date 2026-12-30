@@ -10,6 +10,8 @@ use App\Events\Spaces\SpaceTreeChanged;
 use App\Models\AccessGroup;
 use App\Models\User;
 use App\Support\LiveConnections;
+use App\Support\RightOfNow;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 
@@ -25,8 +27,13 @@ class DeleteAccessGroup implements DeletesAccessGroups
         $community = $group->community;
         Gate::forUser($user)->authorize('manageAccessGroups', $community);
 
-        $isInADoor = $group->programs()->where('state', '!=', KnowiiProgramState::Draft)->exists();
-        $group->delete();
+        $isInADoor = DB::transaction(static function () use ($user, $community, $group): bool {
+            RightOfNow::lock($user, 'manageAccessGroups', $community);
+            $isInADoor = $group->programs()->where('state', '!=', KnowiiProgramState::Draft)->exists();
+            $group->delete();
+
+            return $isInADoor;
+        });
 
         Log::info('Access group deleted', ['community' => $community->cuid, 'group' => $group->cuid]);
         AccessGroupsChanged::dispatch($community->cuid);

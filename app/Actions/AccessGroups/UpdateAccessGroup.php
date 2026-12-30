@@ -8,6 +8,8 @@ use App\Events\Spaces\SpaceTreeChanged;
 use App\Models\AccessGroup;
 use App\Models\User;
 use App\Support\PlainText;
+use App\Support\RightOfNow;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
 
@@ -32,7 +34,10 @@ class UpdateAccessGroup implements UpdatesAccessGroups
         if (array_key_exists('description', $validated)) {
             $changes['description'] = AccessGroupInputRules::blankToNull($validated['description']);
         }
-        $group->update($changes);
+        DB::transaction(static function () use ($user, $community, $group, $changes): void {
+            RightOfNow::lock($user, 'manageAccessGroups', $community);
+            $group->update($changes);
+        });
 
         AccessGroupsChanged::dispatch($community->cuid);
         // The space dialog shows the group names

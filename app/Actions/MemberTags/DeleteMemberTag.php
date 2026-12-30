@@ -5,6 +5,8 @@ namespace App\Actions\MemberTags;
 use App\Contracts\MemberTags\DeletesMemberTags;
 use App\Models\MemberTag;
 use App\Models\User;
+use App\Support\RightOfNow;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 
@@ -19,7 +21,10 @@ class DeleteMemberTag implements DeletesMemberTags
         $community = $tag->community;
         Gate::forUser($user)->authorize('manageMemberTags', $community);
 
-        $tag->delete();
+        DB::transaction(static function () use ($user, $community, $tag): void {
+            RightOfNow::lock($user, 'manageMemberTags', $community);
+            $tag->delete();
+        });
 
         Log::info('Member tag deleted', ['community' => $community->cuid, 'tag' => $tag->cuid]);
     }
