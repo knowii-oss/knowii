@@ -522,6 +522,19 @@ test('the privacy policy tells about a plan that was given by hand, on an instan
     $shows(true);
 });
 
+test('the privacy policy tells about the messages that a community is nearly full or full, on an instance that has plans (#1910)', function () {
+    $sentences = [
+        'When you are the owner or an administrator of a community whose plan has a number of members, the notifications that it is nearly full or full (which message, and when you saw it).',
+        'we keep which notification it goes with. The same for an email about the number of members of a community.',
+        'To send you an email when a community of which you are the owner or an administrator is nearly full or full: the same interest (art. 6(1)(f)). You can pause these emails, and stop them with the link in each email or in the settings.',
+    ];
+    $holds = fn (array $texts, bool $is) => $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
+        ->where('html', fn (string $html) => array_all($texts, static fn (string $text): bool => str_contains($html, $text) === $is)));
+    $holds([...$sentences, 'number of members'], false);
+    plansConfigured();
+    $holds($sentences, true);
+});
+
 test('the legal texts tell what the server knows about a live room, on an instance that has them (#1931)', function () {
     $texts = [
         '/privacy-policy' => [
