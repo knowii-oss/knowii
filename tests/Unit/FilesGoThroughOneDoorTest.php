@@ -20,19 +20,20 @@ const ONE_DOOR_FILES = [
     'app/Support/Files/FilePlaces.php' => ['the door', ['$place']],
     'app/Support/Files/NewFile.php' => ['a new file, with the disk that the door gave it'],
     'app/Support/Files/PlacedFile.php' => ['a file that is there, with the disk that the door gave it'],
-    'app/Support/Files/PlaceFolder.php' => ['the first byte of a file, to know whether its disk still gives it'],
+    'app/Support/Files/PlaceFolder.php' => ['the folder of a place, and the first byte of a file, to know whether its disk still gives it', ['"filesystems.disks', 'base_path', 'storage_path(', 'public_path(']],
     'app/Support/Files/PlaceMark.php' => ['the mark of an added place, which is no file of a member'],
+    'app/Actions/Files/CheckPlace.php' => ['the owner of the folder of the instance, before the check of an added place', ['storage_path(']],
     'app/Support/Files/PlaceTrial.php' => ['the files of the check of an added place, which go at its end'],
 
     // A file that is at its place, for a reader whose right was asked
     'app/Http/Controllers/StoredFileController.php' => ['an image, with the path that the door gave'],
-    'app/Support/Files/StoredFiles.php' => ['the path of an image, for its controller', ['pathOnThisServer(']],
+    'app/Support/Files/StoredFiles.php' => ['the path of an image, for its controller', ['readablePath(']],
     'app/Support/Films/FilmPart.php' => ['a part of a film, with the path that the door gave'],
-    'app/Support/Films/FilmResponse.php' => ['the path of a film, for the web server or for a part', ['pathOnThisServer(']],
+    'app/Support/Films/FilmResponse.php' => ['the path of a film, for the web server or for a part', ['pathOnThisServer(', 'readablePath(']],
     'app/Support/Films/MediaDisk.php' => ['the free space at the place of the films', ['pathOnThisServer(']],
 
     // No files of a member
-    'app/Actions/Communities/ExportCommunity.php' => ['the export file, made in a folder of its own and then kept in the folder of the exports. A film goes into it from its place', ['self::DISK', 'pathOnThisServer(']],
+    'app/Actions/Communities/ExportCommunity.php' => ['the export file, made in a folder of its own and then kept in the folder of the exports. A film goes into it from its place', ['self::DISK', 'readablePath(']],
     'app/Actions/Retention/PruneExpiredData.php' => ['the export files whose time is over', ['ExportCommunity::DISK']],
     'app/Actions/Users/ExportUser.php' => ['the export file, made in a folder of its own and then kept in the folder of the exports', ['self::DISK']],
     'app/Support/ArticleImages.php' => ['the downloaded image in the temporary folder, before it is an image of the instance'],
@@ -54,7 +55,7 @@ const ONE_DOOR_COMING = ['app/Support/Rooms/RecordingParts.php'];
 /**
  * What gives the path of a folder or of a file of the server
  */
-const ONE_DOOR_PATHS = '/\b((?:storage_path|public_path|storagePath|publicPath|pathOnThisServer)\()|([\'"]filesystems\.disks\b)|(DOCUMENT_ROOT)/';
+const ONE_DOOR_PATHS = '/\b((?:storage_path|public_path|storagePath|publicPath|pathOnThisServer|readablePath)\()|([\'"]filesystems\.disks\b)|(DOCUMENT_ROOT)/';
 
 /**
  * What can touch a disk
@@ -257,6 +258,7 @@ test('a file of the list keeps to its disks', function (string $line, string $sa
     'another disk' => ['Storage::disk("public")->put("a", "x");', 'Storage::disk("public")'],
     'a folder of the server' => ['file_put_contents(storage_path("app/public/a"), "x");', 'names a folder or a disk of the server (storage_path()'],
     'the path of a place' => ['rename($disk, FilePlaces::pathOnThisServer("replays", "films/a/b.mp4"));', 'names a folder or a disk of the server (pathOnThisServer()'],
+    'the path of a file that is there' => ['rename($disk, FilePlaces::readablePath("replays", "films/a/b.mp4"));', 'names a folder or a disk of the server (readablePath()'],
     'the folder of a disk in the configuration' => ['rename($disk, config("filesystems.disks.public.root")."/a");', 'names a folder or a disk of the server ("filesystems.disks'],
     'a folder of the application' => ['copy($disk, app()->storagePath("app/public/a"));', 'names a folder or a disk of the server (storagePath()'],
     'the manager of the application' => ['app("filesystem")->disk("public")->put("a", "x");', 'names a folder or a disk of the server (filesystem)'],
