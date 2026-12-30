@@ -28,8 +28,23 @@ cache=()
 read -r -a pest <<<"${ROOMS_TEST_PEST:-php vendor/bin/pest}"
 port="${ROOMS_TEST_PORT:-13402}"
 recorder_port="${ROOMS_TEST_RECORDER_PORT:-13490}"
-tcp_port=17881
-udp_port=17882
+# Three ports that nobody has now, so that two runs on one machine go side by side. They are below the ones that Linux gives by itself
+read -r tcp_port udp_port relay_port < <(
+  node <<'JS'
+const opens = (one, listens) => new Promise((done) => listens(one.once('error', () => done(false)), () => one.close(() => done(true))));
+const isFree = async (port) =>
+  (await opens(require('node:net').createServer(), (one, then) => one.listen(port, then))) &&
+  (await opens(require('node:dgram').createSocket('udp4'), (one, then) => one.bind(port, then)));
+(async () => {
+  const ports = new Set();
+  while (ports.size < 3) {
+    const port = 20000 + Math.floor(Math.random() * 10000);
+    if (await isFree(port)) ports.add(port);
+  }
+  console.log(...ports);
+})();
+JS
+)
 
 folder="$(mktemp -d)"
 # Where PHP finds a copy of the recordings: Git ignores this folder, and the development container sees it
@@ -109,7 +124,7 @@ ROOMS_API_SECRET=$secret
 ROOMS_NODE_IP=127.0.0.1
 ROOMS_TCP_PORT=$tcp_port
 ROOMS_UDP_PORT=$udp_port
-ROOMS_RELAY_PORT=13478
+ROOMS_RELAY_PORT=$relay_port
 MEDIA_SECRET=$recorder_secret
 ENV
 
@@ -281,7 +296,7 @@ place="$(docker run --rm --env LIVEKIT_API_KEY=rooms-test --env LIVEKIT_API_SECR
   token create --join --room contract-recorded --identity rooms-test-relay --valid-for 5m --token-only)"
 docker run --rm --network host --volume "$root/media:/src:ro" --workdir /src "${cache[@]}" \
   --env GOMODCACHE=/go-cache/modules --env GOCACHE=/go-cache/build --env GOFLAGS=-mod=readonly \
-  --env RELAY_TEST_PLACE="ws://127.0.0.1:$port/rtc?protocol=15&access_token=$place" --env RELAY_TEST_ADDRESS=127.0.0.1:13478 --env RELAY_TEST_INSIDE="$inside" \
+  --env RELAY_TEST_PLACE="ws://127.0.0.1:$port/rtc?protocol=15&access_token=$place" --env RELAY_TEST_ADDRESS="127.0.0.1:$relay_port" --env RELAY_TEST_INSIDE="$inside" \
   "$go_image" go test -count=1 -run TestTheRelayLeadsToNoAddressInside ./internal/room || fail 'the relay leads inside'
 
 echo '== After an outage the recorder knows who is there now, and a guest sees nothing of what it writes'
