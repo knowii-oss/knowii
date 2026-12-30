@@ -116,11 +116,15 @@ export default function DeleteUserForm({ deletion }: Props) {
 
   // The server answers with the address of the provider, as a full page visit (#1521)
   const startProof = () => {
-    setStartingProof(true);
     router.post(
       route(OIDC_CONFIRM_DELETION_URL),
       { delete_content: form.data.delete_content },
-      { ...inWords('start the new sign-in'), onFinish: () => setStartingProof(false) },
+      {
+        ...inWords('start the new sign-in'),
+        // Busy once the request goes: the question about the words of the profile form can stop it before that (#1580)
+        onStart: () => setStartingProof(true),
+        onFinish: () => setStartingProof(false),
+      },
     );
   };
 

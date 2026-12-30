@@ -11,12 +11,12 @@ import { EXPIRED_FORM_ERROR } from './LostConnection';
 const axiosGet = vi.fn();
 const axiosPost = vi.fn();
 
-const routerGet = vi.fn();
+const routerVisit = vi.fn();
 
 vi.mock('ziggy-js', () => ({ useRoute: () => (name: string) => `/${name}` }));
 const routerPost = vi.fn();
 vi.mock('@inertiajs/react', () => ({
-  router: { get: (...args: unknown[]) => routerGet(...args), post: (...args: unknown[]) => routerPost(...args) },
+  router: { visit: (...args: unknown[]) => routerVisit(...args), post: (...args: unknown[]) => routerPost(...args) },
 }));
 vi.mock('axios', () => ({
   default: { get: (...args: unknown[]) => axiosGet(...args), post: (...args: unknown[]) => axiosPost(...args) },
@@ -45,7 +45,7 @@ async function typeThePassword(password: string) {
 beforeEach(() => {
   axiosGet.mockReset().mockResolvedValue({ data: { confirmed: false } });
   axiosPost.mockReset();
-  routerGet.mockReset();
+  routerVisit.mockReset();
   routerPost.mockReset();
   onConfirm.mockReset();
 });
@@ -136,7 +136,7 @@ describe('ConfirmsPassword', () => {
 
     await typeThePassword('a-wrong-password');
 
-    await vi.waitFor(() => expect(routerGet).toHaveBeenCalledWith('/login'));
+    await vi.waitFor(() => expect(routerVisit).toHaveBeenCalledWith('/login'));
     await vi.waitFor(() => expect(screen.queryByLabelText('Password')).not.toBeInTheDocument());
     expect(onConfirm).not.toHaveBeenCalled();
   });

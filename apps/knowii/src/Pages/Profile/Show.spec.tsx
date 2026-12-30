@@ -81,6 +81,21 @@ describe('the page "Account settings" (#1580)', () => {
   });
 });
 
+describe('the parts of the page for a person who did not verify their address (#1580)', () => {
+  const parts = () => screen.getAllByRole('region').map((region) => region.getAttribute('aria-label'));
+
+  it('are the ones that the server answers for them', () => {
+    page.props['jetstream'] = { ...(page.props['jetstream'] as object), canUpdateProfileInformation: true };
+    const { unmount } = renderPage();
+    expect(parts()).toEqual(expect.arrayContaining(['Avatar', 'Profile information', 'Online status', 'Member list', 'Password']));
+    unmount();
+
+    notVerified();
+    renderPage();
+    expect(parts()).toEqual(['Profile information', 'Password', 'Sessions', 'Delete the account']);
+  });
+});
+
 describe('the two pages of the settings of an account (#1580)', () => {
   const tabs = () =>
     within(screen.getByRole('navigation', { name: 'Settings of your account' }))

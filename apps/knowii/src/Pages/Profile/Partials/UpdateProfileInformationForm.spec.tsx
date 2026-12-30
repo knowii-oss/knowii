@@ -30,6 +30,7 @@ page.props.userProfile = { ...profile };
 // What the form holds and sends: the mock of useForm keeps the data in the state of the component, as Inertia does
 const form = vi.hoisted(() => ({
   errors: {} as Record<string, string>,
+  processing: false,
   put: vi.fn<(url: string, data: Record<string, unknown>, options: Record<string, unknown>) => void>(),
   reset: vi.fn<() => void>(),
 }));
@@ -83,7 +84,7 @@ vi.mock('@inertiajs/react', async () => {
         setDefaults: (values: Record<string, unknown>) => (defaults.current = values),
         errors: form.errors,
         hasErrors: Object.keys(form.errors).length > 0,
-        processing: false,
+        processing: form.processing,
         // "Reset" of the form: the stored values come back, and the errors go
         resetAndClearErrors: () => {
           form.reset();
@@ -127,6 +128,7 @@ const PENDING_LINE = 'Confirm your new email address. We sent a link to ada.new@
 afterEach(() => {
   page.props.userProfile = { ...profile };
   form.errors = {};
+  form.processing = false;
   form.put.mockClear();
   form.reset.mockClear();
   routerCalls.post.mockClear();
@@ -431,6 +433,16 @@ describe('a change of the email address (#1706)', () => {
     expect(screen.getByRole('textbox', { name: 'Name' })).toBeDisabled();
   });
 
+  it('offers no link for the address of before while the field of an unverified account holds another one (#1580)', async () => {
+    renderForm({ ...user, email_verified_at: null });
+    expect(screen.getByText('Send the verification email again')).toBeInTheDocument();
+
+    await userEvent.type(screen.getByRole('textbox', { name: 'Email' }), 'x');
+
+    expect(screen.queryByText('Send the verification email again')).toBeNull();
+    expect(screen.getByText(/Press "Save" first: the link then goes to the new address\./)).toBeInTheDocument();
+  });
+
   it('has no automated violation (axe) with a change that waits and the password field', async () => {
     const view = renderForm({
       ...user,
@@ -507,7 +519,11 @@ describe('the words of the profile form when a link of the page is pressed (#158
   it.each([
     ['Name', 'Ada King', 'Ada Lovelace'],
     ['Email', 'ada.new@example.com', 'ADA@example.com'],
+    ['Username', 'ada_king', 'ada'],
     ['Bio', 'I grow tomatoes', ''],
+    ['Location', 'Ghent', ''],
+    ['Phone', '+32 9 123 45 67', ''],
+    ['Mastodon', 'https://social.example.org/@ada', ''],
   ])('ask for a change of "%s", and not once the value of before is back', async (label, changed, back) => {
     renderForm();
 
@@ -515,6 +531,33 @@ describe('the words of the profile form when a link of the page is pressed (#158
     expect(guard.asks).toBe(true);
     await write(label, back);
     expect(guard.asks).toBe(false);
+  });
+
+  it('are not in question for the password of a new address, once the address of before is back', async () => {
+    renderForm();
+    await write('Email', 'ada.new@example.com');
+    await userEvent.type(screen.getByLabelText('Current password'), 'a-password');
+
+    await write('Email', 'ada@example.com');
+
+    expect(guard.asks).toBe(false);
+  });
+
+  it('stay in question while the save is on its way: the server can refuse it', async () => {
+    const { rerender } = renderForm();
+    await write('Bio', 'I grow tomatoes');
+    expect(guard.asks).toBe(true);
+
+    form.processing = true;
+    rerender(
+      <AppDataProvider>
+        <UpdateProfileInformationForm user={user} />
+      </AppDataProvider>,
+    );
+
+    expect(guard.asks).toBe(true);
+    // The save itself passes
+    expect(guard.comesBack).toContain('/route/user-profile-information.update');
   });
 
   it('ask for a changed switch', async () => {

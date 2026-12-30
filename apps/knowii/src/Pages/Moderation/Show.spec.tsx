@@ -173,14 +173,14 @@ describe('the page of a report (#1394, design 6.4 points 5 to 9)', () => {
     renderPage({ ...openCase, author: { cuid: 'u9', name: 'דוד בן', username: 'david', avatar_url: null } });
 
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Report on a post by \u2068דוד בן\u2069');
-    expect(layout.title).toBe('Report on a post by \u2068דוד בן\u2069, Dec 18, 2026 - Atlas Garden');
+    expect(layout.title).toBe('Report on a post by \u2068דוד בן\u2069, Fri 18 Dec, 09:00 - Atlas Garden');
   });
 
   it('shows the content as reported, the reports with who sent them, and the form; one h1 and an h2 per part', async () => {
     const { container } = renderPage(openCase);
 
-    // Two reports on two posts of one person: the day tells the tabs apart (#1580)
-    expect(layout.title).toBe('Report on a post by Bruno Author, Dec 18, 2026 - Atlas Garden');
+    // Two reports on two posts of one person: the day and the hour tell the tabs apart (#1580)
+    expect(layout.title).toBe('Report on a post by Bruno Author, Fri 18 Dec, 09:00 - Atlas Garden');
     expect(layout.breadcrumb.map((item) => item.label)).toEqual(['Atlas Garden', 'Reports', 'Report on a post by Bruno Author']);
     expect(screen.getAllByRole('heading', { level: 1 }).map((heading) => heading.textContent)).toEqual([
       'Report on a post by Bruno Author',

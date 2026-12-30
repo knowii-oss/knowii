@@ -22,6 +22,8 @@ import { chooseInMenu } from '@/test-utils/content-menu';
  */
 
 vi.mock('./bootstrap', () => ({}));
+// The addresses of the global `route()` of this file
+vi.mock('ziggy-js', () => ({ useRoute: () => (globalThis as unknown as { route: unknown }).route }));
 vi.mock('@/Layouts/AppLayout', () => ({ default: ({ children }: { children: React.ReactNode }) => <main>{children}</main> }));
 
 const ORIGIN = window.location.origin;

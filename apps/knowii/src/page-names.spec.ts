@@ -1,6 +1,15 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { buildFooterLinkGroups } from '@knowii/common';
+import { INVITATION_WORDS } from '@/Components/Communities/invitation-words';
+import { NO_ACCESS_TITLE } from '@/Components/Communities/no-access-texts';
+import { PLAN_WORDS } from '@/Components/Communities/plan-words';
+import { STORAGE_WORDS } from '@/Components/Communities/storage-words';
+import { INVITE_LINK_WORDS } from '@/Components/InviteLinks/invite-link-words';
+import { LESSON_QUESTIONS_WORDS } from '@/Components/LessonComments/lesson-questions-words';
+import { MODERATION_WORDS } from '@/Components/Moderation/moderation-words';
+import { PROGRAM_WORDS } from '@/Components/Programs/program-words';
+import { MEMBER_DIRECTORY_WORDS } from '@/Pages/Members/Index';
 import { attributesOf, linksOf, textsOf } from '@/test-utils/source-texts';
 import { PAGE_NAMES } from './page-names';
 import type { PageName } from './page-names';
@@ -156,8 +165,8 @@ const OF_THE_SITE: Record<string, Record<string, string>> = {
   'Auth/VerifyEmail': { 'Email verification': 'Email verification' },
   'Mail/Stop': { title: '[the emails that stop]' },
   // The pages of a person who does not get in: the title does not say more than the page
-  'Communities/NoAccess': { NO_ACCESS_TITLE: '[no access]', title: '[a program of a community, before the join]' },
-  'InviteLinks/Show': { 'INVITE_LINK_WORDS.unusableTitle': '[the link does not work]', title: '[the invitation of a community]' },
+  'Communities/NoAccess': { NO_ACCESS_TITLE: NO_ACCESS_TITLE, title: '[a program of a community, before the join]' },
+  'InviteLinks/Show': { 'INVITE_LINK_WORDS.unusableTitle': INVITE_LINK_WORDS.unusableTitle, title: '[the invitation of a community]' },
   // The pages of a person
   Dashboard: { 'PAGE_NAMES.home': PAGE_NAMES.home },
   'Profile/Show': { 'PAGE_NAMES.account': PAGE_NAMES.account },
@@ -185,7 +194,8 @@ const OF_A_COMMUNITY: Record<string, Record<string, string>> = {
   'Messages/Index': { "${people ?? ''}Messages - ${community.name}": '[people] - Messages - [community]' },
   'Moderation/Index': { '${MODERATION_WORDS.queueTitle} - ${community.name}': 'Reports - [community]' },
   'Moderation/Show': {
-    '${title}, ${date(moderationCase.created_at)} - ${community.name}': '[report or decision, author], [date] - [community]',
+    '${title}, ${formatShortStart(moderationCase.created_at, zone)} - ${community.name}':
+      '[report or decision, author], [day, hour] - [community]',
   },
   'LessonComments/Index': { '${WORDS.title} - ${community.name}': 'Lesson comments - [community]' },
   'Programs/Index': { '${PROGRAM_WORDS.title} - ${community.name}': 'Programs - [community]' },
@@ -203,13 +213,23 @@ const OF_A_SPACE: Record<string, Record<string, string>> = {
   // The same address, for a member who does not read the space
   'SpacePages/Preview': { '${page.title} - ${space.name} - ${community.name}': '[page or lesson] - [space] - [community]' },
   'Events/Show': {
-    '${event.title}, ${formatEventDay(event.starts_at, user?.time_zone)} - ${space.name} - ${community.name}':
-      '[event], [day] - [space] - [community]',
+    '${event.title}, ${formatShortStart(event.starts_at, user?.time_zone)} - ${space.name} - ${community.name}':
+      '[event], [day, hour] - [space] - [community]',
   },
   'Events/Form': {
-    '${event ? `${title}: ${event.title}, ${formatEventDay(event.starts_at, user?.time_zone)}` : title} - ${space.name} - ${community.name}':
-      'New event, or Edit the event: [event], [day] - [space] - [community]',
+    '${event ? `${title}: ${event.title}, ${formatShortStart(event.starts_at, user?.time_zone)}` : title} - ${space.name} - ${community.name}':
+      'New event, or Edit the event: [event], [day, hour] - [space] - [community]',
   },
+};
+// What a title takes from the words of another file, so that the table says what a person reads
+const WORDS_OF_A_TITLE: Record<string, string> = {
+  'INVITATION_WORDS.importTitle': INVITATION_WORDS.importTitle,
+  'MEMBER_DIRECTORY_WORDS.title': MEMBER_DIRECTORY_WORDS.title,
+  'MODERATION_WORDS.queueTitle': MODERATION_WORDS.queueTitle,
+  'PLAN_WORDS.title': PLAN_WORDS.title,
+  'PROGRAM_WORDS.title': PROGRAM_WORDS.title,
+  'STORAGE_WORDS.title': STORAGE_WORDS.title,
+  'WORDS.title': LESSON_QUESTIONS_WORDS.title,
 };
 // Two answers of one address share its title
 const ONE_ADDRESS = ['Communities/Public and Communities/Show', 'SpacePages/Preview and SpacePages/Show', 'Spaces/Locked and Spaces/Show'];
@@ -227,6 +247,24 @@ describe('the title of a tab (#1580)', () => {
     expect(Object.fromEntries(said)).toEqual(
       Object.fromEntries(Object.entries(TITLES).map(([page, titles]) => [page, Object.keys(titles).sort()])),
     );
+  });
+
+  it('is there for each page, and never as a tag, which this file does not read', () => {
+    expect(Object.keys(TITLES).filter((page) => Object.keys(TITLES[page] ?? {}).length === 0)).toEqual([]);
+    expect(pageFiles.filter((file) => /<title\b/.test(read(file)))).toEqual([]);
+  });
+
+  it('is in the table with the words that a person reads', () => {
+    const wrong = Object.entries({ ...OF_A_COMMUNITY, ...OF_A_SPACE }).flatMap(([page, titles]) =>
+      Object.entries(titles).flatMap(([code, said]) =>
+        [...code.matchAll(/\$\{(\w*WORDS\.\w+)\}/g)]
+          .map((found) => found[1] ?? '')
+          .filter((words) => !said.split(/ - |, /).includes(WORDS_OF_A_TITLE[words] ?? '[no words]'))
+          .map((words) => `${page}: ${words}`),
+      ),
+    );
+
+    expect(wrong).toEqual([]);
   });
 
   it('is the one of no other page', () => {
@@ -252,10 +290,12 @@ describe('the title of a tab (#1580)', () => {
   });
 
   it('is in the right part of the table: the frame of a community and the open space in it say where a page belongs', () => {
-    const withFrame = pageFiles.filter((file) => read(file).includes('<CommunityShell')).map(nameOf);
-    const withSpace = pageFiles.filter((file) => /activeSpaceCuid=\{space\./.test(read(file))).map(nameOf);
+    // The frame of a community, or its name as a step of the path
+    const withFrame = pageFiles.filter((file) => /<CommunityShell|label: (?:props\.)?community\.name/.test(read(file))).map(nameOf);
+    const withSpace = pageFiles.filter((file) => /activeSpaceCuid=\{[\w.]*space\./.test(read(file))).map(nameOf);
 
-    expect(withFrame.filter((page) => page in OF_THE_SITE)).toEqual([]);
+    // A page before the join has the community in its path, and its title does not say more than the page
+    expect(withFrame.filter((page) => page in OF_THE_SITE)).toEqual(['Communities/NoAccess']);
     expect(withSpace.filter((page) => !(page in OF_A_SPACE))).toEqual([]);
   });
 

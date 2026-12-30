@@ -194,15 +194,15 @@ describe('the page of an event (#1514, design 6.2)', () => {
     vi.restoreAllMocks();
   });
 
-  it('has its day in the tab, in the zone of the reader: two weeks of one meeting have two titles (#1580)', () => {
+  it('has its start in the tab, in the zone of the reader: two meetings with one name have two titles (#1580)', () => {
     const tab = (starts: string, zone: string) => {
       renderPage(withBody({ starts_at: starts }), { zone }).unmount();
       return shared.tab;
     };
 
-    expect(tab('2026-11-18T01:00:00.000000Z', 'Europe/Brussels')).toMatch(/^Weekly review, Wed 18 Nov - .+ - .+$/);
-    expect(tab('2026-11-25T01:00:00.000000Z', 'Europe/Brussels')).toMatch(/^Weekly review, Wed 25 Nov - /);
-    expect(tab('2026-11-18T01:00:00.000000Z', 'America/New_York')).toMatch(/^Weekly review, Tue 17 Nov - /);
+    expect(tab('2026-11-18T01:00:00.000000Z', 'Europe/Brussels')).toMatch(/^Weekly review, Wed 18 Nov, 02:00 - .+ - .+$/);
+    expect(tab('2026-11-25T01:00:00.000000Z', 'Europe/Brussels')).toMatch(/^Weekly review, Wed 25 Nov, 02:00 - /);
+    expect(tab('2026-11-18T01:00:00.000000Z', 'America/New_York')).toMatch(/^Weekly review, Tue 17 Nov, 20:00 - /);
   });
 
   describe('the live room of the event (#1933)', () => {

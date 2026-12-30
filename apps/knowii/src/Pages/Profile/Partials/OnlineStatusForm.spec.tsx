@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { router } from '@inertiajs/react';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import OnlineStatusForm from './OnlineStatusForm';
 
@@ -32,6 +33,8 @@ describe('OnlineStatusForm (#1187, #1569)', () => {
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'));
     expect(toggle).not.toBeChecked();
     expect(toggle).toHaveAttribute('aria-busy', 'false');
+    // Only a part of the page: a load of the whole page would lose the words of the profile form next to it (#1580)
+    expect(vi.mocked(router.reload).mock.calls).toEqual([[{ only: ['auth'] }]]);
 
     await userEvent.click(toggle);
     expect(update).toHaveBeenLastCalledWith(true);

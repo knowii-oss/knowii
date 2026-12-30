@@ -130,4 +130,18 @@ describe('a page with a form that asks', () => {
     expect(whole).toContain('Pages/Events/Show.tsx');
     expect(whole.filter((file) => asking.some((form) => renders(file, form)))).toEqual([]);
   });
+
+  it('has no part beside the form that loads the whole page again: "Saved" would come with a question about the words', () => {
+    const files = ['Components/', 'Layouts/', 'Pages/']
+      .flatMap((folder) =>
+        readdirSync(ROOT + folder, { recursive: true, encoding: 'utf8' }).map((file) => folder + file.replaceAll('\\', '/')),
+      )
+      .filter((file) => file.endsWith('.tsx') && !/\.(spec|stories)\.tsx$/.test(file));
+    const asking = Object.entries(FORMS).flatMap(([file, form]) => (form.way === 'asks' ? [file] : []));
+    const pages = files.filter((file) => file.startsWith('Pages/') && asking.some((form) => renders(file, form)));
+    const whole = files.filter((file) => /\brouter\.reload\((?!\{\s*only\b)/.test(source(file)));
+
+    expect(pages).toContain('Pages/Profile/Show.tsx');
+    expect(pages.flatMap((page) => whole.filter((part) => renders(page, part)).map((part) => `${page}: ${part}`))).toEqual([]);
+  });
 });

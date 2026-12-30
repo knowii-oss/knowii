@@ -1,14 +1,22 @@
+import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import axe from 'axe-core';
 import { buildFooterLinkGroups, LEGAL_PAGE_SLUGS } from '@knowii/common';
 import type { InstancePageProp } from '@knowii/common';
+import { FIRST_STEPS_WORDS } from '@/Components/Communities/first-steps-words';
+import { REPORT_WORDS, reportThis } from '@/Components/Reports/report-words';
+import { PAGE_NAMES } from '@/page-names';
 import linksByReader from '../../../../tests/Fixtures/help-links.json';
 import HelpPage from './Help';
 
 const page = vi.hoisted(() => ({ props: {} as Record<string, unknown> }));
 vi.mock('@inertiajs/react', () => ({
-  Link: ({ children, ...props }: React.ComponentProps<'a'>) => <a {...props}>{children}</a>,
+  Link: ({ children, ...props }: React.ComponentProps<'a'>) => (
+    <a {...props} data-visit>
+      {children}
+    </a>
+  ),
   usePage: () => ({ props: page.props, url: '/help' }),
 }));
 // The name of the route, with a mark for the address of the community, as in the list of the links
@@ -75,6 +83,55 @@ describe('the page Help (#1580)', () => {
     show(reader);
 
     expect(addresses().filter(isOfThisSite)).toEqual(linksByReader[reader]);
+    // Without a full load of the page
+    const visits = screen.getAllByRole('link').filter((link) => link.hasAttribute('data-visit'));
+    expect(visits.map((link) => link.getAttribute('href'))).toEqual(linksByReader[reader]);
+  });
+
+  it.each(readers)('has no other address for a reader of the kind "%s" than the ones of the site and of the program', (reader) => {
+    show(reader);
+
+    const program = buildFooterLinkGroups(INSTANCE)
+      .flatMap(({ links }) => links)
+      .flatMap((link) => ('href' in link ? [link.href] : []));
+    const known = [...program, ...INSTANCE.socialLinks.map(({ href }) => href), `mailto:${INSTANCE.contactEmail}`];
+    expect(addresses().filter((address) => !isOfThisSite(address) && !known.includes(address))).toEqual([]);
+  });
+
+  it('puts a word in quotes only when the person finds it so on the screen', () => {
+    const sourceOf = (file: string) => readFileSync(`${import.meta.dirname}/../${file}`, 'utf8');
+    const onALineOf = (file: string) => (text: string) =>
+      sourceOf(file)
+        .split('\n')
+        .some((line) => line.trim() === text);
+    const anAnswer = (text: string) => sourceOf('Components/Events/event-words.ts').includes(`: '${text}'`);
+    const PLACES: Record<string, (text: string) => boolean> = {
+      'See the team': onALineOf('Pages/Communities/Show.tsx'),
+      Settings: onALineOf('Pages/Communities/Show.tsx'),
+      Messages: onALineOf('Components/Spaces/CommunityShell.tsx'),
+      'New community': (text) => text === FIRST_STEPS_WORDS.start.createButton,
+      Home: (text) => text === PAGE_NAMES.home,
+      Report: (text) => text === REPORT_WORDS.report,
+      'Formatting and preview': (text) => sourceOf('Components/ui/MarkdownEditor.tsx').includes(`aria-label="${text}"`),
+      Spaces: onALineOf('Components/Spaces/CommunityShell.tsx'),
+      Preview: onALineOf('Components/ui/MarkdownEditor.tsx'),
+      'Report this post': (text) => text === reportThis('post'),
+      'Report this comment': (text) => text === reportThis('comment'),
+      Yes: anAnswer,
+      'Replay only': anAnswer,
+    };
+
+    const { container } = show('owner of two');
+    const quoted = [...container.textContent.matchAll(/"([^"]+)"/g)].map((found) => found[1] ?? '');
+
+    expect([...new Set(quoted)].sort()).toEqual(Object.keys(PLACES).sort());
+    expect(quoted.filter((text) => !PLACES[text]?.(text))).toEqual([]);
+  });
+
+  it.each(readers)('names no community to the kind "%s", not by its address either', (reader) => {
+    const { container } = show(reader);
+
+    expect(container.textContent).not.toMatch(/garden/i);
   });
 
   it('has the name "Help" in the tab and as its title', () => {
@@ -119,10 +176,12 @@ describe('the page Help (#1580)', () => {
     expect(screen.getByRole('link', { name: 'See the team of your community' })).toBeInTheDocument();
     expect(screen.getAllByRole('term').map((name) => name.textContent)).toEqual([
       'Emails and notifications',
-      'Your name, picture and password',
+      'Your name, picture, email address and password',
       'Join a community',
+      'Start your own community',
+      'Direct messages',
       'Events',
-      'Report a text',
+      'Report something',
     ]);
     expect(within(screen.getByRole('table', { name: 'Formatting help' })).getByText('@ada')).toBeInTheDocument();
   });
@@ -140,10 +199,13 @@ describe('the page Help (#1580)', () => {
     expect(titles()[0]).toBe('Where things are');
     expect(screen.getAllByRole('term').map((name) => name.textContent)).toEqual([
       'Emails and notifications',
-      'Your name, picture and password',
+      'Your name, picture, email address and password',
       'Join a community',
+      'Start your own community',
     ]);
     expect(screen.queryByText('@ada')).toBeNull();
+    // There is no space to choose yet
+    expect(screen.queryByText(/from each space/)).toBeNull();
   });
 
   it.each([
@@ -190,7 +252,9 @@ describe('the page Help (#1580)', () => {
   it.each(readers)('says nothing about prices or plans to the kind "%s"', (reader) => {
     const { container } = show(reader);
 
-    expect(container.textContent).not.toMatch(/\b(price|prices|plan|plans|free|pay|paid|cost|costs|upgrade|subscription)\b/i);
+    expect(container.textContent).not.toMatch(
+      /\b(prices?|plans?|free|pays?|paid|payments?|costs?|fees?|bills?|billing|invoices?|purchas\w*|premium|upgrade\w*|subscri\w*|memberships?|offers?|trials?|euros?|dollars?)\b|[€$£]/i,
+    );
   });
 
   it.each(readers)('has targets of 44 px on a phone and no automated violation (axe) for the kind "%s"', async (reader) => {

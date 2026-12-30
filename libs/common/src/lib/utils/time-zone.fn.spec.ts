@@ -4,9 +4,9 @@ import {
   currentTimeZoneName,
   formatEventRange,
   formatEventSoon,
-  formatEventDay,
   formatEventStart,
   formatFullDateTime,
+  formatShortStart,
   instantToZonedDateTime,
   isKnownTimeZone,
   knownTimeZones,
@@ -133,12 +133,13 @@ describe('the time zones (#1476)', () => {
     expect(formatEventStart(date, 'Europe/Brussels', now)).toMatch(/Central European/);
   });
 
-  it('writes the day alone, in the zone, with the year when it is not the current one (#1580)', () => {
+  it('writes the day and the hour without the name of the zone, for the title of a tab (#1580)', () => {
     const now = new Date('2026-11-10T09:00:00Z');
 
-    expect(formatEventDay(new Date('2026-11-18T01:00:00Z'), 'Europe/Brussels', now)).toBe('Wed 18 Nov');
-    expect(formatEventDay('2026-11-18T01:00:00Z', 'America/New_York', now)).toBe('Tue 17 Nov');
-    expect(formatEventDay(new Date('2027-01-14T22:00:00Z'), 'Europe/Brussels', now)).toBe('Thu 14 Jan 2027');
+    expect(formatShortStart(new Date('2026-11-18T01:00:00Z'), 'Europe/Brussels', now)).toBe('Wed 18 Nov, 02:00');
+    expect(formatShortStart('2026-11-18T01:00:00Z', 'America/New_York', now)).toBe('Tue 17 Nov, 20:00');
+    expect(formatShortStart(new Date('2027-01-14T22:00:00Z'), 'Europe/Brussels', now)).toBe('Thu 14 Jan 2027, 23:00');
+    expect(formatShortStart('no date', 'Europe/Brussels', now)).toBe('');
   });
 
   it('writes the year in the short line when it is not the current year, like the long form (#1514)', () => {

@@ -14,7 +14,19 @@ export function pageTitle(): HTMLElement | null {
 }
 
 /**
- * After a change of page, the focus goes to the title of the new page, or to its content when it has no title: a screen reader
+ * The title of the part of the page that the address names ("/about#team-title"), or null
+ */
+function titleOfPlace(): HTMLElement | null {
+  const id = window.location.hash.slice(1);
+  const title = (id === '' ? null : document.getElementById(id))?.closest<HTMLElement>('main :is(h2, h3, h4)') ?? null;
+  if (title && !title.hasAttribute('tabindex')) {
+    title.tabIndex = -1;
+  }
+  return title;
+}
+
+/**
+ * After a change of page, the focus goes to the title of the part that the address names, else to the title of the new page, or to its content when it has no title: a screen reader
  * says where the person is, one time, and the next Tab is in the content. The page does not move: the router chooses its place.
  *
  * A place that the new page chose keeps the focus: a field with autoFocus, the comment that the address names, a dialog.
@@ -28,7 +40,7 @@ export function focusNewPage(): () => void {
     if (content?.contains(document.activeElement)) {
       return;
     }
-    const title = pageTitle();
+    const title = titleOfPlace() ?? pageTitle();
     if (title) {
       title.focus({ preventScroll: true });
     } else if (main) {

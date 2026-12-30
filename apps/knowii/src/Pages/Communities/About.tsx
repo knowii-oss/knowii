@@ -187,7 +187,14 @@ export default function CommunityAboutPage(props: Props) {
           <div className={cn('grid gap-6', !isPersonal && '@3xl:grid-cols-2')}>
             {!isPersonal && (
               <Card as="section" aria-labelledby={TEAM_SECTION_ID}>
-                <CardHeader title={<span id={TEAM_SECTION_ID}>Team</span>} icon={<FaUsers aria-hidden="true" />} />
+                <CardHeader
+                  title={
+                    <span id={TEAM_SECTION_ID} className="scroll-mt-6">
+                      Team
+                    </span>
+                  }
+                  icon={<FaUsers aria-hidden="true" />}
+                />
                 <CardBody>
                   <ul className="flex flex-col divide-y divide-border" aria-labelledby={TEAM_SECTION_ID}>
                     {team.map((member) => (

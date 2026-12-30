@@ -41,6 +41,8 @@ interface Props {
 export default function UserProfile(props: Props) {
   const page = useTypedPage();
   const route = useRoute();
+  // The API of the account answers after the check of the address (#1580)
+  const isMember = opensMemberPages(page.props);
 
   return (
     <AppLayout
@@ -53,7 +55,7 @@ export default function UserProfile(props: Props) {
       <PageHeading className="mb-3">{PAGE_NAMES.account}</PageHeading>
       <AccountTabs />
       <ActionProofNotice proof={props.actionProof} />
-      {page.props.auth.user && (
+      {isMember && page.props.auth.user && (
         <>
           <UpdateAvatarForm name={page.props.auth.user.name} avatarUrl={page.props.auth.user.avatar_url} />
           <Divider className="my-10" />
@@ -65,7 +67,7 @@ export default function UserProfile(props: Props) {
       )}
       <Divider className="my-10" />
 
-      {page.props.auth.user && (
+      {isMember && page.props.auth.user && (
         <>
           <OnlineStatusForm showOnlineStatus={page.props.auth.user.show_online_status !== false} />
           <Divider className="my-10" />
@@ -104,7 +106,7 @@ export default function UserProfile(props: Props) {
       {page.props.jetstream.hasAccountDeletionFeatures && <DeleteUserForm deletion={props.accountDeletion} />}
 
       {/* For the few people who write scripts: the last part, and not in the menu (#1580) */}
-      {page.props.jetstream.hasApiFeatures && opensMemberPages(page.props) && (
+      {page.props.jetstream.hasApiFeatures && isMember && (
         <>
           <Divider className="my-10" />
           <ActionSection title={PAGE_NAMES.apiTokens} description="For scripts and other tools that work with your account.">

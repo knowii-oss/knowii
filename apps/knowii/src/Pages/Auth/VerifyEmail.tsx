@@ -48,12 +48,12 @@ export default function VerifyEmailPage(props: Props) {
         )}
 
         <form onSubmit={submit}>
-          <div className="mt-4 flex flex-col sm:flex-row items-center sm:justify-between">
-            <Button type="submit" className="mb-4 sm:mb-0" loading={form.processing}>
+          <div className="mt-4 flex flex-col items-center gap-2">
+            <Button type="submit" loading={form.processing}>
               Send the verification email again
             </Button>
-            <div className="flex flex-col sm:flex-row items-center">
-              <Link href={route(USER_PROFILE_URL)} className="simple-link touch-target mb-2 sm:mb-0 sm:mr-4">
+            <div className="flex flex-wrap items-center justify-center gap-x-6">
+              <Link href={route(USER_PROFILE_URL)} className="simple-link touch-target">
                 {PAGE_NAMES.account}
               </Link>
               <Link

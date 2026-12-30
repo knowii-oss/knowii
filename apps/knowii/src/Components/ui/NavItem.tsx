@@ -11,7 +11,7 @@ const currentClasses = 'bg-overlay/15 font-bold text-primary hover:bg-overlay/15
 
 export interface NavItemProps extends ToolkitLinkProps {
   /**
-   * The words of the entry, the name of the link. They stay on one line and are cut when the row is too narrow
+   * The words of the entry, the name of the link. They stay on one line and are cut when the row is too narrow, or see `wrap`
    */
   children: ReactNode;
   /**
@@ -32,6 +32,10 @@ export interface NavItemProps extends ToolkitLinkProps {
    * it in the words of the entry
    */
   external?: boolean | undefined;
+  /**
+   * Words that have no room take a second line, whole: for a menu with a fixed width, where two names can start alike
+   */
+  wrap?: boolean | undefined;
 }
 
 /**
@@ -45,7 +49,7 @@ export interface NavItemProps extends ToolkitLinkProps {
  * Accessibility: `aria-current="page"` on the open entry, a visible focus, and 44 px of height on small screens. With
  * another method than GET ("Log out") it is a button: give `as="button"`.
  */
-export function NavItem({ children, icon, end, current = false, external = false, className, ...props }: NavItemProps) {
+export function NavItem({ children, icon, end, current = false, external = false, wrap = false, className, ...props }: NavItemProps) {
   const Link = useToolkit().linkComponent;
   const attributes = {
     ...props,
@@ -66,7 +70,15 @@ export function NavItem({ children, icon, end, current = false, external = false
         </span>
       )}
       {/* Forced colors show no fill: a line under the words marks the open page there */}
-      <span className={cn('min-w-0 grow truncate', current && 'forced-colors:underline forced-colors:underline-offset-4')}>{children}</span>
+      <span
+        className={cn(
+          'min-w-0 grow',
+          wrap ? 'wrap-anywhere' : 'truncate',
+          current && 'forced-colors:underline forced-colors:underline-offset-4',
+        )}
+      >
+        {children}
+      </span>
       {end}
     </>
   );
