@@ -1,0 +1,325 @@
+import type { LineState, PersonLook, PersonPage } from './room-person-page';
+
+/*
+ * What holds for a person who loses the line, with the session of the application, the real client, a browser and a real media server
+ * (#1934, rooms design 6.11 and 6.12). tools/test/rooms.sh runs it after the contract of one connection (room-contract.ts). Each number is
+ * measured: the sound at its source in the browser of the person, and what arrives in the browser of the host.
+ */
+
+export interface CutPerson {
+  page: PersonPage;
+  /**
+   * The line of this person, and what their browser knows of it
+   */
+  line: (state: LineState) => Promise<void>;
+}
+
+export interface CutWorld {
+  openRoom: () => Promise<string>;
+  /**
+   * A page of its own for this person. The same cuid twice: two devices of one person
+   */
+  person: (room: string, cuid: string) => Promise<CutPerson>;
+  tells: (line: string) => void;
+  /**
+   * The pages of before go
+   */
+  clears: () => Promise<void>;
+}
+
+export interface CutCase {
+  name: string;
+  run: (world: CutWorld) => Promise<void>;
+}
+
+type Cut = readonly [how: Exclude<LineState, 'on'>, ms: number];
+
+const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
+// What was on its way arrives
+const ARRIVES_MS = 400;
+const HEARD_WITHIN_MS = 10_000;
+// The level that a browser gives falls to nothing in some tenths of a second after the sound ended
+const SILENCE = 1e-4;
+
+const COMES_ON_WITHIN_MS = 25_000;
+
+/**
+ * What a page knows, for the words of a failure
+ */
+function knows({ session, looks, said }: PersonPage): string {
+  const { step, isAway, connection, refusal } = session.getState();
+  const people = connection?.getState().people.map((one) => `${one.cuid} ${one.microphone ? 'm' : '-'}${one.camera ? 'c' : '-'}`);
+  const last = looks.slice(-5).map((one) => `${one.soundOut.toExponential(0)}/${one.picturesOut}/${one.soundIn}/${one.picturesIn}`);
+  return `${step}${isAway ? ' away' : ''}, ${refusal?.text ?? 'no refusal'}, sees ${people?.join(' ') ?? 'nobody'}, looks ${last.join(' ')}, said ${said.length}`;
+}
+
+async function within(ms: number, what: string, isTrue: () => boolean, pages: readonly PersonPage[] = []): Promise<void> {
+  const end = Date.now() + ms;
+  while (!isTrue()) {
+    if (Date.now() > end) {
+      throw new Error(`It did not happen: ${what}${pages.map((page) => ` | ${knows(page)}`).join('')}`);
+    }
+    await wait(20);
+  }
+}
+
+interface Measure {
+  cut: string;
+  faults: string[];
+  line: string;
+}
+
+/**
+ * One person with the microphone, the camera and, for some, the screen: a cut, and all that went out and came in around it
+ */
+async function measures(world: CutWorld, [how, ms]: Cut, isSharing: boolean): Promise<Measure> {
+  const cut = `${how} ${ms / 1000} s`;
+  const room = await world.openRoom();
+  const host = await world.person(room, 'host');
+  await host.page.goesIn([]);
+  const ada = await world.person(room, 'ada');
+  await ada.page.goesIn(isSharing ? ['microphone', 'camera', 'screen'] : ['microphone', 'camera']);
+  const arrives = (since: number) => {
+    const looks = host.page.looks.filter(({ at }) => at > since);
+    return looks.some(({ soundIn }) => soundIn > 0) && looks.some(({ picturesIn }) => picturesIn > 0);
+  };
+  await within(15_000, `${cut}: the host hears and sees Ada before the cut`, () => arrives(0), [host.page, ada.page]);
+  await wait(1500);
+
+  const start = Date.now();
+  await ada.line(how);
+  await wait(ms);
+  const back = Date.now();
+  await ada.line('on');
+  const { session, said } = ada.page;
+  await wait(500);
+  const awayAt = () => said.find(({ at, isAway }) => at >= start && isAway)?.at ?? null;
+  await within(40_000, `${cut}: Ada is back`, () => !session.getState().isAway);
+  const returned = Date.now();
+  // The page opens the microphone a second after its words
+  const isHeard = () => host.page.looks.some(({ from, soundIn }) => from > returned + 1000 && soundIn > 0);
+  const isLate = () => Date.now() > returned + (session.devices.getState().microphone.on ? HEARD_WITHIN_MS : 3500);
+  while (!isHeard() && !isLate()) {
+    await wait(50);
+  }
+
+  const away = awayAt();
+  const words = said.find(({ at, isAway, notice }) => away !== null && at >= away && !isAway && notice !== null);
+  const isOn = session.devices.getState().microphone.on;
+  const faults: string[] = [];
+  const seconds = (at: number | undefined | null) => (at === undefined || at === null ? '-' : ((at - start) / 1000).toFixed(1));
+  let line = `${cut}: no words`;
+  if (away !== null) {
+    const until = words?.at ?? Date.now();
+    const between = (all: readonly PersonLook[]) => all.filter(({ from, at }) => from > away + ARRIVES_MS && at < until);
+    const [mine, theirs] = [between(ada.page.looks), between(host.page.looks)];
+    const sent = mine.filter(({ soundOut }) => soundOut > SILENCE);
+    const shown = mine.filter(({ picturesOut }) => picturesOut > 0);
+    const heard = theirs.filter(({ soundIn }) => soundIn > 0);
+    const seen = theirs.filter(({ picturesIn }) => picturesIn > 0);
+    const firstAfter = host.page.looks.find(({ at, soundIn }) => at >= until && soundIn > 0);
+    line = `${cut}: again ${seconds(away)}, network ${seconds(back)}, words ${seconds(words?.at)}, microphone ${isOn ? 'on' : 'off'}, heard again ${seconds(firstAfter?.at)}. Meanwhile: sound out ${sent.length}, pictures out ${shown.length}, heard ${heard.length} (${seconds(heard[0]?.at)}), seen ${seen.length} (${seconds(seen[0]?.at)}) of ${mine.length} and ${theirs.length} looks`;
+    if (words === undefined) {
+      faults.push('no words');
+    }
+    if (sent.length > 0) {
+      faults.push('sound goes out');
+    }
+    if (shown.length > 0) {
+      faults.push('pictures go out');
+    }
+    if (heard.length > 0) {
+      faults.push('the host hears Ada');
+    }
+    if (seen.length > 0) {
+      faults.push('the host sees Ada');
+    }
+    if (isOn !== isHeard()) {
+      faults.push(`the control says ${isOn ? 'on' : 'off'}, and the host hears something else`);
+    }
+  } else if (how === 'off' || ms > 20_000) {
+    faults.push('the page said nothing');
+  }
+  return { cut, faults, line: `${line}${faults.length > 0 ? `  <- ${faults.join(', ')}` : ''}` };
+}
+
+// Around each limit: what the browser notices, the tries of the page, and the 15 seconds
+const CUTS: readonly Cut[] = [
+  ['off', 1000],
+  ['off', 2000],
+  ['off', 3500],
+  ['off', 5000],
+  ['silent', 14_000],
+  ['silent', 16_000],
+  ['off', 6500],
+  ['off', 8000],
+  ['off', 9500],
+  ['off', 12_000],
+  ['silent', 18_000],
+  ['silent', 20_000],
+  ['off', 14_000],
+  ['off', 20_000],
+  ['off', 30_000],
+  ['off', 4000],
+  ['silent', 24_000],
+  ['silent', 30_000],
+];
+const AT_ONCE = 6;
+
+export const ROOM_CUTS: CutCase[] = [
+  {
+    name: 'from "Connecting again" until the words, nothing of the person goes out (#1934)',
+    run: async (world) => {
+      const all: Measure[] = [];
+      for (let first = 0; first < CUTS.length; first += AT_ONCE) {
+        const some = await Promise.all(CUTS.slice(first, first + AT_ONCE).map((cut, index) => measures(world, cut, index % 2 === 0)));
+        some.forEach(({ line }) => world.tells(line));
+        all.push(...some);
+        await world.clears();
+      }
+      const bad = all.filter(({ faults }) => faults.length > 0);
+      if (bad.length > 0) {
+        throw new Error(`${bad.length} of ${all.length} cuts: ${bad.map(({ cut, faults }) => `${cut} (${faults.join(', ')})`).join('; ')}`);
+      }
+    },
+  },
+  {
+    name: 'a device that comes back does not disturb the device that took its place (#1934)',
+    run: async (world) => {
+      const cuts: readonly Cut[] = [
+        ['off', 3000],
+        ['off', 5000],
+        ['off', 8000],
+        ['off', 12_000],
+        ['silent', 8000],
+        ['silent', 17_000],
+      ];
+      const bad: string[] = [];
+      await Promise.all(
+        cuts.map(async ([how, ms]) => {
+          const cut = `${how} ${ms / 1000} s`;
+          const room = await world.openRoom();
+          const phone = await world.person(room, 'ada');
+          await phone.page.goesIn(['microphone', 'camera']);
+          await wait(1500);
+          await phone.line(how);
+          await wait(1000);
+          const laptop = await world.person(room, 'ada');
+          await laptop.page.goesIn(['microphone', 'camera']);
+          const moved = Date.now();
+          await wait(Math.max(0, ms - 1000));
+          const back = Date.now();
+          await phone.line('on');
+          await wait(12_000);
+          const [first, second] = [phone.page.session.getState(), laptop.page.session.getState()];
+          const breaks = laptop.page.said.filter(({ at, isAway }) => at > moved && isAway).length;
+          const out = phone.page.said.find(({ step, at }) => step === 'page' && at > moved);
+          const faults = [
+            ...(breaks > 0 ? [`the second device broke off ${breaks} times`] : []),
+            ...(second.step === 'in' && !second.isAway ? [] : ['the second device is not in']),
+            ...(first.step === 'page' && first.back === 'elsewhere' ? [] : [`the first device says ${first.step}/${first.back}`]),
+          ];
+          world.tells(
+            `${cut}, then moved: the first one says it ${out === undefined ? '-' : ((out.at - back) / 1000).toFixed(1)} s after its network${faults.length > 0 ? `  <- ${faults.join(', ')}` : ''}`,
+          );
+          bad.push(...faults.map((one) => `${cut}: ${one}`));
+        }),
+      );
+      await world.clears();
+      if (bad.length > 0) {
+        throw new Error(bad.join('; '));
+      }
+    },
+  },
+  {
+    name: 'a cut in the first seconds after "Join" costs nothing that was on at the door (#1934)',
+    run: async (world) => {
+      const bad: string[] = [];
+      await Promise.all(
+        [100, 300, 500, 700, 900, 1200, 1600, 2500].map(async (after) => {
+          const cut = `off 3 s, ${after} ms after "Join"`;
+          const room = await world.openRoom();
+          const ada = await world.person(room, 'ada');
+          const { page } = ada;
+          const pressed = page.goesIn(['microphone', 'camera']);
+          await within(20_000, `${cut}: a press on "Join"`, () => page.said.some(({ step }) => step === 'joining'));
+          await wait(after);
+          const step = page.session.getState().step;
+          await ada.line('off');
+          await wait(3000);
+          await ada.line('on');
+          const back = Date.now();
+          await pressed;
+          const isMine = () =>
+            page.session
+              .getState()
+              .connection?.getState()
+              .people.find((one) => one.isMe);
+          // Each device comes on by itself, a moment after the person. How long that takes is in the line of the case
+          const cameOn = { microphone: NaN, camera: NaN };
+          for (const end = back + COMES_ON_WITHIN_MS; Date.now() < end && Object.values(cameOn).some(Number.isNaN);) {
+            for (const kind of ['microphone', 'camera'] as const) {
+              if (Number.isNaN(cameOn[kind]) && isMine()?.[kind]) {
+                cameOn[kind] = (Date.now() - back) / 1000;
+              }
+            }
+            await wait(50);
+          }
+          // What came on stays on
+          await wait(Math.max(1000, back + 6000 - Date.now()));
+          const { step: now, isAway } = page.session.getState();
+          const me = isMine();
+          const refusal = page.said.find((one) => one.refusal !== null)?.refusal;
+          const faults = [
+            ...(now === 'in' && !isAway ? [] : [`the page says ${now}`]),
+            ...(me?.camera && me.microphone ? [] : [`microphone ${me?.microphone}, camera ${me?.camera}`]),
+            ...(refusal === undefined ? [] : [refusal]),
+          ];
+          const comesIn = page.said.findLast((one) => one.step === 'in' && !one.isAway)?.at ?? NaN;
+          world.tells(
+            `${cut} (${step}): in ${((comesIn - back) / 1000).toFixed(1)}, microphone ${cameOn.microphone.toFixed(1)}, camera ${cameOn.camera.toFixed(1)} s after its network${faults.length > 0 ? `  <- ${faults.join(', ')}` : ''}`,
+          );
+          bad.push(...faults.map((one) => `${cut}: ${one}`));
+        }),
+      );
+      await world.clears();
+      if (bad.length > 0) {
+        throw new Error(bad.join('; '));
+      }
+    },
+  },
+  {
+    name: 'a network that comes and goes stays far below the 10 places a minute (#1934)',
+    run: async (world) => {
+      const all = await Promise.all(
+        [5000, 2000].map(async (each) => {
+          const room = await world.openRoom();
+          const { page, line } = await world.person(room, 'ada');
+          await page.goesIn(['microphone']);
+          page.places.splice(0);
+          const backs: number[] = [];
+          for (const end = Date.now() + 60_000; Date.now() < end;) {
+            await line('off');
+            await wait(each);
+            const back = Date.now();
+            await line('on');
+            await wait(each);
+            const isIn = page.said.find(({ at, isAway, step }) => at >= back && step === 'in' && !isAway)?.at;
+            backs.push(isIn === undefined ? NaN : (isIn - back) / 1000);
+          }
+          // The turns together take a little more than a minute, and the rule is one of each minute
+          const places = Math.max(0, ...page.places.map((first) => page.places.filter((at) => at >= first && at < first + 60_000).length));
+          world.tells(
+            `each ${each / 1000} s: ${places} places in a minute, back after ${backs.map((one) => (Number.isNaN(one) ? '-' : one.toFixed(1))).join(', ')} s`,
+          );
+          return { each, places, isBackEachTime: !backs.some((one) => Number.isNaN(one)) };
+        }),
+      );
+      await world.clears();
+      const bad = all.filter(({ each, places, isBackEachTime }) => places > 7 || (each === 5000 && !isBackEachTime));
+      if (bad.length > 0) {
+        throw new Error(bad.map(({ each, places }) => `each ${each / 1000} s: ${places} places`).join('; '));
+      }
+    },
+  },
+];
