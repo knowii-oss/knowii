@@ -563,6 +563,12 @@ export const COMMUNITY_SPACE_POST_COMMENT_API_PATH = `${COMMUNITY_SPACE_POST_COM
 export const COMMUNITY_MEMBERS_API_PATH = `${COMMUNITY_API_PATH}/members`;
 export const COMMUNITY_API_PARAM_MEMBER = '{memberCuid}';
 export const COMMUNITY_MEMBER_API_PATH = `${COMMUNITY_MEMBERS_API_PATH}/${COMMUNITY_API_PARAM_MEMBER}`;
+
+// The search of a community, one route for each kind of text (#123, ADR 0099). WARNING: aligned with ApiRoutes.php
+export const COMMUNITY_SEARCH_POSTS_API_PATH = `${COMMUNITY_API_PATH}/search/posts`;
+export const COMMUNITY_SEARCH_PAGES_API_PATH = `${COMMUNITY_API_PATH}/search/pages`;
+export const COMMUNITY_SEARCH_COMMENTS_API_PATH = `${COMMUNITY_API_PATH}/search/comments`;
+
 // The membership of the current user: DELETE to leave the community (#1338), POST to join an open community (#1486)
 export const COMMUNITY_MEMBERSHIP_API_PATH = `${COMMUNITY_API_PATH}/membership`;
 // The newest reasons for access that ended, for each member of a group (#1452). WARNING: aligned with AccessReasonFor::MAX_ENDED

@@ -58,6 +58,7 @@ use App\Http\Controllers\API\ProgramTargetApiController;
 use App\Http\Controllers\API\QuizApiController;
 use App\Http\Controllers\API\ReactionApiController;
 use App\Http\Controllers\API\ReportApiController;
+use App\Http\Controllers\API\SearchApiController;
 use App\Http\Controllers\API\SpaceApiController;
 use App\Http\Controllers\API\SpaceGroupApiController;
 use App\Http\Controllers\API\SpaceLockScreenApiController;
@@ -402,6 +403,11 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
 
         // The member list (#1242): the member directory (#148), the member management and the member fields read it
         Route::get(ApiRoutes::COMMUNITY_MEMBERS, [MemberApiController::class, 'index'])->middleware('ability:communities:read')->middleware('throttle:member-lists');
+        // The search of a community (#123, ADR 0099): the list above for the members, and a route for each kind of text. `ability:a,b` passes
+        // with one of its names, so the route of the comments has it four times: the comments are on four kinds of items
+        Route::get(ApiRoutes::COMMUNITY_SEARCH_POSTS, [SearchApiController::class, 'posts'])->middleware(['ability:posts:read', 'throttle:searches']);
+        Route::get(ApiRoutes::COMMUNITY_SEARCH_PAGES, [SearchApiController::class, 'pages'])->middleware(['ability:pages:read', 'throttle:searches']);
+        Route::get(ApiRoutes::COMMUNITY_SEARCH_COMMENTS, [SearchApiController::class, 'comments'])->middleware(['ability:posts:read', 'ability:pages:read', 'ability:events:read', 'ability:resources:read', 'throttle:searches']);
         Route::patch(ApiRoutes::COMMUNITY_MEMBER, [MemberApiController::class, 'update'])->middleware('ability:communities:write');
         Route::delete(ApiRoutes::COMMUNITY_MEMBER, [MemberApiController::class, 'destroy'])->middleware('ability:communities:write');
         // The current member leaves the community (#1338), or joins an open one by themselves (#1486, ADR 0044)

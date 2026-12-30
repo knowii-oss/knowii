@@ -1,0 +1,19 @@
+meta {
+  name: Search - Without a word (422)
+  type: http
+  seq: 334
+}
+
+get {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/search/posts?query=%25
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  A question without a word is refused: 422 with "Write at least one word to search." in message and in errors.query.
+}

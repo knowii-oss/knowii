@@ -1,0 +1,19 @@
+meta {
+  name: Search - Lessons and pages
+  type: http
+  seq: 332
+}
+
+get {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/search/pages?query=weekly%20review
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Searches the lessons and the pages of a community (#123), with the same question, order, limits and refusals as Search - Posts. Only the ones that you can open now, with the free previews. type is lesson or page. For a free preview of a space that you cannot open, space has the fields of Free previews - List. Ability pages:read.
+}

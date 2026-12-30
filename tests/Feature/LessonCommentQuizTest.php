@@ -4,6 +4,7 @@ use App\ApiRoutes;
 use App\Contracts\Quizzes\AttemptsQuizzes;
 use App\Contracts\Quizzes\DeletesQuizzes;
 use App\Contracts\Quizzes\SavesQuizzes;
+use App\Enums\KnowiiSearchKind;
 use App\Events\Spaces\SpaceContentChanged;
 use App\Models\Page;
 use App\Models\Quiz;
@@ -14,6 +15,7 @@ use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Sleep;
 
 /*
  * The comments of a lesson with a quiz that gives a grade are for the members who answered it once, and for the people who
@@ -22,6 +24,7 @@ use Illuminate\Support\Facades\Gate;
  */
 
 beforeEach(function () {
+    Sleep::fake();
     Event::fake([SpaceContentChanged::class]);
     lessonCommentsSetUp($this);
     $this->comment = lessonComment($this->c['owner'], $this->quizLesson, 'The answer is '.LESSON_COMMENT_SECRET);
@@ -32,7 +35,7 @@ beforeEach(function () {
  * What the page and the API say about the comments of a lesson to one person, with the check that the words stay out when the
  * comments are closed for them
  *
- * @return array{list: int, write: int, react: int, 'who reacted': int, page: array<string, string|int|null>|null, api: array<string, string|int|null>|null, canComment: bool}
+ * @return array{list: int, write: int, react: int, 'who reacted': int, search: int, page: array<string, string|int|null>|null, api: array<string, string|int|null>|null, canComment: bool}
  */
 function lessonCommentsAsSeenBy(?User $reader, Page $page): array
 {
@@ -40,12 +43,15 @@ function lessonCommentsAsSeenBy(?User $reader, Page $page): array
     $show = previewAsk($reader, 'GET', previewUrl($page))->assertOk();
     $api = previewAsk($reader, 'GET', ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_PAGE, [ApiRoutes::PARAM_COMMUNITY => $page->community->cuid, ApiRoutes::PARAM_SPACE => $page->space->cuid, ApiRoutes::PARAM_PAGE => $page->cuid]))->assertOk();
     $list = previewAsk($reader, 'GET', lessonCommentsPath($page));
-    $answers = [$show, $api, $list];
+    // The search (#123): how many comments with the word of these comments the person finds. Without a membership there is no search
+    $search = searchAsk($reader, KnowiiSearchKind::Comment, LESSON_COMMENT_SECRET, [], $page->community);
+    $answers = [$show, $api, $list, $search];
     $seen = [
         'list' => $list->status(),
         'write' => ($answers[] = previewAsk($reader, 'POST', lessonCommentsPath($page), ['body' => 'Mine', 'parent_cuid' => $comment->cuid]))->status(),
         'react' => ($answers[] = previewAsk($reader, 'POST', lessonCommentsPath($page, $comment, '/reactions'), ['emoji' => '👍']))->status(),
         'who reacted' => ($answers[] = previewAsk($reader, 'GET', lessonCommentsPath($page, $comment, '/reactions')))->status(),
+        'search' => $search->isOk() ? count($search->json('data')) : $search->status(),
         'page' => $show->json('props.comments') === null ? null : array_intersect_key($show->json('props.comments'), ['state' => 0, 'count' => 0]),
         'api' => $api->json('data.comments') === null ? null : array_intersect_key($api->json('data.comments'), ['state' => 0, 'count' => 0]),
         'canComment' => $show->json('props.permissions.canComment'),
@@ -61,8 +67,8 @@ function lessonCommentsAsSeenBy(?User $reader, Page $page): array
     return $seen;
 }
 
-const LESSON_COMMENTS_CLOSED = ['list' => 403, 'write' => 403, 'react' => 403, 'who reacted' => 403, 'page' => ['state' => 'after_quiz', 'count' => 2], 'api' => ['state' => 'after_quiz', 'count' => 2], 'canComment' => false];
-const LESSON_COMMENTS_OPEN = ['list' => 200, 'write' => 201, 'react' => 200, 'who reacted' => 200, 'page' => ['state' => 'open', 'count' => 2], 'api' => ['state' => 'open', 'count' => 2], 'canComment' => true];
+const LESSON_COMMENTS_CLOSED = ['list' => 403, 'write' => 403, 'react' => 403, 'who reacted' => 403, 'search' => 0, 'page' => ['state' => 'after_quiz', 'count' => 2], 'api' => ['state' => 'after_quiz', 'count' => 2], 'canComment' => false];
+const LESSON_COMMENTS_OPEN = ['list' => 200, 'write' => 201, 'react' => 200, 'who reacted' => 200, 'search' => 2, 'page' => ['state' => 'open', 'count' => 2], 'api' => ['state' => 'open', 'count' => 2], 'canComment' => true];
 
 test('before the quiz, a member reads how many comments there are, and nothing else', function () {
     expect(lessonCommentsAsSeenBy($this->c['member'], $this->quizLesson))->toBe(LESSON_COMMENTS_CLOSED);
@@ -184,7 +190,7 @@ test('in a public course, a person who is not a member learns nothing of the com
     lessonQuizAnswered($this->publicQuizLesson, $this->c['outsider']);
 
     expect(lessonCommentsAsSeenBy($reader === null ? null : $this->c[$reader], $this->publicQuizLesson))
-        ->toBe(['list' => $status, 'write' => $status, 'react' => $status, 'who reacted' => $status, 'page' => null, 'api' => null, 'canComment' => false]);
+        ->toBe(['list' => $status, 'write' => $status, 'react' => $status, 'who reacted' => $status, 'search' => $status, 'page' => null, 'api' => null, 'canComment' => false]);
 })->with(['a visitor' => [null, 401], 'an outsider' => ['outsider', 403]]);
 
 test('the rule asks a fixed number of queries for any number of people and lessons, and gives each pair its own answer', function () {

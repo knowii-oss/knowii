@@ -1,0 +1,19 @@
+meta {
+  name: Search - Posts
+  type: http
+  seq: 331
+}
+
+get {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/search/posts?query=weekly%20review&limit=20&offset=0
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Searches the posts of a community (#123): only the ones that you can open now. Each word of the question is the start of a word of the text or of its title, in any order; capitals and accents do not count, and words between quotes are side by side. The first 100 characters and 10 words count. The order: every word in the title, then the exact words, then the newest. A result has cuid, type (post), slug, title, title_parts and extract (plain text in parts, {text, match}), author, created_at and space; the text in full comes from Posts - Show. metadata.pagination.totalCount is 500 at most, and metadata.isCapped says that there are more. 422 for a question without a word, and for a search that takes more than 2 seconds. 403 for a person who is not a member. 30 searches a minute for each account, all kinds together (429). Ability posts:read.
+}

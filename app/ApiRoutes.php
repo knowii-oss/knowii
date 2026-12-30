@@ -375,6 +375,13 @@ final class ApiRoutes
 
     public const COMMUNITY_MEMBERS = self::COMMUNITY.'/members';
 
+    // The search of a community, one route for each kind of text (#123, ADR 0099). COMMUNITY_MEMBERS is the one of the members
+    public const COMMUNITY_SEARCH_POSTS = self::COMMUNITY.'/search/posts';
+
+    public const COMMUNITY_SEARCH_PAGES = self::COMMUNITY.'/search/pages';
+
+    public const COMMUNITY_SEARCH_COMMENTS = self::COMMUNITY.'/search/comments';
+
     // Member management (#1242)
     public const COMMUNITY_MEMBER = self::COMMUNITY_MEMBERS.'/{'.self::PARAM_MEMBER.'}';
 
