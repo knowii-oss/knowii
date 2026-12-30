@@ -30,6 +30,7 @@ import {
 import { FaEyeSlash, FaMagnifyingGlass, FaTags, FaUserLock, FaUserMinus, FaUserPlus, FaUsers, FaXmark } from 'react-icons/fa6';
 import {
   Avatar,
+  Badge,
   Button,
   Card,
   CardBody,
@@ -604,7 +605,7 @@ export function CommunityMembersManager({
                         onChange={(role) => void changeRole(member, role)}
                       />
                     ) : (
-                      <span className="rounded-full bg-overlay/10 px-3 py-1 text-sm">{COMMUNITY_ROLE_LABELS[member.role]}</span>
+                      <Badge>{COMMUNITY_ROLE_LABELS[member.role]}</Badge>
                     )}
                     {canRemove && (
                       <Button
@@ -672,8 +673,12 @@ export function CommunityMembersManager({
                     <div className="flex min-w-0 flex-1 basis-48 flex-col">
                       <span className="truncate font-bold">{invitation.email}</span>
                       <span className="text-sm text-muted">
-                        {COMMUNITY_ROLE_LABELS[invitation.role]}, sent <RelativeTime date={invitation.created_at} />
-                        {invitation.is_expired && <span className="ml-2 font-bold text-danger-text">Expired</span>}
+                        {COMMUNITY_ROLE_LABELS[invitation.role]}, sent <RelativeTime date={invitation.created_at} />{' '}
+                        {invitation.is_expired && (
+                          <span className="ml-1">
+                            <Badge>Expired</Badge>
+                          </span>
+                        )}
                       </span>
                       {invitation.access_groups.length > 0 && (
                         <span className="text-sm break-words text-muted">

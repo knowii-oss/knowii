@@ -3,7 +3,8 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { FaCircleCheck, FaCircleXmark, FaListCheck, FaRotateRight } from 'react-icons/fa6';
 import type { LessonQuiz as LessonQuizData, QuizAttempt, QuizQuestion, QuizResult, QuizReview } from '@knowii/common';
 import { HttpStatus, knowiiApiClient, quizOutcome } from '@knowii/common';
-import { Button, Card, CardBody, CardHeader, Checkbox, cn, InputError, MarkdownContent, Radio } from '@/Components/ui';
+import type { BadgeProps } from '@/Components/ui';
+import { Badge, Button, Card, CardBody, CardHeader, Checkbox, cn, InputError, MarkdownContent, Radio } from '@/Components/ui';
 
 interface Props {
   communityCuid: string;
@@ -335,6 +336,15 @@ function ResultSummary({ result, passMark, ref }: { result: QuizResult; passMark
 }
 
 /**
+ * What the server says about a question and about a choice (#1602)
+ */
+const RESULT_BADGES = {
+  correct: { variant: 'success', icon: <FaCircleCheck />, children: 'Correct' },
+  notCorrect: { variant: 'danger', icon: <FaCircleXmark />, children: 'Not correct' },
+  correctAnswer: { variant: 'success', icon: <FaCircleCheck />, children: 'Correct answer' },
+} satisfies Record<string, BadgeProps>;
+
+/**
  * A question after an attempt: what the member chose, which choices were correct, and the explanation
  */
 function ReviewedQuestion({ question, number, review }: { question: QuizQuestion; number: number; review: QuizReview | undefined }) {
@@ -342,19 +352,9 @@ function ReviewedQuestion({ question, number, review }: { question: QuizQuestion
   const correct = new Set(review?.correct_choices ?? []);
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-border bg-well p-4">
-      <p className="flex flex-wrap items-center gap-2 text-xs font-extrabold tracking-wide uppercase">
-        <span className="text-muted">Question {number}</span>
-        {review?.correct ? (
-          <span className="flex items-center gap-1 text-success">
-            <FaCircleCheck aria-hidden="true" />
-            Correct
-          </span>
-        ) : (
-          <span className="flex items-center gap-1 text-danger-text">
-            <FaCircleXmark aria-hidden="true" />
-            Not correct
-          </span>
-        )}
+      <p className="flex flex-wrap items-center gap-2">
+        <span className="text-xs font-extrabold tracking-wide text-muted uppercase">Question {number}</span>
+        <Badge {...(review?.correct ? RESULT_BADGES.correct : RESULT_BADGES.notCorrect)} />
       </p>
       <MarkdownContent html={question.prompt_html} className="break-words" />
       <ul className="flex flex-col gap-2">
@@ -369,13 +369,8 @@ function ReviewedQuestion({ question, number, review }: { question: QuizQuestion
             <span dir="auto" className="min-w-0 grow break-words">
               {choice.label}
             </span>
-            {selected.has(choice.cuid) && <span className="rounded-full bg-overlay/10 px-2 py-0.5 text-xs font-bold">Your answer</span>}
-            {correct.has(choice.cuid) && (
-              <span className="flex items-center gap-1 text-xs font-bold text-success">
-                <FaCircleCheck aria-hidden="true" />
-                Correct answer
-              </span>
-            )}
+            {selected.has(choice.cuid) && <Badge>Your answer</Badge>}
+            {correct.has(choice.cuid) && <Badge {...RESULT_BADGES.correctAnswer} />}
           </li>
         ))}
       </ul>

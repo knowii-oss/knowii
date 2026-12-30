@@ -62,11 +62,9 @@ const TEXTS_THAT_GO: Places = {
   './Components/Chat/ChatMessageItem.tsx': [1, 'a link without a line'],
   './Components/LessonComments/LessonQuestionLine.tsx': [1, 'a link without a line'],
   './Components/Moderation/ModerationCaseList.tsx': [1, 'a link without a line'],
-  './Components/Posts/PostCard.tsx': [1, 'the label "Pinned"'],
   './Components/Programs/PathEditor.tsx': [1, 'a button that is not the main action'],
   './Components/Programs/ProgramCard.tsx': [1, 'an advice'],
   './Components/Programs/StepPicker.tsx': [1, 'a button that is not the main action'],
-  './Pages/Posts/Show.tsx': [1, 'the label "Pinned"'],
 };
 
 // The value itself: a token cannot reach a picture that has its own colors, or the bar of a page that loads

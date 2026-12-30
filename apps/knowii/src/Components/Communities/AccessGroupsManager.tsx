@@ -607,10 +607,12 @@ export function AccessGroupsManager({ communityCuid, permissions, refreshKey = 0
               >
                 {/* On a small screen, the texts take the whole row and the buttons go under them */}
                 <div className="flex min-w-0 flex-1 basis-full flex-col sm:basis-0">
-                  <span dir="auto" className="truncate font-bold">
-                    {group.name}
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span dir="auto" className="min-w-0 truncate font-bold">
+                      {group.name}
+                    </span>
+                    {group.for_new_members && <Badge>{ONBOARDING_WORDS.marker}</Badge>}
                   </span>
-                  {group.for_new_members && <span className="text-xs font-bold">{ONBOARDING_WORDS.marker}</span>}
                   {group.description && (
                     <span dir="auto" className="text-sm text-muted">
                       {group.description}

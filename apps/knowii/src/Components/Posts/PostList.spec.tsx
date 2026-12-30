@@ -120,7 +120,10 @@ describe('PostList', () => {
     renderList();
     const articles = screen.getAllByRole('article');
     expect(articles).toHaveLength(2);
-    expect(within(articles[0] as HTMLElement).getByText('Pinned', { selector: 'p' })).toBeInTheDocument();
+    // The word and its icon, not a color: a post of this list also has the title "Pinned"
+    const pinned = within(articles[0] as HTMLElement).getByText('Pinned', { selector: 'p span' });
+    expect(pinned.parentElement?.querySelector('[aria-hidden="true"] svg')).not.toBeNull();
+    expect(within(articles[1] as HTMLElement).queryByText('Pinned')).toBeNull();
     expect(screen.getByRole('link', { name: 'Second' })).toHaveAttribute('href', '/community/tests/space/general/post/second');
   });
 

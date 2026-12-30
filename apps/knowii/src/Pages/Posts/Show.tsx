@@ -48,7 +48,7 @@ import { followSpaceOf } from '@/Components/Notifications/thread-follow-words';
 import { ThreadFollowControl } from '@/Components/Notifications/ThreadFollowControl';
 import { readersOf } from '@/Components/Spaces/readers';
 import type { BreadcrumbItem } from '@/Components/ui';
-import { Checkbox, cn, ErrorBoundary, MarkdownContent, PageHeading, RelativeTime, useFocusAfterRender } from '@/Components/ui';
+import { Badge, Checkbox, cn, ErrorBoundary, MarkdownContent, PageHeading, RelativeTime, useFocusAfterRender } from '@/Components/ui';
 
 interface Props {
   // WARNING: aligned with PostController.php
@@ -289,9 +289,8 @@ export default function PostPage(props: Props) {
         <article aria-labelledby="post-title" className="flex flex-col gap-4 pb-4">
           <header className="flex flex-col gap-2 border-b border-border pb-4">
             {post.is_pinned && (
-              <p className="flex items-center gap-1 text-xs font-bold text-secondary-text">
-                <FaThumbtack aria-hidden="true" />
-                Pinned
+              <p className="flex">
+                <Badge icon={<FaThumbtack />}>Pinned</Badge>
               </p>
             )}
             {/* The focus goes to the title of the marker after the delete (#1565). On a phone the title is the first line, before
