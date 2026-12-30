@@ -226,6 +226,8 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
   // What the list of the people says about the last press in it
   const [listNotice, setListNotice] = useState('');
   const isPhone = useMediaQuery('(max-width: 599px), (max-height: 479px)');
+  // The countdown is too long for the line of the title on a phone
+  const isCountedBelow = isPhone && mark?.state === 'starting';
   const isTouch = useCoarsePointer();
   const zone = useAccountTimeZone();
   const now = useNow(10_000);
@@ -329,7 +331,7 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
           </DialogTitle>
           <p className="mt-0.5 text-xs text-muted">{ROOM_WORDS.ends(roomTime(endsAt, zone))}</p>
         </div>
-        <RecordingMark recording={session.recording} />
+        {!isCountedBelow && <RecordingMark recording={session.recording} />}
         {canShowEverybody && !isPhone && (
           <Button variant="ghost" size="sm" className={TALL} onClick={toggleEverybody}>
             {everybodyLabel}
@@ -347,6 +349,7 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
         </Button>
       </div>
 
+      {isCountedBelow && <RecordingMark recording={session.recording} className="self-center" />}
       <DeviceStates devices={session.devices} />
       {/* Never over a picture. Always in the page, so that a screen reader reads what comes */}
       <div role="status" aria-live="polite" className="flex flex-col gap-1 empty:sr-only">

@@ -92,8 +92,14 @@ export function Door({ session, me, hostName, endsAt }: DoorProps) {
           </section>
         )}
 
-        {/* The button stays in reach on a phone, and not in a window that is too low for it (a large zoom) */}
-        <div className="flex flex-col gap-3 max-md:-mx-4 max-md:border-t max-md:border-border max-md:bg-background max-md:px-4 max-md:py-3 max-md:[@media(height>=24rem)]:sticky max-md:[@media(height>=24rem)]:bottom-0">
+        {/* The button stays in reach on a phone, and not in a window that is too low for it (a large zoom). With a notice, the person
+            reads it on the way to the two buttons */}
+        <div
+          className={cn(
+            'flex flex-col gap-3 max-md:-mx-4 max-md:border-t max-md:border-border max-md:bg-background max-md:px-4 max-md:py-3',
+            notice === null && 'max-md:[@media(height>=24rem)]:sticky max-md:[@media(height>=24rem)]:bottom-0',
+          )}
+        >
           {refusal && (
             <div
               role="alert"
