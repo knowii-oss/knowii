@@ -176,7 +176,7 @@ describe('the dots of the navigation (#1476, design 5.2 and 9.5)', () => {
     expect(link.querySelector('[title]')).toHaveAttribute('title', 'New since your last visit');
   });
 
-  it('gives the ring of the dot the color of a raised surface when the navigation sits on one (the drawer)', () => {
+  it('gives the ring of the dot the color of a surface when the navigation sits on one (the drawer)', () => {
     render(
       <SpaceNavigation
         spaceGroups={[

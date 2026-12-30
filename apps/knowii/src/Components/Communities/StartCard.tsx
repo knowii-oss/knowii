@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { FaEnvelopeOpenText, FaPlus, FaUsers } from 'react-icons/fa6';
+import { FaEnvelopeOpenText, FaPlus } from 'react-icons/fa6';
+import { PRODUCT_ICONS } from '@/Components/product-icons';
 import { Button, Card, CardBody, CardHeader } from '@/Components/ui';
 import { FIRST_STEPS_WORDS } from './first-steps-words';
 
@@ -38,7 +39,7 @@ export function StartCard({ onCreate }: { onCreate: () => void }) {
         <ul className="grid gap-6 sm:grid-cols-2">
           <Way icon={<FaEnvelopeOpenText />} title={WORDS.join} text={WORDS.joinText} />
           <Way
-            icon={<FaUsers />}
+            icon={<PRODUCT_ICONS.community />}
             title={WORDS.create}
             text={WORDS.createText}
             action={

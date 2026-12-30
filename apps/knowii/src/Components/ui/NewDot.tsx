@@ -17,7 +17,7 @@ export const NEW_DOT_FILL_TOKEN = 'secondary-text';
 const shapeClasses = 'block size-2 rounded-full bg-secondary-text ring-2 forced-colors:border-4 forced-colors:border-current';
 
 /**
- * The surface under the dot: the page (`background`), or a raised surface such as a drawer (`surface`). Full class names,
+ * The surface under the dot: the page (`background`), or a card such as a drawer (`surface`). Full class names,
  * so that the style build finds them
  */
 const ringClasses = {

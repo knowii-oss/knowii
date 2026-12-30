@@ -43,13 +43,13 @@ function CardWithHeader({ heading, headerIcon, headerActions, titleAs, children,
 
 /**
  * The surface of a group of content on a page (a list of recent posts, the team of a community). `CardHeader` gives it
- * a title with the short magenta bar, and buttons at the end. `CardBody` holds the content. With `interactive`, the
- * card lifts on hover: use it only when the card holds one link or one button that covers it. For a form section,
- * use `FormSection`.
+ * a title, an icon in the muted color and buttons at the end. `CardBody` holds the content. With `interactive`, the card
+ * gets a thin layer, a stronger line and a small lift under the pointer: use it only when the card holds one link or one
+ * button that covers it. For a form section, use `FormSection`.
  *
  * Accessibility: a `section` by default. It is a region when it has a name: give it `aria-labelledby` with the id of its
- * title. A card of a list is an `article` (`as="article"`) with an `h3` title (`titleAs="h3"`). The icon and the bar
- * of the header are hidden from screen readers.
+ * title. A card of a list is an `article` (`as="article"`) with an `h3` title (`titleAs="h3"`). The icon of the header is
+ * hidden from screen readers.
  */
 const meta = {
   component: Card,

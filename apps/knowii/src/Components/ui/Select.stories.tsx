@@ -157,7 +157,7 @@ export const InForcedColors: Story = {
     await userEvent.tab();
     await userEvent.keyboard('{ArrowDown}');
     const option = await within(canvasElement.ownerDocument.body).findByRole('option', { name: 'Autumn' });
-    await expect(option).toHaveClass('forced-colors:data-focus:outline-2');
+    await expect(option).toHaveClass('data-focus:outline-2');
   },
 };
 

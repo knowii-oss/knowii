@@ -411,7 +411,7 @@ export function CommunityShell({
           getSpaceHref={getSpaceHref}
           markPublicSpaces={markPublicSpaces}
           onNavigate={() => setDrawerOpen(false)}
-          // The drawer is a raised surface: the ring of the new content dot takes its color
+          // The drawer has the color of a card: the ring of the new content dot takes its color
           surface="surface"
         />
         {hasOthers && online.isKnown && (

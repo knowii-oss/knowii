@@ -24,9 +24,6 @@ interface Props {
 export default function CommunityBox({ community, link, isDescribed = false }: Props) {
   const visibilityLabel = communityVisibilityOptions.find((option) => option.visibility === community.visibility)?.name ?? '';
   const description = communityDescription(community);
-  const isPersonal = community.visibility === 'personal';
-  // The text of a personal community that has no description starts with the same words
-  const isMarkedInRow = isPersonal && !(isDescribed && !community.description);
 
   return (
     <Card as="article" interactive className="h-full overflow-hidden">
@@ -49,9 +46,8 @@ export default function CommunityBox({ community, link, isDescribed = false }: P
               {community.name}
             </span>
           </h3>
-          {isMarkedInRow && <span className="ms-auto shrink-0 text-sm text-muted md:hidden">Only you</span>}
           {/* A word at each width: it is a fact of each community, so it has no box and no color (#1602) */}
-          <span className={cn('shrink-0 text-sm text-muted', isPersonal ? 'max-md:hidden' : 'max-md:ms-auto')}>{visibilityLabel}</span>
+          <span className="shrink-0 text-sm text-muted max-md:ms-auto">{visibilityLabel}</span>
         </div>
         {description !== '' && (
           <p dir="auto" className={cn('line-clamp-2 text-sm wrap-anywhere text-muted', !isDescribed && 'max-md:hidden')}>

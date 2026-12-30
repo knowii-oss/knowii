@@ -54,13 +54,13 @@ describe('A community of the start page (#1580)', () => {
     expect(inCard('We swap seeds.')).toBe(true);
     expect(inRow('We swap seeds.')).toBe(false);
     expect(screen.getByText('We swap seeds.')).toHaveClass('line-clamp-2');
-    expect(screen.queryByText('Only you')).toBeNull();
   });
 
   // The word was away under 960 px, so also with a zoom of 200 %, and a color of the icon took its place (#1602)
   it.each([
     ['private', 'Private'],
     ['public', 'Public'],
+    ['personal', 'Personal'],
   ] as const)('says "%s" in a word at each width, not with a color or a box', (visibility, word) => {
     show({ visibility });
 
@@ -68,6 +68,9 @@ describe('A community of the start page (#1580)', () => {
     expect(inRow(word)).toBe(true);
     expect(screen.getByText(word)).toHaveClass('text-muted');
     expect(screen.getByText(word).className).not.toMatch(/\b(bg|border|rounded|px)-/);
+    // With large text it goes under the name, which keeps its room
+    expect(screen.getByText(word).parentElement).toHaveClass('max-md:flex-wrap');
+    expect(screen.getByRole('heading', { level: 3 })).toHaveClass('max-md:basis-40');
   });
 
   it('has the same icon for each visibility, in the color of a muted text', () => {
@@ -83,31 +86,16 @@ describe('A community of the start page (#1580)', () => {
     expect(new Set(icons).size).toBe(1);
   });
 
-  it('says in the row who sees the personal community', () => {
-    show({ visibility: 'personal' });
-
-    expect(inRow('Only you')).toBe(true);
-    // The card has the word "Personal"
-    expect(inCard('Only you')).toBe(false);
-    // With large text it goes under the name, which keeps its room
-    expect(screen.getByText('Only you').parentElement).toHaveClass('max-md:flex-wrap');
-    expect(screen.getByRole('heading', { level: 3 })).toHaveClass('max-md:basis-40');
-    expect(inCard('Personal')).toBe(true);
-  });
-
   it('says in the row what the personal community is for, to a person who has no other one (#1575)', () => {
     show({ visibility: 'personal', description: '' }, true);
 
     expect(inRow('Only you. A place for your own notes and resources.')).toBe(true);
-    // Never the same words twice
-    expect(screen.queryByText('Only you')).toBeNull();
   });
 
-  it('says it beside the description that the person wrote', () => {
+  it('has the description that the person wrote in its place', () => {
     show({ visibility: 'personal', description: 'My reading notes' }, true);
 
     expect(inRow('My reading notes')).toBe(true);
-    expect(inRow('Only you')).toBe(true);
   });
 
   it('leaves no empty line for a community without a description', () => {

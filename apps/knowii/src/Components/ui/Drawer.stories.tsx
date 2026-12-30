@@ -187,7 +187,7 @@ export const TitleWithIcon: Story = {
   args: {
     title: (
       <>
-        <FaSeedling aria-hidden="true" className="text-secondary-text" />
+        <FaSeedling aria-hidden="true" className="text-muted" />
         Atlas Garden
       </>
     ),
