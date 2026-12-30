@@ -2,7 +2,7 @@ name: Rooms
 
 # The media server and the recorder of the live rooms, for real (#1930, ADR 0092): tools/test/rooms.sh starts compose.media.yaml and
 # runs the contract tests of both against it, and the contract of the page of a live room in a browser (#1933). And the recorder (#1938,
-# ADR 0094): tools/test/recorder.sh tests the programs of media/ and their image. The job `rooms` of ci.yml calls this file for each
+# ADR 0094) and the film maker (#1939): tools/test/recorder.sh tests the programs of media/ and their image. The job `rooms` of ci.yml calls this file for each
 # pull request. The first step of each job ends it in seconds when the pull request changes nothing of it.
 on:
   workflow_call:
@@ -115,7 +115,8 @@ jobs:
   recorder:
     name: The recorder
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # The build of FFmpeg, and the films of the tests
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
