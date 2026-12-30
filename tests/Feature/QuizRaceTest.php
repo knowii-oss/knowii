@@ -134,6 +134,15 @@ test('the first answers of one person at the same moment, in two tabs, both coun
     });
 });
 
+test('later answers of one person at the same moment, in two tabs, both count', function () {
+    quizRace(function (User $owner, Page $lesson, Closure $attempt): void {
+        $attempt();
+        $third = changesAtTheSameMoment($attempt, $attempt, '/from "quiz_results" .* for update$/');
+
+        expect($third->attempts)->toBe(3)->and(QuizResult::query()->sole()->attempts)->toBe(3);
+    });
+});
+
 test('a save of the quiz that waits for the end of its lesson finds none', function () {
     quizRace(function (User $owner, Page $lesson): void {
         // The request read the lesson before

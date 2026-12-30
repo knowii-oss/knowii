@@ -1948,6 +1948,37 @@ describe('a comment that goes while a member writes about it', () => {
     },
   );
 
+  it('has the words of a comment that the page saw go at once after "Back", while the comments of now load', async () => {
+    renderSection({ initialComments: three });
+    await answer('c1', 'Half');
+    await become(without('c1'));
+    view.unmount();
+    vi.spyOn(comments, 'list').mockReturnValue(new Promise(() => undefined));
+    window.dispatchEvent(new PopStateEvent('popstate'));
+
+    renderSection({ initialComments: without('c1') });
+
+    expect(newField()).toHaveValue('Half');
+    expect(screen.getByText(MOVED)).toBeInTheDocument();
+  });
+
+  it('says nothing of a deleted comment after "Back" when the comments of now do not come', async () => {
+    renderSection({ initialComments: without('c1') });
+    await become(three);
+    await answer('c1', 'Half');
+    view.unmount();
+    const list = vi.spyOn(comments, 'list').mockResolvedValue({ ok: false, status: 500, message: 'Not now', errors: {} } as never);
+    list.mockClear();
+    window.dispatchEvent(new PopStateEvent('popstate'));
+
+    renderSection({ initialComments: without('c1') });
+    await waitFor(() => expect(list).toHaveBeenCalled());
+    await act(async () => undefined);
+
+    expect(newField()).toHaveValue('');
+    expect(screen.queryByText(MOVED)).toBeNull();
+  });
+
   it.each([
     ['is there, with its answer', three, 'Half', ''],
     ['is gone', without('c1'), null, 'Half'],
@@ -2361,6 +2392,84 @@ describe('an image that waits in a reply or in an edit (#1581)', () => {
     expect(box()).toBe(field);
     expect(field).toHaveValue('Second, again');
     expect(field).toHaveFocus();
+  });
+
+  it.each(['an edit whose comment is gone', 'a reply in a closed thread'])(
+    'ends its own form only, when the new comment comes back: the other form stays, with its words and the focus: %s',
+    async (what) => {
+      const { comments } = knowiiApiClient.communities;
+      let answer: (saved: Comment) => void = () => undefined;
+      vi.spyOn(comments, 'create').mockReturnValueOnce(
+        new Promise((resolve) => (answer = (data) => resolve({ ok: true, message: '', data }))),
+      );
+      const isEdit = what.startsWith('an edit');
+      const second = comment('c2', isEdit ? ada : bob, 'Second');
+      renderSection({
+        initialComments: [comment('c1', isEdit ? ada : bob, 'First', null, isEdit ? [] : [comment('r1', bob, 'More', 'c1')]), second],
+      });
+      const open = async (cuid: string, words: string) => {
+        const item = within(document.getElementById(`comment-${cuid}`) as HTMLElement);
+        if (isEdit) {
+          await chooseInMenu('the comment by Ada', 'Edit', item);
+        } else {
+          await userEvent.click(item.getByRole('button', { name: /^Reply/ }));
+        }
+        const field = screen.getByRole('textbox', { name: /^(Edit your comment|Reply to)/ });
+        await userEvent.type(field, words);
+        return field;
+      };
+      const first = await open('c1', ', again');
+      if (isEdit) {
+        vi.spyOn(comments, 'list').mockResolvedValue({ ok: true, message: '', data: onePage([second]) });
+        act(() =>
+          emitSocketEvent('community.community.space.space', 'space.comment.deleted', {
+            space_cuid: 'space',
+            post_cuid: 'post',
+            comment_cuid: 'c1',
+          }),
+        );
+        await screen.findByText(/^Your comment is gone/);
+      }
+      await userEvent.click(within(first.closest('form') as HTMLElement).getByRole('button', { name: isEdit ? 'Comment' : 'Reply' }));
+      if (!isEdit) {
+        await userEvent.click(screen.getByRole('button', { name: 'Collapse the thread of Bob' }));
+      }
+      const field = await open('c2', ', too');
+      const words = (field as HTMLTextAreaElement).value;
+
+      await act(async () => answer(comment('c9', ada, 'First, again', isEdit ? null : 'c1')));
+
+      expect(screen.getByRole('textbox', { name: /^(Edit your comment|Reply to)/ })).toBe(field);
+      expect(field).toHaveValue(words);
+      await waitFor(() => expect(field).toHaveFocus());
+    },
+  );
+
+  it('asks for nothing before a send, and has no words to copy, when the person can comment no more', async () => {
+    const { comments } = knowiiApiClient.communities;
+    vi.spyOn(comments, 'list').mockResolvedValue({ ok: true, message: '', data: onePage([]) });
+    const props = { community: memberView, subject: { communityCuid: 'community', spaceCuid: 'space', postCuid: 'post' } };
+    const initialComments = [comment('c1', bob, 'First')];
+    renderSection({ initialComments });
+    await userEvent.click(screen.getByRole('button', { name: 'Reply to Bob' }));
+    await addImage(screen.getByRole('form', { name: 'Reply to Bob' }));
+    expect(screen.getByText(/, then send\.$/)).toBeInTheDocument();
+    view.rerender(
+      <AppDataProvider>
+        <CommentSection {...props} initialComments={initialComments} currentUserCuid="ada" canComment={false} closed canModerate={false} />
+      </AppDataProvider>,
+    );
+    act(() =>
+      emitSocketEvent('community.community.space.space', 'space.comment.deleted', {
+        space_cuid: 'space',
+        post_cuid: 'post',
+        comment_cuid: 'c1',
+      }),
+    );
+
+    expect(await screen.findByText(/You can copy your words\.$/)).toBeInTheDocument();
+    expect(screen.queryByText(/, then send\.$/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Copy the words' })).toBeDisabled();
   });
 
   it('leaves the focus in the description of an image that the person chose while the comment was on its way', async () => {
