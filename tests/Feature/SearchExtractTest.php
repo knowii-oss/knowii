@@ -37,6 +37,8 @@ test('the parts that match are the words that the question finds (#123)', functi
     'a phrase over a line' => ['"weekly review"', '<ul><li>weekly</li><li>review</li></ul>', '[weekly review]'],
     'a plural' => ['notes', '<p>One note, two notes</p>', 'One [note], two [notes]'],
     'one word with a hyphen' => ['email', '<p>An e-mail, an email</p>', 'An [e-mail], an [email]'],
+    'only a word with a hyphen' => ['email', '<p>My e-mail here</p>', 'My [e-mail] here'],
+    'only a word with an apostrophe' => ['obrien', '<p>Ask O’Brien</p>', 'Ask [O’Brien]'],
     'a name of code' => ['SpacePolicy::view', '<pre><code>SpacePolicy::view($user)</code></pre>', '[SpacePolicy::view]($user)'],
     'pairs of signs' => ['知識管理', '<p>個人の知識管理を始める</p>', '個人の[知識管理]を始める'],
     'the last sign' => ['識', '<p>個人の知識</p>', '個人の知[識]'],
