@@ -13,7 +13,7 @@ Which names matter depends on the instance: knowii.net protects the DeveloPassio
 
 ## Decision
 
-1. `config/communities.php` holds a built-in list of reserved names (`reserved_names`): the words that members read as "the platform" or "its team" (Admin, Administrator, Moderator, Staff, Team, Support, Help, Official, Security, System) and the names of the platform (Knowii, Knowii Community, Knowii Platform, Knowii Team, Knowii Support, Knowii Official).
+1. `config/communities.php` holds a built-in list of reserved names (`reserved_names`): the words that members read as "the platform" or "its team" (Admin, Administrator, Moderator, Staff, Team, Support, Help, Official, Security, System) and the names of the platform (Knowii, Knowii Community, Knowii Platform, Knowii Team, Knowii Support, Knowii Official). The names of the pages of a person ("Your events", "Notifications") are in it too, because a community with such a name would share the title of its tab with the page.
 2. An instance adds its own names with `COMMUNITY_RESERVED_NAMES` (separated by commas).
 3. `App\Support\ReservedCommunityNames` compares a name like ADR 0033 does: whatever the case, and by the address (slug) that the name gives. "KNOWII", "knowii" and "Knowii-" are reserved by "Knowii". A longer name ("Knowii Fans") is not: the list names exact names, not prefixes.
 4. `App\Rules\AvailableCommunityName` treats a reserved name as taken, for the creation, the rename and the name check. The answer is the same as for a name in use, so nobody reads the list through the API.

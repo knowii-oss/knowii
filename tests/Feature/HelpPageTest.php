@@ -128,6 +128,21 @@ test('an admin runs a community, a moderator and a member do not', function (str
     $this->actingAs($people[$role])->get('/help')->assertInertia(fn (AssertableInertia $page) => $page->where('runsCommunity', $runs)->etc());
 })->with([['owner', true], ['admin', true], ['moderator', false], ['member', false]]);
 
+test('a moderator runs a community when a right of the moderators opens its settings, and Help says the same as the settings', function (array $rights, bool $opens) {
+    ['community' => $community, 'moderator' => $moderator, 'member' => $member] = communityWithMembers();
+    $community->forceFill(['moderator_permissions' => $rights])->save();
+
+    foreach ([[$moderator, $opens], [$member, false]] as [$person, $runs]) {
+        $this->actingAs($person)->get('/help')->assertInertia(fn (AssertableInertia $page) => $page->where('runsCommunity', $runs)->etc());
+        $this->get(route('communities.settings', ['communitySlug' => $community->slug]))->assertStatus($runs ? 200 : 403);
+    }
+})->with([
+    'none stored' => [[], false],
+    'the content only' => [['manage_spaces' => false, 'manage_members' => false, 'pin_posts' => true, 'delete_content' => true], false],
+    'the spaces' => [['manage_spaces' => true], true],
+    'the members' => [['manage_spaces' => false, 'manage_members' => true], true],
+]);
+
 test('Help names no community and shows no other person', function () {
     ['user' => $user, 'community' => $community] = helpReader('owner');
     $community->forceFill(['name' => 'Qxhelp Garden', 'description' => 'Qxhelp about'])->save();

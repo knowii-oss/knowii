@@ -52,6 +52,14 @@ test('a reserved name is reserved whatever the case and by the address that it g
     'empty' => ['', false],
 ]);
 
+test('no community takes the name of a page of a person: the two would share the title of a tab', function () {
+    preg_match('/PAGE_NAMES = \{(.*?)\}/s', (string) file_get_contents(base_path('apps/knowii/src/page-names.ts')), $object);
+    preg_match_all("/: '([^']+)'/", $object[1] ?? '', $names);
+
+    expect($names[1])->toContain('Your events')->toContain('Help')
+        ->and(array_filter($names[1], static fn (string $name): bool => ! ReservedCommunityNames::isReserved($name)))->toBe([]);
+});
+
 test('the name check answers "taken" for a reserved name, like for a name in use (#1340)', function () {
     reservedNameCheck($this->user, 'Support')
         ->assertOk()

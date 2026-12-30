@@ -254,6 +254,15 @@ describe('the page Help (#1580)', () => {
     expect(addresses().filter(isOfThisSite)).toEqual(['login', '/']);
   });
 
+  it('has the way to report beside the address of the site, when the instance has no legal text', () => {
+    page.props = { ...page.props, legalPages: [] };
+    show('visitor');
+
+    expect(titles()).not.toContain('Rules and privacy');
+    const part = within(screen.getByRole('region', { name: 'A question about this site' }));
+    expect(part.getByRole('link', { name: 'Report content' })).toHaveAttribute('href', '/contact');
+  });
+
   it('has every link of the program that the small footer does not have', () => {
     show('member');
 
