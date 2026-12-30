@@ -1016,12 +1016,12 @@ export const knowiiApiClient = {
        */
       room: {
         /**
-         * Whether the room is open, and who is there now
+         * Whether the room is open, and who is there now. `recording.your_answer` is about `place` (the `id` of a place of the reader)
          */
-        get: (communityCuid: string, spaceCuid: string, eventCuid: string): Promise<ApiResult<EventRoom>> =>
+        get: (communityCuid: string, spaceCuid: string, eventCuid: string, place?: string): Promise<ApiResult<EventRoom>> =>
           apiRequest(
             'get',
-            eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_ROOM_API_PATH),
+            `${eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_ROOM_API_PATH)}${place === undefined ? '' : `?place=${encodeURIComponent(place)}`}`,
             eventRoomSchema,
             couldNot('load the room'),
           ),
@@ -1083,7 +1083,8 @@ export const knowiiApiClient = {
           ),
         /**
          * What the reader says about being recorded, from the place `place`. `number` counts the answers of this place. A no works only when
-         * the answer is `ok`: until then the recorder can still store them. `screen`: the shared screen that may be stored
+         * the answer is `ok`: until then the recorder can still store them. `screen`: the shared screen that may be stored.
+         * `again`: the page repeats a yes by itself, and gets a 409 with `metadata.notice_version` when it does not count any more
          */
         answer: (
           communityCuid: string,
@@ -1094,6 +1095,7 @@ export const knowiiApiClient = {
             number: number;
             recorded: boolean;
             notice_version?: string;
+            again?: true;
             screen?: { recording: string; track: string; sound: string | null };
           },
         ): Promise<ApiMetadataResult<{ in_recording: boolean | null }>> =>

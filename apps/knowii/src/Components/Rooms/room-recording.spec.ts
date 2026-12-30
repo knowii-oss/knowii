@@ -188,6 +188,57 @@ describe('what our server knows of the answer (#1939)', () => {
     expect(recording()).toMatchObject({ said: true, isAsked: false });
   });
 
+  it('is asked for the place that this page has now', async () => {
+    api.records({ is_planned: true });
+    session.toDoor();
+    await settle();
+    expect(api.asksFrom).toBeUndefined();
+    await goIn(true);
+    await session.look();
+    expect(api.asksFrom).toBe('p1');
+    api.connection.end('lost');
+    await settle(4000);
+    await session.look();
+    expect(api.joins).toHaveLength(2);
+    expect(api.asksFrom).toBe('p2');
+  });
+
+  it('asks again when the yes that it repeats counts no more, for example after a no on another device', async () => {
+    api.records({ is_planned: true });
+    await goIn(true);
+    await isRecorded();
+    api.counts = null;
+    session.recording.connected();
+    await settle();
+    expect(api.answers).toEqual([
+      { place: 'p1', number: 1, recorded: true, notice_version: RECORDING_NOTICE.version, again: true },
+      { place: 'p1', number: 2, recorded: false },
+    ]);
+    expect(recording()).toMatchObject({ said: null, isAsked: true });
+    // A press is a new word
+    session.recording.yes();
+    await settle();
+    expect(api.answers.at(-1)).toEqual({ place: 'p1', number: 3, recorded: true, notice_version: RECORDING_NOTICE.version });
+    expect(recording()).toMatchObject({ said: true, isAsked: false });
+  });
+
+  it('takes a press on a yes as a new word, also while the page takes this person out', async () => {
+    api.records({ is_planned: true });
+    await goIn(true);
+    await isRecorded();
+    api.counts = null;
+    const arrives = holdsAnswers();
+    await session.look();
+    session.recording.yes();
+    arrives();
+    await settle();
+    expect(api.answers.map(({ recorded, again }) => [recorded, again])).toEqual([
+      [false, undefined],
+      [true, undefined],
+    ]);
+    expect(recording()).toMatchObject({ said: true, step: 'still', isAsked: false });
+  });
+
   it('goes with a no of this person that comes in between, and asks nothing after it', async () => {
     api.records({ is_planned: true });
     await goIn(true);
@@ -541,7 +592,7 @@ describe('a lost connection (#1939)', () => {
     api.connection.end('lost');
     await settle(3000);
     expect(api.joins.at(-1)).toMatchObject({ again: true, recorded: true });
-    expect(api.answers).toEqual([{ place: 'p2', number: 1, recorded: true, notice_version: RECORDING_NOTICE.version }]);
+    expect(api.answers).toEqual([{ place: 'p2', number: 1, recorded: true, notice_version: RECORDING_NOTICE.version, again: true }]);
     expect(recording()).toMatchObject({ said: true, isAsked: false });
   });
 

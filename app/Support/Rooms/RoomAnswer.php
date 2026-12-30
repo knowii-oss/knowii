@@ -18,6 +18,7 @@ final readonly class RoomAnswer
      * @param  RecordedScreen|null  $screen  The shared screen that may be stored
      * @param  array<string, int>  $before  The highest number of each place before this one: the first device can go on when the second
      *                                      one never came in
+     * @param  self|null  $kept  The yes of the place that they are in the room with, while this one with a yes too is not used
      */
     public function __construct(
         public string $place,
@@ -27,7 +28,16 @@ final readonly class RoomAnswer
         public ?CarbonImmutable $agreedAt = null,
         public ?RecordedScreen $screen = null,
         public array $before = [],
+        public ?self $kept = null,
     ) {}
+
+    /**
+     * The answer that counts for this place. Null: none does
+     */
+    public function for(string $place): ?self
+    {
+        return $this->place === $place ? $this : ($this->kept?->place === $place ? $this->kept : null);
+    }
 
     /**
      * Everything that is not a yes to the notice of today is a no
@@ -35,6 +45,15 @@ final readonly class RoomAnswer
     public function mayBeRecorded(): bool
     {
         return $this->isYes === true && $this->agreedAt !== null && $this->notice === RecordingNotice::version();
+    }
+
+    /**
+     * Whether the page can say this yes once more by itself: it counts, or our server took it back because the recorder did not get it
+     * (RoomAnswers::takeBack), and the person said nothing since
+     */
+    public function mayBeRepeated(): bool
+    {
+        return $this->mayBeRecorded() || ($this->isYes === null && $this->number > 0);
     }
 
     /**

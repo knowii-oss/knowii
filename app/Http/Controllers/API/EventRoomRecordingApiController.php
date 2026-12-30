@@ -88,13 +88,14 @@ class EventRoomRecordingApiController extends Controller
     #[BodyParameter('place', description: 'The `id` that came with your place', required: true, type: 'string', example: 'q8v2m5n1c7x4z9b3k6j0h2g8')]
     #[BodyParameter('number', description: 'Which answer of this place it is, from 1 on. The highest one counts, in whatever order they arrive', required: true, type: 'int', example: 1)]
     #[BodyParameter('notice_version', description: 'Needed with a yes: the version of the notice that you read', required: false, type: 'string', example: '1-30')]
+    #[BodyParameter('again', description: 'With a yes, true: your program repeats the yes of this place by itself, and nobody pressed anything. 409 with metadata.notice_version when it does not count any more, for example after a no on another device: ask the person', required: false, type: 'bool', example: false)]
     #[BodyParameter('screen', description: 'With a yes: the shared screen that may be stored. `recording`: the id of the recording. `track` and `sound`: the ids of the tracks', required: false, type: 'array{recording: string, track: string, sound: string|null}')]
     #[OpenApiResponse(409, 'The notice changed, you went on with another device, or a newer answer counts already', type: 'array{message: string, metadata: array{elsewhere: bool}|array{notice_version: string}|null}')]
     #[OpenApiResponse(503, 'The recorder did not confirm it yet. Ask again', type: 'array{message: string}')]
     final public function answer(Request $request, Community $community, Space $space, Event $event): JsonResponse
     {
         $user = $request->user() ?? throw new AuthenticationException;
-        $input = $request->only(['recorded', 'place', 'number', 'notice_version', 'screen']);
+        $input = $request->only(['recorded', 'place', 'number', 'notice_version', 'again', 'screen']);
 
         return self::ask(static fn (): JsonResponse => self::success('Answer', null, ['in_recording' => app(RecordsRooms::class)->answer($user, $event, $input)]));
     }

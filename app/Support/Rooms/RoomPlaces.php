@@ -75,14 +75,15 @@ final class RoomPlaces
         RoomRights::assertJoins($user, $event);
         $session = RoomSessions::openOf($event) ?? throw new RoomRefusedException(self::NOT_OPEN_MESSAGE);
         $session = RoomSessions::withRoom($session);
-        $there = MediaPerson::counted(app(MediaServer::class)->people($session->room_name));
+        $people = app(MediaServer::class)->people($session->room_name);
+        $there = MediaPerson::counted($people);
         // A place that was given and not used yet counts as a person
         $assertFree = static fn (string ...$holders) => RoomSize::assertFree($user, $event, array_values(array_diff(array_unique([...$there, ...$holders]), [$user->cuid])));
 
         if (! RoomNote::give($session, $user->cuid, $askedAt, $token, $assertFree, $device, $isAgain)) {
             throw new RoomChangedException(self::TRY_AGAIN_MESSAGE);
         }
-        $id = Recordings::exist() ? self::beginAnswer($session, $user->cuid, in_array($user->cuid, $there, true), $isAgain, $isRecorded) : '';
+        $id = Recordings::exist() ? self::beginAnswer($session, $user->cuid, array_find($people, static fn (MediaPerson $person): bool => $person->identity === $user->cuid && ! $person->isHidden)?->place, $isAgain, $isRecorded) : '';
         $signed = app(MediaServer::class)->signPlace(new MediaPlace($session->room_name, $user->cuid, self::SOURCES, $id));
         $expiresAt = now()->addSeconds(MediaPlace::SECONDS);
 
@@ -109,16 +110,17 @@ final class RoomPlaces
     }
 
     /**
-     * The new place has an answer of its own, and the one of the place before is over (#1939)
+     * The new place has an answer of its own, and the one of the place before is over (#1939). RoomAnswers says when a yes stays
      *
+     * @param  string|null  $there  The place that the person is in the room with. Null: they are not there
      * @return string The name of the new place
      *
      * @throws LockTimeoutException
      */
-    private static function beginAnswer(RoomSession $session, string $cuid, bool $isThere, bool $isAgain, ?bool $isRecorded): string
+    private static function beginAnswer(RoomSession $session, string $cuid, ?string $there, bool $isAgain, ?bool $isRecorded): string
     {
-        [$id, $before] = RoomAnswers::begin($session, $cuid, $isRecorded, $isAgain);
-        if ($isThere) {
+        [$id, $before] = RoomAnswers::begin($session, $cuid, $isRecorded, $isAgain, $there);
+        if ($there !== null) {
             Recordings::placeEnded($session, $before);
         }
         // The first device can be in the room for some moments more. With a yes for both, nothing changes for the person

@@ -103,8 +103,8 @@ final class RecorderList
         $answers = RoomAnswers::ofAll($session, array_column($people, 'identity'));
         $allowed = [];
         foreach ($people as $person) {
-            $answer = $answers[$person->identity] ?? null;
-            if ($answer?->place === $person->place && $answer->mayBeRecorded()) {
+            $answer = ($answers[$person->identity] ?? null)?->for($person->place);
+            if ($answer?->mayBeRecorded() === true) {
                 $allowed[] = ['person' => $person, 'answer' => $answer];
             }
         }

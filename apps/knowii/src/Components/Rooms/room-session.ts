@@ -382,7 +382,7 @@ export class RoomSession extends Watched<RoomSessionState> {
     clearTimeout(this.#lookTimer);
     const turn = (this.#asked += 1);
     const said = this.recording.asks();
-    const answer = await knowiiApiClient.communities.events.room.get(...this.#ids);
+    const answer = await knowiiApiClient.communities.events.room.get(...this.#ids, this.recording.place());
     if (turn > this.#answered) {
       this.#answered = turn;
       // A 429 says nothing about who is there
