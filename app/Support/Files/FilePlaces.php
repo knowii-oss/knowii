@@ -93,7 +93,10 @@ final class FilePlaces
 
     private static function atPlace(string $place, KnowiiFileKind $kind, string $path): NewFile
     {
-        if (! in_array($place, self::holding($kind), true)) {
+        $kinds = self::places()[$place] ?? [];
+        // The list of an operator can be wrong after the update that looked at it
+        $isMixed = array_any($kinds, static fn (string $other): bool => KnowiiFileKind::tryFrom($other)?->isPrivate() === ! $kind->isPrivate());
+        if (! in_array($kind->value, $kinds, true) || $isMixed || ($kind->isPrivate() && $place === self::PUBLIC)) {
             throw new InvalidArgumentException("The place \"{$place}\" does not hold files of the kind {$kind->value}");
         }
 

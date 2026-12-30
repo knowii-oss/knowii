@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Support\Files\FileAddress;
 use App\Support\Files\StoredFiles;
+use App\Support\Files\TextAddresses;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -40,9 +42,13 @@ class StoredFileController extends Controller
     /**
      * An address of before ADR 0098 (`/storage/...`) leads to the one of now, for good (ADR 0100). It can be in every text that a person
      * wrote, and in another site. The target is `/files/` and the path of an image, and nothing of the request besides
+     *
+     * @param  string  $path  The whole path of the address, from `storage/` on
      */
     public function before(string $path): Response
     {
+        $path = Str::after($path, TextAddresses::BEFORE.'/');
+
         return StoredFiles::isAddress($path)
             ? response('', 301, ['Location' => FileAddress::of($path), 'Cache-Control' => self::KEEP])
             : self::noFile();

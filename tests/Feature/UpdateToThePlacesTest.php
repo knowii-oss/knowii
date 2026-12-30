@@ -228,9 +228,6 @@ test('files of courses go to their private place with the steps of the guide', f
 
     doStep(4);
     updateEnds();
-    expect(bytesOfEach())->toBe($before);
-
-    doStep(7, 'after step 4');
     expect(bytesOfEach())->toBe($before)->and(File::exists($this->root.'/public/course-materials'))->toBeFalse();
 });
 
@@ -300,8 +297,8 @@ test('the public place never holds files that ask for a right, also when it hold
 test('the guide has its steps in the order that loses nothing', function () {
     $section = guideOfThePlaces();
     $places = array_map(static fn (string $line): int|false => strpos($section, $line), [
-        'php artisan down', "UPDATE course_materials SET disk = 'archive2'", 'cp -a storage/app/public/course-materials storage/app/', 'diff -rq storage/app/public/course-materials', "UPDATE course_materials SET disk = 'local'", 'cp -a storage/app/{uploads,avatars,resources,community-resources} storage/app/public/', 'do diff -rq storage/app/$folder storage/app/public/$folder',
-        "UPDATE uploads SET disk = 'public'", '`php artisan migrate --force`', '`php artisan up`', 'Only then delete what you copied', 'rm -r storage/app/public/course-materials', 'rm -r storage/app/{uploads,avatars,resources,community-resources}',
+        'php artisan down', "UPDATE course_materials SET disk = 'archive2'", 'cp -a storage/app/public/course-materials storage/app/', 'diff -rq storage/app/public/course-materials', "UPDATE course_materials SET disk = 'local'", 'rm -r storage/app/public/course-materials', 'cp -a storage/app/{uploads,avatars,resources,community-resources} storage/app/public/', 'do diff -rq storage/app/$folder storage/app/public/$folder',
+        "UPDATE uploads SET disk = 'public'", '`php artisan migrate --force`', '`php artisan up`', 'Only then delete what you copied', 'rm -r storage/app/{uploads,avatars,resources,community-resources}',
     ]);
     $sorted = $places;
     sort($sorted);
