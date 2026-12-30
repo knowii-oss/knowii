@@ -19,7 +19,7 @@ import {
   DPA_URL,
 } from '@knowii/common';
 import { useRef, useState } from 'react';
-import CommunityIcon from './CommunityIcon';
+import { PRODUCT_ICONS } from '@/Components/product-icons';
 import { CommunityNameStatus } from './CommunityNameStatus';
 import { planNoticeOf } from './plan-refusal-words';
 import { useCommunityNameAvailability } from './use-community-name-availability';
@@ -163,7 +163,7 @@ export default function CreateCommunityDialog(props: CreateCommunityDialogProps)
       }}
       title={
         <>
-          <CommunityIcon visibility={null} />
+          <PRODUCT_ICONS.community aria-hidden="true" />
           New community
         </>
       }

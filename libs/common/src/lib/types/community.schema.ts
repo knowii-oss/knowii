@@ -27,10 +27,10 @@ export type CommunityJoinPolicy = z.infer<typeof communityJoinPolicySchema>;
  */
 export const COMMUNITY_OPEN_JOIN_DESCRIPTION = 'Anyone with an account can join this community and read its members-only spaces.';
 
-export const communityVisibilityOptions: Array<{ name: string; visibility: CommunityVisibility; color: string }> = [
-  { name: 'Personal', visibility: 'personal', color: 'text-warning' },
-  { name: 'Private', visibility: 'private', color: 'text-secondary-text' },
-  { name: 'Public', visibility: 'public', color: 'text-success' },
+export const communityVisibilityOptions: Array<{ name: string; visibility: CommunityVisibility }> = [
+  { name: 'Personal', visibility: 'personal' },
+  { name: 'Private', visibility: 'private' },
+  { name: 'Public', visibility: 'public' },
 ];
 
 /**

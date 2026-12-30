@@ -12,7 +12,7 @@ import {
   resourceTypeSchemaOptions,
   useAppData,
 } from '@knowii/common';
-import ResourceIcon from '@/Components/Resources/ResourceIcon';
+import { PRODUCT_ICONS } from '@/Components/product-icons';
 import { AudienceNotice } from '@/Components/Spaces/AudienceNotice';
 import type { Readers } from '@/Components/Spaces/readers';
 import {
@@ -109,7 +109,7 @@ export function CreateResourceDialog({ open, communityCuid, space, readers, onCl
       size="lg"
       title={
         <>
-          <ResourceIcon />
+          <PRODUCT_ICONS.resource aria-hidden="true" />
           Add a resource
         </>
       }

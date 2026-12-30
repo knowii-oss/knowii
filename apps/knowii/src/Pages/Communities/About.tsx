@@ -154,7 +154,7 @@ export default function CommunityAboutPage(props: Props) {
                 <div>
                   <dt className="text-sm text-muted">Visibility</dt>
                   <dd className="font-bold">
-                    <span className={visibility?.color}>{visibility?.name ?? community.visibility}</span>
+                    {visibility?.name ?? community.visibility}
                     <span className="block text-sm font-normal text-muted">{COMMUNITY_VISIBILITY_DESCRIPTIONS[community.visibility]}</span>
                   </dd>
                 </div>

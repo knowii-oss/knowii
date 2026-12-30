@@ -2,7 +2,7 @@ import type { Community } from '@knowii/common';
 import { communityDescription, communityVisibilityOptions } from '@knowii/common';
 import { FaPlus } from 'react-icons/fa';
 import { Link } from '@inertiajs/react';
-import CommunityIcon from './CommunityIcon';
+import { PRODUCT_ICONS } from '@/Components/product-icons';
 import { Card, cn } from '@/Components/ui';
 
 // On a phone, a row of a list (#1580): eight communities are in the window together. From md, a card as high as
@@ -24,8 +24,9 @@ interface Props {
 export default function CommunityBox({ community, link, isDescribed = false }: Props) {
   const visibilityLabel = communityVisibilityOptions.find((option) => option.visibility === community.visibility)?.name ?? '';
   const description = communityDescription(community);
+  const isPersonal = community.visibility === 'personal';
   // The text of a personal community that has no description starts with the same words
-  const isMarkedInRow = community.visibility === 'personal' && !(isDescribed && !community.description);
+  const isMarkedInRow = isPersonal && !(isDescribed && !community.description);
 
   return (
     <Card as="article" interactive className="h-full overflow-hidden">
@@ -40,19 +41,17 @@ export default function CommunityBox({ community, link, isDescribed = false }: P
           'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary',
         )}
       >
-        {/* With large text on a phone, "Only you" goes under the name, which keeps its room */}
+        {/* With large text on a phone, the word about who sees it goes under the name, which keeps its room */}
         <div className="flex items-center gap-x-3 max-md:flex-wrap">
           <h3 className="flex min-w-0 grow items-center gap-3 leading-tight font-extrabold max-md:basis-40 md:gap-2 md:text-lg md:leading-tight">
-            {/* In a row, no word says "public" or "private": the color of the icon does not say it alone */}
-            <span className="shrink-0 max-md:[&_svg]:text-muted">
-              <CommunityIcon visibility={community.visibility} />
-            </span>
+            <PRODUCT_ICONS.community aria-hidden="true" className="shrink-0 text-muted" />
             <span dir="auto" className="line-clamp-2 min-w-0 wrap-anywhere">
               {community.name}
             </span>
           </h3>
           {isMarkedInRow && <span className="ms-auto shrink-0 text-sm text-muted md:hidden">Only you</span>}
-          <span className="shrink-0 rounded-lg bg-overlay/10 px-2 py-0.5 text-xs font-medium max-md:hidden">{visibilityLabel}</span>
+          {/* A word at each width: it is a fact of each community, so it has no box and no color (#1602) */}
+          <span className={cn('shrink-0 text-sm text-muted', isPersonal ? 'max-md:hidden' : 'max-md:ms-auto')}>{visibilityLabel}</span>
         </div>
         {description !== '' && (
           <p dir="auto" className={cn('line-clamp-2 text-sm wrap-anywhere text-muted', !isDescribed && 'max-md:hidden')}>
