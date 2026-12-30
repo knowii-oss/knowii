@@ -121,6 +121,16 @@ describe('Breadcrumb', () => {
       expect(screen.getByRole('link', { name: 'My community' })).toHaveFocus();
     });
 
+    it('has muted arrows, in the path and beside the button: they lead nowhere, and the magenta says what to do (#1602)', () => {
+      const { container } = render(<Breadcrumb items={[home, ...path.slice(1, 3), { label: 'A lesson', href: '/lesson' }, path[3]!]} />);
+
+      const arrows = [...container.querySelectorAll('li > svg')];
+      // One after each step but the last, and the one of the button
+      expect(arrows).toHaveLength(5);
+      arrows.forEach((arrow) => expect(arrow).toHaveClass('text-muted'));
+      expect(container.innerHTML).not.toMatch(/secondary/);
+    });
+
     it('keeps the name of the open page when no other step shows', () => {
       render(<Breadcrumb items={[home, { label: 'My community' }]} titleInContent />);
 
@@ -177,6 +187,15 @@ describe('Card', () => {
     );
     expect(screen.getByRole('heading', { level: 2, name: 'Recent resources' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Recent resources' })).toHaveTextContent('No resources yet.');
+  });
+
+  it('has a title with a muted icon and nothing in the magenta (#1602)', () => {
+    const { container } = render(<CardHeader title="Recent resources" icon={<svg data-testid="icon" />} />);
+
+    expect(screen.getByTestId('icon').parentElement).toHaveClass('text-muted');
+    expect(container.innerHTML).not.toMatch(/secondary/);
+    // No bar under it: the size and the weight of the title are the sign
+    expect(screen.getByRole('heading').parentElement?.children).toHaveLength(1);
   });
 });
 

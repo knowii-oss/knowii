@@ -40,7 +40,7 @@ export function CapturedArticle({ article, excerpt }: Props) {
   return (
     <section aria-labelledby="captured-article-title" className="mt-8 border-t border-border pt-6">
       <h2 id="captured-article-title" className="flex items-center gap-2 text-lg font-extrabold">
-        <FaBookOpen aria-hidden="true" className="text-secondary-text" />
+        <FaBookOpen aria-hidden="true" className="text-muted" />
         The article
       </h2>
       <p className="mt-1 text-xs text-muted">
