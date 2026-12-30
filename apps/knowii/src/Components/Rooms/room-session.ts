@@ -304,7 +304,7 @@ export class RoomSession extends Watched<RoomSessionState> {
       look: this.look,
       says: (words) => this.say(words),
       gate: this.#gate,
-      shares: () => (['asking', 'on'].includes(this.screen.getState().step) ? { isTab: this.screen.isTab() } : null),
+      shares: () => (this.screen.getState().step === 'off' ? null : { isTab: this.screen.isTab() }),
     });
     this.#return = new RoomReturn({
       ids,
@@ -327,7 +327,8 @@ export class RoomSession extends Watched<RoomSessionState> {
       nameOf: (cuid) => this.nameOf(cuid),
       beforeChoice: () => {
         const { mark, said } = this.recording.getState();
-        return mark === null ? null : said === true ? ROOM_WORDS.picturesClosed : ROOM_WORDS.screenNotRecorded;
+        // After a yes, a line of its own says that the pictures of the others are closed
+        return mark === null || said === true ? null : ROOM_WORDS.screenNotRecorded;
       },
       covers: this.recording.coversFirst,
       isShown: this.recording.screenChanged,

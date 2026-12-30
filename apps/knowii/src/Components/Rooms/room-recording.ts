@@ -89,7 +89,7 @@ export interface RoomRecordingWorld {
    */
   gate: (isClosed: boolean) => void;
   /**
-   * The shared screen of this person is on, or about to be
+   * This person shares a screen, or chooses one now
    */
   shares: () => { isTab: boolean } | null;
 }
@@ -317,7 +317,10 @@ export class RoomRecording extends Watched<RoomRecordingState> {
     this.#isClosed = isClosed;
     this.set({ isHeld: isClosed });
     this.#world.gate(isClosed);
-    if (!isClosed) {
+    if (isClosed) {
+      // "You are in the recording." is not true any more
+      this.#world.says(null);
+    } else {
       this.#opens.splice(0).forEach((opens) => opens());
     }
   }
