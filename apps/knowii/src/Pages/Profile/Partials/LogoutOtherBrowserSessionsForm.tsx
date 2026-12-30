@@ -8,7 +8,7 @@ import ActionSection from '@/Components/ActionSection';
 import ConfirmsPassword from '@/Components/ConfirmsPassword';
 import { EXPIRED_FORM_ERROR } from '@/Components/LostConnection';
 import { FaDesktop, FaLock, FaMobile } from 'react-icons/fa';
-import { Button, Dialog, InputError, PasswordInput, useFocusOnRefusal } from '@/Components/ui';
+import { Button, Dialog, InputError, MetaLine, PasswordInput, useFocusOnRefusal } from '@/Components/ui';
 import { inWords } from '@/visit-action';
 
 interface Props {
@@ -109,14 +109,14 @@ export default function LogoutOtherBrowserSessionsForm(props: Props) {
                 </div>
 
                 <div>
-                  <div className="text-xs text-muted">
-                    {session.ip_address},{' '}
+                  <MetaLine>
+                    {session.ip_address}
                     {session.is_current_device ? (
-                      <span className="font-semibold text-success">This device</span>
+                      <strong className="text-primary">This device</strong>
                     ) : (
-                      <span>Last active {session.last_active}</span>
+                      `Last active ${session.last_active}`
                     )}
-                  </div>
+                  </MetaLine>
                 </div>
               </div>
             </div>

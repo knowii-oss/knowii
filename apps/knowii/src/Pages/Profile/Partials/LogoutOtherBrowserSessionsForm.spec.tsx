@@ -71,6 +71,16 @@ describe('LogoutOtherBrowserSessionsForm (ADR 0078)', () => {
     expect(screen.getByText(intro + advice)).toBeInTheDocument();
   });
 
+  it('names the browser of now in bold words, not in a color (#1602)', () => {
+    renderForm(withPassword, [linux, { ...linux, ip_address: '192.0.2.2', is_current_device: false }]);
+
+    const now = screen.getByText('This device');
+    expect(now.closest('[data-slot="meta-line"]')).toHaveTextContent(/^192\.0\.2\.1 · This device$/);
+    expect(now.tagName).toBe('STRONG');
+    expect(now).toHaveClass('text-primary');
+    expect(screen.getByText('Last active 1 second ago')).toBeInTheDocument();
+  });
+
   it('asks an account with a password for its password', async () => {
     renderForm({ kind: 'password', label: null, proved_until: null, error: null, status: null });
 
