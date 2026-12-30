@@ -38,17 +38,21 @@ final class MemberAlerts
      * The step after a new member, and after a person who found no place. The caller holds the lock of the community, so two people at the
      * same moment write one message. The managers are told after the commit.
      *
-     * A community that has "full" as its first message writes both, and the managers get the one that counts.
+     * A community that has "full" as its first message writes both, and the managers get the one that counts. A manager who comes after the
+     * message gets none.
      */
     public static function check(Community $community): void
     {
+        if (! Features::exists(KnowiiFeature::Plans)) {
+            return;
+        }
         $most = Features::limit($community, KnowiiLimit::Members);
+        // Also when there is nothing to tell, and when the plan has no number: a number that comes back later is a new start then
+        self::forgetOtherNumbers($community, $most);
         // The owner alone fills a community of one place: there is nothing to tell
         if ($most === null || $most < 2) {
             return;
         }
-        // Also when there is nothing to tell: a number that comes back later is a new start then
-        self::forgetOtherNumbers($community, $most);
         $used = CommunityUse::members($community);
         $percent = self::percentOf($used, $most);
         $told = MemberAlert::query()->where('community_id', $community->id)->get()->keyBy('percent');
@@ -59,20 +63,21 @@ final class MemberAlerts
             $known = $told->get($one);
             $alert = $known ?? MemberAlert::query()->create(['community_id' => $community->id, 'percent' => $one, 'used' => $used, 'most' => $most]);
             if ($one === $percent && ($known === null || self::hasEmailToWrite($known))) {
-                TellAboutMembers::dispatch($alert->id);
+                TellAboutMembers::dispatch($alert->id, $known !== null);
             }
         }
     }
 
     /**
-     * Writes the line and queues the email of each person who can act. A second run writes nothing twice: it queues the email of a person
-     * whose first one had nothing to say at its moment
+     * Writes the line and queues the email of each person who can act. A second run writes nothing twice
+     *
+     * @param  bool  $isKnown  They know the message: only the emails that had nothing to say at their moment are written
      */
-    public static function tell(MemberAlert $alert): void
+    public static function tell(MemberAlert $alert, bool $isKnown = false): void
     {
         $admins = CommunityMember::query()->where('community_id', $alert->community_id)->where('role', KnowiiCommunityMemberRole::Admin)->orderBy('id')->get(['user_id'])->map(static fn (CommunityMember $admin): int => $admin->user_id)->all();
         foreach (array_unique([$alert->community->owner_id, ...$admins]) as $userId) {
-            self::tellOne($alert, $userId);
+            self::tellOne($alert, $userId, $isKnown);
         }
     }
 
@@ -126,9 +131,9 @@ final class MemberAlerts
      * community comes first, as in every action. The message can go at the same moment: its lock comes before the line, and then there is
      * nothing to tell
      */
-    private static function tellOne(MemberAlert $alert, int $userId): void
+    private static function tellOne(MemberAlert $alert, int $userId, bool $isKnown): void
     {
-        $line = DB::transaction(static function () use ($alert, $userId): ?Notification {
+        $line = DB::transaction(static function () use ($alert, $userId, $isKnown): ?Notification {
             $community = Community::query()->whereKey($alert->community_id)->lock('for key share')->first();
             $user = User::query()->whereKey($userId)->lock('for no key update')->first();
             if ($community === null || $user === null
@@ -140,6 +145,9 @@ final class MemberAlerts
                 $waiting = self::lineToMail($user, $alert);
                 $waiting === null || self::queueMail($user, $alert, $waiting);
 
+                return null;
+            }
+            if ($isKnown) {
                 return null;
             }
             // "Nearly full" says nothing any more after "full", also when its job runs late. The new line is a row of its own: its numbers
@@ -225,11 +233,11 @@ final class MemberAlerts
     }
 
     /**
-     * The plan has another number: the messages about the number before go, and their lines with them
+     * The plan has another number, or none: the messages about the number before go, and their lines with them
      */
-    private static function forgetOtherNumbers(Community $community, int $most): void
+    private static function forgetOtherNumbers(Community $community, ?int $most): void
     {
-        $alertIds = MemberAlert::query()->where('community_id', $community->id)->where('most', '<>', $most)->pluck('id')->all();
+        $alertIds = MemberAlert::query()->where('community_id', $community->id)->when($most !== null, static fn (Builder $other) => $other->where('most', '<>', $most))->pluck('id')->all();
         if ($alertIds === []) {
             return;
         }

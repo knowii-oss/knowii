@@ -30,6 +30,7 @@ use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
 use App\Support\InviteLinkTexts;
+use App\Support\JoinDoor;
 use App\Support\PlanGate;
 use Illuminate\Mail\Markdown;
 use Illuminate\Support\Facades\DB;
@@ -374,7 +375,9 @@ test('a person who can leave an open community reads whether they find a place w
 
     $props = $about();
     // The page loads this part of itself again: a key that is gone would change nothing there
-    expect($props)->toHaveKey('is_full', $isSaid)->and($props['community'])->not->toHaveKey('is_full');
+    expect($props)->toHaveKey('is_full', $isSaid)->and($props['community'])->not->toHaveKey('is_full')
+        // Nobody who has no account can leave
+        ->and(JoinDoor::placesAfterALeave($this->community->fresh(), null))->toBe(['is_full' => false]);
 
     // By invitation, they need an invitation, whatever the places are
     $this->community->update(['join_policy' => KnowiiCommunityJoinPolicy::Invitation]);

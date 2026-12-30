@@ -169,11 +169,13 @@ test('after a transfer the owner before is an admin when the team has a place fo
         Queue::assertNothingPushed();
     }
     // To agree changes nothing when there is a place
+    Log::spy();
     teamTransfer($newOwner, ['accept_member_role' => true])->assertOk()->assertJsonPath('data.member_count', 4);
 
     expect($this->community->fresh()->owner_id)->toBe($newOwner->id)->and(teamRoleOf($newOwner))->toBeNull()->and(teamRoleOf($owner))->toBe($becomes)
         ->and(teamSize())->toBe($before + ($to === 'member' && $becomes === 'admin' ? 1 : 0));
     Mail::assertQueued(CommunityOwnershipTransferred::class, fn (CommunityOwnershipTransferred $mail): bool => $mail->hasTo($newOwner->email) && $mail->formerOwnerRole->value === $becomes);
+    Log::shouldHaveReceived('info')->withArgs(static fn (string $message, array $context = []): bool => $message === 'Community ownership transferred' && $context['former_owner_role'] === $becomes)->once();
     // An admin reads every space, as the owner before. A member does not
     Queue::assertPushed(EndLiveConnections::class, $becomes === 'member' ? 1 : 0);
 })->with([
@@ -224,11 +226,32 @@ test('the owner who becomes a member gets the access groups of every new member,
         ->and(DB::table('access_group_grants')->where('user_id', $owner->id)->pluck('kind')->all())->toBe($isMember ? ['new_member'] : []);
 })->with(['member', 'admin']);
 
+test('after a transfer the owner before is what they are now in the rest of the request too', function () {
+    AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Everybody', 'for_new_members' => true]);
+    // Read before the transfer, as a part of the page or of a policy does
+    $owner = $this->c['owner']->fresh()->load(['communities', 'ownedCommunities', 'accessGroups']);
+    expect($owner->ownedCommunities)->toHaveCount(1);
+
+    app(TransfersCommunityOwnership::class)->transfer($owner, $this->community->fresh(), ['member' => $this->c['member']->cuid, 'password' => 'password', 'accept_member_role' => true]);
+
+    expect($owner->ownedCommunities)->toHaveCount(0)
+        ->and($owner->communities->pluck('id')->all())->toBe([$this->community->id])
+        ->and($owner->accessGroups->pluck('name')->all())->toBe(['Everybody']);
+});
+
 test('a transfer that waits for the last place asks before the second factor, so a recovery code stays', function () {
     $this->c['owner']->forceFill(['two_factor_secret' => encrypt('JBSWY3DPEHPK3PXP'), 'two_factor_recovery_codes' => encrypt(json_encode(['recovery-one'])), 'two_factor_confirmed_at' => now()])->save();
 
     teamTransfer($this->c['member'], ['code' => 'recovery-one'])->assertStatus(400)->assertJsonStructure(['errors' => ['accept_member_role']]);
     expect($this->c['owner']->fresh()->recoveryCodes())->toContain('recovery-one');
+
+    // The same for a new owner who has the most communities already
+    config()->set('communities.max_owned', 1);
+    Community::factory()->create(['owner_id' => $this->c['member']->id, 'visibility' => KnowiiCommunityVisibility::Private]);
+    teamTransfer($this->c['member'], ['code' => 'recovery-one', 'accept_member_role' => true])->assertStatus(422)->assertJsonPath('message', TransferCommunityOwnership::CANNOT_OWN);
+    expect($this->c['owner']->fresh()->recoveryCodes())->toContain('recovery-one');
+
+    config()->set('communities.max_owned', 2);
     teamTransfer($this->c['member'], ['code' => 'recovery-one', 'accept_member_role' => true])->assertOk();
 });
 

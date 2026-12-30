@@ -56,7 +56,7 @@ final class OwnedCommunities
     }
 
     /**
-     * The words of a refused transfer to a member who owns the most communities already
+     * The most communities, with the word after the number
      */
     private static function communities(): string
     {

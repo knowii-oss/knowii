@@ -19,7 +19,10 @@ class TellAboutMembers implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable;
 
-    public function __construct(public readonly int $alertId)
+    /**
+     * @param  bool  $isKnown  The managers know the message: only their emails that did not go are written
+     */
+    public function __construct(public readonly int $alertId, public readonly bool $isKnown = false)
     {
         $this->onQueue(Constants::QUEUE_NOTIFICATIONS);
         $this->afterCommit();
@@ -29,7 +32,7 @@ class TellAboutMembers implements ShouldQueue
     {
         $alert = MemberAlert::query()->with('community')->find($this->alertId);
         if ($alert !== null) {
-            MemberAlerts::tell($alert);
+            MemberAlerts::tell($alert, $this->isKnown);
         }
     }
 }
