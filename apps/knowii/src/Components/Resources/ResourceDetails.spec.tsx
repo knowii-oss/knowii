@@ -85,6 +85,14 @@ describe('ResourceDetails', () => {
     expect(screen.getByRole('link', { name: 'Open the article' })).toHaveAttribute('href', 'https://www.example.com/smart');
   });
 
+  it('keeps its buttons inside the page with large text on a phone', () => {
+    renderDetails(resource());
+    const buttons = [screen.getByRole('link', { name: 'Open the article' }), screen.getByRole('button', { name: 'Copy the link' })];
+    for (const button of buttons) {
+      expect(button).toHaveClass('max-w-full', 'whitespace-normal');
+    }
+  });
+
   it('copies the link of the page (#1133)', async () => {
     const user = userEvent.setup();
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();

@@ -162,6 +162,12 @@ describe('CommunityAboutPage', () => {
     const role = within(teamList).getByText('Moderator').parentElement;
     expect(role).toHaveClass('rounded-md', 'border');
     expect(role?.parentElement).toHaveClass('shrink-0');
+    // A title of a card is never cut (`CardHeader`)
+    expect(document.getElementById('team-title')?.parentElement).toHaveClass('wrap-anywhere');
+    expect(document.getElementById('team-title')?.closest('.truncate')).toBeNull();
+    // With large text on a phone, the role goes under the name, and one wide card does not make the others wide
+    expect(role?.closest('li')).toHaveClass('flex-wrap');
+    expect(screen.getByRole('region', { name: 'What you can do' }).parentElement?.parentElement).toHaveClass('grid-cols-1');
     const rights = screen.getByRole('region', { name: 'What moderators can do' });
     expect(within(rights).getAllByText('Yes')).toHaveLength(2);
     expect(within(rights).getAllByText('No')).toHaveLength(2);

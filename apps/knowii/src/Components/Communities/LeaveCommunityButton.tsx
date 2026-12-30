@@ -43,7 +43,7 @@ export default function LeaveCommunityButton({ communityCuid, communityName, joi
 
   return (
     <>
-      <Button variant="danger" size="sm" onClick={() => setConfirming(true)} {...(className === undefined ? {} : { className })}>
+      <Button variant="danger" size="sm" wraps onClick={() => setConfirming(true)} {...(className === undefined ? {} : { className })}>
         <FaRightFromBracket aria-hidden="true" />
         Leave this community
       </Button>

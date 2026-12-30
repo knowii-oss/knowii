@@ -125,7 +125,7 @@ export default function MemberPage({ community, spaceGroups, member, memberTags 
               {messaging.canMessage && (
                 <Link
                   href={`${route(MESSAGES_URL, { communitySlug: community.slug })}?to=${encodeURIComponent(member.username)}`}
-                  className={buttonClasses({ variant: 'primary', size: 'sm' })}
+                  className={buttonClasses({ variant: 'primary', size: 'sm', wraps: true })}
                 >
                   <FaEnvelope aria-hidden="true" />
                   Send a message

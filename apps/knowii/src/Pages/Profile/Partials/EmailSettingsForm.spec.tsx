@@ -524,6 +524,8 @@ describe('the email settings of a member (#1393)', () => {
     ] as const)('"%s": the end shows and is said, and the focus goes to "End the pause"', async (name, duration) => {
       const pause = vi.spyOn(api, 'pauseEmail').mockResolvedValue(accepts({ paused_until: until }));
       await renderForm();
+      // 44 px on a phone, and inside the card with large text
+      expect(button(name)).toHaveClass('max-w-full', 'whitespace-normal', 'max-md:min-h-11');
 
       await userEvent.click(button(name));
 
@@ -767,9 +769,10 @@ describe('the email settings of a member (#1393)', () => {
   it('has targets of 44 px on a phone', async () => {
     await renderForm({ stopped_communities: [community('a', 'Apples')] });
 
-    for (const name of ['Pause for 2 weeks', 'Pause for 1 month', 'Turn on again: Apples']) {
-      expect(button(name)).toHaveClass('touch-target');
+    for (const name of ['Pause for 2 weeks', 'Pause for 1 month']) {
+      expect(button(name)).toHaveClass('max-md:min-h-11');
     }
+    expect(button('Turn on again: Apples')).toHaveClass('touch-target');
     expect(time('Quiet hours start')).toHaveClass('h-11');
     expect(radio('Never').closest('label')).toHaveClass('min-h-11');
   });
