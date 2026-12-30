@@ -416,6 +416,7 @@ describe('the header of a person who did not verify their address (#1580)', () =
     // The path leads to the same page as the logo, also on a phone: "Home" is not in the header
     const home = within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getByRole('link', { name: 'Home' });
     expect(home).toHaveAttribute('href', '/');
+    expect(home.closest('[data-slot="title-bar"]')).not.toHaveClass('max-md:not-has-[[data-slot=title-bar-end]>*]:hidden');
     // No bell, and no request for its number
     expect(screen.queryByRole('button', { name: /^Notifications/ })).toBeNull();
     expect(count).not.toHaveBeenCalled();
@@ -427,6 +428,8 @@ describe('the header of a person who did not verify their address (#1580)', () =
       // It sends a request, it opens no page
       ['Log out', null],
     ]);
+    // Whole with large text too: "Notifications" and "Notification settings" start alike
+    expect(within(menu).getByText('Account settings')).not.toHaveClass('truncate');
   });
 
   it('keeps the theme in the bar, as for a visitor, and no way to sign in', () => {

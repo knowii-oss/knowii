@@ -49,6 +49,16 @@ test('user accounts can be deleted', function () {
     return ! Features::hasAccountDeletionFeatures();
 }, 'Account deletion is not enabled.');
 
+test('a deletion from the account settings loads the next page in full: then the page removes what the browser keeps of the account (#1580)', function () {
+    $this->actingAs($user = User::factory()->withUserProfile()->create());
+
+    $this->delete('/user', ['password' => 'password'], ['X-Inertia' => 'true'])
+        ->assertStatus(409)
+        ->assertHeader('X-Inertia-Location', url('/'));
+
+    expect($user->fresh())->toBeNull();
+})->skip(fn () => ! Features::hasAccountDeletionFeatures(), 'Account deletion is not enabled.');
+
 test('correct password must be provided before account can be deleted', function () {
     $this->actingAs($user = User::factory()->withUserProfile()->create());
 

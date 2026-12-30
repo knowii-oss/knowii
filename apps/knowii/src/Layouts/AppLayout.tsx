@@ -90,6 +90,7 @@ function UserMenuPage({ name, routeName, icon }: { name: PageName; routeName: st
         preserveState={true}
         current={isCurrentUrl(href, useTypedPage().url)}
         icon={icon}
+        wrap
         className={dropdownMenuItemClasses}
       >
         {PAGE_NAMES[name]}

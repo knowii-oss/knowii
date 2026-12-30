@@ -17,4 +17,12 @@ describe('the requests of the account settings (#1580)', () => {
 
     expect(names.sort()).toEqual([...COMES_BACK_TO_THE_ACCOUNT, ...LEAVES_THE_ACCOUNT].sort());
   });
+
+  it('are in the right list: only the pages of the sign-in provider open in the place of the page', () => {
+    expect([...LEAVES_THE_ACCOUNT].sort()).toEqual(
+      [common.OIDC_CONFIRM_DELETION_URL, common.OIDC_CONFIRM_URL, common.OIDC_CONNECT_URL].sort(),
+    );
+    // Its own dialog asked already
+    expect(COMES_BACK_TO_THE_ACCOUNT).toContain(common.DELETE_USER_URL);
+  });
 });

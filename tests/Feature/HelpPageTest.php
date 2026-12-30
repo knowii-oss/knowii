@@ -72,6 +72,10 @@ function helpAddress(string $link): string
         : route($target);
 }
 
+test('Help has the address and the name that each menu and each footer uses (HELP_URL of libs/common)', function () {
+    expect(route('help.show', absolute: false))->toBe('/help');
+});
+
 test('each link of Help opens for its reader: no refusal, no other page', function (string $kind) {
     ['user' => $user] = helpReader($kind);
     if ($user !== null) {
@@ -110,6 +114,7 @@ test('Help gives the address of the only community of a person, and whether the 
         ->etc());
 })->with([
     'a visitor' => ['visitor', null, false, null],
+    'a member who did not verify the address' => ['unverified', HELP_SLUG, false, 1],
     'a member of nothing' => ['member of nothing', null, false, 0],
     'a member' => ['member', HELP_SLUG, false, 1],
     'a member of two' => ['member of two', null, false, 2],

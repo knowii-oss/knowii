@@ -266,20 +266,37 @@ describe('LeaveGuard (#1421, design 6.4 point 7)', () => {
 
     expect(startVisit(visitOf({ only: ['spaceGroups', 'space'], url: here }))).toBe(false);
     expect(startVisit(visitOf({ except: ['lockScreen'], url: here }))).toBe(false);
-    expect(startVisit(visitOf({ url: here }))).toBe(true);
+    expect(startVisit(visitOf({ url: here, preserveState: false }))).toBe(true);
+  });
+
+  it('does not ask about a link to the open page that keeps its state: the tab of the open page (#1580)', () => {
+    render(<LeaveGuard when={true} />);
+    const here = new URL(window.location.href);
+
+    expect(startVisit(visitOf({ preserveState: true, url: here }))).toBe(false);
+    expect(startVisit(visitOf({ preserveState: true, url: new URL('/other', window.location.origin) }))).toBe(true);
+    expect(startVisit(visitOf({ preserveState: true, method: 'post', url: here }))).toBe(true);
   });
 
   it('does not ask about a request whose answer comes back to the page, and asks about a link to the same address (#1580)', () => {
-    render(<LeaveGuard when={true} comesBack={['/user/password', `${window.location.origin}/user/profile-information`]} />);
+    const { rerender } = render(
+      <LeaveGuard when={true} comesBack={['/user/password', `${window.location.origin}/user/profile-information`]} />,
+    );
     const to = (method: string, path: string) => startVisit(visitOf({ method, url: new URL(path, window.location.origin) }));
 
     expect(to('put', '/user/password')).toBe(false);
     expect(to('put', '/user/profile-information')).toBe(false);
     expect(to('get', '/user/password')).toBe(true);
     expect(to('put', '/user')).toBe(true);
+    expect(to('put', '/user/password/new')).toBe(true);
     expect(to('post', '/logout')).toBe(true);
     // The question of the browser does not know where the page goes
     expect(unload()).toBe(true);
+
+    // Another list
+    rerender(<LeaveGuard when={true} comesBack={['/user']} />);
+    expect(to('put', '/user')).toBe(false);
+    expect(to('put', '/user/password')).toBe(true);
   });
 
   it('asks the standard question of the browser on a reload or a closed tab, only with changes', () => {

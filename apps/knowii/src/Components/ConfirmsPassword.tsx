@@ -20,6 +20,7 @@ import {
 } from '@knowii/common';
 import type { ActionProofState } from '@knowii/common';
 import { FaKey, FaLock } from 'react-icons/fa';
+import { leaveWithoutQuestion } from '@/Components/LeaveGuard/LeaveGuard';
 import { EXPIRED_FORM_ERROR } from '@/Components/LostConnection';
 import { Button, Dialog, FormField, InputError, PasswordInput, TextInput } from '@/Components/ui';
 import type { FailedRequest } from '@/refusal-words';
@@ -209,7 +210,8 @@ export function useConfirmsPassword({
     // The server ends the session at its fifth wrong password in 15 minutes (401): the sign-in page says why
     if (reason.response?.status === HttpStatus.UNAUTHORIZED) {
       close();
-      router.get(route(LOGIN_URL));
+      // The words of a form of the page cannot be saved any more: a question about them would only hide why (#1580)
+      leaveWithoutQuestion(route(LOGIN_URL));
       return;
     }
     // Without an error of the field, the server did not look at it: nobody knows whether it is right
@@ -253,12 +255,12 @@ export function useConfirmsPassword({
       return;
     }
     if (proof?.kind === 'sign_in') {
-      setProcessing(true);
-      // The server answers with the address of the provider, as a full page visit
+      // The server answers with the address of the provider, as a full page visit. Busy once the request goes: a page with words that are
+      // not saved asks first, and "Keep editing" stops it before that (#1580)
       router.post(
         route(OIDC_CONFIRM_URL),
         { return: returnTo },
-        { ...inWords('start the new sign-in'), onFinish: () => setProcessing(false) },
+        { ...inWords('start the new sign-in'), onStart: () => setProcessing(true), onFinish: () => setProcessing(false) },
       );
       return;
     }

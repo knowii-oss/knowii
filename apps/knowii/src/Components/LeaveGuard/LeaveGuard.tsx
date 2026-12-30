@@ -11,7 +11,8 @@ export const LEAVE_GUARD_WORDS = {
 
 export interface LeaveGuardProps {
   /**
-   * The page holds changes that are not saved: give false while they are sent and once they are saved
+   * The page holds changes that are not saved: give false once they are saved. While they are sent, give false, or true with the
+   * address of the save in `comesBack` when the server can refuse them
    */
   when: boolean;
   /**
@@ -83,6 +84,13 @@ export function visitLeavesPage(visit: { only: string[]; except: string[] }): bo
   return visit.only.length === 0 && visit.except.length === 0;
 }
 
+/**
+ * A link to the open page that keeps its state (the tab of the open page, its entry in the user menu): nothing is lost
+ */
+function keepsThePage(visit: PendingVisit): boolean {
+  return visit.method === 'get' && visit.preserveState === true && visit.url.pathname === window.location.pathname;
+}
+
 // A visit of leaveWithoutQuestion() starts
 let passes = false;
 
@@ -128,7 +136,7 @@ export function LeaveGuard({ when, comesBack, onDiscard }: LeaveGuardProps) {
     return router.on('before', (event) => {
       const { visit } = event.detail;
       // Another guard of the page asks already
-      if (passes || leaving.current || event.defaultPrevented || !visitLeavesPage(visit)) {
+      if (passes || leaving.current || event.defaultPrevented || !visitLeavesPage(visit) || keepsThePage(visit)) {
         return;
       }
       if (visit.method !== 'get' && comesBackTo?.split(' ').includes(visit.url.pathname)) {

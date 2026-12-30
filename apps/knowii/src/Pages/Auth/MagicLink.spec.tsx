@@ -5,11 +5,15 @@ import MagicLinkPage from './MagicLink';
 import LoginPage from './Login';
 
 const posts: Array<[string, unknown]> = [];
+const tab = vi.hoisted(() => ({ title: '' }));
 
 vi.mock('@inertiajs/react', async () => {
   const React = await import('react');
   return {
-    Head: () => null,
+    Head: ({ title }: { title: string }) => {
+      tab.title = title;
+      return null;
+    },
     usePage: () => ({ props: { auth: { user: null } }, url: '/' }),
     Link: ({ children, href, className }: { children: React.ReactNode; href: string; className?: string }) => (
       <a href={href} className={className}>
@@ -38,6 +42,8 @@ describe('MagicLinkPage', () => {
     render(<MagicLinkPage token="abc" valid={true} email="ada@example.com" />);
 
     expect(screen.getByText('ada@example.com')).toBeInTheDocument();
+    // Not the title of the page "Log in" (#1580)
+    expect(tab.title).toBe('Sign in with a link');
     expect(posts).toHaveLength(0);
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 

@@ -26,6 +26,8 @@ import SiteLayout from '@/Layouts/SiteLayout';
 import { opensMemberPages } from '@/member-account';
 import { PAGE_NAMES } from '@/page-names';
 
+const WAY_TO_COMMUNITIES = 'Go to your communities';
+
 const linkClasses = 'touch-target underline underline-offset-2 wrap-anywhere';
 
 interface Props {
@@ -147,7 +149,7 @@ export default function HelpPage({ onlyCommunitySlug, runsCommunity }: Props) {
             {community ? (
               <Way href={`${route(COMMUNITY_ABOUT_URL, community)}#${TEAM_SECTION_ID}`}>See the team of your community</Way>
             ) : (
-              <Way href={route(DASHBOARD_URL)}>Go to your communities</Way>
+              <Way href={route(DASHBOARD_URL)}>{WAY_TO_COMMUNITIES}</Way>
             )}
           </Part>
         )}
@@ -156,23 +158,34 @@ export default function HelpPage({ onlyCommunitySlug, runsCommunity }: Props) {
           <Part title="Where things are">
             <dl className="flex flex-col gap-4">
               <Place name="Emails and notifications">
-                Choose when emails come, pause them or stop them. Choose what you hear about from each space.
+                Choose when emails come, pause them or stop them.
+                {inCommunity && ' Choose what you hear about from each space.'}
                 <Way href={route(USER_NOTIFICATIONS_URL)}>{PAGE_NAMES.notificationSettings}</Way>
               </Place>
-              <Place name="Your name, picture and password">
+              <Place name="Your name, picture, email address and password">
                 Change them, or delete your account.
                 <Way href={route(USER_PROFILE_URL)}>{PAGE_NAMES.account}</Way>
               </Place>
               <Place name={FIRST_STEPS_WORDS.start.join}>{FIRST_STEPS_WORDS.start.joinText}</Place>
+              <Place name={FIRST_STEPS_WORDS.start.create}>
+                {`${FIRST_STEPS_WORDS.start.createText} Press "${FIRST_STEPS_WORDS.start.createButton}" on the page "${PAGE_NAMES.home}".`}
+                <Way href={route(DASHBOARD_URL)}>{inCommunity ? WAY_TO_COMMUNITIES : PAGE_NAMES.home}</Way>
+              </Place>
               {inCommunity && (
                 <>
+                  <Place name="Direct messages">
+                    {
+                      'Write to one member or to a small group: open the community, then "Messages". On a phone, press "Spaces" first. A community can turn them off.'
+                    }
+                  </Place>
                   <Place name="Events">
-                    The ones that you answered with "Yes" or "Replay only", and the ones that you host, from all your communities.
+                    A community has its events in its spaces. Here are the ones that you answered with "Yes" or "Replay only", and the ones
+                    that you host, from all your communities.
                     <Way href={route(MY_EVENTS_URL)}>{PAGE_NAMES.events}</Way>
                   </Place>
-                  <Place name="Report a text">
+                  <Place name="Report something">
                     {
-                      'Open the menu with three dots beside the text, then "Report this post" or "Report this comment". You find the result here.'
+                      'Open the menu with three dots beside the post, the comment, the message or the event. Then press "Report this post", "Report this comment" and so on. For a person, open their page and press "Report". You find the result here.'
                     }
                     <Way href={route(USER_REPORTS_URL)}>{PAGE_NAMES.reports}</Way>
                   </Place>
@@ -194,7 +207,10 @@ export default function HelpPage({ onlyCommunitySlug, runsCommunity }: Props) {
 
         {isMember && (
           <Part title="Bold words, lists and links in a text">
-            <p>The buttons above a text write these marks for you, and "Preview" shows the result.</p>
+            <p>
+              The buttons above a text write these marks for you, and "Preview" shows the result. On a phone, first press "Formatting and
+              preview", the letter A under the text.
+            </p>
             <FormattingHelp mentions={inCommunity} videos plain />
           </Part>
         )}

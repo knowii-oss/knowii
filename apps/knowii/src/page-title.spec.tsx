@@ -29,6 +29,30 @@ describe('focusNewPage', () => {
     expect(main).not.toHaveAttribute('tabindex');
   });
 
+  it('gives the focus to the title of the part that the address names (#1580)', () => {
+    window.history.replaceState(null, '', '#team-title');
+    render(
+      <main>
+        <h1>About the garden</h1>
+        <h2>
+          <span id="team-title">Team</span>
+        </h2>
+        <p id="not-a-title">Text</p>
+      </main>,
+    );
+    focusNewPage();
+    expect(screen.getByRole('heading', { name: 'Team' })).toHaveFocus();
+
+    // Only a title: a text or an address without a place leaves the title of the page
+    for (const hash of ['#not-a-title', '#nowhere']) {
+      window.history.replaceState(null, '', hash);
+      (document.activeElement as HTMLElement).blur();
+      focusNewPage();
+      expect(screen.getByRole('heading', { name: 'About the garden' })).toHaveFocus();
+    }
+    window.history.replaceState(null, '', window.location.pathname);
+  });
+
   it('leaves the focus to a place that the new page chose', () => {
     render(
       <main>

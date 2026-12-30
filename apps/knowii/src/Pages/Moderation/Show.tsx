@@ -1,7 +1,15 @@
 import { useRef, useState } from 'react';
 import { Link, router } from '@inertiajs/react';
 import type { Community, ModerationCase, NavigationSpaceGroup } from '@knowii/common';
-import { COMMUNITY_URL, MEMBER_URL, MODERATION_CASE_URL, MODERATION_CASES_URL, REPORT_REASON_LABELS, useTypedPage } from '@knowii/common';
+import {
+  COMMUNITY_URL,
+  formatShortStart,
+  MEMBER_URL,
+  MODERATION_CASE_URL,
+  MODERATION_CASES_URL,
+  REPORT_REASON_LABELS,
+  useTypedPage,
+} from '@knowii/common';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
@@ -71,7 +79,7 @@ export default function ModerationShowPage({ community, spaceGroups, moderationC
 
   return (
     <AppLayout
-      browserPageTitle={`${title}, ${date(moderationCase.created_at)} - ${community.name}`}
+      browserPageTitle={`${title}, ${formatShortStart(moderationCase.created_at, zone)} - ${community.name}`}
       breadcrumbItems={breadcrumbItems}
       breadcrumbHome={breadcrumbHome()}
       titleInContent

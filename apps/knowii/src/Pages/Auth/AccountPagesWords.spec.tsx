@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import type * as Common from '@knowii/common';
-import { EMAIL_VERIFICATION_STATUS_LINK_SENT } from '@knowii/common';
+import { DASHBOARD_URL, EMAIL_VERIFICATION_STATUS_LINK_SENT } from '@knowii/common';
 import ConfirmPasswordPage from './ConfirmPassword';
 import ForgotPasswordPage from './ForgotPassword';
 import VerifyEmailPage from './VerifyEmail';
@@ -17,9 +17,10 @@ vi.mock('@inertiajs/react', () => ({
 }));
 vi.mock('ziggy-js', () => ({ useRoute: () => (name: string) => `/${name}` }));
 vi.mock('@/Components/Footer', () => ({ default: () => null }));
+const account = vi.hoisted(() => ({ user: null as object | null }));
 vi.mock('@knowii/common', async (importOriginal) => ({
   ...(await importOriginal<typeof Common>()),
-  useTypedPage: () => ({ props: { auth: { user: null } } }),
+  useTypedPage: () => ({ props: { auth: { user: account.user } } }),
 }));
 
 describe('the words of the account pages', () => {
@@ -34,6 +35,14 @@ describe('the words of the account pages', () => {
     render(<ConfirmPasswordPage />);
 
     expect(screen.getByText('For your security, confirm your password to continue.')).toBeInTheDocument();
+  });
+
+  it('"Confirm password" leads a signed-in person to the start page, not to the page of the visitors (#1580)', () => {
+    account.user = { cuid: 'u1' };
+    render(<ConfirmPasswordPage />);
+    account.user = null;
+
+    expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['#main-content', `/${DASHBOARD_URL}`]);
   });
 
   it('"Email verification" says what to open, and what to do without the email', () => {

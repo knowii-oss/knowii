@@ -63,10 +63,10 @@ type UpdateProfileInformationFormData = Omit<
 function hasUnsavedWords(data: UpdateProfileInformationFormData, saved: UpdateProfileInformationFormData): boolean {
   const comparable = ({ current_password, email, field_visibility, ...fields }: UpdateProfileInformationFormData) =>
     JSON.stringify([
-      email.trim().toLowerCase(),
+      email.toLowerCase(),
       Object.entries(field_visibility).sort(([one], [other]) => one.localeCompare(other)),
       Object.entries(fields)
-        .map(([name, value]) => [name, value ?? ''] as const)
+        .filter(([, value]) => (value ?? '') !== '')
         .sort(([one], [other]) => one.localeCompare(other)),
     ]);
   return comparable(data) !== comparable(saved);
@@ -133,7 +133,6 @@ export default function UpdateProfileInformationForm(props: Props) {
   // another case is no change. The current password confirms a change when the account has one
   const storedEmail = props.user.email;
   const pendingEmail = props.user.pending_email ?? null;
-  const pendingRequestedAt = props.user.pending_email_requested_at ?? null;
   const emailChanged = form.data.email.trim().toLowerCase() !== storedEmail.toLowerCase();
   const asksForPassword = emailChanged && props.hasPassword !== false;
   // Without a password, a new sign-in of this session that still holds (ADR 0078)
@@ -143,12 +142,15 @@ export default function UpdateProfileInformationForm(props: Props) {
   const emailRef = useRef<HTMLInputElement>(null);
   const [emailChangeAction, setEmailChangeAction] = useState<'resend' | 'cancel' | null>(null);
 
-  // After a save, the field holds the address of the account again: a new address waits in the line under the field
-  useEffect(() => {
-    form.setData('email', storedEmail);
+  const showStoredAddress = (address: string) => {
+    form.setData('email', address);
     form.setData('current_password', '');
+  };
+  // The account has another address: its link was opened
+  useEffect(() => {
+    showStoredAddress(storedEmail);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [storedEmail, pendingEmail, String(pendingRequestedAt)]);
+  }, [storedEmail]);
 
   const resendEmailChange = () => {
     setEmailChangeAction('resend');
@@ -274,6 +276,8 @@ export default function UpdateProfileInformationForm(props: Props) {
       onError: () => refused(),
       onSuccess: () => {
         setSaved(sent);
+        // A new address waits in the line under the field. "Send the link again" and "Cancel the change" keep an address that is typed
+        showStoredAddress(sent.email);
         // "Reset" goes back to these values
         form.setDefaults(sent);
         // A new address waits for its link (ADR 0058): the same words for every new address
@@ -311,6 +315,8 @@ export default function UpdateProfileInformationForm(props: Props) {
             onClick={() => {
               // The stored values come back, so no error of the changed values is true any more
               form.resetAndClearErrors();
+              // The account can have a new address since the last save: its link was opened in another tab
+              form.setData('email', storedEmail);
             }}
             disabled={form.processing}
           >
@@ -324,7 +330,8 @@ export default function UpdateProfileInformationForm(props: Props) {
     >
       {/* A link of the page asks before it loses the words (#1580). The other forms of the page keep them */}
       <LeaveGuard
-        when={!form.processing && hasUnsavedWords(form.data, saved)}
+        // Also while the save is on its way: the server can refuse it
+        when={hasUnsavedWords(form.data, { ...saved, email: storedEmail })}
         comesBack={COMES_BACK_TO_THE_ACCOUNT.map((name) => route(name))}
       />
 
@@ -391,22 +398,27 @@ export default function UpdateProfileInformationForm(props: Props) {
           <div>
             <p className="text-sm mt-2">
               <span className="text-danger-text">Your email address is unverified.&nbsp;</span>
-              <Link
-                href={route(EMAIL_VERIFICATION_URL)}
-                method="post"
-                as="button"
-                className="simple-link cursor-pointer"
-                preserveScroll
-                onStart={(visit) => {
-                  visitInWords('send the verification email')(visit);
-                  setVerificationLinkSent(false);
-                }}
-                onSuccess={() => setVerificationLinkSent(true)}
-              >
-                Send the verification email again
-              </Link>
+              {emailChanged ? (
+                // The email would go to the address of before
+                'Press "Save" first: the link then goes to the new address.'
+              ) : (
+                <Link
+                  href={route(EMAIL_VERIFICATION_URL)}
+                  method="post"
+                  as="button"
+                  className="simple-link cursor-pointer"
+                  preserveScroll
+                  onStart={(visit) => {
+                    visitInWords('send the verification email')(visit);
+                    setVerificationLinkSent(false);
+                  }}
+                  onSuccess={() => setVerificationLinkSent(true)}
+                >
+                  Send the verification email again
+                </Link>
+              )}
             </p>
-            {verificationLinkSent && (
+            {verificationLinkSent && !emailChanged && (
               <div role="status" className="mt-2 text-sm font-medium text-success">
                 We sent you a new email. Open its link to verify your email address.
               </div>

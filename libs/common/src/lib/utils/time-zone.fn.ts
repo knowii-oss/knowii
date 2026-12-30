@@ -302,11 +302,12 @@ export function formatEventSoon(value: DateInput, zone: string | null | undefine
 }
 
 /**
- * The day of `formatEventStart` alone: "Tue 18 Nov", or "Thu 14 Jan 2027" in another year. For the title of a tab, which has
- * little room (#1580)
+ * `formatEventStart` without the name of the zone: "Tue 18 Nov, 17:00". For the title of a tab, which has little room and must tell
+ * two events of one day apart (#1580)
  */
-export function formatEventDay(value: DateInput, zone: string | null | undefined, now: Date = new Date()): string {
-  return formatEventStart(value, zone, now).split(',')[0] ?? '';
+export function formatShortStart(value: DateInput, zone: string | null | undefined, now: Date = new Date()): string {
+  const start = formatEventStart(value, zone, now);
+  return /^.*, \d\d:\d\d/.exec(start)?.[0] ?? start;
 }
 
 /**
