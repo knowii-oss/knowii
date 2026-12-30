@@ -112,8 +112,8 @@ class CourseMaterialApiController extends Controller
     }
 
     /**
-     * Download the file of a material: members who can read the space. The answer is the file as an attachment, or a
-     * redirect to a temporary address of the storage service (5 minutes). A link has no file: 404.
+     * Download the file of a material: members who can read the space. The answer is the file as an attachment. A link
+     * has no file: 404.
      */
     final public function download(Community $community, Space $space, CourseMaterial $material): SymfonyResponse
     {

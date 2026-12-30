@@ -4,6 +4,7 @@ namespace App\Actions\Uploads;
 
 use App\Constants;
 use App\Contracts\Uploads\ComparesStorage;
+use App\Enums\KnowiiFileKind;
 use App\Models\CommunityResource;
 use App\Models\CourseMaterial;
 use App\Models\Event;
@@ -16,9 +17,7 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Facades\Log;
-use League\Flysystem\FileAttributes;
 
 /**
  * Compares the sum of the storage with the disks, one folder of a community at a time, so the memory holds the files of one
@@ -38,16 +37,16 @@ final class CompareStorage implements ComparesStorage
         $before = CarbonImmutable::now()->subDay();
         $found = ['missing_files' => [], 'files_without_row' => [], 'other_sizes' => []];
 
-        foreach (self::disks(Upload::query()->distinct()->get(['disk']), FilePlaces::PUBLIC) as $disk) {
+        foreach (self::disks(Upload::query()->distinct()->get(['disk']), KnowiiFileKind::Images) as $disk) {
             $rows = static fn (string $community): array => self::rows(Upload::query()->where('disk', $disk)->whereRelation('community', 'cuid', $community)->get(['path', 'stored_bytes', 'created_at']), static fn (Upload $row): array => [$row->path, $row->stored_bytes, $row->created_at]);
             self::folders($found, $disk, 'uploads', self::communities(Upload::query()->where('disk', $disk)->with('community:id,cuid')->distinct()->get(['community_id'])), self::imageOf(...), $rows, $before);
         }
-        foreach (self::disks(CourseMaterial::query()->whereNotNull('disk')->distinct()->get(['disk']), 'local') as $disk) {
+        foreach (self::disks(CourseMaterial::query()->whereNotNull('disk')->distinct()->get(['disk']), KnowiiFileKind::CourseFiles) as $disk) {
             $rows = static fn (string $community): array => self::rows(CourseMaterial::query()->where('disk', $disk)->whereNotNull('path')->whereRelation('community', 'cuid', $community)->get(['path', 'size_bytes', 'created_at']), static fn (CourseMaterial $row): array => [(string) $row->path, $row->size_bytes, $row->created_at]);
             self::folders($found, $disk, 'course-materials', self::communities(CourseMaterial::query()->where('disk', $disk)->with('community:id,cuid')->distinct()->get(['community_id'])), static fn (string $path): string => $path, $rows, $before);
         }
         // A replay has its row before its film: the time of the row is the one of its last change
-        foreach (self::disks(Replay::query()->whereNotNull('disk')->distinct()->get(['disk']), MediaDisk::DISK) as $disk) {
+        foreach (self::disks(Replay::query()->whereNotNull('disk')->distinct()->get(['disk']), KnowiiFileKind::Films) as $disk) {
             $rows = static fn (string $community): array => self::rows(Replay::query()->where('disk', $disk)->whereNotNull('path')->whereRelation('event.community', 'cuid', $community)->get(['path', 'size_bytes', 'updated_at']), static fn (Replay $row): array => [(string) $row->path, $row->size_bytes, $row->updated_at ?? CarbonImmutable::now()]);
             self::folders($found, $disk, MediaDisk::FILMS, self::communities(Replay::query()->where('disk', $disk)->with('event.community:id,cuid')->get()->map(static fn (Replay $film): Event => $film->event)), static fn (string $path): string => $path, $rows, $before);
         }
@@ -71,9 +70,8 @@ final class CompareStorage implements ComparesStorage
      */
     private static function folders(array &$found, string $disk, string $root, array $communities, Closure $unitOf, Closure $rowsOf, CarbonInterface $before): void
     {
-        $storage = FilePlaces::open($disk);
-        foreach (array_unique([...array_map(basename(...), $storage?->directories($root) ?? []), ...$communities]) as $community) {
-            $files = self::files($storage, $root.'/'.$community, $unitOf);
+        foreach (array_unique([...FilePlaces::folders($disk, $root), ...$communities]) as $community) {
+            $files = self::files($disk, $root.'/'.$community, $unitOf);
             self::difference($found, $files, $rowsOf($community), $before);
         }
     }
@@ -85,14 +83,13 @@ final class CompareStorage implements ComparesStorage
      */
     private static function articles(array &$found, CarbonInterface $before): void
     {
-        $current = FilePlaces::PUBLIC;
         $named = CommunityResource::query()->whereNotNull('captured_images_disk')->distinct()->get(['captured_images_disk']);
-        foreach (FilePlaces::disksOf(...$named->map(static fn (CommunityResource $resource): ?string => $resource->captured_images_disk)->all()) as $disk) {
-            $files = self::files(FilePlaces::open($disk), 'community-resources', static fn (string $path): string => implode('/', array_slice(explode('/', $path), 0, 3)));
+        foreach (array_unique([...FilePlaces::holding(KnowiiFileKind::Images), ...$named->map(static fn (CommunityResource $resource): string => (string) $resource->captured_images_disk)->all()]) as $disk) {
+            $files = self::files($disk, 'community-resources', static fn (string $path): string => implode('/', array_slice(explode('/', $path), 0, 3)));
             $rows = [];
             // Each resource has a row, also one without an article: it names no disk and has no files, and that is no difference
             $resources = CommunityResource::query()->select(['id', 'cuid', 'captured_images_bytes', 'created_at'])
-                ->where(static fn (Builder $query) => $query->where('captured_images_disk', $disk)->when($disk === $current, static fn (Builder $query) => $query->orWhereNull('captured_images_disk')));
+                ->where(static fn (Builder $query) => $query->where('captured_images_disk', $disk)->when($disk === FilePlaces::PUBLIC, static fn (Builder $query) => $query->orWhereNull('captured_images_disk')));
             foreach ($resources->lazyById(1000) as $resource) {
                 $folder = CommunityResourceFiles::imagesFolder($resource->cuid);
                 if (isset($files[$folder]) || $resource->captured_images_bytes > 0) {
@@ -130,18 +127,15 @@ final class CompareStorage implements ComparesStorage
 
     /**
      * What the files of a folder take, by the row that they belong to, with the time of the youngest one. The size and the time
-     * come with the list: no request for each file. A disk that the configuration does not have holds nothing
+     * come with the list: no request for each file. A place that the configuration does not have holds nothing
      *
      * @param  Closure(string): string  $unitOf
      * @return array<string, array{bytes: int, at: int}>
      */
-    private static function files(?FilesystemAdapter $disk, string $folder, Closure $unitOf): array
+    private static function files(string $disk, string $folder, Closure $unitOf): array
     {
         $files = [];
-        foreach ($disk?->getDriver()->listContents($folder, true) ?? [] as $file) {
-            if (! $file instanceof FileAttributes) {
-                continue;
-            }
+        foreach (FilePlaces::files($disk, $folder) as $file) {
             $unit = $unitOf($file->path());
             $files[$unit] = [
                 'bytes' => ($files[$unit]['bytes'] ?? 0) + ($file->fileSize() ?? 0),
@@ -179,14 +173,14 @@ final class CompareStorage implements ComparesStorage
     }
 
     /**
-     * The disk of new files, and each disk that a row names
+     * Each place that holds this kind of file, and each one that a row names
      *
      * @param  iterable<int, Upload|CourseMaterial|Replay>  $rows
      * @return list<string>
      */
-    private static function disks(iterable $rows, string $current): array
+    private static function disks(iterable $rows, KnowiiFileKind $kind): array
     {
-        $disks = [$current];
+        $disks = FilePlaces::holding($kind);
         foreach ($rows as $row) {
             $disks[] = (string) $row->disk;
         }

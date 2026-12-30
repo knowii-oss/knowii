@@ -8,7 +8,6 @@ use App\Support\Files\FilePlaces;
 use App\Support\UploadSizes;
 use Closure;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 use Throwable;
 
 /**
@@ -44,8 +43,7 @@ final class BuildUploadSizes implements BuildsUploadSizes
     private function buildFor(Upload $upload, bool $dryRun, Closure $report): string
     {
         try {
-            $disk = Storage::disk($upload->disk);
-            $contents = $disk->exists($upload->path) ? $disk->get($upload->path) : null;
+            $contents = FilePlaces::find($upload->disk, $upload->path)?->contents();
         } catch (Throwable $e) {
             $contents = null;
             Log::warning('Upload sizes: file not readable', ['upload' => $upload->cuid, 'error' => $e->getMessage()]);

@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\Community;
 use App\Support\Files\FilePlaces;
 use Illuminate\Support\Facades\DB;
 
@@ -17,23 +18,36 @@ final class CommunityResourceFiles
     }
 
     /**
-     * @param  list<array{cuid: string, disk: ?string}>  $articles  The community resources, with the disk that their row names
+     * The places that can hold the images of an article: the one that its row names, and the one of the new images of its community,
+     * because an image is written before its row names it. The deletes add the public one (FilePlaces::disksOf)
+     *
+     * @return list<?string>
+     */
+    public static function places(?string $named, ?int $communityId): array
+    {
+        $new = Community::query()->whereKey($communityId)->value('images_place');
+
+        return [$named, is_string($new) ? $new : null];
+    }
+
+    /**
+     * @param  list<array{cuid: string, places: list<?string>}>  $articles  The community resources, with the places of their images
      */
     public static function delete(array $articles): void
     {
         foreach ($articles as $article) {
-            FilePlaces::deleteFolder(self::folder($article['cuid']), $article['disk']);
+            FilePlaces::deleteFolder(self::folder($article['cuid']), ...$article['places']);
         }
     }
 
     /**
      * The images of the captured article only
      *
-     * @param  ?string  $disk  The disk that the row names
+     * @param  list<?string>  $places  The places that can hold them
      */
-    public static function deleteImages(string $communityResourceCuid, ?string $disk): void
+    public static function deleteImages(string $communityResourceCuid, array $places): void
     {
-        FilePlaces::deleteFolder(self::imagesFolder($communityResourceCuid), $disk);
+        FilePlaces::deleteFolder(self::imagesFolder($communityResourceCuid), ...$places);
     }
 
     /**

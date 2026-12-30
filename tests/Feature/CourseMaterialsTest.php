@@ -274,17 +274,20 @@ test('nobody downloads a file of a course that they cannot read (#1336)', functi
     $this->get($download)->assertOk();
 });
 
-test('a file on a storage service is downloaded through a temporary address (#1336)', function () {
-    Storage::fake('s3');
-    config(['filesystems.disks.s3.driver' => 's3']);
+test('the application sends a file from each place that the configuration names, also from one that is not on this server (#1943)', function () {
+    Storage::fake('elsewhere');
+    config(['filesystems.disks.elsewhere.driver' => 's3', 'filesystems.places.elsewhere' => ['course_files']]);
     $this->actingAs($this->c['owner']);
     $material = CourseMaterial::query()->where('cuid', addMaterialFile($this->course)->json('data.cuid'))->firstOrFail();
-    $material->update(['disk' => 's3']);
-    Storage::disk('s3')->buildTemporaryUrlsUsing(fn (string $path) => 'https://files.example.com/'.$path.'?signature=abc');
+    Storage::disk('elsewhere')->put((string) $material->path, 'THE FILE');
+    $material->update(['disk' => 'elsewhere']);
 
-    $this->actingAs($this->c['member'])
-        ->get(materialsPath($this->course, $material, '/download'))
-        ->assertRedirect('https://files.example.com/'.$material->path.'?signature=abc');
+    $answer = $this->actingAs($this->c['member'])->get(materialsPath($this->course, $material, '/download'))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    expect($answer->streamedContent())->toBe('THE FILE');
+
+    // A place that is gone from the configuration has no file
+    config(['filesystems.places' => array_diff_key(config('filesystems.places'), ['elsewhere' => 0])]);
+    $this->get(materialsPath($this->course, $material, '/download'))->assertNotFound();
 });
 
 // ---------------------------------------------------------------------------------------------------------------------

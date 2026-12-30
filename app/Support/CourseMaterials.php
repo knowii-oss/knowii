@@ -9,7 +9,6 @@ use App\Models\Page;
 use App\Models\Space;
 use App\Support\Files\FilePlaces;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -102,8 +101,7 @@ final class CourseMaterials
     }
 
     /**
-     * The file of a material: an attachment, or a redirect to a temporary address of the storage service (5 minutes). The
-     * caller checked who reads it, at this request
+     * The file of a material, as an attachment. The caller checked who reads it, at this request
      */
     public static function download(CourseMaterial $material): Response
     {
@@ -111,7 +109,7 @@ final class CourseMaterials
             abort(404);
         }
 
-        $disk = FilePlaces::open($material->disk) ?? abort(404);
+        $file = FilePlaces::find($material->disk, $material->path) ?? abort(404);
         $fileName = $material->file_name ?? 'file';
         // Never shown inside the Knowii origin: always an attachment, and the browser must not guess another type
         $headers = [
@@ -120,17 +118,6 @@ final class CourseMaterials
             'Cache-Control' => 'private, no-store',
         ];
 
-        if (config('filesystems.disks.'.$material->disk.'.driver') !== 'local') {
-            return redirect()->away($disk->temporaryUrl($material->path, now()->addMinutes(5), [
-                'ResponseContentDisposition' => 'attachment; filename="'.addcslashes($fileName, '"\\').'"',
-                'ResponseContentType' => $headers['Content-Type'],
-            ]));
-        }
-
-        if (! $disk->exists($material->path)) {
-            abort(404);
-        }
-
-        return $disk->download($material->path, $fileName, $headers);
+        return $file->download($fileName, $headers);
     }
 }

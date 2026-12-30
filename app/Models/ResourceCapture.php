@@ -86,10 +86,11 @@ class ResourceCapture extends Model
     protected static function booted(): void
     {
         static::deleted(static function (ResourceCapture $capture) {
-            $resource = CommunityResource::query()->whereKey($capture->community_resource_id)->first(['id', 'cuid', 'captured_images_disk']);
+            $resource = CommunityResource::query()->whereKey($capture->community_resource_id)->first(['id', 'cuid', 'community_id', 'captured_images_disk']);
             if ($resource !== null) {
+                $places = CommunityResourceFiles::places($resource->captured_images_disk, $resource->community_id);
                 CommunityResourceFiles::forgetImages($resource->id);
-                DB::afterCommit(static fn () => CommunityResourceFiles::deleteImages($resource->cuid, $resource->captured_images_disk));
+                DB::afterCommit(static fn () => CommunityResourceFiles::deleteImages($resource->cuid, $places));
             }
         });
     }

@@ -55,6 +55,7 @@ beforeEach(function () {
     Storage::fake('public');
     Storage::fake('archive');
     config()->set('filesystems.disks.archive', ['driver' => 'local', 'root' => Storage::disk('archive')->path('')]);
+    config()->set('filesystems.places.archive', ['images', 'pictures']);
     Storage::fake('local');
     Storage::fake('replays');
     $this->c = communityWithMembers();
@@ -177,8 +178,7 @@ test('no code of the application asks a disk for an address, or writes the one o
         }
     }
 
-    // A course file is private: its address holds for five minutes, and no text has it
-    expect($found)->toBe(['Support/CourseMaterials.php']);
+    expect($found)->toBe([]);
 });
 
 /*

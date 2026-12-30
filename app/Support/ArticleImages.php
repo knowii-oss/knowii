@@ -156,17 +156,17 @@ final class ArticleImages
     private static function keepNamed(CommunityResource $communityResource): void
     {
         $text = ResourceCapture::query()->where('community_resource_id', $communityResource->id)->first(['id', 'markdown'])->markdown ?? '';
-        $named = CommunityResource::query()->whereKey($communityResource->id)->first(['id', 'captured_images_disk'])?->captured_images_disk;
-        // A disk that is not in the configuration shows no file: the row goes on naming it
-        [$bytes, $keeper, $others] = [0, $named !== null && FilePlaces::open($named) === null ? $named : null, []];
-        foreach (FilePlaces::disksOf($named) as $disk) {
-            $storage = FilePlaces::open($disk);
-            foreach ($storage?->allFiles(CommunityResourceFiles::imagesFolder($communityResource->cuid)) ?? [] as $path) {
-                if (str_contains($text, '/'.$path.')')) {
-                    $bytes += $storage->size($path);
+        $row = CommunityResource::query()->whereKey($communityResource->id)->first(['id', 'community_id', 'captured_images_disk']);
+        $named = $row?->captured_images_disk;
+        // A place that is not in the configuration shows no file: the row goes on naming it
+        [$bytes, $keeper, $others] = [0, $named !== null && ! FilePlaces::has($named) ? $named : null, []];
+        foreach (FilePlaces::disksOf(...CommunityResourceFiles::places($named, $row?->community_id)) as $disk) {
+            foreach (FilePlaces::files($disk, CommunityResourceFiles::imagesFolder($communityResource->cuid)) as $file) {
+                if (str_contains($text, '/'.$file->path().')')) {
+                    $bytes += $file->fileSize() ?? 0;
                     $keeper = $disk;
                 } else {
-                    $others[] = [$disk, $path];
+                    $others[] = [$disk, $file->path()];
                 }
             }
         }
@@ -230,7 +230,7 @@ final class ArticleImages
             $ownBytes = max(0, $ownBytes - $bytes);
             // Asked after the file is written: when the resource is deleted later than this, its deletion takes the file
             if (CommunityResource::query()->whereKey($communityResource->id)->doesntExist()) {
-                CommunityResourceFiles::delete([['cuid' => $communityResource->cuid, 'disk' => $new->place]]);
+                CommunityResourceFiles::delete([['cuid' => $communityResource->cuid, 'places' => [$new->place]]]);
 
                 return null;
             }
