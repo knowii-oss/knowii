@@ -45,8 +45,9 @@ const CLOSED_BECAUSE: Partial<Record<DisconnectReason, ClosedBecause>> = {
   [DisconnectReason.ROOM_CLOSED]: 'over',
 };
 
-// The media server tells the browser about a new right a moment after our server gave it (61 to 84 ms measured)
-const RIGHT_WITHIN_MS = 4000;
+// The media server tells the browser about a new right a moment after our server gave it (61 to 84 ms measured), and some seconds after it on
+// a slow line
+const RIGHT_WITHIN_MS = 10_000;
 
 const CHANGES = [
   RoomEvent.ParticipantConnected,

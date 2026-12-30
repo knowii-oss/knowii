@@ -127,6 +127,16 @@ describe('the live room on the page of an event (#1933)', () => {
     expect(screen.getByRole('button', { name: 'Join' })).toBeVisible();
   });
 
+  it.each([
+    ['a person who is signed out', 401, 'You are signed out. Sign in, then try again.'],
+    ['a page that asked too often', 429, 'Too many tries. Wait a minute, then try again.'],
+  ])('does not say to %s that the rooms do not answer', async (_who, status, words) => {
+    vi.mocked(calls.get).mockResolvedValue(refused(status, words));
+    await show(block());
+    expect(region()).not.toHaveTextContent('do not answer');
+    expect(region().textContent.includes(words)).toBe(status === 401);
+  });
+
   it('says one sentence when the access of a person ends during the session', async () => {
     world.api.openRoom();
     await show(block());

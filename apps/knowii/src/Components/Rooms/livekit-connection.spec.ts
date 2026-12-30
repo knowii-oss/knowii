@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { falseTrack } from '@/test-utils/false-devices';
 
 // The rest of the real connection is held by the contract, with a real media server (tools/test/rooms.sh). Here is what no other person in
@@ -13,7 +13,7 @@ const client = vi.hoisted(() => {
     readonly localParticipant = {
       identity: 'ada',
       isLocal: true,
-      permissions: { canPublish: true, canPublishSources: [] },
+      permissions: { canPublish: true, canPublishSources: [] as number[] },
       getTrackPublication: () => undefined,
       publishTrack: vi.fn<(...given: unknown[]) => Promise<void>>(() => Promise.resolve()),
     };
@@ -27,6 +27,7 @@ const client = vi.hoisted(() => {
       return this;
     }
     once = this.on;
+    off = () => this;
     emit(event: string, ...given: unknown[]): void {
       this.listeners.get(event)?.forEach((listener) => listener(...given));
     }
@@ -80,6 +81,22 @@ describe('the real connection (#1934)', () => {
     await connection.send('camera', falseTrack('camera'));
     expect(room.localParticipant.publishTrack.mock.lastCall?.[1]).toEqual({ source: 'camera' });
     expect(room.options.publishDefaults).toMatchObject({ simulcast: true, videoSimulcastLayers: [{ width: 320, height: 180 }] });
+  });
+
+  it('sends a camera whose right comes after 7 seconds', async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    const { connection, room } = await connected();
+    const { localParticipant: me } = room;
+    const MICROPHONE = 2;
+    me.permissions.canPublishSources = [MICROPHONE];
+    const isOut = connection.send('camera', falseTrack('camera'));
+    await vi.advanceTimersByTimeAsync(7000);
+    expect(me.publishTrack).not.toHaveBeenCalled();
+    me.permissions.canPublishSources = [];
+    room.emit('participantPermissionsChanged');
+    await isOut;
+    expect(me.publishTrack).toHaveBeenCalledOnce();
   });
 
   it.each(['signalReconnecting', 'reconnecting'])('closes when it breaks, in the same moment: %s', async (state) => {
