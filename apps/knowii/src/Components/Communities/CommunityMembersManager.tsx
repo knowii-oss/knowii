@@ -95,7 +95,8 @@ export interface CommunityMembersManagerProps {
    */
   fullTeam?: PlanNotice | undefined;
   /**
-   * After a removal, a new role or a refusal of the plan: a place can be free again, or the last one is taken
+   * After a removal, a new role or a role that the plan refused in the list: a place can be free again, or the last one is taken. A
+   * refused invitation says it at its role, and the page does not move
    */
   onPlacesChanged?: () => void;
 }
@@ -348,13 +349,8 @@ export function CommunityMembersManager({
       access_days: grants.accessGroups.length > 0 ? daysOf(grants.length) : null,
     });
     if (!result.ok) {
+      setTeamRefusal(planNoticeOf(result));
       const beside = wordsBesideFields(result, (field, message) => {
-        if (field === 'role' && result.isOfPlan) {
-          // The box over the form has the number already, or the whole answer stands at the role
-          form.setError('role', { message: fullTeam ? INVITATION_WORDS.roleNeedsPlace : message });
-          setTeamRefusal(fullTeam ? null : planNoticeOf(result));
-          return true;
-        }
         if (field === 'email' || field === 'role') {
           form.setError(field, { message });
           return true;
@@ -529,10 +525,15 @@ export function CommunityMembersManager({
                 />
               </div>
               {/* On a wide screen under the whole row: the sentence about the plan is longer than the list */}
-              {errors.role && teamRefusal ? (
+              {errors.role && teamRefusal && !fullTeam ? (
                 <PlanRefusalAlert id="invitation-role-error" notice={teamRefusal} className="sm:order-last sm:basis-full" />
               ) : (
-                <InputError id="invitation-role-error" className="sm:order-last sm:basis-full" message={errors.role?.message} />
+                <InputError
+                  id="invitation-role-error"
+                  className="sm:order-last sm:basis-full"
+                  // The box over the form has the number already
+                  message={errors.role && teamRefusal ? INVITATION_WORDS.roleNeedsPlace : errors.role?.message}
+                />
               )}
               <InvitationGrantsPicker
                 className="sm:mt-7"

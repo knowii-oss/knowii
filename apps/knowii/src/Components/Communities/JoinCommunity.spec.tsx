@@ -57,17 +57,17 @@ const BY_INVITATION = 'This community is by invitation. Ask the team for an invi
 
 const FULL = 'Atlas Garden is full at the moment. You can join when there is a place.';
 
-function renderJoin(props: Partial<Parameters<typeof JoinCommunity>[0]> = {}) {
-  return render(
-    <AppDataProvider>
-      <main>
-        <h1>The page</h1>
-        <JoinCommunity community={community()} {...props} />
-      </main>
-      <Toaster />
-    </AppDataProvider>,
-  );
-}
+const pageOf = (props: Partial<Parameters<typeof JoinCommunity>[0]> = {}) => (
+  <AppDataProvider>
+    <main>
+      <h1>The page</h1>
+      <JoinCommunity community={community()} {...props} />
+    </main>
+    <Toaster />
+  </AppDataProvider>
+);
+
+const renderJoin = (props: Partial<Parameters<typeof JoinCommunity>[0]> = {}) => render(pageOf(props));
 
 /**
  * The options of the last visit of another page: the test plays the answer of the server
@@ -125,15 +125,36 @@ describe('JoinCommunity (#1486)', () => {
       errors: {},
       isOfPlan: true,
     });
-    renderJoin();
+    const { rerender } = renderJoin();
     await userEvent.click(screen.getByRole('button', { name: 'Join Atlas Garden' }));
 
     expect(await screen.findByText(FULL)).toHaveFocus();
     expect(screen.queryByRole('button', { name: 'Join Atlas Garden' })).toBeNull();
     expect(screen.queryByText(JOIN_NOTE)).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(router.reload).not.toHaveBeenCalled();
     expect(router.visit).not.toHaveBeenCalled();
+
+    // The page loads again without a word when that fails: another way in, and the text around, then know it too
+    expect(router.reload).toHaveBeenCalledTimes(1);
+    const { onHttpException, onNetworkError } = router.reload.mock.calls[0]![0];
+    expect([onHttpException(), onNetworkError()]).toEqual([false, false]);
+    rerender(pageOf({ community: community({ is_full: true }) }));
+    expect(screen.getAllByText(FULL)).toHaveLength(1);
+    expect(screen.getByText(FULL)).toHaveFocus();
+  });
+
+  it('the sentence of a full community takes no focus from a field where the person writes (#1910)', async () => {
+    page.user = { cuid: 'u9' };
+    let answer: (result: Awaited<ReturnType<typeof knowiiApiClient.communities.members.join>>) => void = () => undefined;
+    vi.spyOn(knowiiApiClient.communities.members, 'join').mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    render(<input aria-label="Search" />);
+    renderJoin();
+    await userEvent.click(screen.getByRole('button', { name: 'Join Atlas Garden' }));
+    await userEvent.type(screen.getByLabelText('Search'), 'note');
+    answer({ ok: false, status: 403, message: FULL, errors: {}, isOfPlan: true });
+
+    expect(await screen.findByText(FULL)).toBeInTheDocument();
+    expect(screen.getByLabelText('Search')).toHaveFocus();
   });
 
   it('shows nothing to a member', () => {

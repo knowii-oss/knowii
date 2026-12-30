@@ -127,6 +127,17 @@ describe('an import of invitations (#1390)', () => {
     // Every row was refused, or everybody was invited again already
     expect(at({ counts: counts({ rows: 2, refused: 2 }), can_resend_not_joined_from: again })).toEqual([false, false]);
     expect(at({ counts: counts({ rows: 2, sent: 2 }) })).toEqual([false, false]);
+    // The mails go out now: the members stand there from the preview to the end
+    expect(at({ state: 'sending', counts: counts({ rows: 2, queued: 2 }) })).toEqual([true, false]);
+  });
+
+  it('gives the day of "Invite again" only when somebody was invited', () => {
+    const later = { state: 'done' as const, can_resend_not_joined_from: '2999-01-01T00:00:00Z' };
+    const { unmount } = renderPage(importOf({ ...later, counts: counts({ rows: 2, sent: 1, refused: 1 }) }));
+    expect(screen.getByText(/^You can invite the people who did not join again from/)).toBeInTheDocument();
+    unmount();
+    renderPage(importOf({ ...later, counts: counts({ rows: 2, refused: 2 }) }));
+    expect(screen.queryByText(/^You can invite the people who did not join again from/)).toBeNull();
   });
 
   it('says before the send that the team has no place, and at "Invite again" what a person with a role gets (#1910)', () => {
