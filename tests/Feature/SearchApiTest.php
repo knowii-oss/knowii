@@ -21,6 +21,7 @@ use App\Models\Page;
 use App\Models\Post;
 use App\Models\Space;
 use App\Models\User;
+use App\Support\Search\SearchBuilds;
 use App\Support\Search\SearchTime;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
@@ -266,6 +267,46 @@ test('the search also stops while it makes the extracts (#123)', function () {
     });
 
     searchAsk($this->c['member'], KnowiiSearchKind::Post, 'walnut')->assertStatus(422)->assertJsonPath('message', SearchTime::TOO_SLOW);
+});
+
+test('when little time is left, a result has a simple extract and the search no refusal (#123)', function () {
+    $body = str_repeat('Lorem ipsum ', 60).'the walnut tree';
+    searchApiPost('A walnut', $body);
+    $extract = fn (): string => searchWords(searchAsk($this->c['member'], KnowiiSearchKind::Post, 'walnut')->assertOk()->json('data.0.extract'));
+    expect($extract())->toEndWith('the [walnut] tree');
+
+    DB::listen(static function (QueryExecuted $query): void {
+        if (str_contains($query->sql, 'from "posts" where "deleted_at" is null')) {
+            usleep(1_550_000);
+        }
+    });
+    expect($extract())->toBe(rtrim(str_repeat('Lorem ipsum ', 20)).'…');
+});
+
+test('an answer says when the instance still reads its older texts (#123)', function () {
+    app(BuildsSearch::class)->build();
+    foreach (KnowiiSearchKind::cases() as $kind) {
+        expect(searchAsk($this->c['member'], $kind, 'walnut')->json('metadata.isComplete'))->toBeTrue();
+    }
+    DB::table('search_builds')->where('part', SearchBuilds::TEXTS)->delete();
+    foreach (KnowiiSearchKind::cases() as $kind) {
+        expect(searchAsk($this->c['member'], $kind, 'walnut')->json('metadata.isComplete'))->toBeFalse();
+    }
+});
+
+test('the number of the lessons of a community is no limit of a query (#123)', function () {
+    $space = Space::factory()->inGroup($this->group)->create(['type' => KnowiiSpaceType::Course, 'comments_enabled' => true]);
+    foreach (range(1, 40) as $_) {
+        lessonQuizAnswered(tap(Page::factory()->inSpace($space)->create(), lessonQuiz(...)), User::query()->findOrFail($this->c['member']->id));
+    }
+    // PostgreSQL takes 65,535 values in one query
+    $most = 0;
+    DB::listen(static function (QueryExecuted $query) use (&$most): void {
+        $most = max($most, count($query->bindings));
+    });
+
+    searchAsk($this->c['member'], KnowiiSearchKind::Comment, 'walnut')->assertOk();
+    expect($most)->toBeGreaterThan(0)->toBeLessThan(40);
 });
 
 test('several kinds of one question are one search (#123)', function () {

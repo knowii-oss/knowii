@@ -25,6 +25,7 @@ use Illuminate\Support\Facades\Gate;
 
 /**
  * @phpstan-import-type Entry from SearchLists
+ * @phpstan-import-type Question from SearchLists
  * @phpstan-import-type Asked from SearchExtract
  * @phpstan-import-type PreviewSpace from PreviewAccess
  */
@@ -40,37 +41,61 @@ final class SearchTexts implements SearchesTexts
     final public function search(User $reader, Community $community, string $question, array $kinds, int $limit, int $offset = 0): array
     {
         Gate::forUser($reader)->authorize('view', $community);
+        $asked = self::asked($question);
 
-        $asked = SearchText::question($question);
-        if ($asked === null) {
-            throw new BusinessException(self::NO_WORD, 0, null, ['query' => [self::NO_WORD]]);
+        return SearchTime::keep(static fn (SearchTime $time): array => self::inside($time, $reader, $community, $asked, array_fill_keys(array_column($kinds, 'value'), $limit), $offset));
+    }
+
+    /**
+     * A question with at least one word
+     *
+     * @return Question
+     *
+     * @throws BusinessException There is no word in it
+     */
+    public static function asked(string $question): array
+    {
+        return SearchText::question($question) ?? throw new BusinessException(self::NO_WORD, 0, null, ['query' => [self::NO_WORD]]);
+    }
+
+    /**
+     * The search itself, inside the time of a search that its caller started: a page searches the members in the same time. The caller asked
+     * whether the person reads the community. Every read comes before the first extract, so a long text takes no time from a list
+     *
+     * @param  Question  $asked
+     * @param  array<int, int>  $limits  The most results of each kind that is asked, by the number of the kind. 0: only how many there are
+     * @return array<int, SearchPage>
+     *
+     * @throws BusinessException The search took too long
+     */
+    public static function inside(SearchTime $time, User $reader, Community $community, array $asked, array $limits, int $offset = 0): array
+    {
+        $kinds = array_map(KnowiiSearchKind::from(...), array_keys($limits));
+        $reach = SearchReach::of($reader, $community, $kinds);
+        $found = [];
+        foreach ($kinds as $kind) {
+            ['entries' => $entries, 'isCapped' => $isCapped] = SearchLists::first($kind, $community->id, $reach, $asked, SearchSizes::of($community->id, $kind), $time);
+            $time->limitTheNext();
+            $page = array_slice($entries, $offset, $limits[$kind->value]);
+            $found[$kind->value] = [count($entries), $isCapped, $page, self::items($kind, array_column($page, 'item')), self::previewSpaces($reader, $community, $page, $reach)];
         }
+
         $parts = SearchText::parts($asked['wide']);
 
-        return SearchTime::keep(static function (SearchTime $time) use ($reader, $community, $asked, $parts, $kinds, $limit, $offset): array {
-            $reach = SearchReach::of($reader, $community, $kinds);
-            $pages = [];
-            foreach ($kinds as $kind) {
-                ['entries' => $entries, 'isCapped' => $isCapped] = SearchLists::first($kind, $community->id, $reach, $asked, SearchSizes::of($community->id, $kind), $time);
-                $time->limitTheNext();
-                $pages[$kind->value] = new SearchPage(self::results($reader, $community, $kind, array_slice($entries, $offset, $limit), $reach, $parts, $time), count($entries), $isCapped);
-            }
-
-            return $pages;
-        });
+        return array_map(static fn (array $one): SearchPage => new SearchPage(self::results($one[2], $one[3], $one[4], $reach, $parts, $time), $one[0], $one[1]), $found);
     }
 
     /**
      * The items of one page of results. One that was deleted a moment ago is left out
      *
      * @param  list<Entry>  $entries
+     * @param  Collection<int, Post>|Collection<int, Page>|Collection<int, Comment>  $items
+     * @param  array<int, PreviewSpace>  $previewSpaces
      * @param  Asked  $asked
      * @return list<SearchResult>
      */
-    private static function results(User $reader, Community $community, KnowiiSearchKind $kind, array $entries, SearchReach $reach, array $asked, SearchTime $time): array
+    private static function results(array $entries, Collection $items, array $previewSpaces, SearchReach $reach, array $asked, SearchTime $time): array
     {
-        $items = self::items($kind, array_column($entries, 'item'));
-        $previewSpaces = self::previewSpaces($reader, $community, $entries, $reach);
         $results = [];
         foreach ($entries as $entry) {
             $item = $items->get($entry->item);
@@ -82,7 +107,7 @@ final class SearchTexts implements SearchesTexts
             $results[] = new SearchResult(
                 $item,
                 $item instanceof Comment ? null : SearchExtract::ofTitle($item->title, $asked),
-                SearchExtract::ofHtml($item->body_html, $asked),
+                $time->isShort() ? SearchExtract::ofStart($item->body_html, $asked) : SearchExtract::ofHtml($item->body_html, $asked),
                 $space === null ? $previewSpaces[$entry->space_id] : ['cuid' => $space->cuid, 'name' => $space->name, 'slug' => $space->slug, 'emoji' => $space->emoji ?? '', 'type' => $space->type, 'locked' => false],
                 PreviewAccess::typeOf($space ?? (new Space)->forceFill(['type' => $previewSpaces[$entry->space_id]['type']])),
             );
@@ -97,7 +122,7 @@ final class SearchTexts implements SearchesTexts
      */
     private static function items(KnowiiSearchKind $kind, array $ids): Collection
     {
-        return match ($kind) {
+        return $ids === [] ? new Collection : match ($kind) {
             KnowiiSearchKind::Post => Post::query()->whereNull('deleted_at')->with('author')->findMany($ids, [...self::COLUMNS, 'title', 'slug'])->keyBy('id'),
             KnowiiSearchKind::Page => Page::query()->with('author')->findMany($ids, [...self::COLUMNS, 'title', 'slug'])->keyBy('id'),
             KnowiiSearchKind::Comment => Comment::query()->whereNull('deleted_at')

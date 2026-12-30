@@ -3,6 +3,7 @@
 namespace App\Support\Search;
 
 use App\Exceptions\BusinessException;
+use App\Exceptions\SearchQueryException;
 use Closure;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -20,6 +21,11 @@ final class SearchTime
     public const int STEP_MS = 100;
 
     public const int MOST_MS = 2000;
+
+    /**
+     * With less time than this, an extract is a simple one (SearchExtract::ofStart): a result with a simple extract is worth more than a refusal
+     */
+    public const int LITTLE_MS = 500;
 
     public const string TOO_SLOW = 'This search takes too long. Add a word.';
 
@@ -56,7 +62,7 @@ final class SearchTime
             });
         } catch (QueryException $e) {
             // Without the query: its values are the words of the question, and the log would keep them (design, section 9)
-            throw $e->getCode() === self::CANCELED ? self::tooSlow() : $e;
+            throw $e->getCode() === self::CANCELED ? self::tooSlow() : SearchQueryException::without($e);
         } finally {
             $time->waitForTheStep();
         }
@@ -82,6 +88,14 @@ final class SearchTime
         $left = self::MOST_MS - (int) $this->spentMs();
 
         return $left < 1 ? throw self::tooSlow() : $left;
+    }
+
+    /**
+     * Whether only a little time is left: the rest of the work takes its short way
+     */
+    public function isShort(): bool
+    {
+        return $this->spentMs() > self::MOST_MS - self::LITTLE_MS;
     }
 
     private static function tooSlow(): BusinessException

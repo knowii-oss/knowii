@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\SearchResultResource;
 use App\Models\Community;
 use App\Support\Pagination;
+use App\Support\Search\SearchBuilds;
 use App\Support\Search\SearchLists;
 use App\Traits\ApiResponses;
 use Dedoc\Scramble\Attributes\QueryParameter;
@@ -26,6 +27,9 @@ class SearchApiController extends Controller
     use ApiResponses;
 
     private const string QUERY = 'One or more words. Each word is the start of a word of the text or of its title, in any order; capitals and accents do not count. Words between quotes are side by side, and exactly these. The first 100 characters and 10 words count';
+
+    // WARNING: aligned with SearchLists::MOST
+    private const string OFFSET = 'Results to skip, 500 at most: an answer has at most 500 results in all its pages';
 
     private const string NOT_A_MEMBER = 'A person who is not a member of the community, also when it has public spaces, or a token without an ability of this route';
 
@@ -45,13 +49,14 @@ class SearchApiController extends Controller
      * from the route of the post.
      *
      * The order: every word in the title, then the exact words, then the newest. `metadata.pagination.totalCount` counts what you can open, 500
-     * at most; `metadata.isCapped` says that there are more.
+     * at most; `metadata.isCapped` says that there are more. `metadata.isComplete` is false while the instance still reads its older texts
+     * for the search (after an update): some results can be missing then.
      *
      * @throws AuthenticationException
      */
     #[QueryParameter('query', description: self::QUERY, required: true, type: 'string', example: 'weekly review')]
     #[QueryParameter('limit', description: 'Results per answer (1 to 50, default 20)', type: 'int', example: 20)]
-    #[QueryParameter('offset', description: 'Results to skip', type: 'int', example: 0)]
+    #[QueryParameter('offset', description: self::OFFSET, type: 'int', example: 0)]
     #[OpenApiResponse(403, self::NOT_A_MEMBER, type: self::MESSAGE_SHAPE)]
     #[OpenApiResponse(422, self::REFUSED, type: self::REFUSED_SHAPE)]
     #[OpenApiResponse(429, self::TOO_MANY, type: self::MESSAGE_SHAPE)]
@@ -71,7 +76,7 @@ class SearchApiController extends Controller
      */
     #[QueryParameter('query', description: self::QUERY, required: true, type: 'string', example: 'weekly review')]
     #[QueryParameter('limit', description: 'Results per answer (1 to 50, default 20)', type: 'int', example: 20)]
-    #[QueryParameter('offset', description: 'Results to skip', type: 'int', example: 0)]
+    #[QueryParameter('offset', description: self::OFFSET, type: 'int', example: 0)]
     #[OpenApiResponse(403, self::NOT_A_MEMBER, type: self::MESSAGE_SHAPE)]
     #[OpenApiResponse(422, self::REFUSED, type: self::REFUSED_SHAPE)]
     #[OpenApiResponse(429, self::TOO_MANY, type: self::MESSAGE_SHAPE)]
@@ -91,7 +96,7 @@ class SearchApiController extends Controller
      */
     #[QueryParameter('query', description: self::QUERY, required: true, type: 'string', example: 'weekly review')]
     #[QueryParameter('limit', description: 'Results per answer (1 to 50, default 20)', type: 'int', example: 20)]
-    #[QueryParameter('offset', description: 'Results to skip', type: 'int', example: 0)]
+    #[QueryParameter('offset', description: self::OFFSET, type: 'int', example: 0)]
     #[OpenApiResponse(403, self::NOT_A_MEMBER, type: self::MESSAGE_SHAPE)]
     #[OpenApiResponse(422, self::REFUSED, type: self::REFUSED_SHAPE)]
     #[OpenApiResponse(429, self::TOO_MANY, type: self::MESSAGE_SHAPE)]
@@ -111,6 +116,6 @@ class SearchApiController extends Controller
         $pagination = Pagination::fromRequest($request, Constants::SEARCH_PAGE_SIZE, Constants::SEARCH_MAX_PAGE_SIZE, SearchLists::MOST);
         $page = app(SearchesTexts::class)->search($reader, $community, is_string($question) ? $question : '', [$kind], $pagination->limit, $pagination->offset)[$kind->value];
 
-        return self::success('Results', ['pagination' => $pagination->metadata($page->total), 'isCapped' => $page->isCapped], SearchResultResource::collection($page->results));
+        return self::success('Results', ['pagination' => $pagination->metadata($page->total), 'isCapped' => $page->isCapped, 'isComplete' => SearchBuilds::isComplete(SearchBuilds::TEXTS)], SearchResultResource::collection($page->results));
     }
 }

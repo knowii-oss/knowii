@@ -49,8 +49,8 @@ final class LessonCommentAccess
         }
 
         $answered = QuizResult::query()
-            ->whereIn('quiz_id', array_values($quizzes))
-            ->whereIn('user_id', array_values(array_unique(array_map(static fn (array $pair): int => $pair[0]->id, $pairs))))
+            ->whereIntegerInRaw('quiz_id', array_values($quizzes))
+            ->whereIntegerInRaw('user_id', array_values(array_unique(array_map(static fn (array $pair): int => $pair[0]->id, $pairs))))
             ->get(['user_id', 'quiz_id'])
             ->mapWithKeys(static fn (QuizResult $result): array => [$result->user_id.':'.$result->quiz_id => true]);
 
@@ -119,13 +119,13 @@ final class LessonCommentAccess
     /**
      * The quizzes that give a grade, by the id of their page
      *
-     * @param  list<int>  $pageIds
+     * @param  list<int>  $pageIds  The numbers go into the query itself: a community can have more lessons than a query can have values
      * @return array<int, int>
      */
     private static function gradedQuizzes(array $pageIds): array
     {
         /** @var Collection<int, Quiz> $quizzes */
-        $quizzes = Quiz::query()->whereIn('page_id', $pageIds)->where('pass_mark', '>', 0)->get(['id', 'page_id']);
+        $quizzes = Quiz::query()->whereIntegerInRaw('page_id', $pageIds)->where('pass_mark', '>', 0)->get(['id', 'page_id']);
 
         return $quizzes->mapWithKeys(static fn (Quiz $quiz): array => [$quiz->page_id => $quiz->id])->all();
     }

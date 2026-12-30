@@ -75,6 +75,30 @@ test('a long text gives the part around the first match, from a word to a word (
     }
 });
 
+test('a short text is whole, wherever the match is, and the end of a long one fills its room (#123)', function () {
+    foreach ([0, 5, 12, 30] as $before) {
+        $text = trim(str_repeat('sit amet ', $before).'kumquat '.str_repeat('ut elit ', 30 - $before > 20 ? 3 : 0));
+        $words = searchExtractOf('kumquat', "<p>{$text}</p>")[0];
+        if (mb_strlen($text) <= SearchExtract::LENGTH) {
+            expect($words)->toBe(str_replace('kumquat', '[kumquat]', $text));
+        } else {
+            expect($words)->toStartWith('…')->and(mb_strlen(trim($words, '…[]')))->toBeGreaterThan(200)->toBeLessThanOrEqual(SearchExtract::LENGTH + 2);
+        }
+    }
+    // Two hundred and forty signs are whole, and one more is not
+    foreach ([[232, false], [233, true]] as [$signs, $isCut]) {
+        expect(str_starts_with(searchExtractOf('kumquat', '<p>'.str_repeat('a', $signs).' kumquat</p>')[0], '…'))->toBe($isCut);
+    }
+});
+
+test('the short way gives the start of the text, with the words that match in it (#123)', function (string $html, string $expected) {
+    expect(searchWords(SearchExtract::ofStart($html, SearchText::parts(SearchText::question('kumquat')['wide']))))->toBe($expected);
+})->with([
+    'a short text' => ['<p>A <b>kumquat</b> tree</p>', 'A [kumquat] tree'],
+    'a long one, whose match comes later' => ['<p>'.str_repeat('Lorem ipsum ', 40).'kumquat</p>', rtrim(str_repeat('Lorem ipsum ', 20)).'…'],
+    'no text' => ['<p></p>', ''],
+]);
+
 test('the extract starts at the place with the most words of the question (#123)', function () {
     $html = '<p>A review. '.str_repeat('Lorem ipsum ', 60).'the weekly review of it. '.str_repeat('sit amet ', 60).'</p>';
 

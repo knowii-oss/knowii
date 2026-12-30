@@ -91,6 +91,22 @@ final class SearchExtract
     }
 
     /**
+     * The start of a text, with the words that match in it: the short way for a search whose time ends. It does not look for the first match
+     *
+     * @param  Asked  $asked
+     * @return Parts
+     */
+    public static function ofStart(string $html, array $asked): array
+    {
+        $text = self::clean(SearchText::ofHtml($html));
+        preg_match('/\A\X{0,'.(self::LENGTH + 1).'}/u', $text, $read);
+        $start = $read[0] ?? '';
+        $signs = self::signs($start);
+
+        return self::around($signs, 0, self::find($signs, $asked), true, strlen($start) === strlen($text));
+    }
+
+    /**
      * A whole title, with the words that match
      *
      * @param  Asked  $asked
@@ -253,6 +269,10 @@ final class SearchExtract
     private static function around(array $signs, int $place, array $found, bool $isStart, bool $isEnd): array
     {
         $from = max(0, $place - self::BEFORE);
+        if ($isEnd) {
+            // The text ends soon after the match: the room that is left shows more of what comes before it, so a short text is whole
+            $from = min($from, max(0, count($signs) - self::LENGTH));
+        }
         if ($from > 0 || ! $isStart) {
             $space = array_search(' ', array_slice($signs, $from, $place - $from), true);
             $from += $space === false ? 0 : $space + 1;

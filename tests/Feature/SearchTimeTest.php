@@ -9,7 +9,9 @@ use App\Models\SpaceGroup;
 use App\Models\User;
 use App\Support\Search\SearchTime;
 use Illuminate\Database\QueryException;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
 
@@ -112,8 +114,21 @@ test('a search that is stopped leaves no word of its question in the log (#123)'
     }
 });
 
-test('another error of the database stays what it is (#123)', function () {
+test('another error of the database keeps its code, and no word of the question (#123)', function () {
     Sleep::fake();
-    [, $error] = searchTimeOf(fn () => DB::select('select 1/0'));
-    expect($error)->toBeInstanceOf(QueryException::class);
+    [, $error] = searchTimeOf(fn () => DB::select("select ('kumquat' || ?::text)::int", ['walnut']));
+    expect($error)->toBeInstanceOf(QueryException::class)->and($error->getCode())->toBe('22P02')->and($error->errorInfo)->toBe(['22P02'])->and($error->getBindings())->toBe([]);
+
+    $lines = [];
+    Log::listen(static function (MessageLogged $line) use (&$lines): void {
+        $lines[] = $line->message.' '.json_encode(array_keys($line->context)).' '.($line->context['exception'] ?? '');
+    });
+    report($error);
+    expect($lines)->toHaveCount(1);
+    for ($one = $error; $one !== null; $one = $one->getPrevious()) {
+        $lines[] = $one->getMessage();
+    }
+    foreach ($lines as $line) {
+        expect($line)->not->toContain('kumquat')->not->toContain('walnut')->toContain('22P02');
+    }
 });
