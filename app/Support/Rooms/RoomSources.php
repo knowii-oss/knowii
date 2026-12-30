@@ -28,8 +28,11 @@ use Illuminate\Support\Facades\Cache;
  *
  * So a camera that goes off, a person who leaves and a connection that ends are free for somebody else, also when the media server
  * did not answer in between. A right that nobody uses is taken back when somebody else needs it, so there are never more rights than
- * the most. The media server renews the place of a connected person with the rights of that moment, so somebody can come back with a
- * right that another person got meanwhile: trim() sees it when they come in.
+ * the most.
+ *
+ * The note says who has a right of our server now, and only that right holds. The media server renews the place of a connected person
+ * with the rights of that moment, so somebody can come in with a right of before: trim() takes back each one that is not in the note.
+ * A shared screen that the team ended stays ended until the person asks again.
  *
  * The media server replaces the whole permission of a person at each change. So a change of one right names the other ones again, and
  * the camera and the screen share this lock.
@@ -97,7 +100,7 @@ final class RoomSources
      */
     public static function left(RoomSession $session, string $cuid): void
     {
-        if (! array_any(self::given($session), static fn (array $given): bool => isset($given[$cuid]))) {
+        if (! self::isNoted($session, $cuid)) {
             return;
         }
         try {
@@ -107,13 +110,21 @@ final class RoomSources
                 }
             });
         } catch (LockTimeoutException) {
-            // They are out already, and the note ends by itself after SECONDS_TO_START
+            // They are out already, and the next check takes them out of the note
         }
     }
 
     /**
-     * More people can send a camera, or a screen, than the most: the ones who do not send one lose the right first, then the ones who
-     * came last. Called when somebody comes or goes, and each minute
+     * The session ended: nothing says any more who had a camera
+     */
+    public static function forgetAll(RoomSession $session): void
+    {
+        Cache::forget(self::key($session));
+    }
+
+    /**
+     * Only a right that our server gave, and did not take back, holds. When more people have one than the most, the ones who do not send
+     * lose it first, then the ones who came last. Called when somebody comes or goes, and each minute
      *
      * @param  list<MediaPerson>  $people  Who is there, as the caller just read it
      *
@@ -122,18 +133,51 @@ final class RoomSources
     public static function trim(RoomSession $session, array $people): void
     {
         foreach (self::ASKED as $what) {
-            if (count(self::withRight($people, $what)) <= self::most($what)) {
+            $with = self::withRight($people, $what);
+            $given = self::given($session)[$what->value];
+            if (count($with) <= self::most($what) && ! array_any($with, static fn (MediaPerson $person): bool => ! isset($given[$person->identity]))) {
                 continue;
             }
             self::inOrder($session, static function () use ($session, $what): void {
                 $given = self::given($session)[$what->value];
                 $people = self::withRight(app(MediaServer::class)->people($session->room_name), $what);
                 usort($people, static fn (MediaPerson $a, MediaPerson $b): int => [self::isOn($b, $what, $given), $a->joinedAt] <=> [self::isOn($a, $what, $given), $b->joinedAt]);
-                foreach (array_slice($people, self::most($what)) as $person) {
+                $left = self::most($what);
+                foreach ($people as $person) {
+                    if (isset($given[$person->identity]) && $left > 0) {
+                        $left--;
+
+                        continue;
+                    }
                     self::forget($session, $person->identity, $what);
                     self::allow($session, $person, $what, false);
                 }
             });
+        }
+        self::tidy($session, $people);
+    }
+
+    /**
+     * The note keeps the people who are there with their right, and the ones who got it some seconds ago
+     *
+     * @param  list<MediaPerson>  $people
+     */
+    private static function tidy(RoomSession $session, array $people): void
+    {
+        if (array_filter(self::given($session)) === []) {
+            return;
+        }
+        try {
+            self::inOrder($session, static function () use ($session, $people): void {
+                $given = self::given($session);
+                foreach (self::ASKED as $what) {
+                    $with = array_flip(array_column(self::withRight($people, $what), 'identity'));
+                    $given[$what->value] = array_filter($given[$what->value], static fn (int $at, string $cuid): bool => isset($with[$cuid]) || self::isFresh($at), ARRAY_FILTER_USE_BOTH);
+                }
+                self::keep($session, $given);
+            });
+        } catch (LockTimeoutException) {
+            // Somebody asks for a right now: that writes the note too
         }
     }
 
@@ -202,8 +246,9 @@ final class RoomSources
             throw $what === KnowiiMediaSource::Screen ? RoomScreenTakenException::by($on[0]->identity) : new RoomRefusedException(self::words($most));
         }
         foreach ([...$before, ...array_slice($unused, 0, max(0, count($on) + count($unused) + 1 - $most))] as $person) {
-            self::forget($session, $person->identity, $what);
+            // Without an answer they keep it, and the caller gets nothing
             self::allow($session, $person, $what, false);
+            self::forget($session, $person->identity, $what);
         }
     }
 
@@ -242,7 +287,7 @@ final class RoomSources
      */
     private static function withRight(array $people, KnowiiMediaSource $what): array
     {
-        return array_values(array_filter($people, static fn (MediaPerson $person): bool => $person->maySend($what)));
+        return array_values(array_filter($people, static fn (MediaPerson $person): bool => ! $person->isHidden && $person->maySend($what)));
     }
 
     /**
@@ -252,7 +297,17 @@ final class RoomSources
      */
     private static function isOn(MediaPerson $person, KnowiiMediaSource $what, array $given): bool
     {
-        return isset($given[$person->identity]) || $person->track($what)?->isMuted === false;
+        return self::isFresh($given[$person->identity] ?? 0) || $person->track($what)?->isMuted === false;
+    }
+
+    private static function isFresh(int $givenAt): bool
+    {
+        return $givenAt > now()->getTimestamp() - self::SECONDS_TO_START;
+    }
+
+    private static function isNoted(RoomSession $session, string $cuid): bool
+    {
+        return array_any(self::given($session), static fn (array $given): bool => isset($given[$cuid]));
     }
 
     /**
@@ -265,8 +320,9 @@ final class RoomSources
     private static function allow(RoomSession $session, MediaPerson $person, KnowiiMediaSource $what, bool $isAllowed): bool
     {
         $sources = RoomPlaces::SOURCES;
+        $given = self::given($session);
         foreach (self::ASKED as $one) {
-            if ($one === $what ? $isAllowed : $person->maySend($one)) {
+            if ($one === $what ? $isAllowed : $person->maySend($one) && isset($given[$one->value][$person->identity])) {
                 // The sound of a shared screen goes with it
                 array_push($sources, $one, ...($one === KnowiiMediaSource::Screen ? [KnowiiMediaSource::ScreenSound] : []));
             }
@@ -276,18 +332,17 @@ final class RoomSources
     }
 
     /**
-     * Who got a right in the last seconds, and when
+     * Who has a right of our server, and when they got it
      *
      * @return array{camera: array<string, int>, screen_share: array<string, int>}
      */
     private static function given(RoomSession $session): array
     {
         $stored = Cache::get(self::key($session));
-        $since = now()->getTimestamp() - self::SECONDS_TO_START;
         $given = ['camera' => [], 'screen_share' => []];
         foreach (array_keys($given) as $what) {
             foreach (is_array($stored) && is_array($stored[$what] ?? null) ? $stored[$what] : [] as $cuid => $at) {
-                if (is_int($at) && $at > $since) {
+                if (is_int($at)) {
                     $given[$what][(string) $cuid] = $at;
                 }
             }
@@ -314,7 +369,8 @@ final class RoomSources
         if ($given === []) {
             Cache::forget(self::key($session));
         } else {
-            Cache::put(self::key($session), $given, self::SECONDS_TO_START);
+            // The check of each minute writes it again
+            Cache::put(self::key($session), $given, RoomNote::MINUTES * 60);
         }
     }
 

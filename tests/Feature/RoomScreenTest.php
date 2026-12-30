@@ -269,7 +269,35 @@ test('a person who comes back with the screen that somebody else got meanwhile d
     $this->media->join($this->media->signPlace(new MediaPlace($session->room_name, $this->c['member']->cuid, KnowiiMediaSource::cases())));
     screenSends('member');
     RoomPlaces::check($session);
-    expect(screenRights())->toBe(['member' => ['microphone', 'camera'], 'other' => SCREEN]);
+    expect(screenRights())->toBe(['member' => ['microphone'], 'other' => SCREEN]);
+});
+
+test('a shared screen that the team ended stays ended until the person asks again', function () {
+    $session = screenRoom('host', 'member');
+    roomCall('PATCH', '/place', 'member', ['camera' => true])->assertNoContent();
+    screenCall('member')->assertNoContent();
+    screenSends('member');
+    // The media server gives a connected person a new place now and then, with the rights of that moment
+    $earlier = $this->media->signPlace(new MediaPlace($session->room_name, $this->c['member']->cuid, KnowiiMediaSource::cases()));
+    roomCall('PATCH', '/people/'.$this->c['member']->cuid, 'host', ['screen' => false])->assertOk();
+
+    expect($this->media->join($earlier))->toBe(101);
+    screenSends('member');
+    RoomPlaces::check($session);
+    // The camera that nobody took back stays
+    expect(screenRights()['member'])->toBe(['microphone', 'camera'])->and(screenSends('member'))->toBeFalse();
+
+    screenCall('member')->assertNoContent();
+    RoomPlaces::check($session);
+    expect(screenRights()['member'])->toBe(['microphone', 'camera', 'screen_share', 'screen_share_audio']);
+});
+
+test('a participant that nobody sees gets no right, and holds none', function () {
+    $session = screenRoom('member');
+    // The recorder under the name of an account: nobody can ask for something in its place
+    expect($this->media->join($this->media->signRecorder($session->room_name, $this->c['other']->cuid)))->toBe(101);
+    screenCall('other')->assertNotFound();
+    expect(screenRights())->toBe(['member' => ['microphone'], 'other' => []]);
 });
 
 test('only a person who is in the open room shares a screen', function () {
