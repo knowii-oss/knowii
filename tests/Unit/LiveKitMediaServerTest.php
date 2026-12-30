@@ -81,7 +81,6 @@ test('each call asks for one thing, with the one right that it needs', function 
     'remove' => [static fn (MediaServer $server) => $server->removePerson('a', 'p'), '{}', ['RemoveParticipant', '{"room":"a","identity":"p","revoke_token_ts":SOON}', ['roomAdmin' => true, 'room' => 'a']]],
     'what a person may send' => [static fn (MediaServer $server) => $server->allow(new MediaPlace('a', 'p', [KnowiiMediaSource::Microphone, KnowiiMediaSource::ScreenSound])), '{"identity":"p"}', ['UpdateParticipant', '{"room":"a","identity":"p","permission":{"can_subscribe":true,"can_publish":true,"can_publish_sources":["MICROPHONE","SCREEN_SHARE_AUDIO"],"can_publish_data":false,"can_update_metadata":false}}', ['roomAdmin' => true, 'room' => 'a']]],
     'a person who only looks' => [static fn (MediaServer $server) => $server->allow(new MediaPlace('a', 'p', [])), '{"identity":"p"}', ['UpdateParticipant', '{"room":"a","identity":"p","permission":{"can_subscribe":true,"can_publish":false,"can_publish_sources":[],"can_publish_data":false,"can_update_metadata":false}}', ['roomAdmin' => true, 'room' => 'a']]],
-    'attributes with numbers as names' => [static fn (MediaServer $server) => $server->setAttributes('a', 'p', ['0' => 'x', '1' => '']), '{"identity":"p"}', ['UpdateParticipant', '{"room":"a","identity":"p","attributes":{"0":"x","1":""}}', ['roomAdmin' => true, 'room' => 'a']]],
 ]);
 
 test('a place says who, where, what and until when, and nothing else', function (array $sources, bool $canPublish) {
@@ -151,13 +150,12 @@ test('only the named fields of an answer leave the client', function () {
     $rooms = mediaServer()->rooms();
     $people = mediaServer()->people('a');
 
-    expect(json_encode([$rooms, $people]))->not->toContain('a-password')->not->toContain('a name')
+    expect(json_encode([$rooms, $people]))->not->toContain('a-password')->not->toContain('a name')->not->toContain('joinRequestTime')
         ->and($rooms[0]->name)->toBe('a')
         ->and($rooms[0]->madeAt->getTimestamp())->toBe(1798459200)
         ->and($people)->toHaveCount(3)
         ->and(array_column($people, 'isHidden', 'identity'))->toBe(['p' => false, 'seen' => false, 'unseen' => true])
         ->and(MediaPerson::counted($people))->toBe(['p', 'seen'])
-        ->and($people[0]->attributes)->toBe(['hand' => 'up'])
         ->and(array_column($people, 'sources'))->toBe([[], [KnowiiMediaSource::Microphone, KnowiiMediaSource::Screen], []])
         ->and($people[1]->maySend(KnowiiMediaSource::Camera))->toBeFalse()
         ->and($people[0]->tracks)->toHaveCount(2)
@@ -181,7 +179,7 @@ test('what is gone already is not an error', function () {
     mediaServer()->removePerson('a', 'p');
 
     expect(mediaServer()->people('a'))->toBe([])
-        ->and(mediaServer()->setAttributes('a', 'p', ['hand' => 'up']))->toBeFalse();
+        ->and(mediaServer()->allow(new MediaPlace('a', 'p', [])))->toBeFalse();
 });
 
 test('an answer that is no answer is an error', function (int $status, string $body) {

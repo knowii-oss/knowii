@@ -4,7 +4,6 @@ use App\Contracts\Rooms\MediaServer;
 use App\Enums\KnowiiMediaServerRefusal;
 use App\Enums\KnowiiMediaSource;
 use App\Exceptions\MediaServerRefusedException;
-use App\Exceptions\MediaServerRejectedException;
 use App\Exceptions\MediaServerUnavailableException;
 use App\Models\RoomSession;
 use App\Support\Rooms\LiveKitMediaServer;
@@ -179,8 +178,8 @@ test('the people of a room are the ones who came in, each one once', function (M
 
     expect(waitUntil(static fn (): bool => identitiesIn($server, $room) === ['first', 'second']))->toBeTrue();
     $person = $server->people($room)[0];
-    expect($person->attributes)->toBe([])
-        ->and($person->tracks)->toBe([])
+    expect($person->tracks)->toBe([])
+        ->and($person->session)->not->toBe('')
         ->and(abs($person->joinedAt->getTimestamp() - now()->getTimestamp()))->toBeLessThan(10);
 
     $server->endRoom($room);
@@ -308,22 +307,6 @@ test('an old place opens nothing, and one of before that still does', function (
     $server->endRoom($room);
 })->with('media servers');
 
-test('the attributes of a person are added, changed and taken away', function (MediaServer $server) {
-    $room = newRoomName();
-    $server->makeRoom($room, 5);
-    expect($server->setAttributes($room, 'first', ['hand' => 'up']))->toBeFalse()
-        ->and($server->setAttributes(newRoomName(), 'first', ['hand' => 'up']))->toBeFalse()
-        ->and(enterAs($server, $room, 'first'))->toBe(101);
-    $attributes = static fn (): array => $server->people($room)[0]->attributes;
-
-    expect($server->setAttributes($room, 'first', ['hand' => 'up', 'agreed' => 'yes']))->toBeTrue()
-        ->and(waitUntil(static fn (): bool => $attributes() == ['hand' => 'up', 'agreed' => 'yes']))->toBeTrue()
-        ->and($server->setAttributes($room, 'first', ['hand' => '']))->toBeTrue()
-        ->and(waitUntil(static fn (): bool => $attributes() === ['agreed' => 'yes']))->toBeTrue();
-
-    $server->endRoom($room);
-})->with('media servers');
-
 test('a person may send what their place says, until our server says something else (#1933)', function (MediaServer $server) {
     $room = newRoomName();
     $server->makeRoom($room, 5);
@@ -333,17 +316,15 @@ test('a person may send what their place says, until our server says something e
         ->and($server->allow(new MediaPlace(newRoomName(), 'first', $all)))->toBeFalse()
         ->and(enterAs($server, $room, 'first'))->toBe(101)
         ->and(waitUntil(static fn (): bool => identitiesIn($server, $room) === ['first']))->toBeTrue()
-        ->and($sources())->toBe([KnowiiMediaSource::Microphone])
-        ->and($server->setAttributes($room, 'first', ['hand' => 'up']))->toBeTrue();
+        ->and($sources())->toBe([KnowiiMediaSource::Microphone]);
 
     // At once: the next question about the people counts it
     foreach ([$all, [KnowiiMediaSource::Microphone, KnowiiMediaSource::Camera], []] as $new) {
         expect($server->allow(new MediaPlace($room, 'first', $new)))->toBeTrue()
             ->and($sources())->toBe($new);
     }
-    // A new place starts again, and the change took nothing else away
-    expect($server->people($room)[0]->attributes)->toBe(['hand' => 'up'])
-        ->and(enterAs($server, $room, 'first'))->toBe(101)
+    // A new place starts again
+    expect(enterAs($server, $room, 'first'))->toBe(101)
         ->and(waitUntil(static fn (): bool => $sources() === [KnowiiMediaSource::Microphone]))->toBeTrue();
 
     $server->endRoom($room);
@@ -415,7 +396,7 @@ test('the media server tells its time', function (MediaServer $server) {
         ->and(abs($server->clock()->getTimestamp() - now()->getTimestamp()))->toBeLessThan(5);
 })->with('media servers');
 
-test('a wrong room, a wrong person or wrong attributes never leave the application', function (MediaServer $server) {
+test('a wrong room or a wrong person never leaves the application', function (MediaServer $server) {
     foreach (['', str_repeat('x', 257), (string) hex2bin('ff')] as $wrong) {
         foreach ([
             static fn () => $server->makeRoom($wrong, 5),
@@ -425,8 +406,6 @@ test('a wrong room, a wrong person or wrong attributes never leave the applicati
             static fn () => $server->removePerson('room', $wrong),
             static fn () => $server->mute($wrong, 'first', KnowiiMediaSource::Camera),
             static fn () => $server->mute('room', $wrong, KnowiiMediaSource::Camera),
-            static fn () => $server->setAttributes($wrong, 'first', ['hand' => 'up']),
-            static fn () => $server->setAttributes('room', $wrong, ['hand' => 'up']),
             static fn () => new MediaPlace($wrong, 'first', []),
             static fn () => new MediaPlace('room', $wrong, []),
             static fn () => $server->signRecorder($wrong, 'recorder'),
@@ -438,28 +417,14 @@ test('a wrong room, a wrong person or wrong attributes never leave the applicati
     foreach ([0, -1] as $maxPeople) {
         expect(static fn () => $server->makeRoom('room', $maxPeople))->toThrow(InvalidArgumentException::class);
     }
-    foreach ([[], ['hand' => str_repeat('x', MediaPerson::ATTRIBUTES_MAX_BYTES)], ['lk.hand' => 'up'], ['hand' => hex2bin('ff')]] as $attributes) {
-        expect(static fn () => $server->setAttributes('room', 'first', $attributes))->toThrow(InvalidArgumentException::class);
-    }
 })->with('media servers');
 
-test('the longest name and the largest attributes are fine', function (MediaServer $server) {
+test('the longest name is fine', function (MediaServer $server) {
     $room = str_pad(newRoomName(), MediaRoom::NAME_MAX_LENGTH, 'x');
     $identity = str_repeat('y', MediaPerson::IDENTITY_MAX_LENGTH);
     $server->makeRoom($room, 5);
 
-    expect(enterAs($server, $room, $identity))->toBe(101)
-        ->and($server->setAttributes($room, $identity, ['hand' => str_repeat('x', MediaPerson::ATTRIBUTES_MAX_BYTES - 4)]))->toBeTrue();
-
-    $server->endRoom($room);
-})->with('media servers');
-
-test('the attributes of a person have one limit together', function (MediaServer $server) {
-    $room = newRoomName();
-    $server->makeRoom($room, 5);
-    expect(enterAs($server, $room, 'first'))->toBe(101)
-        ->and($server->setAttributes($room, 'first', ['one' => str_repeat('x', 40_000)]))->toBeTrue()
-        ->and(static fn () => $server->setAttributes($room, 'first', ['two' => str_repeat('x', 40_000)]))->toThrow(MediaServerRejectedException::class);
+    expect(enterAs($server, $room, $identity))->toBe(101);
 
     $server->endRoom($room);
 })->with('media servers');

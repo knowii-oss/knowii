@@ -189,8 +189,8 @@ export ROOMS_TEST_API_URL="http://$host:$port" ROOMS_TEST_API_KEY=rooms-test ROO
 }
 
 echo '== The messages of the media server have a signature that the application knows'
-# They come one after the other, a moment after what they tell. The few with the longest attributes are left out: all the messages go
-# to the test in one variable
+# They come one after the other, a moment after what they tell. The longest ones are left out: all the messages go to the test in one
+# variable
 for try in $(seq 1 30); do
   if "${app[@]}" exec -T app sh -c 'cat /tmp/message.* | grep -q participant_joined' </dev/null; then
     break

@@ -14,8 +14,9 @@ use InvalidArgumentException;
  * What the application asks of the media server (#1930, ADR 0092). The platform decides, the media server carries: it knows a
  * room by a random name and a person by a cuid, and nothing else.
  *
- * Every call but signPlace() and signRecorder() goes to the media server and throws MediaServerException when it gets no answer or a refusal. A
- * MediaServerRejectedException is a refusal for good: the same call gets the same answer the next time. No call is tried again here. A room, a person or attributes in a wrong form are an InvalidArgumentException, before any call.
+ * Every call but signPlace() and signRecorder() goes to the media server and throws MediaServerException when it gets no answer or a
+ * refusal. A MediaServerRejectedException is a refusal for good: the same call gets the same answer the next time. No call is tried
+ * again here. A room or a person in a wrong form is an InvalidArgumentException, before any call.
  *
  * Two implementations: App\Support\Rooms\LiveKitMediaServer, and Tests\Fakes\FakeMediaServer in memory. The same test runs
  * against both (tests/Unit/MediaServerContractTest.php).
@@ -77,16 +78,6 @@ interface MediaServer
      * @throws MediaServerException|InvalidArgumentException
      */
     public function allow(MediaPlace $place): bool;
-
-    /**
-     * Write attributes of a person, for everybody in the room. An empty value takes the attribute away, and the others stay
-     *
-     * @param  non-empty-array<string, string>  $attributes
-     * @return bool False when the person is not there
-     *
-     * @throws MediaServerException|InvalidArgumentException
-     */
-    public function setAttributes(string $room, string $identity, array $attributes): bool;
 
     /**
      * The signed place of one person in one room. The media server is not asked

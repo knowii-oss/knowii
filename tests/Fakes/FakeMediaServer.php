@@ -218,27 +218,6 @@ final class FakeMediaServer implements MediaServer
         return true;
     }
 
-    public function setAttributes(string $room, string $identity, array $attributes): bool
-    {
-        MediaRoom::checkName($room);
-        MediaPerson::checkIdentity($identity);
-        MediaPerson::checkAttributes($attributes);
-        $this->answer('setAttributes');
-
-        $person = $this->rooms[$room]['people'][$identity] ?? null;
-        if ($person === null) {
-            return false;
-        }
-        $all = array_filter([...$person->attributes, ...$attributes], static fn (string $value): bool => $value !== '');
-        // The limit is for all attributes of the person together, and the real one refuses the call
-        if (array_sum(array_map(static fn (string|int $name, string $value): int => strlen((string) $name) + strlen($value), array_keys($all), $all)) > MediaPerson::ATTRIBUTES_MAX_BYTES) {
-            throw new MediaServerRejectedException;
-        }
-        $this->rooms[$room]['people'][$identity] = self::with($person, attributes: $all);
-
-        return true;
-    }
-
     public function signPlace(MediaPlace $place): string
     {
         // The same signature as the real client
@@ -312,7 +291,6 @@ final class FakeMediaServer implements MediaServer
             'PA_'.++$this->connections,
             CarbonImmutable::now()->startOfSecond(),
             [],
-            [],
             isHidden: $isRecorder,
             // The place of a recorder names none: it sends nothing
             sources: array_map(KnowiiMediaSource::from(...), $claims->video->canPublishSources ?? []),
@@ -350,13 +328,12 @@ final class FakeMediaServer implements MediaServer
     /**
      * The same person, with something else
      *
-     * @param  array<string>|null  $attributes
      * @param  list<MediaTrack>|null  $tracks
      * @param  list<KnowiiMediaSource>|null  $sources
      */
-    private static function with(MediaPerson $person, ?array $attributes = null, ?array $tracks = null, ?array $sources = null): MediaPerson
+    private static function with(MediaPerson $person, ?array $tracks = null, ?array $sources = null): MediaPerson
     {
-        return new MediaPerson($person->identity, $person->session, $person->joinedAt, $attributes ?? $person->attributes, $tracks ?? $person->tracks, $person->isHidden, $sources ?? $person->sources);
+        return new MediaPerson($person->identity, $person->session, $person->joinedAt, $tracks ?? $person->tracks, $person->isHidden, $sources ?? $person->sources);
     }
 
     /**
