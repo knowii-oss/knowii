@@ -65,7 +65,7 @@ const GATE_OF_THE_PLAN = '/^select \* from "communities" where .* for (update|no
 
 const GATED_ACTS = [
     'a new program', 'a new program with a path', 'a program from a course', 'a publication', 'a publication of a program that was a draft again', 'a publication of an archived program', 'one more step', 'one more step, with the words',
-    'a program goes back to draft', 'a program goes to the archive', 'a transfer', 'a copy of an event',
+    'a program goes back to draft', 'a program goes to the archive', 'a transfer', 'a transfer to a member', 'a copy of an event',
     'a space', 'a private community', 'a new community by invitation', 'a new community that is open', 'a personal community', 'a community that becomes private', 'a community that becomes by invitation', 'a private community that stays private', 'a community that stays by invitation', 'a private community that becomes public', 'a community that opens', 'a person who joins', 'a person who accepts an invitation', 'a person who joins through a link',
     'a member who becomes a moderator', 'a moderator who becomes an admin', 'a moderator who becomes a member', 'an invitation with a role', 'an invitation for a member', 'a person who accepts an invitation with a role', 'a file of invitations that is sent', 'an event in a live room', 'an event that gets a room', 'a draft event that is published', 'an event that is over and gets a new day', 'an event that gets a new time', 'a cancelled event that comes back', 'a live room that opens', 'a recording that starts',
 ];
@@ -103,7 +103,7 @@ beforeEach(function () {
 
 /**
  * Each act: `asks` the plan, `asks the first plan` (a new community has no row to lock, and starts on the first plan of the file), `goes on`
- * (it asks, and does less on a small plan: a person joins as a member, and a file refuses its rows with a role), or why it never asks
+ * (it asks, and does less on a small plan: a person joins as a member, the owner before becomes one, and a file refuses its rows with a role), or why it never asks
  *
  * @return array<string, array{string, Closure(): mixed}>
  */
@@ -145,6 +145,7 @@ function gatedActs(): array
         'a program goes back to draft' => ['never: the way out', fn () => app(UnpublishesPrograms::class)->unpublish($owner(), $published())],
         'a program goes to the archive' => ['never: the way out', fn () => app(ArchivesPrograms::class)->archive($owner(), $published())],
         'a transfer' => ['never: the owner and an admin change places', fn () => app(TransfersCommunityOwnership::class)->transfer($owner(), $community(), ['member' => $c['admin']->cuid, 'password' => 'password'])],
+        'a transfer to a member' => ['goes on', fn () => app(TransfersCommunityOwnership::class)->transfer($owner(), $community(), ['member' => $c['member']->cuid, 'password' => 'password', 'accept_member_role' => true])],
         'a copy of an event' => ['never: the copy is a draft, and its publication asks', fn () => app(DuplicatesEvents::class)->duplicate($owner(), $event())],
 
         'a space' => ['asks', fn () => app(CreatesSpaces::class)->create($owner(), $community(), ['name' => 'One more', 'type' => 'discussion', 'visibility' => 'members', 'posting_policy' => 'members', 'space_group_cuid' => test()->group->cuid])],
@@ -267,7 +268,7 @@ test('without plans, no act waits for the end of a plan', function (array $setti
         str_contains($name, 'program') || expect(in_array('update', $strengths, true))->toBe($name === 'a person who joins', $name);
         // These change the row of the community, so they always held it. A new space counts the spaces of the community, and a change of a
         // role has the rights of now. A file held this lock before the plans. An accepted invitation and an invite link wait for a removal of the person
-        expect(in_array('no key update', $strengths, true))->toBe(in_array($name, ['a transfer', 'a space', 'a person who accepts an invitation', 'a person who accepts an invitation with a role', 'a person who joins through a link', 'a member who becomes a moderator', 'a moderator who becomes an admin', 'a moderator who becomes a member', 'a file of invitations that is sent', 'a community that becomes private', 'a community that becomes by invitation',
+        expect(in_array('no key update', $strengths, true))->toBe(in_array($name, ['a transfer', 'a transfer to a member', 'a space', 'a person who accepts an invitation', 'a person who accepts an invitation with a role', 'a person who joins through a link', 'a member who becomes a moderator', 'a moderator who becomes an admin', 'a moderator who becomes a member', 'a file of invitations that is sent', 'a community that becomes private', 'a community that becomes by invitation',
             'a private community that stays private', 'a community that stays by invitation', 'a private community that becomes public', 'a community that opens'], true), $name);
     }
 })->with(['no file' => [['plans' => null]], 'a file, and the plans switched off' => [['features.off' => ['plans']]]]);

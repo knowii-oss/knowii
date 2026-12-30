@@ -196,6 +196,24 @@ final readonly class PlanGate
     }
 
     /**
+     * Whether the owner has a place in the team after they give the community to a person with this role. An admin or a moderator who
+     * becomes the owner leaves their place to them, also in a team over its number. After a member it takes a free one. The transfer goes
+     * on without a place: the owner before becomes a member then, and reads it before
+     */
+    public function keepsTeamPlace(KnowiiCommunityMemberRole $newOwner): bool
+    {
+        return self::keepsTeamPlaceNow($this->community, $newOwner);
+    }
+
+    /**
+     * The same without a lock, before the transfer asks for the second factor: the transfer asks again
+     */
+    public static function keepsTeamPlaceNow(Community $community, KnowiiCommunityMemberRole $newOwner): bool
+    {
+        return $newOwner !== KnowiiCommunityMemberRole::Member || self::freeTeamNow($community) !== 0;
+    }
+
+    /**
      * The community becomes private. One that is private stays private on every plan, so it asks nothing
      *
      * @throws PlanRefusalException

@@ -113,6 +113,13 @@ function endsThroughLiveConnections(): array
         'a member leaves' => ['Actions/CommunityMembers/LeaveCommunity.php', $nothing, fn () => app(LeavesCommunities::class)->leave($member(), test()->community), true],
         'an admin becomes a member, in an event for the ones who said Yes' => ['Actions/CommunityMembers/UpdateCommunityMemberRole.php', fn () => endsForYes([]), fn () => app(UpdatesCommunityMemberRoles::class)->update($owner(), test()->community, test()->c['admin']->cuid, ['role' => 'member']), true, 'admin'],
         'an admin becomes a member, in an event for every member' => ['Actions/CommunityMembers/UpdateCommunityMemberRole.php', $nothing, fn () => app(UpdatesCommunityMemberRoles::class)->update($owner(), test()->community, test()->c['admin']->cuid, ['role' => 'member']), false, 'admin'],
+        // Oak has rooms and a number for the team, and the team of the test is over it
+        'the owner gives the community away and becomes a member, in an event for the ones who said Yes' => ['Actions/Communities/TransferCommunityOwnership.php', function (): void {
+            endsForYes([]);
+            plansConfigured();
+            config()->set('plans.plans.2.limits.team', 1);
+            DB::table('communities')->update(['plan_key' => 'oak']);
+        }, fn () => app(TransfersCommunityOwnership::class)->transfer(User::query()->findOrFail($owner()->id), test()->community, ['member' => test()->c['member']->cuid, 'password' => 'password', 'accept_member_role' => true]), true, 'owner'],
         'the moderators lose a right' => ['Actions/Communities/UpdateModeratorPermissions.php', fn () => test()->community->update(['moderator_permissions' => ['manage_members' => true]]), fn () => app(UpdatesModeratorPermissions::class)->update($owner(), test()->community, ['manage_members' => false]), false, 'moderator'],
         'a member is taken out of a group' => ['Support/AccessNews.php', fn () => endsForPaid(), fn () => app(RemovesAccessGroupMembers::class)->remove($owner(), test()->paid, test()->c['member']->cuid), true],
         'a member is taken out of a group, and a rule keeps them in it' => ['Support/AccessNews.php', function () {

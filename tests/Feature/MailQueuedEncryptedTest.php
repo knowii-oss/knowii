@@ -4,6 +4,7 @@ use App\Contracts\Communities\TransfersCommunityOwnership;
 use App\Contracts\CommunityMembers\InvitesCommunityMembers;
 use App\Contracts\Mail\ChecksMailBudgets;
 use App\Contracts\Users\ChangesEmailAddresses;
+use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiModerationContentAction;
 use App\Enums\KnowiiNotificationKind;
 use App\Jobs\Middleware\HideMailErrorText;
@@ -116,7 +117,7 @@ function mailQueuedCase(string $class): Closure
         case CommunityOwnershipTransferred::class:
             $former = User::factory()->withUserProfile()->create();
 
-            return $queue(new CommunityOwnershipTransferred(Community::factory()->create(['owner_id' => $account()->id]), $former));
+            return $queue(new CommunityOwnershipTransferred(Community::factory()->create(['owner_id' => $account()->id]), $former, KnowiiCommunityMemberRole::Member));
         case ConfirmNewEmailAddress::class:
             return $queue(new ConfirmNewEmailAddress('https://knowii.test/email/change/1/abc?expires=1795600000&signature=0123abcd', 60));
         case EmailAddressChanged::class:

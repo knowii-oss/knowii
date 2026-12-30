@@ -12,9 +12,11 @@
  * lock of the round, which the test holds until everybody is there. It writes one line per round: `done`, or the words of the refusal.
  */
 
+use App\Contracts\Communities\TransfersCommunityOwnership;
 use App\Contracts\CommunityMembers\AcceptsCommunityInvitations;
 use App\Contracts\CommunityMembers\InvitesCommunityMembers;
 use App\Contracts\CommunityMembers\JoinsCommunities;
+use App\Contracts\CommunityMembers\LeavesCommunities;
 use App\Contracts\CommunityMembers\UpdatesCommunityMemberRoles;
 use App\Contracts\InvitationImports\ConfirmsInvitationImports;
 use App\Contracts\InviteLinks\JoinsCommunitiesThroughInviteLinks;
@@ -28,6 +30,7 @@ use App\Models\User;
 use App\Support\Plans\PlansFile;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 [, $database, $plans, $rounds] = $argv;
 
@@ -42,8 +45,10 @@ if ($plans === 'with') {
     config()->set(['plans.plans.0.limits.members' => 5, 'plans.plans.0.limits.team' => 2]);
 }
 
-/** @var list<array{act: string, person: int, about: int}> $all  `person` acts. For a role, `about` is the row of the member */
+/** @var list<array{act: string, person: int, about: int}> $all  `person` acts. For a role and a transfer, `about` is the row of the member */
 $all = json_decode($rounds, true, flags: JSON_THROW_ON_ERROR);
+// The owner gives the community away, and agrees to become a member or not
+$transfer = static fn (User $owner, int $row, bool $agrees) => app(TransfersCommunityOwnership::class)->transfer($owner, ($member = CommunityMember::query()->findOrFail($row))->community, ['member' => $member->user->cuid, 'password' => 'password', 'accept_member_role' => $agrees]);
 foreach ($all as $round => ['act' => $act, 'person' => $person, 'about' => $about]) {
     // The page that the person has open is from before the moment
     $person = User::query()->findOrFail($person);
@@ -51,6 +56,9 @@ foreach ($all as $round => ['act' => $act, 'person' => $person, 'about' => $abou
         'join' => static fn () => app(JoinsCommunities::class)->join($person, Community::query()->findOrFail($about)),
         'accept' => static fn () => app(AcceptsCommunityInvitations::class)->accept($person, CommunityInvitation::query()->with('community')->findOrFail($about)),
         'role' => static fn () => app(UpdatesCommunityMemberRoles::class)->update($person, ($member = CommunityMember::query()->findOrFail($about))->community, $member->user->cuid, ['role' => 'moderator']),
+        'transfer' => static fn () => $transfer($person, $about, false),
+        'transfer, also as a member' => static fn () => $transfer($person, $about, true),
+        'leave' => static fn () => app(LeavesCommunities::class)->leave($person, Community::query()->findOrFail($about)),
         'invite' => static fn () => app(InvitesCommunityMembers::class)->invite($person, Community::query()->findOrFail($about), ['email' => "new{$round}@example.com", 'role' => 'moderator']),
         'send' => static fn () => app(ConfirmsInvitationImports::class)->confirm($person, InvitationImport::query()->findOrFail($about)),
         'link' => static fn () => app(JoinsCommunitiesThroughInviteLinks::class)->join($person, InviteLink::query()->findOrFail($about)->token),
@@ -59,7 +67,7 @@ foreach ($all as $round => ['act' => $act, 'person' => $person, 'about' => $abou
     try {
         $run();
         echo "done\n";
-    } catch (BusinessException $e) {
+    } catch (BusinessException|ValidationException $e) {
         echo $e->getMessage()."\n";
     }
 }

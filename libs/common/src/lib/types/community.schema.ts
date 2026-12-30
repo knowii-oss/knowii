@@ -200,7 +200,7 @@ export interface CommunityPermissions {
   canManageIndexing?: boolean;
   canUpdateCommunity: boolean;
   canDeleteCommunity: boolean;
-  // The owner of a shared community gives it to an admin (#1339)
+  // The owner of a shared community gives it to a member (#1339)
   canTransferOwnership?: boolean;
 
   canAddCommunityMembers: boolean;
