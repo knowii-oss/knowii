@@ -50,12 +50,12 @@ const community: InviteLinkCommunity = {
   is_member: false,
 };
 
-function renderPage(state: InviteLinkPageState, signedIn = true, errors: Record<string, string> = {}) {
+function renderPage(state: InviteLinkPageState, signedIn = true, errors: Record<string, string> = {}, isFull = false) {
   page.user = signedIn ? { cuid: 'u1' } : null;
   page.errors = errors;
   return render(
     <AppDataProvider>
-      <InviteLinkPage community={state === 'unusable' ? null : community} state={state} />
+      <InviteLinkPage community={state === 'unusable' ? null : community} state={state} {...(isFull ? { is_full: true } : {})} />
       <Toaster />
     </AppDataProvider>,
   );
@@ -69,6 +69,43 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+const FULL = 'Harbour of Links is full at the moment. You can join when there is a place. Ask the person who sent you this link.';
+
+describe('The page of an invite link of a full community (#1910)', () => {
+  it('a visitor reads why, with no way to make an account for nothing, and a member signs in', () => {
+    renderPage('join', false, {}, true);
+
+    expect(screen.getByText(FULL)).toBeInTheDocument();
+    expect(screen.getByText('Are you a member already?')).toBeInTheDocument();
+    expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(['Sign in']);
+    expect(screen.queryByText(INVITE_LINK_WORDS.visitorHint)).toBeNull();
+  });
+
+  it('a signed-in person reads why in the place of "Join"', () => {
+    renderPage('join', true, {}, true);
+
+    expect(screen.getByText(FULL)).toBeInTheDocument();
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByText('Are you a member already?')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    // Nobody pressed something, so the page does not move the focus
+    expect(document.body).toHaveFocus();
+  });
+
+  it('the last place went while the page was open: the sentence stands there one time, with the focus', () => {
+    const { rerender } = renderPage('join');
+    page.errors = { join: FULL };
+    rerender(
+      <AppDataProvider>
+        <InviteLinkPage community={community} state="join" is_full />
+      </AppDataProvider>,
+    );
+
+    expect(screen.getByText(FULL)).toHaveFocus();
+    expect(screen.queryByRole('button', { name: 'Join' })).toBeNull();
+  });
 });
 
 describe('The page of an invite link (#1391)', () => {

@@ -88,6 +88,8 @@ export type InviteLinkCommunity = z.infer<typeof inviteLinkCommunitySchema>;
 export const inviteLinkOpeningSchema = z.object({
   community: inviteLinkCommunitySchema,
   state: inviteLinkJoinStateSchema,
+  // The community has no free place (#1910). Only in the state `join`
+  is_full: z.literal(true).optional(),
 });
 export type InviteLinkOpening = z.infer<typeof inviteLinkOpeningSchema>;
 
@@ -98,6 +100,10 @@ export type InviteLinkOpening = z.infer<typeof inviteLinkOpeningSchema>;
 export interface InviteLinkPageProps {
   community: InviteLinkCommunity | null;
   state: InviteLinkPageState;
+  /**
+   * The community has no free place (#1910). Only in the state `join`
+   */
+  is_full?: true;
 }
 
 /**

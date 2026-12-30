@@ -4,11 +4,14 @@ use App\ApiRoutes;
 use App\Contracts\Communities\CreatesCommunities;
 use App\Contracts\Communities\UpdatesCommunities;
 use App\Contracts\Communities\UpdatesCommunityJoinPolicy;
+use App\Contracts\CommunityMembers\AcceptsCommunityInvitations;
+use App\Contracts\CommunityMembers\JoinsCommunities;
 use App\Contracts\CommunityMembers\UpdatesCommunityMemberRoles;
 use App\Contracts\Events\CreatesEvents;
 use App\Contracts\Events\DuplicatesEvents;
 use App\Contracts\Events\SetsEventStates;
 use App\Contracts\Events\UpdatesEvents;
+use App\Contracts\InviteLinks\JoinsCommunitiesThroughInviteLinks;
 use App\Contracts\Programs\ArchivesPrograms;
 use App\Contracts\Programs\CreatesPrograms;
 use App\Contracts\Programs\CreatesProgramsFromCourses;
@@ -28,9 +31,11 @@ use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Enums\KnowiiStorageKind;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Mail\CommunityInvitation as CommunityInvitationMail;
 use App\Models\Community;
 use App\Models\CommunityPlanGrant;
 use App\Models\Event;
+use App\Models\InviteLink;
 use App\Models\Page;
 use App\Models\Program;
 use App\Models\ProgramStage;
@@ -217,6 +222,40 @@ test('two things are new without plans too: a request can say who joins a new co
     expect($door()['kind'])->toBe('community');
     $this->community->forceFill(['join_policy' => 'open'])->save();
     expect($door()['kind'])->toBe('open')->and($door()['community']['name'])->toBe($this->community->name);
+})->with('no plans');
+
+test('no community is full, however many people it has, and no answer has the key', function (Closure $noPlans) {
+    $noPlans();
+    // The file of the second case has one place
+    config('plans.plans') === null || config()->set('plans.plans.0.limits.members', 1);
+    $this->community->forceFill(['visibility' => 'public', 'join_policy' => 'open'])->save();
+    Space::factory()->inGroup($this->group)->create(['type' => KnowiiSpaceType::Discussion, 'visibility' => KnowiiSpaceVisibility::Public]);
+    $link = InviteLink::factory()->create(['community_id' => $this->community->id]);
+    $slug = ['communitySlug' => $this->community->slug];
+    $people = User::factory()->withUserProfile()->count(3)->create()->all();
+    $props = function (string $address, ?User $person): array {
+        newBrowser();
+        $test = $person === null ? $this : $this->actingAs(User::query()->findOrFail($person->id), 'web');
+
+        return $test->get($address)->viewData('page')['props'];
+    };
+
+    foreach ([null, $people[0]] as $person) {
+        $page = $props(route('communities.show', $slug), $person);
+        expect(array_keys($page['community']))->toBe(['cuid', 'name', 'slug', 'description', 'visibility', 'join_policy', 'is_member']);
+        newBrowser();
+        $test = $person === null ? $this : $this->actingAs(User::query()->findOrFail($person->id), 'web');
+        $test->get(route('invite-links.open', ['inviteLinkToken' => $link->token]));
+        expect($test->get(route('invite-links.show'))->viewData('page')['props'])->toHaveKey('state', 'join')->not->toHaveKey('is_full');
+    }
+    expect(array_keys($props(route('members.index', $slug), $people[0])['community']))->toBe(['cuid', 'name', 'slug', 'join_policy']);
+
+    app(JoinsCommunities::class)->join($people[0], $this->community->fresh());
+    app(JoinsCommunitiesThroughInviteLinks::class)->join($people[1], $link->token);
+    $invitation = $this->community->communityInvitations()->create(['email' => $people[2]->email, 'role' => KnowiiCommunityMemberRole::Admin]);
+    expect((new CommunityInvitationMail($invitation, $this->c['owner']))->render())->not->toContain('is full');
+    app(AcceptsCommunityInvitations::class)->accept($people[2], $invitation);
+    expect($this->community->users()->count())->toBe(6)->and($this->community->getMemberById($people[2]->id)?->role)->toBe(KnowiiCommunityMemberRole::Admin);
 })->with('no plans');
 
 test('an event and its live room have the keys of today, for each reader', function (Closure $noPlans) {

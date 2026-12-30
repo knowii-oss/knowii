@@ -13,6 +13,7 @@ use App\Models\Community;
 use App\Models\Program;
 use App\Models\User;
 use App\Support\Plans\Plans;
+use Carbon\CarbonInterface;
 use Closure;
 use Illuminate\Support\Facades\Gate;
 
@@ -54,7 +55,7 @@ final readonly class PlanGate
 
     /**
      * The same for an action that counts what is there: with and without plans, two of them come one after the other, so the second one
-     * counts the row of the first one. A post, a comment and a new member do not wait
+     * counts the row of the first one. A post and a comment do not wait
      */
     public static function lockToCount(Community $community): self
     {
@@ -117,6 +118,46 @@ final readonly class PlanGate
         if ($full !== null) {
             throw PlanRefusals::spaces($this->community, $person, $full['used'], $full['most']);
         }
+    }
+
+    /**
+     * One more member, who comes by themselves. Every person who is not a member yet asks, after each other rule of the join: a person who
+     * could not join does not hear that the community is full
+     *
+     * @param  bool  $hasLink  The person has an invite link, so there is somebody to ask
+     *
+     * @throws PlanRefusalException
+     */
+    public function member(bool $hasLink = false): void
+    {
+        if (self::isFull($this->community)) {
+            throw PlanRefusals::full($this->community, $hasLink);
+        }
+    }
+
+    /**
+     * One more member, who has an invitation. It is not used up
+     *
+     * @param  CarbonInterface  $until  The end of the invitation
+     *
+     * @throws PlanRefusalException
+     */
+    public function invited(User $person, CarbonInterface $until): void
+    {
+        if (self::isFull($this->community)) {
+            throw PlanRefusals::fullForInvited($this->community, $person, $until);
+        }
+    }
+
+    /**
+     * Whether nobody new can join. Without a lock, for a page or an email that asks a person to join: the join asks again. It reads no
+     * more members than the plan has places
+     */
+    public static function isFull(Community $community): bool
+    {
+        $most = Features::limit($community, KnowiiLimit::Members);
+
+        return $most !== null && CommunityUse::hasMembers($community, $most);
     }
 
     /**
@@ -263,6 +304,12 @@ final readonly class PlanGate
 
             return $full === null ? null : PlanRefusals::noticeOf(PlanRefusals::spaces($community, $reader, $full['used'], $full['most']));
         }
+        if ($gate === KnowiiPlanGate::Members) {
+            $most = Features::limit($community, KnowiiLimit::Members);
+            $used = $most === null ? 0 : CommunityUse::members($community);
+
+            return $most === null || $used < $most ? null : PlanRefusals::noticeOf(PlanRefusals::members($community, $reader, $used, $most));
+        }
         if ($gate === KnowiiPlanGate::Rooms) {
             return self::isOnlyInALargerPlan($community, KnowiiFeature::Rooms) ? PlanRefusals::noticeOf(PlanRefusals::room($community, $reader)) : null;
         }
@@ -309,6 +356,8 @@ final readonly class PlanGate
             KnowiiPlanGate::Programs, KnowiiPlanGate::Steps => Gate::forUser($reader)->allows('manage', [Program::class, $community]),
             // No plan limits a personal community
             KnowiiPlanGate::Spaces => $community->visibility !== KnowiiCommunityVisibility::Personal && Gate::forUser($reader)->allows('manageSpaces', $community),
+            // The people who can invite somebody
+            KnowiiPlanGate::Members => $community->visibility !== KnowiiCommunityVisibility::Personal && Gate::forUser($reader)->allows('addCommunityMember', $community),
             // A personal community stays personal, and nobody joins it
             KnowiiPlanGate::Private => $community->visibility !== KnowiiCommunityVisibility::Personal && Gate::forUser($reader)->allows('update', $community),
             KnowiiPlanGate::Invitation => $community->visibility !== KnowiiCommunityVisibility::Personal && Gate::forUser($reader)->allows('manageJoinPolicy', $community),

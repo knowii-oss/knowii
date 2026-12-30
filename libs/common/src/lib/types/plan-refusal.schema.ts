@@ -4,7 +4,7 @@ import { LIMIT_REACHED_REASON, NOT_AVAILABLE_REASON, PLAN_REQUIRED_REASON } from
 /**
  * What a page can say about the plan of a community before a person presses something (#1910). WARNING: aligned with KnowiiPlanGate.php
  */
-export const PLAN_GATES = ['programs', 'steps', 'spaces', 'rooms', 'private', 'invitation'] as const;
+export const PLAN_GATES = ['programs', 'steps', 'spaces', 'members', 'rooms', 'private', 'invitation'] as const;
 export type PlanGate = (typeof PLAN_GATES)[number];
 
 /**

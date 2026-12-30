@@ -20,6 +20,7 @@ use App\Support\Pagination;
 use App\Traits\ApiResponses;
 use Dedoc\Scramble\Attributes\BodyParameter;
 use Dedoc\Scramble\Attributes\QueryParameter;
+use Dedoc\Scramble\Attributes\Response as OpenApiResponse;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -104,7 +105,8 @@ class MemberApiController extends Controller
      * Join an open community by yourself, as a member (#1486, ADR 0044). The community must be open (`join_policy`), and
      * your email address verified. You must not be a member yet, and no manager must have removed you: ask the team for an
      * invitation then. Joining gives the access groups that the managers marked for every new member (#1398), and no
-     * other group by itself. Every refusal is a 422 with a message. When you are a member already, the 422 has
+     * other group by itself. On an instance with plans, the plan of the community needs a free place (#1910): without one, the answer is a
+     * 403 with `metadata.reason` `limit_reached`, and `is_full` of the community says it before. Every other refusal is a 422 with a message. When you are a member already, the 422 has
      * `metadata.landing` too (#1883). Returns the community as a
      * member sees it, `metadata.hidden_from_member_list`: whether the join hid you from the member lists, because an
      * invitation of your address carried that choice (#1396), and `metadata.landing`: the path of the page to open after
@@ -115,6 +117,7 @@ class MemberApiController extends Controller
      * @throws AuthenticationException
      */
     #[BodyParameter('from', description: 'The path of the page where you pressed "Join" (optional, at most 2048 characters). When it is a page in a space of this community (not a link space) that you read after the join, or the page of a program of this community that you see after the join (/community/my-community/program/first-steps), metadata.landing is that page. For any other program, also one that does not exist, metadata.landing is the landing space or the community home', required: false, example: '/community/my-community/space/general/post/hello')]
+    #[OpenApiResponse(403, 'An email address that is not verified, or a token without the ability `communities:write`. Or the plan of the community has no free place: `metadata.reason` is then `limit_reached`. The answer gives no number', type: 'array{message: string, metadata: array{reason: "limit_reached"}|null}')]
     final public function join(Request $request, Community $community): JsonResponse
     {
         $user = $request->user() ?? throw new AuthenticationException;

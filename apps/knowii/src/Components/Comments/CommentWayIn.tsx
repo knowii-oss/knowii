@@ -1,6 +1,6 @@
 import type { Community } from '@knowii/common';
 import { JoinCommunity } from '@/Components/Communities/JoinCommunity';
-import { JOIN_TO_COMMENT } from '@/Components/Communities/membership-texts';
+import { fullInWords, JOIN_TO_COMMENT } from '@/Components/Communities/membership-texts';
 import { NO_ACCESS_BY_INVITATION } from '@/Components/Communities/no-access-texts';
 import { SignInOrSignUpPrompt, SignInPrompt, useIsVisitor } from '@/Components/Reader/Reader';
 
@@ -16,7 +16,7 @@ export interface CommentWayInProps {
  * The way to comment of a person who is not a member, in place of the comment form (#1578). In an open community, a
  * visitor reads "Sign in or sign up to reply" and a signed-in person gets "Join to comment". In a community by
  * invitation, both read that it is by invitation; a visitor keeps "Sign in to reply" for the members, and no sign-up
- * link: an account does not let them in. Shows nothing for a member.
+ * link: an account does not let them in. The same in a community without a free place (#1910). Shows nothing for a member.
  */
 export function CommentWayIn({ community, focusAfterJoin }: CommentWayInProps) {
   const isVisitor = useIsVisitor();
@@ -29,13 +29,14 @@ export function CommentWayIn({ community, focusAfterJoin }: CommentWayInProps) {
     return <JoinCommunity community={community} label={JOIN_TO_COMMENT} focusAfterJoin={focusAfterJoin} />;
   }
 
-  if (community.join_policy === 'open') {
+  const isOpen = community.join_policy === 'open';
+  if (isOpen && community.is_full !== true) {
     return <SignInOrSignUpPrompt action="to reply" />;
   }
 
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-sm">{NO_ACCESS_BY_INVITATION}</p>
+      <p className="text-sm">{isOpen ? fullInWords(community.name) : NO_ACCESS_BY_INVITATION}</p>
       <SignInPrompt>Sign in to reply</SignInPrompt>
     </div>
   );

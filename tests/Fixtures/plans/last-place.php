@@ -1,0 +1,57 @@
+<?php
+
+/*
+ * One of the people who want the last place of a plan at the same moment (#1910): PlanPlacesTest starts several of these processes, so
+ * their acts run at the same time on real connections, with the code of the application.
+ *
+ *   php last-place.php <database> <with|without> <rounds>
+ *
+ * `with` or `without` plans.
+ *
+ * The rounds are a list in JSON, each one an act: its name, the person, and what it is about. Before each round the process waits for the
+ * lock of the round, which the test holds until everybody is there. It writes one line per round: `done`, or the words of the refusal.
+ */
+
+use App\Contracts\CommunityMembers\AcceptsCommunityInvitations;
+use App\Contracts\CommunityMembers\JoinsCommunities;
+use App\Contracts\InviteLinks\JoinsCommunitiesThroughInviteLinks;
+use App\Exceptions\BusinessException;
+use App\Models\Community;
+use App\Models\CommunityInvitation;
+use App\Models\InviteLink;
+use App\Models\User;
+use App\Support\Plans\PlansFile;
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Support\Facades\DB;
+
+[, $database, $plans, $rounds] = $argv;
+
+require dirname(__DIR__, 3).'/vendor/autoload.php';
+$app = require dirname(__DIR__, 3).'/bootstrap/app.php';
+$app->make(Kernel::class)->bootstrap();
+
+config()->set('database.connections.pgsql.database', $database);
+config()->set(['queue.default' => 'null', 'broadcasting.default' => 'null', 'mail.default' => 'array', 'cache.default' => 'array']);
+if ($plans === 'with') {
+    config()->set('plans', [...PlansFile::settings(base_path('tests/Fixtures/plans/plans.json'), '', null), 'exempt' => []]);
+    config()->set(['plans.plans.0.limits.members' => 5]);
+}
+
+/** @var list<array{act: string, person: int, about: int}> $all */
+$all = json_decode($rounds, true, flags: JSON_THROW_ON_ERROR);
+foreach ($all as $round => ['act' => $act, 'person' => $person, 'about' => $about]) {
+    // The page that the person has open is from before the moment
+    $person = User::query()->findOrFail($person);
+    $run = match ($act) {
+        'join' => static fn () => app(JoinsCommunities::class)->join($person, Community::query()->findOrFail($about)),
+        'accept' => static fn () => app(AcceptsCommunityInvitations::class)->accept($person, CommunityInvitation::query()->with('community')->findOrFail($about)),
+        'link' => static fn () => app(JoinsCommunitiesThroughInviteLinks::class)->join($person, InviteLink::query()->findOrFail($about)->token),
+    };
+    DB::select('select pg_advisory_lock_shared(1910, ?)', [$round]);
+    try {
+        $run();
+        echo "done\n";
+    } catch (BusinessException $e) {
+        echo $e->getMessage()."\n";
+    }
+}

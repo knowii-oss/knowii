@@ -3,10 +3,12 @@
 use App\Contracts\Communities\TransfersCommunityOwnership;
 use App\Contracts\Communities\UpdatesCommunities;
 use App\Contracts\Communities\UpdatesCommunityJoinPolicy;
+use App\Contracts\CommunityMembers\AcceptsCommunityInvitations;
 use App\Contracts\CommunityMembers\JoinsCommunities;
 use App\Contracts\Events\CreatesEvents;
 use App\Contracts\Events\SetsEventStates;
 use App\Contracts\Events\UpdatesEvents;
+use App\Contracts\InviteLinks\JoinsCommunitiesThroughInviteLinks;
 use App\Contracts\Programs\CreatesPrograms;
 use App\Contracts\Programs\PublishesPrograms;
 use App\Contracts\Programs\SavesProgramPaths;
@@ -20,7 +22,9 @@ use App\Enums\KnowiiSpaceVisibility;
 use App\Exceptions\BusinessException;
 use App\Exceptions\PlanRefusalException;
 use App\Models\Community;
+use App\Models\CommunityInvitation;
 use App\Models\Event;
+use App\Models\InviteLink;
 use App\Models\Program;
 use App\Models\ProgramStage;
 use App\Models\ProgramStep;
@@ -220,6 +224,69 @@ test('a person who joins at the moment when the community becomes "by invitation
             ->and($community->users()->whereKey($person->id)->exists())->toBeTrue();
     });
 });
+
+/**
+ * A public and open community of two people, which are the two places of Acorn here, and a new person, who comes in by a way with a name:
+ * `by themselves`, `with an invitation` or `through a link`
+ *
+ * @param  Closure(Community, User, Closure(string): (Closure(): string)): void  $test
+ */
+function planJoinRace(bool $hasPlans, Closure $test): void
+{
+    planRace('birch', function (Community $community, User $owner) use ($hasPlans, $test): void {
+        config()->set('plans.plans.0.limits.members', 2);
+        $hasPlans || config()->set('plans', null);
+        DB::table('communities')->update(['visibility' => 'public', 'join_policy' => 'open']);
+        $person = User::factory()->withUserProfile()->create();
+        $link = InviteLink::factory()->create(['community_id' => $community->id]);
+        $invitation = $community->communityInvitations()->create(['email' => $person->email, 'role' => KnowiiCommunityMemberRole::Member]);
+        $test($community, $owner, static fn (string $way): Closure => static function () use ($way, $person, $community, $link, $invitation): string {
+            // Read again on the connection of the act
+            $fresh = static fn (): User => User::query()->findOrFail($person->id);
+            try {
+                match ($way) {
+                    'by themselves' => app(JoinsCommunities::class)->join($fresh(), Community::query()->findOrFail($community->id)),
+                    'with an invitation' => app(AcceptsCommunityInvitations::class)->accept($fresh(), CommunityInvitation::query()->findOrFail($invitation->id)),
+                    'through a link' => app(JoinsCommunitiesThroughInviteLinks::class)->join($fresh(), $link->token),
+                };
+            } catch (BusinessException $e) {
+                return $e->getMessage();
+            }
+
+            return 'done';
+        });
+    });
+}
+
+test('a person who joins and waits for the end of a plan reads the plan of after it', function (string $way) {
+    planJoinRace(true, function (Community $community, User $owner, Closure $join) use ($way): void {
+        $answer = changesAtTheSameMoment(fn () => DB::table('communities')->where('id', $community->id)->update(['plan_key' => 'acorn']), $join($way), PLAN_LOCK);
+
+        expect($answer)->toContain(' is full at the moment.')->and($community->users()->count())->toBe(1)->and(CommunityInvitation::query()->count())->toBe(1);
+    });
+})->with(['by themselves', 'with an invitation', 'through a link']);
+
+test('a person who joins and waits for a community that closes does not come in, with and without plans', function (bool $hasPlans) {
+    planJoinRace($hasPlans, function (Community $community, User $owner, Closure $join): void {
+        DB::table('communities')->update(['plan_key' => 'oak']);
+        $close = fn () => app(UpdatesCommunityJoinPolicy::class)->update($owner->fresh(), Community::query()->findOrFail($community->id), ['join_policy' => 'invitation']);
+
+        expect(changesAtTheSameMoment($close, $join('by themselves'), PLAN_LOCK))->toBe('This community is by invitation only. Ask the team for an invitation.')->and($community->users()->count())->toBe(1);
+    });
+})->with(['with plans' => true, 'without plans' => false]);
+
+test('one person who comes in by two ways at the same moment, without plans: the second way says that they are a member already', function (string $first, string $second) {
+    planJoinRace(false, function (Community $community, User $owner, Closure $join) use ($first, $second): void {
+        // No lock of the community stops the second one: the unique rule of the members does
+        expect(changesAtTheSameMoment($join($first), $join($second), '/^insert into "community_members"/'))->toBe('You are already a member of this community')
+            ->and($community->users()->count())->toBe(2);
+    });
+})->with([
+    'by themselves, after an invitation' => ['with an invitation', 'by themselves'],
+    'with an invitation, after a join by themselves' => ['by themselves', 'with an invitation'],
+    'through a link, after an invitation' => ['with an invitation', 'through a link'],
+    'with an invitation, after a link' => ['through a link', 'with an invitation'],
+]);
 
 /**
  * An events space of the community, with an event of the owner in a live room that starts after this many hours. Oak is the smallest plan

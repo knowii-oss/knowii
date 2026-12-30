@@ -5,6 +5,7 @@ namespace App\Exceptions;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiNoAccessKind;
 use App\Models\Community;
+use App\Support\JoinDoor;
 use App\Support\PublicCommunity;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -22,7 +23,8 @@ use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
  * Never the name of the space, the post, the page, the resource or a member.
  *
  * A community that is public and open offers "Join" at each page that its members read (#1910, ADR 0044, "Who can join", point 7), also
- * without a public page: the page then gets the four fields that "Join" needs, and nothing else. It is the same page for each of these
+ * without a public page: the page then gets the four fields that "Join" needs, with `is_full` when the community has no free place
+ * (JoinDoor), and nothing else. It is the same page for each of these
  * addresses, so it does not say whether there is something at this one. The settings with their
  * pages, the reports, the questions of the lessons and the direct messages never come here.
  *
@@ -45,7 +47,7 @@ final class NoAccessException extends AccessDeniedHttpException
         // WARNING: The props passed here must remain aligned with NoAccessPageProps (community.schema.ts)
         return Jetstream::inertia()->render($request, 'Communities/NoAccess', $door !== null ? [
             'kind' => $door->value,
-            'community' => $this->joinShape(),
+            'community' => [...$this->joinShape(), ...JoinDoor::places($this->community, $request->user())],
         ] : [
             'kind' => ($this->kind === KnowiiNoAccessKind::Program ? KnowiiNoAccessKind::Community : $this->kind)->value,
             'community' => PublicCommunity::showsPublicPage($request->user(), $this->community) ? $this->community->toResource() : null,

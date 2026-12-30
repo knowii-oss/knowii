@@ -12,6 +12,10 @@
 @else
 {{ __('Sign in with this email address, then accept the invitation:') }}
 @endif
+@if ($isFull)
+
+{{ App\Support\MailText::plain(__(':community is full at the moment. You can join when there is a place, until :date.', ['community' => $communityName, 'date' => $expiresAt->format('j F Y')])) }}
+@endif
 
 @component('mail::button', ['url' => App\Support\MailText::address($acceptUrl)])
 {{ __('Accept the invitation') }}

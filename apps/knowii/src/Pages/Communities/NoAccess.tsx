@@ -14,6 +14,7 @@ import {
   NO_ACCESS_TITLE,
   noAccessReason,
   openCommunityReason,
+  PROGRAM_LINK_FULL_REASON,
   PROGRAM_LINK_REASON,
   programLinkTitle,
 } from '@/Components/Communities/no-access-texts';
@@ -60,7 +61,7 @@ function OpenDoor({ community }: { community: JoinableCommunity }) {
       <NoAccessPanel
         icon={<FaLock />}
         title={NO_ACCESS_TITLE}
-        reason={openCommunityReason(community.name)}
+        reason={openCommunityReason(community.name, community.is_full)}
         className="mx-auto mt-6 max-w-3xl"
       >
         {/* The server chooses the page after the join: this one, when it is in a space that the new member reads, else the first page of the community */}
@@ -96,7 +97,12 @@ function ProgramLink({ community }: { community: JoinableCommunity }) {
       titleInContent
       contentWidth="form"
     >
-      <NoAccessPanel icon={<FaRoute />} title={title} reason={PROGRAM_LINK_REASON} className="mx-auto max-w-3xl sm:mt-6">
+      <NoAccessPanel
+        icon={<FaRoute />}
+        title={title}
+        reason={community.is_full === true ? PROGRAM_LINK_FULL_REASON : PROGRAM_LINK_REASON}
+        className="mx-auto max-w-3xl sm:mt-6"
+      >
         <div className="max-w-full max-sm:w-full [&_button]:min-h-11">
           <JoinCommunity community={community} fromProgramLink />
         </div>
