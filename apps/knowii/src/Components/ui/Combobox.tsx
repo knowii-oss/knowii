@@ -77,6 +77,11 @@ export type ComboboxProps<V extends string> = ComboboxName & {
    * The text of the list, and of the status for screen readers, when no option matches
    */
   noResultsText?: string;
+  /**
+   * The search text, at each key, and `''` when the list closes: for options that come from the server while the person types.
+   * The filter still reads all the options.
+   */
+  onSearch?: (query: string) => void;
 };
 
 /**
@@ -184,10 +189,15 @@ export function Combobox<V extends string>({
   pinned,
   filter = comboboxOptionMatches,
   noResultsText = 'No results',
+  onSearch,
   'aria-label': ariaLabel,
   'aria-labelledby': ariaLabelledBy,
 }: ComboboxProps<V>) {
   const [query, setQuery] = useState('');
+  const search = (text: string) => {
+    setQuery(text);
+    onSearch?.(text);
+  };
   const inputRef = useRef<HTMLInputElement>(null);
   const listTarget = useLandmarkPortalTarget(inputRef);
   const toggleId = useId();
@@ -223,7 +233,7 @@ export function Combobox<V extends string>({
           onChange(newValue);
         }
       }}
-      onClose={() => setQuery('')}
+      onClose={() => search('')}
       disabled={disabled}
       invalid={invalid}
     >
@@ -240,7 +250,7 @@ export function Combobox<V extends string>({
             placeholder={placeholder}
             autoComplete="off"
             displayValue={(shownValue: V | null) => (shownValue === null ? '' : (labels.get(shownValue) ?? ''))}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => search(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Tab') {
                 // This handler runs before the one of Headless UI, in the same call: the pick that follows is ignored

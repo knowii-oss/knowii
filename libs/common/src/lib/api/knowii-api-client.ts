@@ -558,13 +558,16 @@ export const knowiiApiClient = {
     update: (communityCuid: string, input: Partial<NewCommunity> & { direct_messages_enabled?: boolean }): Promise<ApiResult<Community>> =>
       apiRequest('patch', communityPath(COMMUNITY_API_PATH, communityCuid), communitySchema, couldNot('save the community'), input),
     /**
-     * The owner gives the community to one of its admins, with their own password, and the code of their authenticator app
-     * or a recovery code when two-factor authentication is on (#1339). Returns the community.
+     * The owner gives the community to one of its members, with their own password, and the code of their authenticator app
+     * or a recovery code when two-factor authentication is on (#1339). `accept_member_role`: they read that they become a
+     * member, because the team has no free place (#1910). Returns the community.
      */
-    transferOwnership: (communityCuid: string, memberCuid: string, password: string, code?: string): Promise<ApiResult<Community>> =>
+    transferOwnership: (
+      communityCuid: string,
+      { code, ...input }: { member: string; password: string; code?: string; accept_member_role?: boolean },
+    ): Promise<ApiResult<Community>> =>
       apiRequest('post', communityPath(COMMUNITY_OWNERSHIP_API_PATH, communityCuid), communitySchema, couldNot('transfer the ownership'), {
-        member: memberCuid,
-        password,
+        ...input,
         ...(code !== undefined && code !== '' ? { code } : {}),
       }),
     /**

@@ -522,8 +522,8 @@ const FORMS: Record<string, Form> = {
     open: async () => {
       show(<TransferOwnershipForm communityCuid="c" communityName="Tests" onTransferred={nothing} twoFactor={false} />);
       await press('Transfer the ownership');
-      await userEvent.click(await screen.findByRole('button', { name: /New owner/ }));
-      await userEvent.click(await screen.findByRole('option', { name: 'Alan (@alan)' }));
+      await userEvent.click(await screen.findByRole('combobox', { name: /New owner/ }));
+      await userEvent.click(await screen.findByRole('option', { name: /^Alan/ }));
       await write('Your password, to confirm', 'secret');
     },
     button: 'Transfer',

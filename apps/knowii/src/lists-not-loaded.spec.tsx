@@ -78,13 +78,13 @@ const LISTS: Record<string, List> = {
     message: 'The access groups did not load.',
     none: 'No access groups yet',
   },
-  'the admins who can own the community': {
+  'the members who can own the community': {
     load: () => vi.spyOn(members, 'list'),
     empty: page(),
     view: <TransferOwnershipForm communityCuid="c" communityName="Tests" onTransferred={nothing} twoFactor={false} />,
     open: () => userEvent.click(screen.getByRole('button', { name: 'Transfer the ownership' })),
-    message: 'The admins of the community did not load.',
-    none: /This community has no admin/,
+    message: 'The members of the community did not load.',
+    none: /You are the only person in this community/,
   },
   'the invitation files': {
     load: () => vi.spyOn(invitationImports, 'list'),
