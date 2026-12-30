@@ -274,7 +274,7 @@ test('the list says what is at each place, what names it, and when it can go', f
     $this->artisan('storage:places')->expectsOutputToContain('its folder has no mark')->assertSuccessful();
     expect(StoragePlace::query()->sole()->getAttributes())->toBe($row)->and(OtherDisk::everythingIn(OtherDisk::folder()))->toBe($files);
     OtherDisk::comeBack();
-    $this->artisan('storage:places')->expectsOutputToContain('Nothing names the place "disk2"')->assertSuccessful();
+    $this->artisan('storage:places')->expectsOutputToContain('Nothing names the place "disk2": no file, no community and no setting for new communities. When storage:compare lists no file there, its name can go out of STORAGE_PLACES.')->assertSuccessful();
 
     $c = communityWithMembers();
     DB::table('communities')->where('id', $c['community']->id)->update(['course_files_place' => 'disk2']);
@@ -334,7 +334,13 @@ test('the list says what is at each place, what names it, and when it can go', f
     config()->set('app.url', $address);
     config()->set('filesystems.places_of_new_communities', ['course_files' => 'disk2', 'films' => 'disk2']);
     $space = $table();
-    $this->artisan('storage:places')->expectsOutputToContain('| disk2   | open   | 0     | 0 KB | '.$space('disk2').' | new ones (STORAGE_COURSE_FILES), new ones (STORAGE_FILMS)');
+    $this->artisan('storage:places')->expectsTable(['Place', 'State', 'Files', 'Size', 'Space left', 'New files of'], [
+        ['public', 'open', '0', '0 KB', $space('public'), '1 community'],
+        ['local', 'open', '0', '0 KB', $space('local'), '1 community'],
+        ['replays', 'open', '0', '0 KB', $space('replays'), ''],
+        ['disk2', 'open', '0', '0 KB', $space('disk2'), 'new ones (STORAGE_COURSE_FILES), new ones (STORAGE_FILMS)'],
+        ['disk9', 'closed', '0', '0 KB', '', '1 community'],
+    ])->assertSuccessful();
     // Its files are lost for nobody: the check says how to have them back. A name that nothing knows is a typing mistake
     $this->artisan('storage:check', ['place' => 'disk9'])->expectsOutputToContain('Write it in STORAGE_PLACES again: files are there.')->assertFailed();
     config()->set('filesystems.added_places', []);

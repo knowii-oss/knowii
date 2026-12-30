@@ -552,7 +552,32 @@ test('a file that nobody can take back is in the log', function () {
     Log::spy();
     (new NewFile($disk, 'disk2', (string) $this->file->path, KnowiiFileKind::CourseFiles))->giveUp();
 
-    Log::shouldHaveReceived('error')->once()->with('A file that no row names is still at its place', ['place' => 'disk2', 'path' => $this->file->path]);
+    Log::shouldHaveReceived('error')->once()->with('A file that no row names can still be at its place', ['place' => 'disk2', 'path' => $this->file->path]);
+});
+
+test('a refused file that stays on a disk that left is in the log', function () {
+    placeWhile('putFileAs', static fn () => OtherDisk::goAway());
+    $before = OtherDisk::everythingIn(OtherDisk::root());
+    Log::spy();
+
+    $this->post(placeMaterialPath($this->course), ['kind' => 'file', 'title' => 'New', 'file' => StorageFiles::pdf()], ['Accept' => 'application/json'])->assertStatus(503);
+
+    OtherDisk::comeBack();
+    $stays = array_values(array_filter(array_keys(array_diff_key(OtherDisk::everythingIn(OtherDisk::root()), $before)), static fn (string $path): bool => str_ends_with($path, '.pdf')));
+    expect($stays)->toHaveCount(1);
+    Log::shouldHaveReceived('error')->withArgs(static fn (string $message, array $context): bool => $message === 'A file that no row names can still be at its place' && $context === ['place' => 'disk2', 'path' => $stays[0]]);
+});
+
+test('a file is stored when the disk itself says that it has it', function () {
+    // Everything but the last question is right
+    placeWhile('size', fn () => array_map(unlink(...), array_diff(glob(OtherDisk::root().'/course-materials/'.$this->c['community']->cuid.'/*/*') ?: [], [OtherDisk::root().'/'.$this->file->path])));
+    $this->post(placeMaterialPath($this->course), ['kind' => 'file', 'title' => 'New', 'file' => StorageFiles::pdf()], ['Accept' => 'application/json'])
+        ->assertStatus(503)->assertJsonPath('message', StorageUnavailableException::CANNOT_STORE);
+    expect(CourseMaterial::query()->count())->toBe(2)->and(PlaceFolder::of('disk2')->keep((string) $this->file->path))->toBeTrue()->and(PlaceFolder::of('disk2')->keep('nothing'))->toBeFalse();
+
+    // The system opens and reads this file, and refuses to keep it on a disk
+    config()->set('filesystems.disks.disk2.root', '/proc/self');
+    expect(PlaceFolder::of('disk2')->gives('status'))->toBeTrue()->and(PlaceFolder::of('disk2')->keep('status'))->toBeFalse();
 });
 
 test('a film whose disk goes away after its last byte is not stored', function () {

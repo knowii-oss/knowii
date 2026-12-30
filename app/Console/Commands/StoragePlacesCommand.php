@@ -33,7 +33,7 @@ class StoragePlacesCommand extends Command
                 $this->warn($place['problem']);
             }
             if ($place['canGo']) {
-                $this->line("Nothing names the place \"{$place['name']}\": no file, no community and no setting for new communities. Its name can go out of STORAGE_PLACES.");
+                $this->line("Nothing names the place \"{$place['name']}\": no file, no community and no setting for new communities. When storage:compare lists no file there, its name can go out of STORAGE_PLACES.");
             }
         }
         foreach (PlacesOfNewCommunities::problems() as $problem) {
