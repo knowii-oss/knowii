@@ -37,8 +37,9 @@ export function textsOf(source: string): SourceText[] {
 
 /**
  * The class texts of a source file: what one element gets, as one text. All the strings of one class attribute (`className`,
- * `triggerClassName`) together, also those of a `cn()` over several lines and of its conditions; the same for a `cn()` outside an
- * attribute; and each other string alone, for a class in a constant. The strings of an element inside another one are not mixed
+ * `triggerClassName`) together, also those of a `cn()` over several lines, of its conditions, and of a constant of the file that it
+ * names; the same for a `cn()` outside an attribute; and each other string alone. The strings of an element inside another one are
+ * not mixed
  */
 export function classTextsOf(source: string): SourceText[] {
   const file = ts.createSourceFile('source.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -55,7 +56,21 @@ export function classTextsOf(source: string): SourceText[] {
     ts.isTemplateMiddleOrTemplateTail(node)
       ? node.text
       : undefined;
+  const isCn = (node: ts.Node) => ts.isCallExpression(node) && node.expression.getText() === 'cn';
+  // `const row = 'flex gap-2'` and `const item = cn(…)`: a part of each element that names it, and alone when none does
+  const constants = new Map<string, ts.Expression>();
+  for (const { name, initializer } of file.statements.filter(ts.isVariableStatement).flatMap((one) => one.declarationList.declarations)) {
+    if (ts.isIdentifier(name) && initializer && (stringOf(initializer) !== undefined || isCn(initializer))) {
+      constants.set(name.text, initializer);
+    }
+  }
+  const used = new Set<string>();
   const allIn = (node: ts.Node): string[] => {
+    const constant = ts.isIdentifier(node) ? constants.get(node.text) : undefined;
+    if (constant) {
+      used.add(node.getText());
+      return allIn(constant);
+    }
     const own = stringOf(node);
     const inside: string[] = own === undefined ? [] : [own];
     ts.forEachChild(node, (child) => {
@@ -67,18 +82,39 @@ export function classTextsOf(source: string): SourceText[] {
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node) || ts.isLiteralTypeNode(node)) {
       return;
     }
-    const isOneElement =
-      (ts.isJsxAttribute(node) && /class(Name)?$/i.test(node.name.getText())) ||
-      (ts.isCallExpression(node) && node.expression.getText() === 'cn');
-    if (isOneElement) {
+    if (isCn(node) || (ts.isJsxAttribute(node) && /class(Name)?$/i.test(node.name.getText()))) {
       add(node, allIn(node).join(' '));
+      return;
+    }
+    if (ts.isVariableDeclaration(node) && node.initializer && constants.get(node.name.getText()) === node.initializer) {
       return;
     }
     add(node, stringOf(node) ?? '');
     ts.forEachChild(node, visit);
   };
   visit(file);
-  return texts;
+  constants.forEach((value, name) => {
+    if (!used.has(name)) {
+      add(value, allIn(value).join(' '));
+    }
+  });
+  return texts.sort((one, other) => one.line - other.line);
+}
+
+/**
+ * The lines of a source file with a node that `isWanted` takes, for a rule on the code itself. A comment is not a node
+ */
+export function linesOf(source: string, isWanted: (node: ts.Node) => boolean): number[] {
+  const file = ts.createSourceFile('source.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const lines: number[] = [];
+  const visit = (node: ts.Node): void => {
+    if (isWanted(node)) {
+      lines.push(file.getLineAndCharacterOfPosition(node.getStart()).line + 1);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return lines;
 }
 
 /**

@@ -5,8 +5,8 @@ import { extendTailwindMerge } from 'tailwind-merge';
 const twMerge = extendTailwindMerge({
   extend: {
     theme: {
-      // Custom shadow token defined in styles.css
-      shadow: ['glow'],
+      // Custom shadow tokens defined in styles.css
+      shadow: ['glow', 'up'],
     },
   },
 });

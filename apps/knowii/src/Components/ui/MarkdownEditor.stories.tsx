@@ -626,8 +626,9 @@ export const Mention: Story = {
       await expect(rose).toHaveAttribute('aria-selected', 'true');
       await expect(field).toHaveAttribute('aria-activedescendant', rose.id);
       // The active member has an outline: the fill alone is too weak, and forced colors do not show it
-      await expect(rose).toHaveClass('outline-2');
-      await expect(within(listbox).getByRole('option', { name: /@rosemary/ })).not.toHaveClass('outline-2');
+      await expect(rose).toHaveClass('data-focus:outline-2');
+      await expect(rose).toHaveAttribute('data-focus');
+      await expect(within(listbox).getByRole('option', { name: /@rosemary/ })).not.toHaveAttribute('data-focus');
     });
 
     await step('The arrows move, and Enter inserts the active member', async () => {

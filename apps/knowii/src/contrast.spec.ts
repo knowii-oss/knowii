@@ -1,11 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { activeEntryClasses } from './Components/ui/active-entry';
 import { BADGE_COLORS } from './Components/ui/Badge';
 import { NEW_DOT_FILL_TOKEN } from './Components/ui/NewDot';
 
 // Read from the disk: Vitest gives an empty string for a CSS import, also with ?raw
 const styles = readFileSync(`${import.meta.dirname}/styles.css`, 'utf8');
 const commentItem = readFileSync(`${import.meta.dirname}/Components/Comments/CommentItem.tsx`, 'utf8');
+const conversationList = readFileSync(`${import.meta.dirname}/Components/Messages/ConversationList.tsx`, 'utf8');
 
 // The contrast of the color tokens (#1562, #1568, #1613): each text token on each surface where the application uses it,
 // read from styles.css for both themes. WCAG 2 (1.4.3 and 1.4.11): 4.5:1 for text, 3:1 for large text and for the
@@ -80,10 +82,11 @@ const PAIRS: Record<Theme, readonly Pair[]> = {
 // who it is: they are text. The disc is a help for the eye, and WCAG asks no number for it. This one is ours.
 const AVATAR_DISC = 1.25;
 
-// Where an avatar stands: on each surface, and on its rows under the pointer, with the focus or current (the overlay in %).
-// The open conversation has 15 %
+const OPEN_CONVERSATION = Number(/active && 'bg-overlay\/(\d+)/.exec(conversationList)?.[1]);
+
+// Where an avatar stands: on each surface, and on its rows under the pointer, with the focus or current (the overlay in %)
 const AVATAR_ROWS: Readonly<Record<(typeof ALL_SURFACES)[number], readonly number[]>> = {
-  background: [0, 5, 10, 15],
+  background: [0, 5, 10, OPEN_CONVERSATION],
   surface: [0, 5, 10],
   'surface-elevated': [0, 5, 10],
   well: [0, 5, 10],
@@ -229,13 +232,9 @@ describe.each<Theme>(['dark', 'light'])('the contrast of the %s theme', (theme) 
     expect(contrast(token(theme, 'muted'), rowOn(theme, 'surface-elevated', percent))).toBeGreaterThanOrEqual(TEXT);
   });
 
-  // The active line of a list to choose from, where a name has a second, grey text: the members to mention and the ones of a new
-  // conversation, and the options with a description
-  it.each([
-    ['Components/ui/MarkdownEditor.tsx', /index === activeSuggestion\s*\? 'bg-overlay\/(\d+)/],
-    ['Components/ui/active-entry.ts', /data-focus:bg-overlay\/(\d+)/],
-  ])(`gives muted text ${TEXT}:1 on the active line of %s`, (file, fillOf) => {
-    const percent = Number(fillOf.exec(readFileSync(`${import.meta.dirname}/${file}`, 'utf8'))?.[1]);
+  // Where a name has a second, grey text: the members to mention and the ones of a new conversation, and the options with a description
+  it(`gives muted text ${TEXT}:1 on the active entry of a list to choose from`, () => {
+    const percent = Number(/data-focus:bg-overlay\/(\d+)/.exec(activeEntryClasses)?.[1]);
     expect(contrast(token(theme, 'muted'), rowOn(theme, 'surface-elevated', percent))).toBeGreaterThanOrEqual(TEXT);
   });
 

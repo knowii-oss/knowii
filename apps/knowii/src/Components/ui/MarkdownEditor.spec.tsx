@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { stubPointer } from '@/test-utils/pointer';
+import { activeEntryClasses } from './active-entry';
 import type { ImageUploader, MentionSource } from './MarkdownEditor';
 import type { MarkdownEditorProps } from './MarkdownEditor';
 import { findMentionQuery, MarkdownEditor } from './MarkdownEditor';
@@ -142,8 +143,9 @@ describe('MarkdownEditor', () => {
     expect(screen.getByRole('option', { name: /@adam/ })).toHaveAttribute('aria-selected', 'true');
     expect(textarea).toHaveAttribute('aria-activedescendant', `${listbox.id}-1`);
     // The member that Enter takes has an outline, not only a fill (#1602)
-    expect(screen.getByRole('option', { name: /@adam/ })).toHaveClass('outline-2', '-outline-offset-2', 'outline-primary');
-    expect(screen.getByRole('option', { name: /@ada Ada Lovelace/ })).not.toHaveClass('outline-2');
+    expect(screen.getByRole('option', { name: /@adam/ })).toHaveClass(...activeEntryClasses.split(' '));
+    expect(screen.getByRole('option', { name: /@adam/ })).toHaveAttribute('data-focus');
+    expect(screen.getByRole('option', { name: /@ada Ada Lovelace/ })).not.toHaveAttribute('data-focus');
 
     await userEvent.keyboard('{Enter}');
     expect(textarea).toHaveValue('Thanks @adam ');
