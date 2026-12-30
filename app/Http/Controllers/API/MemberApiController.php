@@ -66,7 +66,9 @@ class MemberApiController extends Controller
 
     /**
      * Change the role of a member (owner, admins, moderators with the "manage members" right). Nobody changes the
-     * owner; only the owner makes or changes admins; nobody acts on a member with their own role or a higher one.
+     * owner; only the owner makes or changes admins; nobody acts on a member with their own role or a higher one. On an instance with
+     * plans, a member who becomes an admin or a moderator needs a free place in the team of the plan (#1910): without one, the answer is a
+     * 403 with `metadata.reason` `limit_reached`, and the member keeps the role.
      *
      * @throws AuthenticationException
      */

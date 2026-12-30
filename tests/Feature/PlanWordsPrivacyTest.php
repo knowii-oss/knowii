@@ -138,18 +138,18 @@ test('a token of the owner that does not read the plan gets no word about one wh
 test('a moderator who meets a closed gate reads no word about a plan, before a press and after it', function (?string $file) {
     // Nothing of before is kept, and a moderator writes the programs
     DB::table('communities')->update(['plan_key' => 'acorn', 'kept_plan_key' => null, 'plan_lost_on' => null]);
-    $this->community->update(['moderator_permissions' => [...$this->community->moderatorPermissions(), 'manage_spaces' => true]]);
+    $this->community->update(['moderator_permissions' => [...$this->community->moderatorPermissions(), 'manage_spaces' => true, 'manage_members' => true]]);
     if ($file === 'no plan has it') {
         config()->set('plans.plans', array_map(static fn (array $plan): array => [...$plan, 'features' => []], config()->array('plans.plans')));
     }
     $course = Space::factory()->inGroup($this->space->spaceGroup)->create(['type' => KnowiiSpaceType::Course, 'visibility' => KnowiiSpaceVisibility::Members]);
     Page::factory()->inSpace($course)->create();
-    // Two spaces, and a place for one
-    config()->set('plans.plans.0.limits.spaces', 1);
+    // Two spaces, and a place for one. No place for one more member, admin or moderator
+    config()->set(['plans.plans.0.limits.spaces' => 1, 'plans.plans.0.limits.members' => 1, 'plans.plans.0.limits.team' => 1]);
     $draft = Program::factory()->create(['community_id' => $this->community->id]);
     $slug = ['communitySlug' => $this->community->slug];
 
-    $pages = [route('programs.index', $slug), route('programs.create', $slug), route('programs.edit', [...$slug, 'programSlug' => $draft->slug]), route('spaces.show', [...$slug, 'spaceSlug' => $course->slug]), route('communities.settings', $slug)];
+    $pages = [route('programs.index', $slug), route('programs.create', $slug), route('programs.edit', [...$slug, 'programSlug' => $draft->slug]), route('spaces.show', [...$slug, 'spaceSlug' => $course->slug]), route('communities.settings', $slug), route('invitation-imports.index', $slug)];
     foreach ($pages as $address) {
         expect(planWordsAnswer('moderator', $address))->toStartWith('200')->toContain('closed_gates')->toContain('at the moment')->not->toMatch(PLAN_WORDS, $address)
             // The scan sees what it looks for

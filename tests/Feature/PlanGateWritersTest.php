@@ -63,7 +63,7 @@ const GATED_ACTS = [
     'a new program', 'a new program with a path', 'a program from a course', 'a publication', 'a publication of a program that was a draft again', 'a publication of an archived program', 'one more step', 'one more step, with the words',
     'a program goes back to draft', 'a program goes to the archive', 'a transfer', 'a copy of an event',
     'a space', 'a private community', 'a new community by invitation', 'a new community that is open', 'a personal community', 'a community that becomes private', 'a community that becomes by invitation', 'a private community that stays private', 'a community that stays by invitation', 'a private community that becomes public', 'a community that opens', 'a person who joins', 'a person who accepts an invitation', 'a person who joins through a link',
-    'a member who becomes a moderator', 'an invitation with a role', 'a file of invitations that is sent', 'an event in a live room', 'an event that gets a room', 'a draft event that is published', 'an event that is over and gets a new day', 'an event that gets a new time', 'a cancelled event that comes back', 'a live room that opens',
+    'a member who becomes a moderator', 'a moderator who becomes an admin', 'a moderator who becomes a member', 'an invitation with a role', 'an invitation for a member', 'a person who accepts an invitation with a role', 'a file of invitations that is sent', 'an event in a live room', 'an event that gets a room', 'a draft event that is published', 'an event that is over and gets a new day', 'an event that gets a new time', 'a cancelled event that comes back', 'a live room that opens',
 ];
 
 beforeEach(function () {
@@ -80,18 +80,19 @@ beforeEach(function () {
     $this->link = InviteLink::factory()->create(['community_id' => $this->community->id]);
     $this->import = InvitationImport::factory()->create(['community_id' => $this->community->id, 'user_id' => $this->c['owner']->id]);
     InvitationImportRow::factory()->create(['invitation_import_id' => $this->import->id, 'email' => 'row@example.com']);
+    InvitationImportRow::factory()->create(['invitation_import_id' => $this->import->id, 'row_number' => 9, 'email' => 'moderator@example.com', 'role' => 'moderator']);
     $this->withoutRoom = Event::factory()->inSpace($this->space)->create(['starts_at' => now()->addDay(), 'ends_at' => now()->addDay()->addHour()]);
     $this->draftWithRoom = Event::factory()->inSpace($this->space)->hostedBy($this->c['host'])->withRoom()->create(['state' => KnowiiEventState::Draft, 'starts_at' => now()->addDay(), 'ends_at' => now()->addDay()->addHour()]);
     $this->cancelled = Event::factory()->inSpace($this->space)->hostedBy($this->c['host'])->withRoom()->create(['state' => KnowiiEventState::Cancelled, 'starts_at' => now()->addDays(2), 'ends_at' => now()->addDays(2)->addHour()]);
     $this->over = Event::factory()->inSpace($this->space)->hostedBy($this->c['host'])->withRoom()->create(['starts_at' => now()->subDays(2), 'ends_at' => now()->subDays(2)->addHour()]);
     plansConfigured();
     // The small plan gives less than the community has
-    config()->set(['plans.plans.0.limits.spaces' => 1, 'plans.plans.0.limits.members' => 1]);
+    config()->set(['plans.plans.0.limits.spaces' => 1, 'plans.plans.0.limits.members' => 1, 'plans.plans.0.limits.team' => 1]);
 });
 
 /**
- * Each act: `asks` the plan, `asks the first plan` (a new community has no row to lock, and starts on the first plan of the file), `later`
- * (its gate comes with another slice of #1910, which then says `asks` here), or why it never asks
+ * Each act: `asks` the plan, `asks the first plan` (a new community has no row to lock, and starts on the first plan of the file), `goes on`
+ * (it asks, and does less on a small plan: a person joins as a member, and a file refuses its rows with a role), or why it never asks
  *
  * @return array<string, array{string, Closure(): mixed}>
  */
@@ -114,6 +115,8 @@ function gatedActs(): array
 
         return $program();
     };
+    // The number of the members answers first
+    $roomForMembers = static fn () => config('plans') === null || config()->set('plans.plans.0.limits.members', 100);
     $meeting = ['title' => 'Office hour', 'starts_at' => now()->addDays(3)->toIso8601String(), 'ends_at' => now()->addDays(3)->addHour()->toIso8601String(), 'time_zone' => 'UTC', 'state' => 'published'];
 
     $newTime = ['starts_at' => now()->addDays(3)->toIso8601String(), 'ends_at' => now()->addDays(3)->addHour()->toIso8601String(), 'time_zone' => 'UTC'];
@@ -147,9 +150,18 @@ function gatedActs(): array
         'a person who joins' => ['asks', fn () => app(JoinsCommunities::class)->join($c['outsider']->fresh(), $community())],
         'a person who accepts an invitation' => ['asks', fn () => app(AcceptsCommunityInvitations::class)->accept($c['outsider']->fresh(), test()->invitation->fresh())],
         'a person who joins through a link' => ['asks', fn () => app(JoinsCommunitiesThroughInviteLinks::class)->join($c['outsider']->fresh(), test()->link->token)],
-        'a member who becomes a moderator' => ['later', fn () => app(UpdatesCommunityMemberRoles::class)->update($owner(), $community(), $c['member']->cuid, ['role' => 'moderator'])],
-        'an invitation with a role' => ['later', fn () => app(InvitesCommunityMembers::class)->invite($owner(), $community(), ['email' => 'new@example.com', 'role' => 'moderator'])],
-        'a file of invitations that is sent' => ['later', fn () => app(ConfirmsInvitationImports::class)->confirm($owner(), test()->import->fresh())],
+        'a member who becomes a moderator' => ['asks', fn () => app(UpdatesCommunityMemberRoles::class)->update($owner(), $community(), $c['member']->cuid, ['role' => 'moderator'])],
+        'a moderator who becomes an admin' => ['never: one person of the team before and after', fn () => app(UpdatesCommunityMemberRoles::class)->update($owner(), $community(), $c['moderator']->cuid, ['role' => 'admin'])],
+        'a moderator who becomes a member' => ['never: the way out', fn () => app(UpdatesCommunityMemberRoles::class)->update($owner(), $community(), $c['moderator']->cuid, ['role' => 'member'])],
+        'an invitation with a role' => ['asks', fn () => app(InvitesCommunityMembers::class)->invite($owner(), $community(), ['email' => 'new@example.com', 'role' => 'moderator'])],
+        'an invitation for a member' => ['never: the join asks', fn () => app(InvitesCommunityMembers::class)->invite($owner(), $community(), ['email' => 'new@example.com', 'role' => 'member'])],
+        'a person who accepts an invitation with a role' => ['goes on', function () use ($c, $roomForMembers): mixed {
+            $roomForMembers();
+            test()->invitation->update(['role' => 'moderator']);
+
+            return app(AcceptsCommunityInvitations::class)->accept($c['outsider']->fresh(), test()->invitation->fresh());
+        }],
+        'a file of invitations that is sent' => ['goes on', fn () => app(ConfirmsInvitationImports::class)->confirm($owner(), test()->import->fresh())],
         'an event in a live room' => ['asks', fn () => app(CreatesEvents::class)->create($owner(), test()->space, [...$meeting, 'has_room' => true])],
         'an event that gets a room' => ['asks', fn () => app(UpdatesEvents::class)->update($owner(), test()->withoutRoom->fresh(), ['has_room' => true])],
         'a draft event that is published' => ['asks', fn () => app(SetsEventStates::class)->setState($owner(), test()->draftWithRoom->fresh(), ['state' => 'published'])],
@@ -207,7 +219,7 @@ test('each act that a plan gives takes the gate before its first row, and a smal
     $steps = gateAndWrites($act);
     // The act does what its name says, or this test sees nothing
     expect(array_diff($steps, ['gate', 'end']))->not->toBe([]);
-    if ($what === 'asks') {
+    if ($what === 'asks' || $what === 'goes on') {
         $first = array_search('gate', $steps, true);
         // What an act does before its own gate is another act: the way back to draft in the test
         $before = $first === false ? $steps : array_slice($steps, 0, $first);
@@ -238,9 +250,9 @@ test('without plans, no act waits for the end of a plan', function (array $setti
     foreach (gatedActs() as $name => [, $act]) {
         $strengths = [];
         gateAndWrites($act, $strengths);
-        // These change the row of the community, so they always held it. A new space counts the spaces of the community, and a person who
-        // joins must not pass a change of who can join
-        expect(in_array('no key update', $strengths, true))->toBe(in_array($name, ['a transfer', 'a space', 'a person who joins', 'a community that becomes private', 'a community that becomes by invitation',
+        // These change the row of the community, so they always held it. A new space counts the spaces of the community, a person who joins
+        // must not pass a change of who can join, and a change of a role has the rights of now. A file held this lock before the plans
+        expect(in_array('no key update', $strengths, true))->toBe(in_array($name, ['a transfer', 'a space', 'a person who joins', 'a member who becomes a moderator', 'a moderator who becomes an admin', 'a moderator who becomes a member', 'a file of invitations that is sent', 'a community that becomes private', 'a community that becomes by invitation',
             'a private community that stays private', 'a community that stays by invitation', 'a private community that becomes public', 'a community that opens'], true), $name);
     }
 })->with(['no file' => [['plans' => null]], 'a file, and the plans switched off' => [['features.off' => ['plans']]]]);

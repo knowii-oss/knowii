@@ -34,6 +34,11 @@ class CommunityInvitationController extends Controller
     public const string MEMBER_LIST_SECTION_ID = 'member-list';
 
     /**
+     * The words of a join with an invitation whose role had no place in the team (#1910). They name no plan
+     */
+    public const string WITHOUT_ROLE = 'You joined as a member, because the team has no free place at the moment. Ask the owner or an admin.';
+
+    /**
      * @throws AuthenticationException
      */
     public function accept(Request $request, CommunityInvitation $invitation): RedirectResponse
@@ -57,33 +62,33 @@ class CommunityInvitationController extends Controller
             : route(Landing::HOME_ROUTE, ['communitySlug' => $community->slug], false);
 
         return redirect()->to($target)
-            ->with('flash', self::joinFlash($community->name, $wasShown && ! $user->showsInMemberList(), AccessReasonFor::earlierInWords($accepted->hadAccess, $user)));
+            ->with('flash', self::joinFlash($community->name, $wasShown && ! $user->showsInMemberList(), AccessReasonFor::earlierInWords($accepted->hadAccess, $user), $accepted->withoutRole));
     }
 
     /**
      * The one message of a join by the mail link or an invite link (#1795): "Welcome to <community>", or, when the join hid
      * a person who was shown (#1396, ADR 0079 decision 16), the welcome with the words of the hide and a link to the
      * switch. That message stays until the person closes it, so that they read it at their own speed. The same for an access
-     * group that gave nothing because the person had it for a time before (`$earlier`, #1452).
+     * group that gave nothing because the person had it for a time before (`$earlier`, #1452), and for a role that the person did not get
+     * (`$withoutRole`, #1910).
      *
      * @return array{banner: string, bannerStyle: string, bannerSticky?: bool, bannerAction?: array{label: string, href: string}}
      */
-    public static function joinFlash(string $communityName, bool $hidden, string $earlier = ''): array
+    public static function joinFlash(string $communityName, bool $hidden, string $earlier = '', bool $withoutRole = false): array
     {
-        if (! $hidden) {
-            return $earlier === ''
-                ? ['banner' => 'Welcome to '.$communityName, 'bannerStyle' => 'success']
-                : ['banner' => 'Welcome to '.$communityName.'. '.$earlier, 'bannerStyle' => 'success', 'bannerSticky' => true];
+        $more = array_filter([$withoutRole ? self::WITHOUT_ROLE : '', $earlier, $hidden ? self::HIDDEN_FROM_MEMBER_LIST : ''], static fn (string $words): bool => $words !== '');
+        if ($more === []) {
+            return ['banner' => 'Welcome to '.$communityName, 'bannerStyle' => 'success'];
         }
 
         return [
-            'banner' => 'Welcome to '.$communityName.'. '.($earlier === '' ? '' : $earlier.' ').self::HIDDEN_FROM_MEMBER_LIST,
+            'banner' => 'Welcome to '.$communityName.'. '.implode(' ', $more),
             'bannerStyle' => 'success',
             'bannerSticky' => true,
-            'bannerAction' => [
+            ...($hidden ? ['bannerAction' => [
                 'label' => self::MEMBER_LIST_SETTING_LINK,
                 'href' => route('profile.show', absolute: false).'#'.self::MEMBER_LIST_SECTION_ID,
-            ],
+            ]] : []),
         ];
     }
 }

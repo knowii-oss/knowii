@@ -66,8 +66,8 @@ class ResendInvitationImport implements ResendsInvitationImports
             if ($locked->state === KnowiiInvitationImportState::Preview || $locked->confirmed_at === null) {
                 throw new BusinessException('This import is not sent yet');
             }
-            // `for no key update` (JoinCommunity locks it `for update`: the two wait for each other); an insert that
-            // refers to the community does not wait
+            // `for no key update`, as a join: they come one after the other. An insert that refers to the community does not wait. It asks
+            // the plan nothing (#1910): each row has its invitation already, and the acceptance asks
             Community::query()->whereKey($community->id)->lock('for no key update')->firstOrFail(['id']);
             InvitationMailCaps::lock($user, $community);
             if ($notJoined) {

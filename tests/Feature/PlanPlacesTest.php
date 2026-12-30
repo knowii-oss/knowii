@@ -13,7 +13,8 @@ use Symfony\Component\Process\Process;
 
 /*
  * The last place of a plan, and several people who want it at the same moment (#1910): real processes, each with its own connection
- * (tests/Fixtures/plans/last-place.php). One person gets the place, and each other one reads why not. Acorn has 5 places for members here.
+ * (tests/Fixtures/plans/last-place.php). One person gets the place, and each other one reads why not. Acorn has 5 places for members and 2
+ * in the team here.
  */
 
 /**
@@ -147,3 +148,99 @@ test('one person who comes in by two ways at the same moment is a member one tim
         expect(DB::table('community_members')->selectRaw('count(*) as members')->groupBy('community_id')->pluck('members')->all())->toBe([4, 4, 4, 4]);
     });
 })->with(['with plans' => true, 'without plans' => false]);
+
+/**
+ * A community with one free place in the team: an owner, an admin and three members. Two people can give a role: the owner and the admin
+ *
+ * @return array{Community, User, User, list<User>}
+ */
+function placesTeam(): array
+{
+    [$community, $owner, $members] = placesCommunity();
+    $community->users()->updateExistingPivot($members[0]->id, ['role' => KnowiiCommunityMemberRole::Admin]);
+    $more = User::factory()->withUserProfile()->create();
+    $community->users()->attach($more, ['role' => KnowiiCommunityMemberRole::Member]);
+    // The place for a member is another question
+    DB::table('communities')->where('id', $community->id)->update(['plan_key' => 'acorn']);
+
+    return [$community, $owner, $members[0], [$members[1], $members[2], $more]];
+}
+
+/**
+ * The members of the community with a role of the team, without the owner
+ */
+function teamPlaces(Community $community): int
+{
+    return DB::table('community_members')->where('community_id', $community->id)->whereIn('role', ['admin', 'moderator'])->count();
+}
+
+test('two people give the last place in the team at the same moment: one member gets it, and the other one keeps the role', function () {
+    withoutTestTransaction(function (): void {
+        plansConfigured();
+        $communities = array_map(static fn (): array => placesTeam(), range(1, 5));
+        $rows = static fn (array $of): array => array_map(static fn (User $member): int => $of[0]->getMemberById($member->id)->id, $of[3]);
+        $answers = atTheLastPlace(array_map(static fn (array $of): array => [
+            ['act' => 'role', 'person' => $of[1]->id, 'about' => $rows($of)[0]],
+            ['act' => 'role', 'person' => $of[2]->id, 'about' => $rows($of)[1]],
+            ['act' => 'role', 'person' => $of[1]->id, 'about' => $rows($of)[2]],
+        ], $communities));
+
+        foreach ($answers as $round => $words) {
+            expect(array_count_values($words)['done'] ?? 0)->toBe(1, implode(' | ', $words))
+                ->and(array_filter($words, static fn (string $answer): bool => $answer !== 'done' && ! str_starts_with($answer, 'All 2 places for admins and moderators are in use.')))->toBe([])
+                ->and(teamPlaces($communities[$round][0]))->toBe(2);
+        }
+    });
+});
+
+test('a role, an invitation with a role that is accepted, and a file with a role that is sent want the last place in the team: the team is never larger than the plan', function () {
+    withoutTestTransaction(function (): void {
+        plansConfigured();
+        $rounds = [];
+        $communities = [];
+        foreach (range(1, 6) as $ignored) {
+            $communities[] = [$community, $owner, , $members] = placesTeam();
+            // One place for a member too: the two people with an invitation are in place of two of the members
+            foreach ([$members[1], $members[2]] as $gone) {
+                $community->users()->detach($gone);
+            }
+            $invited = static fn (User $person): int => $community->communityInvitations()->create(['email' => $person->email, 'role' => KnowiiCommunityMemberRole::Moderator])->id;
+            $import = InvitationImport::factory()->create(['community_id' => $community->id, 'user_id' => $owner->id]);
+            foreach ([2, 3] as $row) {
+                InvitationImportRow::factory()->create(['invitation_import_id' => $import->id, 'row_number' => $row, 'email' => "row{$row}-{$community->id}@example.com", 'role' => 'moderator']);
+            }
+            $rounds[] = [
+                ['act' => 'role', 'person' => $owner->id, 'about' => $community->getMemberById($members[0]->id)->id],
+                ['act' => 'accept', 'person' => $members[1]->id, 'about' => $invited($members[1])],
+                ['act' => 'accept', 'person' => $members[2]->id, 'about' => $invited($members[2])],
+                ['act' => 'send', 'person' => $owner->id, 'about' => $import->id],
+            ];
+        }
+
+        foreach (atTheLastPlace($rounds) as $round => $words) {
+            [$community] = $communities[$round];
+            // Everybody comes in, and one of the three gets the role. A file never sends more roles than there were places
+            expect(array_slice($words, 1))->toBe(['done', 'done', 'done'], implode(' | ', $words))
+                ->and($words[0] === 'done' || str_starts_with($words[0], 'All 2 places for admins and moderators are in use.'))->toBeTrue($words[0])
+                ->and(teamPlaces($community))->toBe(2)->and($community->users()->count() + 1)->toBe(5)
+                ->and($community->communityInvitations()->count())->toBeLessThanOrEqual(1);
+        }
+    });
+});
+
+test('an invitation with a role and a role at the same moment: the invitation takes no place, and a full team refuses it', function () {
+    withoutTestTransaction(function (): void {
+        plansConfigured();
+        $communities = array_map(static fn (): array => placesTeam(), range(1, 5));
+        $answers = atTheLastPlace(array_map(static fn (array $of): array => [
+            ['act' => 'role', 'person' => $of[1]->id, 'about' => $of[0]->getMemberById($of[3][0]->id)->id],
+            ['act' => 'invite', 'person' => $of[2]->id, 'about' => $of[0]->id],
+        ], $communities));
+
+        foreach ($answers as $round => [$role, $invitation]) {
+            expect($role)->toBe('done')->and(teamPlaces($communities[$round][0]))->toBe(2)
+                ->and($communities[$round][0]->communityInvitations()->count())->toBe($invitation === 'done' ? 1 : 0)
+                ->and($invitation === 'done' || str_starts_with($invitation, 'All 2 places for admins and moderators are in use.'))->toBeTrue($invitation);
+        }
+    });
+});

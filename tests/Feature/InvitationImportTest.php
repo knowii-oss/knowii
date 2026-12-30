@@ -1300,7 +1300,7 @@ test('a row can say that the team has no free place, and the way back keeps the 
     $row = $import->rows()->where('row_number', 2)->sole();
     $row->forceFill(['outcome' => 'refused', 'reason' => KnowiiInvitationImportRefusal::TeamFull])->save();
 
-    expect($row->refresh()->reason?->text(null))->toBe('The team has no free place. Take the role out of this row to invite the person as a member.');
+    expect($row->refresh()->reason?->text(null))->toBe('The team has no free place. Use the role member to invite this person.');
 
     $migration = require database_path('migrations/2027_01_09_100000_add_the_reason_of_a_full_team.php');
     $migration->down();

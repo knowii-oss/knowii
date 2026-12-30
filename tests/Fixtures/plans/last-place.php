@@ -13,11 +13,16 @@
  */
 
 use App\Contracts\CommunityMembers\AcceptsCommunityInvitations;
+use App\Contracts\CommunityMembers\InvitesCommunityMembers;
 use App\Contracts\CommunityMembers\JoinsCommunities;
+use App\Contracts\CommunityMembers\UpdatesCommunityMemberRoles;
+use App\Contracts\InvitationImports\ConfirmsInvitationImports;
 use App\Contracts\InviteLinks\JoinsCommunitiesThroughInviteLinks;
 use App\Exceptions\BusinessException;
 use App\Models\Community;
 use App\Models\CommunityInvitation;
+use App\Models\CommunityMember;
+use App\Models\InvitationImport;
 use App\Models\InviteLink;
 use App\Models\User;
 use App\Support\Plans\PlansFile;
@@ -34,10 +39,10 @@ config()->set('database.connections.pgsql.database', $database);
 config()->set(['queue.default' => 'null', 'broadcasting.default' => 'null', 'mail.default' => 'array', 'cache.default' => 'array']);
 if ($plans === 'with') {
     config()->set('plans', [...PlansFile::settings(base_path('tests/Fixtures/plans/plans.json'), '', null), 'exempt' => []]);
-    config()->set(['plans.plans.0.limits.members' => 5]);
+    config()->set(['plans.plans.0.limits.members' => 5, 'plans.plans.0.limits.team' => 2]);
 }
 
-/** @var list<array{act: string, person: int, about: int}> $all */
+/** @var list<array{act: string, person: int, about: int}> $all  `person` acts. For a role, `about` is the row of the member */
 $all = json_decode($rounds, true, flags: JSON_THROW_ON_ERROR);
 foreach ($all as $round => ['act' => $act, 'person' => $person, 'about' => $about]) {
     // The page that the person has open is from before the moment
@@ -45,6 +50,9 @@ foreach ($all as $round => ['act' => $act, 'person' => $person, 'about' => $abou
     $run = match ($act) {
         'join' => static fn () => app(JoinsCommunities::class)->join($person, Community::query()->findOrFail($about)),
         'accept' => static fn () => app(AcceptsCommunityInvitations::class)->accept($person, CommunityInvitation::query()->with('community')->findOrFail($about)),
+        'role' => static fn () => app(UpdatesCommunityMemberRoles::class)->update($person, ($member = CommunityMember::query()->findOrFail($about))->community, $member->user->cuid, ['role' => 'moderator']),
+        'invite' => static fn () => app(InvitesCommunityMembers::class)->invite($person, Community::query()->findOrFail($about), ['email' => "new{$round}@example.com", 'role' => 'moderator']),
+        'send' => static fn () => app(ConfirmsInvitationImports::class)->confirm($person, InvitationImport::query()->findOrFail($about)),
         'link' => static fn () => app(JoinsCommunitiesThroughInviteLinks::class)->join($person, InviteLink::query()->findOrFail($about)->token),
     };
     DB::select('select pg_advisory_lock_shared(1910, ?)', [$round]);

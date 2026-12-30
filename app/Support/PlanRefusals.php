@@ -186,6 +186,26 @@ final class PlanRefusals
     }
 
     /**
+     * One more admin or moderator, when the number of the plan is reached. Everybody who has a role keeps it
+     */
+    public static function team(Community $community, User $reader, int $used, int $most): PlanRefusalException
+    {
+        if (! self::readsThePlan($community, $reader)) {
+            return new PlanRefusalException('This community cannot have more admins and moderators at the moment. Ask the owner or an admin.', PlanRefusalException::LIMIT_REACHED, field: 'role');
+        }
+        $plan = self::planWithMore(KnowiiLimit::Team, $used);
+        $message = match (true) {
+            $most === 0 => ($plan === null ? 'No plan of this site has a place for one more admin or moderator. '.self::whoWrites($community, $reader) : 'New admins and moderators are in the plan '.sprintf(self::ISOLATED, $plan->name).'.')
+                .($used === 0 ? '' : ' Everybody who has a role keeps it.'),
+            $used > $most => "You have {$used} admins and moderators. The most is {$most} now. Everybody keeps the role. For more, ".self::whatHelps($community, $reader, $plan),
+            $most === 1 => 'The one place for admins and moderators is in use. That person keeps the role. For more, '.self::whatHelps($community, $reader, $plan),
+            default => "All {$most} places for admins and moderators are in use. Everybody keeps the role. For more, ".self::whatHelps($community, $reader, $plan),
+        };
+
+        return new PlanRefusalException($message, PlanRefusalException::LIMIT_REACHED, ['limit' => KnowiiLimit::Team->value, 'used' => $used, 'most' => $most, ...self::planOf($community, $plan)], 'role');
+    }
+
+    /**
      * The words of a refusal on a page, before a press, with the way to the plans when one helps
      *
      * @return array{message: string, plan_url?: string}

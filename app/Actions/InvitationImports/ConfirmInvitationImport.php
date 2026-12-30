@@ -22,6 +22,7 @@ use App\Support\InvitationImports\InvitationImportChecks;
 use App\Support\InvitationImports\InvitationImportMailChecks;
 use App\Support\InvitationImports\InvitationImports;
 use App\Support\InvitationMailCaps;
+use App\Support\PlanGate;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -38,13 +39,14 @@ class ConfirmInvitationImport implements ConfirmsInvitationImports
 
     /**
      * Send a preview (#1390, ADR 0061): only the person who uploaded it, who saw it. In one transaction, with the import
-     * row then the community row locked, `for no key update` (JoinCommunity locks it `for update`: the two wait for
-     * each other), then the locks of the daily caps (InvitationMailCaps::lock(): the community, then the account; the
+     * row then the community row locked, `for no key update` (a join and a change of a role take the same lock: they come
+     * one after the other), then the locks of the daily caps (InvitationMailCaps::lock(): the community, then the account; the
      * lock of the instance comes after the checks of the rows, the hold and the month, in step 2), so two confirms never
      * both pass:
      *
      * 1. every valid row is checked again for the confirmer (InvitationImportChecks): a row that fails now is refused with
-     *    the reason that applies now;
+     *    the reason that applies now. The first rows with a role take the free places in the team of the plan, and the others are refused
+     *    (#1910);
      * 2. the checks of the mail for the rows that stay valid (InvitationImportMailChecks: the hold, the month, the daily
      *    caps of the community, of the confirmer and of the instance): each refuses the whole import, and nothing
      *    changes;
@@ -73,26 +75,35 @@ class ConfirmInvitationImport implements ConfirmsInvitationImports
             if ($locked->state !== KnowiiInvitationImportState::Preview) {
                 throw new BusinessException('This import is sent already');
             }
-            // `for no key update` (JoinCommunity locks it `for update`: the two wait for each other); an insert that
-            // refers to the community does not wait
-            Community::query()->whereKey($community->id)->lock('for no key update')->firstOrFail(['id']);
+            // `for no key update`, as a join and a change of a role: they come one after the other. An insert that refers to the community
+            // does not wait
+            $gate = PlanGate::lockToCount($community);
             InvitationMailCaps::lock($user, $community);
 
             /** @var list<InvitationImportRow> $rows */
             $rows = $locked->rows()->where('outcome', KnowiiInvitationImportOutcome::Valid->value)->orderBy('row_number')->get()->all();
             $inputs = array_map(static fn (InvitationImportRow $row) => InvitationImportCheckInput::fromRow($row), $rows);
-            $checked = InvitationImportChecks::check($user, $community, $inputs, KnowiiCommunityMemberRole::Member);
+            $checked = InvitationImportChecks::check($user, $community, $inputs, KnowiiCommunityMemberRole::Member, freeTeam: $gate->freeTeam());
 
             $valid = [];
             $refusedNow = 0;
+            $withoutPlace = [];
             foreach ($rows as $index => $row) {
                 $check = $checked[$index];
-                if ($check->reason !== null) {
+                if ($check->reason === KnowiiInvitationImportRefusal::TeamFull) {
+                    $withoutPlace[] = $row->id;
+                    $refusedNow++;
+                } elseif ($check->reason !== null) {
                     self::refuse($row, $check->reason, $check->detail);
                     $refusedNow++;
                 } else {
                     $valid[] = [$row, $check];
                 }
+            }
+
+            // A file can have a role in each of its rows, so these go in one statement
+            if ($withoutPlace !== []) {
+                InvitationImportRow::query()->whereIn('id', $withoutPlace)->update(['outcome' => KnowiiInvitationImportOutcome::Refused->value, 'reason' => KnowiiInvitationImportRefusal::TeamFull->value, 'detail' => null]);
             }
 
             InvitationImportMailChecks::assertCanSend($user, $community, count($valid));

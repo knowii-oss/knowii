@@ -4,7 +4,10 @@ use App\Contracts\Communities\TransfersCommunityOwnership;
 use App\Contracts\Communities\UpdatesCommunities;
 use App\Contracts\Communities\UpdatesCommunityJoinPolicy;
 use App\Contracts\CommunityMembers\AcceptsCommunityInvitations;
+use App\Contracts\CommunityMembers\InvitesCommunityMembers;
 use App\Contracts\CommunityMembers\JoinsCommunities;
+use App\Contracts\CommunityMembers\LeavesCommunities;
+use App\Contracts\CommunityMembers\UpdatesCommunityMemberRoles;
 use App\Contracts\Events\CreatesEvents;
 use App\Contracts\Events\SetsEventStates;
 use App\Contracts\Events\UpdatesEvents;
@@ -34,6 +37,7 @@ use App\Models\SpaceGroup;
 use App\Models\User;
 use App\Support\CommunityPlan;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 
 /*
@@ -222,6 +226,71 @@ test('a person who joins at the moment when the community becomes "by invitation
         expect(changesAtTheSameMoment(fn (): string => planRaceJoin($person, $community), $close, PLAN_LOCK))->toBe('done')
             ->and($community->fresh()->join_policy)->toBe(KnowiiCommunityJoinPolicy::Invitation)
             ->and($community->users()->whereKey($person->id)->exists())->toBeTrue();
+    });
+});
+
+/**
+ * A community with an owner, an admin and a member. Acorn has one place in the team here, which the admin has
+ *
+ * @param  Closure(Community, User, User, User, Closure(User, string): (Closure(): string)): void  $test  The last one: a role for the member, given by this person
+ */
+function planTeamRace(bool $hasPlans, Closure $test): void
+{
+    planRace('birch', function (Community $community, User $owner, User $admin) use ($hasPlans, $test): void {
+        config()->set('plans.plans.0.limits.team', 1);
+        $hasPlans || config()->set('plans', null);
+        $member = User::factory()->withUserProfile()->create();
+        $community->users()->attach($member, ['role' => KnowiiCommunityMemberRole::Member]);
+        $test($community, $owner, $admin, $member, static fn (User $by, string $role): Closure => static function () use ($by, $role, $community, $member): string {
+            try {
+                app(UpdatesCommunityMemberRoles::class)->update(User::query()->findOrFail($by->id), Community::query()->findOrFail($community->id), $member->cuid, ['role' => $role]);
+            } catch (PlanRefusalException|AuthorizationException|ModelNotFoundException $e) {
+                return $e instanceof ModelNotFoundException ? 'no member any more' : $e->getMessage();
+            }
+
+            return 'done';
+        });
+    });
+}
+
+test('a role, and an invitation with one, that wait for the end of a plan read the plan of after it', function (string $what) {
+    planTeamRace(true, function (Community $community, User $owner, User $admin, User $member, Closure $role) use ($what): void {
+        $act = $what === 'a role' ? $role($owner, 'moderator') : static fn (): string => planRaceAnswer(static fn () => app(InvitesCommunityMembers::class)->invite(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id), ['email' => 'new@example.com', 'role' => 'moderator']));
+        $answer = changesAtTheSameMoment(fn () => DB::table('communities')->where('id', $community->id)->update(['plan_key' => 'acorn']), $act, PLAN_LOCK);
+
+        expect($answer)->toStartWith('The one place for admins and moderators is in use.')->and($community->getMemberById($member->id)?->role)->toBe(KnowiiCommunityMemberRole::Member)
+            ->and(CommunityInvitation::query()->count())->toBe(0);
+    });
+})->with(['a role', 'an invitation']);
+
+test('a role that waits for a transfer needs the right of now, with and without plans', function (bool $hasPlans) {
+    planTeamRace($hasPlans, function (Community $community, User $owner, User $admin, User $member, Closure $role): void {
+        $answer = changesAtTheSameMoment(
+            fn () => app(TransfersCommunityOwnership::class)->transfer(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id), ['member' => $admin->cuid, 'password' => 'password']),
+            // Only the owner makes an admin
+            $role($owner, 'admin'),
+            PLAN_LOCK,
+        );
+        expect($answer)->toBe('You cannot give this role')->and($community->getMemberById($member->id)?->role)->toBe(KnowiiCommunityMemberRole::Member);
+    });
+})->with(['with plans' => true, 'without plans' => false]);
+
+test('an admin who loses the role at the same moment gives none any more, with and without plans', function (bool $hasPlans) {
+    planTeamRace($hasPlans, function (Community $community, User $owner, User $admin, User $member, Closure $role): void {
+        $answer = changesAtTheSameMoment(
+            fn () => app(UpdatesCommunityMemberRoles::class)->update(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id), $admin->cuid, ['role' => 'member']),
+            $role($admin, 'moderator'),
+            PLAN_LOCK,
+        );
+        expect($answer)->toBe('This action is unauthorized.')->and($community->getMemberById($member->id)?->role)->toBe(KnowiiCommunityMemberRole::Member);
+    });
+})->with(['with plans' => true, 'without plans' => false]);
+
+test('a member who leaves at the same moment gets no role, and the answer says so', function () {
+    planTeamRace(false, function (Community $community, User $owner, User $admin, User $member, Closure $role): void {
+        $leave = fn () => app(LeavesCommunities::class)->leave(User::query()->findOrFail($member->id), Community::query()->findOrFail($community->id));
+
+        expect(changesAtTheSameMoment($leave, $role($owner, 'moderator'), '/^select .* from "community_members" .* for update$/'))->toBe('no member any more')->and($community->users()->count())->toBe(1);
     });
 });
 
