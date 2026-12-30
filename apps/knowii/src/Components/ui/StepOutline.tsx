@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import { FaArrowUpRightFromSquare, FaChevronDown, FaCircleCheck, FaLock } from 'react-icons/fa6';
 import { cn } from './cn';
+import { currentItemClasses } from './current-item';
 import type { StepListItem } from './StepList';
 import { useToolkit } from './ToolkitContext';
 
@@ -99,8 +100,7 @@ function OutlineRow({ item, number, isCurrent }: { item: StepOutlineItem; number
     <div
       className={cn(
         'relative flex min-h-11 items-start gap-3 py-3 pr-4 pl-3 text-sm leading-5',
-        isCurrent &&
-          "bg-overlay/10 before:absolute before:inset-y-0 before:left-0 before:border-l-4 before:border-secondary-text before:content-['']",
+        isCurrent && ['bg-overlay/10', currentItemClasses],
         href !== undefined && !isCurrent && 'transition-colors hover:bg-overlay/5',
       )}
     >

@@ -225,7 +225,7 @@ export function CatchUpCard({
                     {href ? (
                       <Link
                         href={href}
-                        className="block rounded px-2 py-2 hover:bg-overlay/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                        className="block rounded px-2 py-2 hover:bg-overlay/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                       >
                         {body}
                       </Link>

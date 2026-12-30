@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { useId, useState } from 'react';
 import type { Community, Program, ProgramStage } from '@knowii/common';
 import { FaChevronDown, FaCircleCheck } from 'react-icons/fa6';
-import { cn, StepList } from '@/Components/ui';
+import { cn, currentItemClasses, StepList } from '@/Components/ui';
 import { KnowAlready } from './KnowAlready';
 import {
   closedRuns,
@@ -137,8 +137,18 @@ function StageRow({ stage, number, open, isCurrent, follow, isEnded, onToggle, c
   }
   const resultLabel = !isDone ? PROGRAM_WORDS.willHave : stage.has_result ? PROGRAM_WORDS.outcomeReached : PROGRAM_WORDS.theResult;
   return (
-    <li className={cn('@container overflow-hidden rounded-xl border bg-surface', isCurrent ? 'border-border-strong' : 'border-border')}>
-      <div className={cn('relative flex items-start gap-4 px-4 py-4', !open && 'transition-colors hover:bg-overlay/5')}>
+    <li
+      aria-current={isCurrent ? 'step' : undefined}
+      className={cn('@container overflow-hidden rounded-xl border bg-surface', isCurrent ? 'border-border-strong' : 'border-border')}
+    >
+      {/* The bar is beside the title of the stage: below it, the next step has its own */}
+      <div
+        className={cn(
+          'relative flex items-start gap-4 px-4 py-4',
+          isCurrent && currentItemClasses,
+          !open && 'transition-colors hover:bg-overlay/5',
+        )}
+      >
         <span
           aria-hidden="true"
           className={cn('flex size-7 shrink-0 items-center justify-center rounded-lg text-sm font-extrabold', !isDone && 'bg-overlay/10')}

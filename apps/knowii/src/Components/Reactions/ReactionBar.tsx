@@ -204,7 +204,9 @@ export function ReactionBar({ ref, target, initialReactions, canReact, onChanged
               // On a phone, the target is as high as the other ones of the row
               'max-md:before:absolute max-md:before:inset-x-0 max-md:before:-inset-y-[9px] max-md:before:content-[""]',
               'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-default',
-              reaction.reacted ? 'border-secondary-text bg-secondary/15 font-bold' : 'border-border hover:bg-overlay/10',
+              reaction.reacted
+                ? 'border-secondary-text bg-secondary/15 font-bold forced-colors:border-2 forced-colors:border-[color:Highlight]'
+                : 'border-border hover:bg-overlay/10',
             )}
           >
             <span aria-hidden="true">{reaction.emoji}</span>

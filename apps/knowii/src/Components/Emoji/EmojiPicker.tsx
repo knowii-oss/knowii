@@ -366,8 +366,9 @@ export function EmojiPicker({
                     onClick={() => onPick(option.emoji)}
                     className={cn(
                       'flex aspect-square cursor-pointer items-center justify-center rounded-md text-2xl',
-                      isActive && 'bg-overlay/15 outline-2 outline-primary',
-                      reacted.has(option.emoji) && 'bg-secondary/15',
+                      isActive && 'bg-overlay/15 outline-2 -outline-offset-2 outline-primary',
+                      // As your own reaction under the text (`ReactionBar`)
+                      reacted.has(option.emoji) && 'border border-secondary-text bg-secondary/15',
                     )}
                   >
                     <span aria-hidden="true">{option.emoji}</span>
@@ -422,7 +423,7 @@ export function EmojiPicker({
               onClick={() => chooseTone(skinIndex)}
               className={cn(
                 'flex size-7 cursor-pointer items-center justify-center rounded-md text-base hover:bg-overlay/10 focus-visible:outline-2 focus-visible:outline-primary',
-                tone === skinIndex && 'bg-overlay/15',
+                tone === skinIndex && 'border border-primary bg-overlay/15',
               )}
             >
               <span aria-hidden="true">{skin.emoji}</span>

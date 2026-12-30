@@ -3,7 +3,7 @@ import { Link } from '@inertiajs/react';
 import type { CourseProgress, Page } from '@knowii/common';
 import { FaCircleCheck, FaListCheck, FaRegCircle, FaVideo } from 'react-icons/fa6';
 import type { useFocusAfterRemoval } from '@/Components/ui';
-import { Badge, cn, focusTargetClasses } from '@/Components/ui';
+import { Badge, cn, currentItemClasses, focusTargetClasses } from '@/Components/ui';
 import { FREE_PREVIEW_WORDS } from './free-preview-words';
 
 export interface PageRowsProps {
@@ -71,8 +71,8 @@ export function PageRows({ pages, href, progress = null, currentCuid, rowProps, 
             {...rowProps?.(page.cuid)}
             className={cn(
               'flex items-center',
-              isOutline ? 'gap-2 border-l-4 px-2 py-1 text-sm' : 'gap-3 px-4 py-2',
-              isOutline && (isCurrent ? 'border-l-secondary-text bg-overlay/10' : 'border-l-transparent'),
+              isOutline ? 'relative gap-2 py-1 pr-2 pl-3 text-sm' : 'gap-3 px-4 py-2',
+              isCurrent && ['bg-overlay/10', currentItemClasses],
               focusClasses,
             )}
           >

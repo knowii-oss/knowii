@@ -19,6 +19,7 @@ export * from './CountBadge';
 export * from './CoverImage';
 export * from './current-url';
 export * from './Dialog';
+export * from './current-item';
 export * from './Divider';
 export * from './Dot';
 export * from './Drawer';

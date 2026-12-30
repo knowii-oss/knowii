@@ -3,6 +3,7 @@ import { useId } from 'react';
 import { FaArrowUpRightFromSquare, FaCheck, FaChevronDown, FaChevronRight, FaCircleCheck, FaLock } from 'react-icons/fa6';
 import { Badge } from './Badge';
 import { cn } from './cn';
+import { currentItemClasses } from './current-item';
 import { useToolkit } from './ToolkitContext';
 
 export interface StepListItem {
@@ -209,8 +210,7 @@ function StepRow({
         'relative flex scroll-mt-24 items-start gap-3 px-4 py-3',
         // The circle keeps its place: only the target of the link moves away from it
         hasMarks && 'gap-4',
-        isNext &&
-          "bg-overlay/5 before:absolute before:inset-y-0 before:left-0 before:border-l-4 before:border-secondary-text before:content-['']",
+        isNext && ['bg-overlay/5', currentItemClasses],
         !isClosed && 'transition-colors hover:bg-overlay/5',
       )}
     >

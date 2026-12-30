@@ -4,12 +4,13 @@ import { cn } from '@/Components/ui';
 import { countInWords, KIND_NAMES } from './storage-words';
 
 // Colors of the tags (ADR 0060), as far from each other as four of them can be, also for a person who sees red and green as one
-// color. The list below the bar has the same order
+// color. The list below the bar has the same order.
+// They stay in a contrast theme of the system: the color is what joins a part of the bar and its line
 const KIND_CLASSES: Record<StorageKind, string> = {
-  replays: 'bg-tag-purple',
-  images: 'bg-tag-orange',
-  course_files: 'bg-tag-gray',
-  article_images: 'bg-tag-green',
+  replays: 'forced-color-adjust-none bg-tag-purple',
+  images: 'forced-color-adjust-none bg-tag-orange',
+  course_files: 'forced-color-adjust-none bg-tag-gray',
+  article_images: 'forced-color-adjust-none bg-tag-green',
 };
 
 export interface StorageMeterProps {
@@ -45,7 +46,7 @@ export function StorageMeter({ storage, showsKinds = false }: StorageMeterProps)
               .map((one) => (
                 <span
                   key={one.kind}
-                  className={cn('min-w-0.5 forced-colors:bg-[Highlight]', KIND_CLASSES[one.kind])}
+                  className={cn('min-w-0.5', KIND_CLASSES[one.kind])}
                   style={{ width: `${Math.min(100, (100 * one.bytes) / limit)}%` }}
                 />
               ))}
