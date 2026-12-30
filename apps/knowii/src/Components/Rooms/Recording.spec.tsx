@@ -184,6 +184,15 @@ describe('the question in the room (#1939)', () => {
     expect(screen.getByText(ROOM_WORDS.recordingStopped)).toBeInTheDocument();
   });
 
+  it('counts from the first second at most when the clock goes back', async () => {
+    await goIn();
+    world.api.recordingIs('starting');
+    await passes();
+    vi.setSystemTime(Date.now() - 600_000);
+    await passes(400);
+    expect(screen.getByText(ROOM_WORDS.beginsIn(5))).toBeInTheDocument();
+  });
+
   it('has a mark that says whether this person is in it, and that opens the own part', async () => {
     const mark = () => screen.getByRole('button', { name: /^Recorded/ });
     const isMark = (words: string) => {

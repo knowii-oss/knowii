@@ -513,6 +513,13 @@ final class Recordings
     private static function begin(Recording $recording): void
     {
         $age = (int) $recording->created_at?->diffInSeconds(now());
+        if ($age < 0) {
+            // The clock went back: it was created just now, and the countdown begins again
+            Recording::query()->whereKey($recording->id)->update(['created_at' => now()]);
+            AdvanceRecording::dispatch($recording->cuid)->delay(self::COUNTDOWN_SECONDS);
+
+            return;
+        }
         if ($age >= self::BEGINS_WITHIN_SECONDS) {
             self::mark($recording, KnowiiRecordingEnd::NotStarted);
 

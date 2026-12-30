@@ -70,6 +70,20 @@ test('the mark is on every screen before anything is stored, and store names a l
         ->and(recordingMark())->toBe('running');
 });
 
+test('a clock that goes back during the countdown begins it again', function () {
+    Queue::fake([AdvanceRecording::class]);
+    roomCall('POST', '/recording', 'host')->assertCreated();
+    $recording = Recording::query()->sole();
+    $this->travel(-10)->minutes();
+    Recordings::advance($recording);
+    expect(array_column($this->recorder->calls, 0))->not->toContain('store')->and($recording->refresh()->created_at?->equalTo(now()->startOfSecond()))->toBeTrue();
+    Queue::assertPushed(AdvanceRecording::class, 2);
+
+    $this->travel(Recordings::COUNTDOWN_SECONDS)->seconds();
+    Recordings::advance($recording);
+    expect($recording->refresh()->state)->toBe(KnowiiRecordingState::Running);
+});
+
 test('a list from before the start is never the one that a recording begins with', function () {
     // Somebody comes in between the row and the answer of the recorder: this look sends no list
     $this->recorder->before('start', function (): void {
