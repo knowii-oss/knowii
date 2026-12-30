@@ -336,7 +336,7 @@ export function SpaceTreeEditor({
                         {/* The members without access see it with a lock (#1421, design 6.3): said in words */}
                         {space.show_locked === true && (
                           <span className="ml-2">
-                            <Badge variant="info">Shown locked</Badge>
+                            <Badge>Shown locked</Badge>
                           </span>
                         )}
                       </span>

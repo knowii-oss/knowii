@@ -16,7 +16,7 @@ const badge = (words: string) => screen.getByText(words).closest('span.rounded-m
 describe('the labels of the answer and of the places (#1515, design 6.1 point 4)', () => {
   it.each([
     ['yes', 'You said Yes', 'border-success'],
-    ['replay', 'You said Replay only', 'border-secondary-text'],
+    ['replay', 'You said Replay only', 'border-border-strong'],
     ['no', 'You said No', 'border-border-strong'],
   ])('writes the answer "%s" in words, with its variant (rule 30)', (answer, words, border) => {
     show({ my_answer: answer });

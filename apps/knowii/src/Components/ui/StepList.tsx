@@ -195,9 +195,9 @@ function StepRow({
   const isClosed = href === undefined;
   const word =
     isNext && !newLabel ? (
-      <Badge variant="info">Next</Badge>
+      <Badge variant="accent">Next</Badge>
     ) : (isNew || newLabel) && !done ? (
-      <Badge variant="neutral">{newLabel ?? 'New'}</Badge>
+      <Badge variant="accent">{newLabel ?? 'New'}</Badge>
     ) : null;
 
   return (

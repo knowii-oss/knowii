@@ -44,6 +44,7 @@ import { addStageId, addStepsId, PathEditor } from './PathEditor';
 import { CheckBox, PublishAnyway, useProgramCheck } from './ProgramCheck';
 import { isDoorField } from './program-door';
 import { ProgramStages } from './ProgramStages';
+import { PROGRAM_STATE_BADGES } from './program-state-badges';
 import { hasStages, isOverFor } from './program-steps';
 import { stageMoveId } from './StageEditor';
 import { PROGRAM_WORDS } from './program-words';
@@ -407,9 +408,7 @@ export function ProgramEditor({ account, community, program, course, canPublishA
               {state === null ? 'New program' : 'Edit the program'}
             </h1>
             <p className="flex items-center gap-2 text-sm">
-              <Badge variant={state === 'archived' ? 'neutral' : isPublic ? 'success' : 'warning'}>
-                {PROGRAM_WORDS.states[state ?? 'draft']}
-              </Badge>
+              <Badge {...PROGRAM_STATE_BADGES[state ?? 'draft']} />
               <span className="max-sm:sr-only">
                 {state === 'archived'
                   ? PROGRAM_WORDS.archivedTeamNote

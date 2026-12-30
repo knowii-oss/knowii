@@ -1,16 +1,46 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import axe from 'axe-core';
-import { FaLock } from 'react-icons/fa6';
+import { FaBan, FaCheck, FaLock } from 'react-icons/fa6';
 import { BADGE_COLORS, Badge } from './Badge';
 
 describe('Badge', () => {
   it('colors the border with the variant, without a mark', () => {
-    render(<Badge variant="danger">Cancelled</Badge>);
+    render(
+      <Badge variant="danger" icon={<FaBan />}>
+        Cancelled
+      </Badge>,
+    );
 
     const badge = screen.getByText('Cancelled').parentElement;
     expect(badge).toHaveClass('border-danger-text', 'text-primary');
     expect(badge?.querySelector('[data-badge-mark]')).toBeNull();
+  });
+
+  it('fills the label of something new as the count of what is new, and keeps a border for forced colors (#1602)', () => {
+    render(<Badge variant="accent">New</Badge>);
+
+    const badge = screen.getByText('New').parentElement;
+    expect(badge).toHaveClass('border', 'border-transparent', 'bg-secondary', 'text-white');
+    expect(badge?.className).not.toMatch(/bg-overlay|text-primary/);
+  });
+
+  // `npm run tsc:spec` reads these lines: a line without its error fails there
+  it('refuses a state without an icon, a variant that says nothing and an icon on something new, by its type (#1602)', () => {
+    // @ts-expect-error A color never stands alone
+    render(<Badge variant="success">Published</Badge>);
+    // @ts-expect-error A color never stands alone
+    render(<Badge variant="warning">Draft</Badge>);
+    // @ts-expect-error A color never stands alone
+    render(<Badge variant="danger">Cancelled</Badge>);
+    // @ts-expect-error The fill says it, and an icon has no color on it
+    render(<Badge variant="accent" icon={<FaCheck />} children="New" />);
+    // @ts-expect-error "Information" says nothing: a fact is neutral
+    render(<Badge variant="info">Free preview</Badge>);
+    // @ts-expect-error A tag that people name carries no state
+    render(<Badge variant="success" color="green" icon={<FaCheck />} children="Founder" />);
+
+    expect(screen.getByText('Published')).toBeInTheDocument();
   });
 
   it.each(BADGE_COLORS)('takes the color %s for its border and its mark, and keeps the text in the color of all text (#1389)', (color) => {

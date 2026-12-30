@@ -17,6 +17,7 @@ const FILLS: Places = {
   './Components/ui/Button.tsx': [3, 'the main action'],
   './Components/Video/VideoPlayer.tsx': [1, 'the main action: play'],
 
+  './Components/ui/Badge.tsx': [1, 'something new, or the next one: the variant `accent`'],
   './Components/ui/CountBadge.tsx': [2, 'a count of what is new'],
   './Components/ui/NewDot.tsx': [1, 'something new'],
   './Components/Chat/ChatRoom.tsx': [2, 'something new: the line above the new messages'],
@@ -56,7 +57,6 @@ const FILLS_THAT_GO: Places = {
   './Components/Comments/CommentSection.tsx': [1, 'the line of a thread under the pointer'],
   './Components/Communities/PlanLimits.tsx': [1, 'a quantity'],
   './Components/Communities/StorageMeter.tsx': [1, 'a kind of file'],
-  './Components/ui/Badge.tsx': [1, 'the label "info"'],
 };
 const TEXTS_THAT_GO: Places = {
   './Components/Chat/ChatMessageItem.tsx': [1, 'a link without a line'],
@@ -66,7 +66,6 @@ const TEXTS_THAT_GO: Places = {
   './Components/Programs/PathEditor.tsx': [1, 'a button that is not the main action'],
   './Components/Programs/ProgramCard.tsx': [1, 'an advice'],
   './Components/Programs/StepPicker.tsx': [1, 'a button that is not the main action'],
-  './Components/ui/Badge.tsx': [1, 'the label "info"'],
   './Pages/Posts/Show.tsx': [1, 'the label "Pinned"'],
 };
 

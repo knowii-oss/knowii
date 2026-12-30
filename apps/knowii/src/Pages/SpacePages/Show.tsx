@@ -326,7 +326,7 @@ export default function SpacePage(props: Props) {
               <header className="flex flex-col gap-2">
                 <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
                   {/* For the people who manage the pages: the server gives the mark to them only */}
-                  {page.free_preview === true && <Badge variant="info">{FREE_PREVIEW_WORDS.label}</Badge>}
+                  {page.free_preview === true && <Badge>{FREE_PREVIEW_WORDS.label}</Badge>}
                   <span>
                     {beside ? (
                       beside.course ? (

@@ -85,11 +85,7 @@ export function ChatMessageItem(props: ChatMessageItemProps) {
       className="group/item flex scroll-mt-24 flex-col rounded-lg px-2 py-1 outline-none focus:outline-2 focus:outline-solid focus:outline-primary focus-within:bg-overlay/5 hover:bg-overlay/5"
     >
       <header className="flex min-h-11 items-center justify-between gap-2 md:min-h-8">
-        <MemberIdentity
-          author={message.author}
-          communitySlug={props.communitySlug}
-          badge={props.editing && <Badge variant="info">Editing</Badge>}
-        >
+        <MemberIdentity author={message.author} communitySlug={props.communitySlug} badge={props.editing && <Badge>Editing</Badge>}>
           <RelativeTime date={message.created_at} />
           {message.edited_at && 'edited'}
         </MemberIdentity>

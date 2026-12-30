@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ApiReplaceResult, EventReplay as EventReplayData, EventReplayRequest } from '@knowii/common';
 import { bytesInWords, HttpStatus, knowiiApiClient, MAX_LENGTH_EVENT_REPLAY_URL, safeHttpUrl, useAppData } from '@knowii/common';
-import { FaCheck, FaDownload, FaEyeSlash } from 'react-icons/fa6';
+import { FaDownload } from 'react-icons/fa6';
 import {
   Badge,
   Button,
@@ -19,6 +19,7 @@ import {
   useFocusAfterRender,
 } from '@/Components/ui';
 import { filmLength } from '@/Components/Video/film-words';
+import { REPLAY_BADGES } from './event-state-badges';
 import { EVENT_WORDS } from './event-words';
 import { ReplayMedia } from './ReplayMedia';
 
@@ -247,12 +248,7 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
           <span className="sr-only">: {EVENT_WORDS.replayBadges[status]}</span>
         </h3>
         <span aria-hidden="true">
-          <Badge
-            variant={status === 'published' ? 'success' : status === 'unpublished' ? 'warning' : 'neutral'}
-            {...(status === 'published' ? { icon: <FaCheck /> } : status === 'unpublished' ? { icon: <FaEyeSlash /> } : {})}
-          >
-            {EVENT_WORDS.replayBadges[status]}
-          </Badge>
+          <Badge {...REPLAY_BADGES[status]} />
         </span>
       </div>
       {/* Always there: a screen reader says the words that come in it */}

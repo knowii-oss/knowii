@@ -1,13 +1,26 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, within } from 'storybook/test';
-import { FaBan, FaCircleCheck, FaCircleInfo, FaLock, FaPen, FaTowerBroadcast, FaTriangleExclamation } from 'react-icons/fa6';
+import { FaBan, FaCheck, FaCircle, FaClock, FaLock, FaPenRuler } from 'react-icons/fa6';
 import type { BadgeColor } from './Badge';
 import { BADGE_COLORS, Badge } from './Badge';
 
 /**
- * A short text label on an item: its state ("Draft", "Cancelled", "Happening now") or its kind. Use it next to the
- * title of the item. The text carries the meaning alone: the variant only supports it with the color of the border
- * and of the icon, and the text keeps the color of all text.
+ * A short text label on an item, next to its title. Three questions:
+ *
+ * 1. Is it a state in the life of a thing ("Draft", "Published", "Cancelled")? A badge.
+ * 2. Is it a mark that only some of the items have ("Free preview", "New", "You host")? A badge.
+ * 3. Else it is a fact that each item has: plain text, several facts in one `MetaLine`. A role is always a badge.
+ *
+ * | Variant | It says |
+ * | --- | --- |
+ * | `neutral` | a fact, without a judgement: "Moderator", "Archived", "Full" |
+ * | `success` | yes: it is on, or it is right |
+ * | `warning` | the members do not see it yet |
+ * | `danger` | no: it does not happen, or it is wrong |
+ * | `accent` | new for you, or the next one |
+ *
+ * The text carries the meaning alone. `success`, `warning` and `danger` always have an icon, so that the color is never the
+ * only sign.
  *
  * Not a button and not a link: for an action, use a `Button`. Not the status of a save (`SaveStatus`).
  *
@@ -20,7 +33,7 @@ import { BADGE_COLORS, Badge } from './Badge';
 const meta = {
   component: Badge,
   args: {
-    children: 'Draft',
+    children: 'Archived',
   },
 } satisfies Meta<typeof Badge>;
 
@@ -29,7 +42,7 @@ type Story = StoryObj<typeof meta>;
 
 export const Neutral: Story = {
   play: async ({ canvasElement }) => {
-    const badge = within(canvasElement).getByText('Draft');
+    const badge = within(canvasElement).getByText('Archived');
     // A span, never a button or a link: the keyboard does not stop on it
     await expect(badge.closest('button, a, [role], [tabindex]')).toBeNull();
     await expect(badge.tagName).toBe('SPAN');
@@ -38,27 +51,34 @@ export const Neutral: Story = {
   },
 };
 
-export const Info: Story = {
-  args: { variant: 'info', children: 'Online' },
-};
-
 export const Success: Story = {
-  args: { variant: 'success', children: 'You are going' },
+  args: { variant: 'success', icon: <FaCheck />, children: 'You said Yes' },
 };
 
 export const Warning: Story = {
-  args: { variant: 'warning', children: 'Starts in 10 minutes' },
+  args: { variant: 'warning', icon: <FaPenRuler />, children: 'Draft' },
 };
 
 export const Danger: Story = {
-  args: { variant: 'danger', children: 'Cancelled' },
+  args: { variant: 'danger', icon: <FaBan />, children: 'Cancelled' },
+};
+
+/**
+ * What is new for the person, and the next step of a path. Filled, as the count of what is new (`CountBadge`), and without an
+ * icon
+ */
+export const Accent: Story = {
+  args: { variant: 'accent', children: 'New' },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText('New').parentElement).toHaveClass('bg-secondary', 'text-white');
+  },
 };
 
 /**
  * The icon comes before the text and is hidden from screen readers: the text says it all
  */
 export const WithIcon: Story = {
-  args: { variant: 'success', icon: <FaTowerBroadcast />, children: 'Happening now' },
+  args: { variant: 'success', icon: <FaCircle />, children: 'Happening now' },
   play: async ({ canvasElement }) => {
     const text = within(canvasElement).getByText('Happening now');
     const icon = text.parentElement?.querySelector('svg');
@@ -68,29 +88,28 @@ export const WithIcon: Story = {
 };
 
 /**
- * Every variant with an icon, as a list of items shows them
+ * Every variant, as a list of items shows them. A fact has an icon only when it says more than the word
  */
-export const EveryVariantWithIcon: Story = {
+export const EveryVariant: Story = {
   render: () => (
     <p className="flex flex-wrap items-center gap-2">
-      <Badge icon={<FaPen />}>Draft</Badge>
-      <Badge variant="info" icon={<FaCircleInfo />}>
-        Online
+      <Badge>Moderator</Badge>
+      <Badge icon={<FaClock />}>Ends tomorrow</Badge>
+      <Badge variant="success" icon={<FaCheck />}>
+        You said Yes
       </Badge>
-      <Badge variant="success" icon={<FaCircleCheck />}>
-        You are going
-      </Badge>
-      <Badge variant="warning" icon={<FaTriangleExclamation />}>
-        Starts in 10 minutes
+      <Badge variant="warning" icon={<FaPenRuler />}>
+        Draft
       </Badge>
       <Badge variant="danger" icon={<FaBan />}>
         Cancelled
       </Badge>
+      <Badge variant="accent">New</Badge>
     </p>
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    for (const text of ['Draft', 'Online', 'You are going', 'Starts in 10 minutes', 'Cancelled']) {
+    for (const text of ['Moderator', 'Ends tomorrow', 'You said Yes', 'Draft', 'Cancelled', 'New']) {
       await expect(canvas.getByText(text)).toBeVisible();
     }
   },
@@ -100,7 +119,7 @@ export const EveryVariantWithIcon: Story = {
  * Next to the title of an item, as a page shows it
  */
 export const NextToATitle: Story = {
-  args: { variant: 'danger', children: 'Cancelled' },
+  args: { variant: 'danger', icon: <FaBan />, children: 'Cancelled' },
   render: (args) => (
     <h3 className="flex flex-wrap items-center gap-2 text-lg font-bold">
       <span>Seed swap of the spring</span> <Badge {...args} />
@@ -116,8 +135,7 @@ export const NextToATitle: Story = {
  */
 export const LongTextOnPhone: Story = {
   args: {
-    variant: 'warning',
-    icon: <FaTriangleExclamation />,
+    icon: <FaClock />,
     children: 'Moved to the greenhouse of the school because of the rain of this week',
   },
   globals: { viewport: { value: 'phone', isRotated: false } },

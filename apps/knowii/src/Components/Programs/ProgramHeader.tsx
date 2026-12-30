@@ -1,8 +1,8 @@
 import type { Community, Program } from '@knowii/common';
 import { EDIT_PROGRAM_URL, PROGRAMS_URL } from '@knowii/common';
 import { FaCircleInfo } from 'react-icons/fa6';
-import type { BadgeVariant } from '@/Components/ui';
 import { Badge, buttonClasses, cn, LinkButton } from '@/Components/ui';
+import { PROGRAM_STATE_BADGES } from './program-state-badges';
 import { firstOpenStep, goneStepsOf, isOverFor, pathOf, stepHost, stagesWithResults } from './program-steps';
 import { PROGRAM_WORDS, timeText } from './program-words';
 import { BeforeStart, ProgramAction } from './ProgramAction';
@@ -135,8 +135,6 @@ function openWords(program: Program): string {
   return optional > 0 ? PROGRAM_WORDS.canOpenOptional(optional) : PROGRAM_WORDS.notOpenProgram;
 }
 
-const STATE_VARIANTS: Record<NonNullable<Program['state']>, BadgeVariant> = { draft: 'warning', published: 'success', archived: 'neutral' };
-
 /**
  * For the people who write the programs only: who sees the program, what they have to repair, and the way to the editor
  */
@@ -148,7 +146,7 @@ function TeamLine({ community, program }: Omit<ProgramHeaderProps, 'titleId'>) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-        <Badge variant={STATE_VARIANTS[program.state]}>{PROGRAM_WORDS.states[program.state]}</Badge>
+        <Badge {...PROGRAM_STATE_BADGES[program.state]} />
         {program.state === 'draft' && <span>{PROGRAM_WORDS.draftNote}</span>}
         {program.state === 'archived' && <span>{PROGRAM_WORDS.archivedTeamNote}</span>}
         {gone > 0 && <span>{PROGRAM_WORDS.goneSteps(gone)}</span>}

@@ -43,7 +43,7 @@ export function FreePreviewField({ id, community, step, free, isDraft }: FreePre
   if (!canChange(step, access)) {
     return access.access === 'free' ? (
       <div className={`${box} flex flex-col items-start gap-1.5 text-sm`}>
-        <Badge variant="success">{FREE_PREVIEW_WORDS.label}</Badge>
+        <Badge>{FREE_PREVIEW_WORDS.label}</Badge>
         <p>
           Every member can open this {kind}. You cannot change this: the {kind} is in a space that you cannot open.
         </p>

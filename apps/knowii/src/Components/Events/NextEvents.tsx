@@ -1,9 +1,10 @@
 import { Link } from '@inertiajs/react';
 import type { Community, SpaceEvent } from '@knowii/common';
 import { EVENT_URL } from '@knowii/common';
-import { FaBan, FaRegCalendar } from 'react-icons/fa6';
+import { FaRegCalendar } from 'react-icons/fa6';
 import { Badge, Card, CardBody, CardHeader } from '@/Components/ui';
 import { useNow } from './event-state';
+import { EVENT_STATE_BADGES } from './event-state-badges';
 import { EVENT_WORDS } from './event-words';
 import { EventAnswerBadges } from './EventAnswerBadges';
 import { EventTime } from './EventTime';
@@ -50,11 +51,7 @@ export function NextEvents({ community, events, showSpace = false }: NextEventsP
                 >
                   {event.title}
                 </Link>
-                {event.state === 'cancelled' && (
-                  <Badge variant="danger" icon={<FaBan />}>
-                    {EVENT_WORDS.cancelled}
-                  </Badge>
-                )}
+                {event.state === 'cancelled' && <Badge {...EVENT_STATE_BADGES.cancelled} />}
                 <EventAnswerBadges event={event} now={now} />
               </p>
               <p className="text-sm">
