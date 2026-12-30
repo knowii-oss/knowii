@@ -604,7 +604,7 @@ One pull request each, in this order. **S** is about one part of a day for one b
 | V5     | S    | **Films on a storage service** (`REPLAYS_DISK`). At the latest before the instance sells storage in the size of the plans                                                                                                                             | V1b           |
 
 1. After R4, a community can hold sessions without a recording. V1a, V1b and K1a need no room, so a second builder can start with them.
-2. `RECORDER_URL` stays empty on the hosted instance until K2b is in, so that no recording waits for a film maker, or for "Take me out", which the notice promises.
+2. `RECORDER_URL` stays empty on each instance until K2b is in, so that no recording waits for a film maker, or for "Take me out", which the notice promises.
 3. Until the later slices, a link works for a film of another tool, and the host deletes a replay in place of a cut. The text and the captions come first, because people who do not hear need them.
 4. After each of the first five real sessions, the operator reads the load and the losses, and changes the limits.
 5. No slice waits for the plans (#1910): V1b adds `Features::allows` with the answer of `Features::exists`, and the plans give it theirs later.

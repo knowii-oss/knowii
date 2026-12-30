@@ -2,7 +2,7 @@
 
 The recorder stores the voices, the cameras and the shared screens of a live room, for the people who said yes ([ADR 0094](../adr/0094-a-recording-stores-the-tracks-and-the-film-comes-after.md), [ADR 0095](../adr/0095-only-a-person-who-says-yes-is-in-a-recording.md), [ADR 0101](../adr/0101-our-server-tells-the-recorder-who-may-be-stored.md), the [design](../design/rooms/design.md), section 7). It is a program of ours in Go, in `media/`, and it runs beside the media server from `compose.media.yaml` with the profile `recordings` ([#1938](https://github.com/knowii-oss/knowii/issues/1938)).
 
-**Nothing in the application starts a recording yet.** Only the health check asks the recorder. The recording of a session comes with a later slice.
+**An instance switches the recorder on only after slice K2b** (`RECORDER_URL`). The application records a session (#1939), but the film (K2a) and "Take me out" (K2b), which the notice names, come later.
 
 This page is the contract between the recorder and the application: the calls, the list and the files. Another recorder that keeps it can take the place of this one.
 

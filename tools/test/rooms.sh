@@ -253,20 +253,27 @@ for name in low middle high; do
     -loglevel error -f lavfi -i "sine=frequency=${pitches[$name]}:duration=900" -ac 1 -ar 48000 -c:a libopus -b:a 24k -page_duration 20000 "/guest/$name.ogg"
   guest "$name" --publish "/guest/$name.ogg" contract-voices
 done
-"${pest[@]}" --fail-on-skipped --filter 'follows each answer' tests/Unit/RecordingOfVoicesTest.php </dev/null || {
-  docker logs --tail 20 "$project-low" >&2
-  docker logs --tail 20 "$recorder" >&2
-  fail 'the recorder does not follow the answers'
+mkdir -p "$files"
+chmod a+rwx "$files"
+voices() {
+  ROOMS_TEST_FILES="$files" "${pest[@]}" --fail-on-skipped --filter "$1" tests/Unit/RecordingOfVoicesTest.php </dev/null || {
+    docker logs --tail 20 "$project-low" >&2
+    docker logs --tail 20 "$recorder" >&2
+    fail "$2"
+  }
 }
+voices 'begins with the voices' 'the recorder does not begin with the voices'
+# Two lines break: the program of the guest goes without a word, and its container starts it again
+for name in low high; do docker exec "$project-$name" pkill -KILL lk || fail "the line of $name did not break"; done
+voices 'follows each answer after a cut' 'the recorder does not follow the answers'
 # How loud one height is in a file, in decibels below the loudest sound
 loudness() {
   docker run --rm --network none --volume "$root/$files/recordings/voices0000001:/files:ro" "$ffmpeg_image" -hide_banner -nostats -i "/files/$1" \
     -af "bandpass=f=$2:width_type=h:w=20,bandpass=f=$2:width_type=h:w=20,volumedetect" -f null - 2>&1 | sed -n 's/.*mean_volume: -\([0-9]*\).*/\1/p'
 }
-mkdir -p "$files"
 docker cp --quiet "$recorder:/media-work/." "$files/"
 chmod -R a+rwX "$files"
-ROOMS_TEST_FILES="$files" "${pest[@]}" --fail-on-skipped --filter 'the time of their yes' tests/Unit/RecordingOfVoicesTest.php </dev/null || fail 'the list of the voices is not good'
+voices 'the time of their yes' 'the list of the voices is not good'
 heard=0
 while read -r file person; do
   for name in low middle high; do

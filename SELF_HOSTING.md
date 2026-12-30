@@ -361,7 +361,7 @@ An instance has every feature of its version. Switch off what you do not want (#
 | `plans`          | The [plans](#plans) that a community can have on this instance: every community has everything that is on. What is stored counts again when the plans are back                                                                                 | -                | Yes, with a file of plans |
 | `community_list` | The list of the communities that everybody can join                                                                                                                                                                                            | -                | Not yet                   |
 | `rooms`          | The live rooms of events: the part of the API that opens a room and gives a place in it, "live room" as the place of an event, and the room in the reminder and in the calendar file                                                           | -                | Yes, with a media server  |
-| `recordings`     | The films of the replays that your server stores: a recording of a live room, or a film of another tool. The replays that exist stay readable                                                                                                  | -                | Yes, with a recorder      |
+| `recordings`     | The films of the replays that your server stores: a recording of a live room, or a film of another tool. The replays that exist stay readable                                                                                                  | -                | Not yet                   |
 | `custom_domain`  | An own domain for a community                                                                                                                                                                                                                  | -                | Not yet                   |
 | `branding`       | An own logo and own colors for a community                                                                                                                                                                                                     | -                | Not yet                   |
 
@@ -1024,7 +1024,7 @@ Every service of `compose.production.yaml` writes its log with the `local` drive
 
 Optional. The voices and the pictures of a live room go through a media server ([LiveKit](https://github.com/livekit/livekit)) that runs beside the application ([ADR 0092](documentation/adr/0092-a-live-room-is-the-place-of-an-event.md)). Without this section, your instance has no more containers, ports or routes than before.
 
-**This version has the live rooms on the page of an event.** With the settings below, "Here, in a live room" is the first choice of the form, and the people join on the page of the event, with a browser and nothing to install. With a [recorder](#recordings-of-live-rooms), the people who run a session can record it. A chat in the room comes in a later version. To prepare your server without the rooms, keep `rooms` in `FEATURES_OFF`: nobody gets the choice. The health check asks the media server once you take it out.
+**This version has the live rooms on the page of an event.** With the settings below, "Here, in a live room" is the first choice of the form, and the people join on the page of the event, with a browser and nothing to install. Leave the [recorder](#recordings-of-live-rooms) off in this version. A chat in the room comes in a later version. To prepare your server without the rooms, keep `rooms` in `FEATURES_OFF`: nobody gets the choice. The health check asks the media server once you take it out.
 
 The steps are for an instance that runs with `compose.production.yaml`.
 
@@ -1183,7 +1183,7 @@ This starts the media server again, so do it while no live room is open. **The l
 
 ### Recordings of live rooms
 
-Optional, and only with [live rooms](#live-rooms). A small program beside the media server, the recorder, stores the people of a live room who said yes ([its page](documentation/architecture/recorder.md)). **This version records nothing yet**: a later version starts a recording from the page of an event. You can prepare your server.
+Optional, and only with [live rooms](#live-rooms). A small program beside the media server, the recorder, stores the people of a live room who said yes ([its page](documentation/architecture/recorder.md)). **Leave `RECORDER_URL` empty in this version.** The notice that people read before they say yes names the replay, and that a person can take themselves out later. The film of a recording and "Take me out" come in a later version, so switch the recorder on only then. You can prepare your server with the steps 1, 2, 3 and 5.
 
 1. **Look at the disk.** An hour with ten cameras and a shared screen takes about 3.6 GB until its film is made. `df -h /var/lib/docker` must show 15 GB free or more. The recorder takes at most half a processor and 256 MB of memory.
 2. **The application first.** `compose.production.yaml` of this version makes the network `<project>_media` and the volume `<project>_media-work`, and the media project needs both, with recordings and without. So take the new `compose.production.yaml` and start the application with it before you take the new `compose.media.yaml`: `knowii-update.sh` changes the image, never this file. In the other order, Docker says `network <project>_media declared as external, but could not be found`, and the media server that runs goes on. With `knowii-update.sh`, delete the file `failed` in the state folder of the media project after you repaired the order.
@@ -1195,7 +1195,7 @@ Optional, and only with [live rooms](#live-rooms). A small program beside the me
 
    With `knowii-update.sh`, write `KNOWII_COMPOSE_PROFILES=rooms,recordings` in the settings of the media project.
 
-4. **The application.** Set these in its `.env`, then start it again:
+4. **The application**, with the later version. Set these in its `.env`, then start it again:
 
    | Value               | What to write                                                                                  |
    | ------------------- | ---------------------------------------------------------------------------------------------- |
