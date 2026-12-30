@@ -8,6 +8,7 @@ import {
   FaArrowUpRightFromSquare,
   FaDisplay,
   FaEllipsis,
+  FaRectangleXmark,
   FaEllipsisVertical,
   FaMicrophoneSlash,
   FaThumbtack,
@@ -403,7 +404,7 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
             // It keeps the focus: the connection can be back in a second
             aria-disabled={(isAway && screen.step !== 'on') || undefined}
             look={screen.step === 'on' ? 'on' : 'plain'}
-            icon={<FaDisplay />}
+            icon={screen.step === 'on' ? <FaRectangleXmark /> : <FaDisplay />}
             onClick={session.screen.press}
           />
         )}
