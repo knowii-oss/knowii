@@ -24,7 +24,6 @@ import {
 import { FaMagnifyingGlass } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
-import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { FoundMember } from '@/Components/Search/FoundMember';
 import { searchAddress } from '@/Components/Search/search-address';
 import { SEARCH_WORDS } from '@/Components/Search/search-words';
@@ -311,7 +310,6 @@ export default function SearchPage({ community, spaceGroups, search }: Props) {
     {
       label: community.name,
       href: route(COMMUNITY_URL, { communitySlug: community.slug }),
-      icon: <CommunityIcon visibility={community.visibility} />,
     },
     { label: SEARCH_WORDS.title, icon: <FaMagnifyingGlass aria-hidden="true" /> },
   ];
