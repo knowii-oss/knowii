@@ -17,9 +17,7 @@ import { useReloadAtFocus } from '@/Components/ShownAgain/use-reload-at-focus';
 import { UserProgramCard } from '@/Components/Programs/UserProgramCard';
 import CommunityIcon from '@/Components/Communities/CommunityIcon';
 import { Button, CardGroup, EmptyState, PageHeading, Select, TextInput } from '@/Components/ui';
-
-// The one name of the page (#1580): the header, the path of the pages under it, the tab and the title
-const TITLE = 'Home';
+import { PAGE_NAMES } from '@/page-names';
 
 // With fewer communities, the list is short: the search and the filter only take room
 const MIN_COMMUNITIES_TO_SEARCH = 12;
@@ -118,8 +116,8 @@ export default function DashboardPage(props: Props) {
 
   return (
     <>
-      <AppLayout browserPageTitle={TITLE}>
-        <PageHeading className="mb-4 md:mb-6">{TITLE}</PageHeading>
+      <AppLayout browserPageTitle={PAGE_NAMES.home}>
+        <PageHeading className="mb-4 md:mb-6">{PAGE_NAMES.home}</PageHeading>
         <div className="mb-8 empty:hidden">
           <GettingStartedCard card={props.gettingStarted} />
           {isStarting && <StartCard onCreate={openCreateCommunityModal} />}
@@ -196,7 +194,7 @@ export default function DashboardPage(props: Props) {
           <section aria-labelledby="your-programs" className="mt-8 flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
               <h2 id="your-programs" className="text-lg font-extrabold md:text-xl">
-                {PROGRAM_WORDS.yourPrograms}
+                {PAGE_NAMES.programs}
               </h2>
               <Link href={route(MY_PROGRAMS_URL)} className="touch-target text-sm underline underline-offset-2">
                 {PROGRAM_WORDS.allYourPrograms}

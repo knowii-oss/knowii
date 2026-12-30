@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { NotificationEmailGroup } from '@knowii/common';
 import { emailGroupNames, MAIL_STOP_WORDS } from '@/Components/Mail/mail-stop-words';
+import { PAGE_NAMES } from '@/page-names';
 import MailStop from './Stop';
 
 const shared = vi.hoisted(() => ({ visit: vi.fn(), title: '' }));
@@ -135,7 +136,7 @@ describe('the stop page of a notification email (#1478)', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('done: what stopped and what still arrives, in text, with "Undo" and "Email settings"', async () => {
+  it('done: what stopped and what still arrives, in text, with "Undo" and "Notification settings"', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(answer(urls.undoneUrl));
     const user = userEvent.setup();
     renderPage('done');
@@ -143,7 +144,7 @@ describe('the stop page of a notification email (#1478)', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('You will not get emails about events any more.');
     expect(screen.getByText(MAIL_STOP_WORDS.doneEveryCommunity)).toBeInTheDocument();
     expect(screen.getByText(MAIL_STOP_WORDS.doneStillArrives)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: MAIL_STOP_WORDS.emailSettings })).toHaveAttribute('href', '/profile.notifications');
+    expect(screen.getByRole('link', { name: PAGE_NAMES.notificationSettings })).toHaveAttribute('href', '/profile.notifications');
 
     await user.click(screen.getByRole('button', { name: MAIL_STOP_WORDS.undo }));
     expect(fetchSpy.mock.calls[0]?.[0]).toBe(urls.undoUrl);
@@ -173,7 +174,7 @@ describe('the stop page of a notification email (#1478)', () => {
     await user.click(screen.getByRole('button', { name: MAIL_STOP_WORDS.undo }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      '"Undo" worked for 24 hours. Open your email settings to turn these emails on again.',
+      '"Undo" worked for 24 hours. Open your notification settings to turn these emails on again.',
     );
     expect(screen.getByRole('button', { name: MAIL_STOP_WORDS.undo })).toHaveFocus();
     expect(shared.visit).not.toHaveBeenCalled();
@@ -192,7 +193,7 @@ describe('the stop page of a notification email (#1478)', () => {
     }
   });
 
-  it('the reader of the account gets the four actions after a stop; every other reader gets the undo and "Email settings" (#1393)', () => {
+  it('the reader of the account gets the four actions after a stop; every other reader gets the undo and "Notification settings" (#1393)', () => {
     const names = () => screen.queryAllByRole('button').map((button) => button.textContent);
     const { unmount } = renderPage('done', ['events'], { ownAccount: true, communityCuid: 'c1' });
     expect(names()).toEqual(['Undo', 'Pause all email for 2 weeks', 'Pause all email for 1 month', 'Stop all email from this community']);
@@ -200,7 +201,7 @@ describe('the stop page of a notification email (#1478)', () => {
 
     const visitor = renderPage('done');
     expect(names()).toEqual(['Undo']);
-    expect(screen.getByRole('link', { name: MAIL_STOP_WORDS.emailSettings })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: PAGE_NAMES.notificationSettings })).toBeInTheDocument();
     visitor.unmount();
 
     // Only after a stop
@@ -212,10 +213,10 @@ describe('the stop page of a notification email (#1478)', () => {
     renderPage('undone');
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('The stop of emails about events is undone.');
-    expect(screen.getByRole('link', { name: MAIL_STOP_WORDS.emailSettings })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: PAGE_NAMES.notificationSettings })).toBeInTheDocument();
     expect(
       screen.getByText(
-        'If you stopped these emails another time too, or turned them off in your settings, they can still be off. Your email settings show what is on.',
+        'If you stopped these emails another time too, or turned them off in your settings, they can still be off. Your notification settings show what is on.',
       ),
     ).toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();

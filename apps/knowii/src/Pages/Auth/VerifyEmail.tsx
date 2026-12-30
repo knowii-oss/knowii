@@ -12,6 +12,7 @@ import {
 } from '@knowii/common';
 import Footer from '@/Components/Footer';
 import { Button } from '@/Components/ui';
+import { PAGE_NAMES } from '@/page-names';
 import { inWords, visitInWords } from '@/visit-action';
 
 interface Props {
@@ -53,7 +54,7 @@ export default function VerifyEmailPage(props: Props) {
             </Button>
             <div className="flex flex-col sm:flex-row items-center">
               <Link href={route(USER_PROFILE_URL)} className="simple-link touch-target mb-2 sm:mb-0 sm:mr-4">
-                Edit profile
+                {PAGE_NAMES.account}
               </Link>
               <Link
                 href={route(LOGOUT_URL)}

@@ -125,7 +125,7 @@ test('the join of an invitation that carries the choice hides the new member and
 
     $this->actingAs($ada)->get(carryAcceptUrl(carryInvitation($this->community, 'qx-ada@example.com')))
         ->assertRedirect(route('communities.show', ['communitySlug' => $this->community->slug]))
-        ->assertSessionHas('flash.banner', 'Welcome to Qxcarry Example. In the tool that this community used before, you chose to be hidden from its member list. So you are hidden from the member lists of all your communities here. You can change this in your profile.')
+        ->assertSessionHas('flash.banner', 'Welcome to Qxcarry Example. In the tool that this community used before, you chose to be hidden from its member list. So you are hidden from the member lists of all your communities here. You can change this in your account settings.')
         ->assertSessionHas('flash.banner', 'Welcome to Qxcarry Example. '.CommunityInvitationController::HIDDEN_FROM_MEMBER_LIST)
         // The message stays until the person closes it
         ->assertSessionHas('flash.bannerSticky', true)

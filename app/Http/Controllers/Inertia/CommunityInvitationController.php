@@ -22,10 +22,10 @@ class CommunityInvitationController extends Controller
      * The words of the join when the invitation hid the person (#1396, ADR 0079): where the choice comes from, and that
      * the switch is one per account
      */
-    public const string HIDDEN_FROM_MEMBER_LIST = 'In the tool that this community used before, you chose to be hidden from its member list. So you are hidden from the member lists of all your communities here. You can change this in your profile.';
+    public const string HIDDEN_FROM_MEMBER_LIST = 'In the tool that this community used before, you chose to be hidden from its member list. So you are hidden from the member lists of all your communities here. You can change this in your account settings.';
 
     /**
-     * The link of that message to the switch of the profile (#1795). WARNING: aligned with MEMBER_LIST_SETTING_LINK and
+     * The link of that message to the switch of the account settings (#1795). WARNING: aligned with MEMBER_LIST_SETTING_LINK and
      * MEMBER_LIST_SECTION_ID (membership-texts.ts)
      */
     public const string MEMBER_LIST_SETTING_LINK = 'Open the member list setting';

@@ -23,6 +23,7 @@ vi.mock('@inertiajs/react', () => ({
   usePage: () => ({ props: { auth: { user: shared.user } }, url: '/user/notifications' }),
 }));
 
+vi.mock('ziggy-js', () => ({ useRoute: () => (name: string) => `/${name}` }));
 vi.mock('@/Layouts/AppLayout', () => ({
   default: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));

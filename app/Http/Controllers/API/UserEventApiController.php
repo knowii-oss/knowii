@@ -14,7 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
 /**
- * "My events" (#1515, design 6.8, ADR 0053): the events of the current member in all their communities. It only reads.
+ * "Your events" (#1515, design 6.8, ADR 0053): the events of the current member in all their communities. It only reads.
  */
 class UserEventApiController extends Controller
 {
@@ -55,6 +55,6 @@ class UserEventApiController extends Controller
 
         $page = Pagination::fromRequest($request)->apply(MyEvents::query($user, $scope, is_string($answer) ? $answer : null));
 
-        return MyEvents::forList($page['items'], $user, static fn (): JsonResponse => self::success('My events', $page['metadata'], $page['items']->toResourceCollection()));
+        return MyEvents::forList($page['items'], $user, static fn (): JsonResponse => self::success('Your events', $page['metadata'], $page['items']->toResourceCollection()));
     }
 }

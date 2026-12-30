@@ -179,7 +179,7 @@ export const InAMenu: Story = {
       <DropdownMenu label="Account menu" trigger={<Avatar name="Rose Gardener" />}>
         <DropdownMenuItem>
           <NavItem href="/user/profile" icon={<FaUser />} className={dropdownMenuItemClasses} current>
-            Edit profile
+            Account settings
           </NavItem>
         </DropdownMenuItem>
         <DropdownMenuItem>
@@ -194,7 +194,7 @@ export const InAMenu: Story = {
     await userEvent.tab();
     await userEvent.keyboard('{Enter}');
     const body = within(canvasElement.ownerDocument.body);
-    const profile = await body.findByRole('menuitem', { name: 'Edit profile' });
+    const profile = await body.findByRole('menuitem', { name: 'Account settings' });
     await expect(profile).toHaveAttribute('aria-current', 'page');
     // Under the cursor of the menu, the open entry has a stronger fill, and an outline in forced colors, which show no fill
     await expect(profile).toHaveClass('bg-overlay/15', 'font-bold', 'data-focus:bg-overlay/20', 'forced-colors:data-focus:outline-2');

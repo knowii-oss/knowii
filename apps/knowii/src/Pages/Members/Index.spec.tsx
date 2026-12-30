@@ -885,12 +885,12 @@ describe('the member directory (#148)', () => {
       const { unmount } = renderPage({ members: [ada, hidden], hiddenFromList: true });
 
       expect(screen.getByText(/^You are hidden from this list\. Only you and the managers see your entry\./)).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: 'Change it in your profile' })).toHaveAttribute('href', '/profile.show/');
+      expect(screen.getByRole('link', { name: 'Change it in your account settings' })).toHaveAttribute('href', '/profile.show/');
       unmount();
 
       renderPage({ members: [ada, hidden] });
       expect(screen.queryByText(/You are hidden from this list/)).toBeNull();
-      expect(screen.queryByRole('link', { name: 'Change it in your profile' })).toBeNull();
+      expect(screen.queryByRole('link', { name: 'Change it in your account settings' })).toBeNull();
     });
 
     it('has no automated violation with the line and the marker (axe)', async () => {

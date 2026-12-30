@@ -365,7 +365,6 @@ export const PROGRAM_WORDS = {
   madeWithoutStages: 'Each lesson became a step. Say what people have at the end, then publish it. The course does not change.',
 
   // What a person started, in every community (#1868)
-  yourPrograms: 'Your programs',
   allYourPrograms: 'See all your programs',
   noneStartedTitle: 'You did not start a program yet',
   noneStarted: 'A program is a guided path through a community.',

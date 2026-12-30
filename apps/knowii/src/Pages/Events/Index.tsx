@@ -6,6 +6,7 @@ import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import { EVENT_WORDS } from '@/Components/Events/event-words';
 import { MyEventList } from '@/Components/Events/MyEventList';
 import { PageHeading } from '@/Components/ui';
+import { PAGE_NAMES } from '@/page-names';
 
 interface Props {
   // WARNING: aligned with MyEventsController::index
@@ -29,13 +30,13 @@ export default function MyEventsPage({ events, scope, showCommunity }: Props) {
   return (
     <AppLayout
       contentWidth="form"
-      browserPageTitle={EVENT_WORDS.myEvents}
-      breadcrumbItems={[{ label: EVENT_WORDS.myEvents, icon: <FaRegCalendar /> }]}
+      browserPageTitle={PAGE_NAMES.events}
+      breadcrumbItems={[{ label: PAGE_NAMES.events, icon: <FaRegCalendar /> }]}
       breadcrumbHome={breadcrumbHome()}
       titleInContent
     >
       <div className="flex flex-col gap-6">
-        <PageHeading>{EVENT_WORDS.myEvents}</PageHeading>
+        <PageHeading>{PAGE_NAMES.events}</PageHeading>
         <p className="text-muted">{EVENT_WORDS.myEventsIntro}</p>
         <MyEventList initialEvents={events} scope={scope} showCommunity={showCommunity} readerCuid={readerCuid} />
       </div>

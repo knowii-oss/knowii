@@ -5,6 +5,7 @@ import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import { NotificationsPanel } from '@/Components/Notifications/NotificationsPanel';
 import { PageHeading } from '@/Components/ui';
+import { PAGE_NAMES } from '@/page-names';
 
 interface Props {
   // WARNING: aligned with NotificationsPageController.php
@@ -27,13 +28,13 @@ export default function NotificationsPage({ communities }: Props) {
   return (
     <AppLayout
       contentWidth="form"
-      browserPageTitle="Notifications"
-      breadcrumbItems={[{ label: 'Notifications', icon: <FaBell /> }]}
+      browserPageTitle={PAGE_NAMES.notifications}
+      breadcrumbItems={[{ label: PAGE_NAMES.notifications, icon: <FaBell /> }]}
       breadcrumbHome={breadcrumbHome()}
       titleInContent
     >
       <PageHeading ref={heading} tabIndex={-1} className="mb-6 w-fit">
-        Notifications
+        {PAGE_NAMES.notifications}
       </PageHeading>
       <NotificationsPanel
         variant="page"

@@ -6,6 +6,7 @@ import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import type { ToolkitLinkProps } from '@/Components/ui';
 import { AccountTimeZoneProvider, ToolkitProvider } from '@/Components/ui';
 import { EVENT_WORDS } from '@/Components/Events/event-words';
+import { PAGE_NAMES } from '@/page-names';
 import { eventFixture, eventsPagination, eventsRoute } from '@/test-utils/events';
 import MyEventsPage from './Index';
 
@@ -54,7 +55,7 @@ function renderPage(items: SpaceEvent[], scope: 'upcoming' | 'past' = 'upcoming'
   );
 }
 
-describe('the page "My events" (#1515, design 6.8)', () => {
+describe('the page "Your events" (#1515, design 6.8)', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -68,7 +69,7 @@ describe('the page "My events" (#1515, design 6.8)', () => {
     ]);
 
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(EVENT_WORDS.myEvents);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(PAGE_NAMES.events);
     expect(screen.getByText(EVENT_WORDS.myEventsIntro)).toBeInTheDocument();
     const rows = within(screen.getByRole('list', { name: EVENT_WORDS.upcomingList })).getAllByRole('listitem');
     expect(rows).toHaveLength(2);

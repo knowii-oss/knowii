@@ -10,6 +10,7 @@ import { loadShownAgain } from '@/Components/ShownAgain/load-shown-again';
 import { useReloadAtFocus } from '@/Components/ShownAgain/use-reload-at-focus';
 import { UserProgramCard } from '@/Components/Programs/UserProgramCard';
 import { Collapsible, EmptyState, LinkButton, LoadMoreButton, PageHeading, useFocusAfterRender } from '@/Components/ui';
+import { PAGE_NAMES } from '@/page-names';
 
 type CommunityWithPrograms = Pick<Community, 'cuid' | 'name' | 'slug'> & { programs_count: number };
 
@@ -53,15 +54,15 @@ export default function MyProgramsPage({ programs: loaded, showCommunity, commun
   return (
     <AppLayout
       contentWidth="form"
-      browserPageTitle={PROGRAM_WORDS.yourPrograms}
-      breadcrumbItems={[{ label: PROGRAM_WORDS.yourPrograms, icon: <FaRoute aria-hidden="true" /> }]}
+      browserPageTitle={PAGE_NAMES.programs}
+      breadcrumbItems={[{ label: PAGE_NAMES.programs, icon: <FaRoute aria-hidden="true" /> }]}
       breadcrumbHome={breadcrumbHome()}
       titleInContent
     >
       <div className="flex max-w-3xl flex-col gap-6">
-        <PageHeading>{PROGRAM_WORDS.yourPrograms}</PageHeading>
+        <PageHeading>{PAGE_NAMES.programs}</PageHeading>
         {programs.length === 0 && <NoneStarted communities={communities} />}
-        {running.length > 0 && list(running, PROGRAM_WORDS.yourPrograms)}
+        {running.length > 0 && list(running, PAGE_NAMES.programs)}
         {completed.length === 0 && more}
         {completed.length > 0 && (
           <Collapsible

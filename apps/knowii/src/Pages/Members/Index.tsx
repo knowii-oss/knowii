@@ -62,9 +62,9 @@ export const MEMBER_DIRECTORY_WORDS = {
   emptyTitle: 'No member matches this search',
   clearSearch: 'Clear the search',
   loadMore: 'Load more',
-  // The line above the list for a reader who hides from it (#1466), and its link to the profile
+  // The line above the list for a reader who hides from it (#1466), and its link to the account settings
   hiddenFromList: 'You are hidden from this list. Only you and the managers see your entry.',
-  changeHiddenFromList: 'Change it in your profile',
+  changeHiddenFromList: 'Change it in your account settings',
 } as const;
 
 // The pause in the typing after which the list follows the search text

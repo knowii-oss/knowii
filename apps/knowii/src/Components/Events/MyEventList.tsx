@@ -10,6 +10,7 @@ import {
   useAppData,
 } from '@knowii/common';
 import { EmptyState, ErrorBoundary, LinkTabs, LoadMoreButton, useFocusAfterRender } from '@/Components/ui';
+import { PAGE_NAMES } from '@/page-names';
 import { AddToCalendar } from './AddToCalendar';
 import { useNow } from './event-state';
 import { EVENT_WORDS } from './event-words';
@@ -63,9 +64,9 @@ export function MyEventList({ initialEvents, scope, showCommunity, readerCuid }:
   const listUrl = route(MY_EVENTS_URL);
 
   return (
-    <section aria-label={EVENT_WORDS.myEvents} className="flex flex-col gap-4 @container">
+    <section aria-label={PAGE_NAMES.events} className="flex flex-col gap-4 @container">
       <LinkTabs
-        ariaLabel={EVENT_WORDS.myEvents}
+        ariaLabel={PAGE_NAMES.events}
         items={[
           { label: EVENT_WORDS.upcoming, href: listUrl, current: scope === 'upcoming' },
           { label: EVENT_WORDS.past, href: `${listUrl}?${EVENTS_SCOPE_QUERY_PARAM}=past`, current: scope === 'past' },

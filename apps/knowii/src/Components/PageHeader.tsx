@@ -6,6 +6,7 @@ import { FaSignOutAlt } from 'react-icons/fa';
 import ApplicationMark from '@/Components/ApplicationMark';
 import ApplicationName from '@/Components/ApplicationName';
 import { cn, LinkButton, ThemeToggle } from '@/Components/ui';
+import { PAGE_NAMES } from '@/page-names';
 import { visitInWords } from '@/visit-action';
 
 interface Props {
@@ -49,7 +50,7 @@ export default function PageHeader(props: PropsWithChildren<Props>) {
       {/* The mark matches the height of the letters of the name */}
       <ApplicationMark className="w-7 shrink-0 md:w-8" />
       {/* A member reads where the mark goes (#1580). The start page itself keeps the name of the site */}
-      {memberHome && !memberHome.isOpen && <span className="text-base font-bold md:hidden">Home</span>}
+      {memberHome && !memberHome.isOpen && <span className="text-base font-bold md:hidden">{PAGE_NAMES.home}</span>}
       {/* Hide the name when the screen is too small in compact mode.
           The viewBox is cropped to the letters (y 143 to 405 of 512): centering the boxes then centers the letters on the mark */}
       <ApplicationName

@@ -497,7 +497,7 @@ describe('the calls of events (#1514, ADR 0053)', () => {
 
   it('lists a page of "My events" with the scope, the limit and the offset, each event with its community (#1515)', async () => {
     const community = { cuid: 'c1', slug: 'example-community', name: 'Example community' };
-    const fetchMock = answer({ message: 'My events', data: [{ ...event, community }], metadata: { pagination } });
+    const fetchMock = answer({ message: 'Your events', data: [{ ...event, community }], metadata: { pagination } });
 
     const result = await knowiiApiClient.users.events.list('past', 20, 40);
 

@@ -15,7 +15,6 @@ export const REPORT_WORDS = {
   send: 'Send report',
   cancel: 'Cancel',
   close: 'Close',
-  yourReports: 'Your reports',
   sent: 'Reports you sent',
   decisions: 'Decisions about your content',
   viewsLabel: 'Your reports by kind',

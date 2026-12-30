@@ -354,8 +354,7 @@ export const EVENT_WORDS = {
   // [W] On a row of a list, the title follows the visible words in the name of the link: "Add to calendar: Weekly review"
   addToCalendarOfTitle: (title: string) => `: ${isolate(title)}`,
 
-  // "My events" (#1515, design 6.8)
-  myEvents: 'My events',
+  // "Your events" (#1515, design 6.8)
   // [W] The sentence under the title of the page
   myEventsIntro: 'The events that you answered Yes or Replay only, and the events that you host.',
   // [W] The label of an event that the reader hosts (the design writes "I host")

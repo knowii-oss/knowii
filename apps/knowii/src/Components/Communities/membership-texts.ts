@@ -37,16 +37,16 @@ export const joinedMessage = (communityName: string): ReactNode => sentence`You 
  * WARNING: aligned with CommunityInvitationController::HIDDEN_FROM_MEMBER_LIST
  */
 export const HIDDEN_FROM_MEMBER_LIST =
-  'In the tool that this community used before, you chose to be hidden from its member list. So you are hidden from the member lists of all your communities here. You can change this in your profile.';
+  'In the tool that this community used before, you chose to be hidden from its member list. So you are hidden from the member lists of all your communities here. You can change this in your account settings.';
 
 /**
- * The link of that message to the switch "Show me in the member list of my communities" of the profile (#1795).
+ * The link of that message to the switch "Show me in the member list of my communities" of the account settings (#1795).
  * WARNING: aligned with CommunityInvitationController::MEMBER_LIST_SETTING_LINK and MEMBER_LIST_SECTION_ID
  */
 export const MEMBER_LIST_SETTING_LINK = 'Open the member list setting';
 
 /**
- * The id of the section of that switch on the profile page: the link of the message opens the page at the switch
+ * The id of the section of that switch on the page of the account settings: the link of the message opens the page at the switch
  */
 export const MEMBER_LIST_SECTION_ID = 'member-list';
 
