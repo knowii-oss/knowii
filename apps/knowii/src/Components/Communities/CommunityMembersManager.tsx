@@ -226,6 +226,7 @@ export function CommunityMembersManager({
       return;
     }
     setLoadingInvitations(true);
+    const pressed = document.activeElement;
     const result = await knowiiApiClient.communities.invitations.list(communityCuid, INVITATIONS_PAGE_SIZE, invitationsNext);
     setLoadingInvitations(false);
     if (!result.ok) {
@@ -238,7 +239,7 @@ export function CommunityMembersManager({
     setInvitationsNext(result.data.pagination.nextOffset ?? null);
     setInvitationsStatus(INVITATION_WORDS.loaded(added.length));
     const first = added[0];
-    if (first) {
+    if (first && document.activeElement === pressed) {
       // The button may go away with the last page: the reader continues on the first new row
       focusAfterRender(() =>
         Array.from(invitationsRef.current?.querySelectorAll<HTMLElement>('[data-invitation]') ?? []).find(

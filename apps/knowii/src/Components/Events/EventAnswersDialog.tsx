@@ -161,6 +161,7 @@ function EventAnswersList({ community, space, event, onGone }: EventAnswersListP
     setLoadingMore(true);
     setError(null);
     setStatus('');
+    const pressed = document.activeElement;
     const { mine, part } = ask(answer, nextOffset);
     const items = take(mine, await part, false);
     if (items === null) {
@@ -172,7 +173,7 @@ function EventAnswersList({ community, space, event, onGone }: EventAnswersListP
     setMembers((current) => [...current, ...added.filter((member) => !current.some((shown) => shown.cuid === member.cuid))]);
     setStatus(EVENT_WORDS.loaded(added.length));
     const first = added[0];
-    if (first) {
+    if (first && document.activeElement === pressed) {
       // The button may go away with the last names: the reader continues on the first new name
       focusAfterRender(() =>
         Array.from(listRef.current?.querySelectorAll<HTMLElement>('[data-member-link]') ?? []).find(

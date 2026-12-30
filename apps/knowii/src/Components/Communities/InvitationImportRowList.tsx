@@ -95,6 +95,7 @@ export function InvitationImportRowList({ communityCuid, importCuid, title, outc
       return;
     }
     setLoading(true);
+    const pressed = document.activeElement;
     const result = await load(nextOffset);
     setLoading(false);
     if (!result.ok) {
@@ -106,7 +107,7 @@ export function InvitationImportRowList({ communityCuid, importCuid, title, outc
     setNextOffset(result.data.pagination.nextOffset ?? null);
     setStatus(INVITATION_WORDS.loaded(added.length));
     const first = added[0];
-    if (first) {
+    if (first && document.activeElement === pressed) {
       focusAfterRender(() =>
         Array.from(listRef.current?.querySelectorAll<HTMLElement>('[data-row]') ?? []).find((item) => item.dataset['row'] === first.cuid),
       );

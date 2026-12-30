@@ -161,6 +161,7 @@ export default function LessonCommentsPage({ community, spaceGroups, view, space
     }
     setLoadingMore(true);
     revision.current += 1;
+    const pressed = document.activeElement;
     const result = await knowiiApiClient.communities.lessonComments.list(community.cuid, {
       view,
       space,
@@ -174,7 +175,8 @@ export default function LessonCommentsPage({ community, spaceGroups, view, space
     }
     const next = withMore(latest.current, result.data.items, result.data.pagination.nextOffset !== null);
     // Without a new line, the button goes all the same: the focus goes to the last line
-    focusCuid.current = (next.added[0] ?? next.lines.at(-1)?.question)?.comment.cuid ?? null;
+    const goOn = document.activeElement === pressed ? (next.added[0] ?? next.lines.at(-1)?.question) : undefined;
+    focusCuid.current = goOn?.comment.cuid ?? null;
     setList((current) => ({ ...current, lines: next.lines, hasMore: next.hasMore, loaded: next.added.length, error: null }));
   };
 

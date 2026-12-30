@@ -105,6 +105,7 @@ export default function ModerationIndexPage({ community, spaceGroups, status, ca
       return;
     }
     setLoadingMore(true);
+    const pressed = document.activeElement;
     const result = await knowiiApiClient.communities.moderationCases.list(
       community.cuid,
       status,
@@ -116,10 +117,11 @@ export default function ModerationIndexPage({ community, spaceGroups, status, ca
       setList((current) => ({ ...current, error: result.message }));
       return;
     }
+    const stayed = document.activeElement === pressed;
     setList((current) => {
       const known = new Set(current.items.map((item) => item.cuid));
       const added = result.data.items.filter((item) => !known.has(item.cuid));
-      focusCuid.current = added[0]?.cuid ?? null;
+      focusCuid.current = stayed ? (added[0]?.cuid ?? null) : null;
       return {
         items: [...current.items, ...added],
         nextOffset: result.data.pagination.nextOffset,

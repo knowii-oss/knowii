@@ -32,8 +32,8 @@ final class SearchCommunity implements SearchesCommunity
         }
 
         return SearchTime::keep(static function (SearchTime $time) use ($reader, $community, $question, $asked, $limits): CommunitySearch {
-            // Before the texts: their extracts come last, and take what is left of the time
-            $time->limitTheNext();
+            // Before the texts: their extracts come last, and take what is left of the time. The time started with the limit for the
+            // first statement.
             // The list, the order and the hidden people of the member list of the API, which "Load more" reads
             $query = CommunityMemberQuery::for($community, $reader, $question);
             $total = DB::query()->fromSub((clone $query)->reorder()->limit(SearchLists::MOST + 1), 'found')->count();

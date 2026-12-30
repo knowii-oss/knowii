@@ -118,6 +118,7 @@ function useRows<T extends { cuid: string }>(
       return;
     }
     setLoading(true);
+    const pressed = document.activeElement;
     const result = await load(USER_REPORTS_PAGE_SIZE, nextOffset);
     setLoading(false);
     if (!result.ok) {
@@ -131,7 +132,7 @@ function useRows<T extends { cuid: string }>(
     setLoaded(added.length);
     setError(null);
     const target = added[0];
-    if (target) {
+    if (target && document.activeElement === pressed) {
       focusAfterRender(() => document.getElementById(anchor(target.cuid)));
     }
   };

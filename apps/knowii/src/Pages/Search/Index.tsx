@@ -262,7 +262,7 @@ export default function SearchPage({ community, spaceGroups, search }: Props) {
 
   const loadMore = async (open: SearchKind) => {
     const number = lastSearch.current;
-    const focused = document.activeElement;
+    const pressed = document.activeElement;
     isAdding.current = true;
     setIsLoadingMore(true);
     setMore(null);
@@ -297,7 +297,7 @@ export default function SearchPage({ community, spaceGroups, search }: Props) {
     const last = results?.[open].items.at(-1);
     const next = added[0] ?? (nowShown >= list.total ? last : undefined);
     // The button can go away: the reader goes on at the first new result, or at the last one. Not a reader who went somewhere else meanwhile
-    nextFocus.current = document.activeElement === focused ? (next?.cuid ?? null) : null;
+    nextFocus.current = document.activeElement === pressed ? (next?.cuid ?? null) : null;
     // The page of the history gets the results too, without a new entry
     router.replace<{ search: CommunitySearch }>({
       url: searchAddress(community.slug, { query, kind: open, shown: nowShown }),
