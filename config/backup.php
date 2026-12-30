@@ -39,6 +39,8 @@ return [
                     base_path('vendor'),
                     base_path('node_modules'),
                     storage_path('framework'),
+                    // The voices and the pictures of people, for a short time only: a copy would outlive their deletion (#1939)
+                    storage_path('media-work'),
                 ],
 
                 /*

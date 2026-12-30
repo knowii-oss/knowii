@@ -297,9 +297,11 @@ final class Recordings
                     return;
                 }
                 if (! RecorderSettings::areSet()) {
-                    // The operator took the recorder away: nobody can be asked
+                    // The operator took the recorder away: nobody can be asked, so it goes out of the room before the mark does
                     self::mark($now, KnowiiRecordingEnd::Off);
-                    self::close($now, null);
+                    if (! Features::isConfigured(KnowiiFeature::Rooms) || self::takeOut($now)) {
+                        self::close($now, null);
+                    }
 
                     return;
                 }
@@ -384,6 +386,16 @@ final class Recordings
         }
 
         return $isConfirmed;
+    }
+
+    /**
+     * The same for an event whose session is over, while its recorder has not said yet that it stopped. The answers went with the
+     * session, so nobody is in this list
+     */
+    public static function confirmNoAfterTheEnd(Event $event): bool
+    {
+        return RoomSession::query()->where('event_id', $event->id)->whereIn('id', Recording::query()->active()->where('event_id', $event->id)->select('room_session_id'))->get()
+            ->every(self::confirmNo(...));
     }
 
     /**
@@ -584,7 +596,7 @@ final class Recordings
             'state' => $state,
             'ended_at' => now(),
             'unanswered_since' => null,
-            ...($last === null ? [] : ['stored_seconds' => intdiv($last->storedMs, 1000), 'size_bytes' => $last->bytes]),
+            ...($last === null || $recording->parts_deleted_at !== null ? [] : ['stored_seconds' => intdiv($last->storedMs, 1000), 'size_bytes' => $last->bytes]),
         ]);
         CheckRecordingParts::dispatch($recording->cuid);
         Log::info('A recording is over', ['recording' => $recording->cuid, 'state' => $state->value, 'reason' => $recording->stop_reason?->value]);
@@ -600,14 +612,18 @@ final class Recordings
 
     /**
      * The second way to stop: out of the room, the recorder stops by itself
+     *
+     * @return bool False: the media server does not answer, and the next look tries again
      */
-    private static function takeOut(Recording $recording): void
+    private static function takeOut(Recording $recording): bool
     {
         try {
             app(MediaServer::class)->removePerson($recording->room_name, $recording->cuid);
         } catch (MediaServerException) {
-            // The next look tries both ways again
+            return false;
         }
+
+        return true;
     }
 
     private static function sendUntilSettled(Recording $recording, RoomSession $session): bool

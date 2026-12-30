@@ -133,15 +133,29 @@ final class RecordingParts
     }
 
     /**
-     * Each minute: the checks that have to be done again, and the folders without a row
+     * Whether a folder is there, also without a row
+     */
+    public static function areThere(): bool
+    {
+        return self::disk()->directories(RecordingList::FOLDER) !== [];
+    }
+
+    /**
+     * Each minute: the files whose time is over, the checks that have to be done again, and the folders without a row
      */
     public static function tidy(): void
     {
+        self::prune(false);
+        $folders = array_map(basename(...), self::disk()->directories(RecordingList::FOLDER));
+        // After a restore of the database the files are not there: no backup has them. Without the mark of the volume, nobody knows
+        if (self::disk()->exists(RecorderCheck::MARK)) {
+            Recording::query()->whereNotNull('ended_at')->whereNotNull('parts_checked_at')->whereNull('parts_deleted_at')->where('size_bytes', '>', 0)->whereNotIn('cuid', $folders)
+                ->update(['parts_checked_at' => null]);
+        }
         foreach (Recording::query()->whereNotNull('ended_at')->whereNull('parts_checked_at')->whereNull('parts_deleted_at')->get(['cuid']) as $recording) {
             CheckRecordingParts::dispatch($recording->cuid);
         }
 
-        $folders = array_map(basename(...), self::disk()->directories(RecordingList::FOLDER));
         $known = Recording::query()->whereIn('cuid', $folders)->get(['cuid'])->keyBy('cuid');
         foreach ($folders as $name) {
             if (! isset($known[$name]) && self::isOld($name) && ! self::isStoring($name)) {
@@ -152,13 +166,17 @@ final class RecordingParts
     }
 
     /**
-     * The raw files whose time is over (RETENTION_RECORDING_PARTS_DAYS). The row and the proofs stay
+     * The raw files whose time is over (RETENTION_RECORDING_PARTS_DAYS). The row and the proofs stay. A recorder that never says that it
+     * stopped keeps no file: the end of the session counts then
      *
      * @return int How many recordings
      */
     public static function prune(bool $isDryRun): int
     {
-        $recordings = Recording::query()->whereNull('parts_deleted_at')->where('ended_at', '<', now()->subDays(Retention::recordingPartsDays()))->orderBy('id')->get();
+        $before = now()->subDays(Retention::recordingPartsDays());
+        $recordings = Recording::query()->whereNull('parts_deleted_at')
+            ->where(static fn (Builder $over): Builder => $over->where('ended_at', '<', $before)->orWhere(static fn (Builder $silent): Builder => $silent->whereNull('ended_at')->whereRelation('roomSession', 'ended_at', '<', $before)))
+            ->orderBy('id')->get();
         if (! $isDryRun) {
             $recordings->each(self::delete(...));
         }

@@ -224,6 +224,7 @@ final readonly class RecordingList
             $isKept = match (self::text($line, 'type')) {
                 'track', 'on', 'off' => isset($tracks[self::text($line, 'track') ?? '']),
                 'file', 'file_end' => isset($files[self::fileName($line) ?? '']),
+                'refused' => isset($people[self::text($line, 'person') ?? '']),
                 default => true,
             };
             if (! $isKept) {

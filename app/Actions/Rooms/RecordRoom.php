@@ -6,6 +6,7 @@ use App\Contracts\Rooms\MediaServer;
 use App\Contracts\Rooms\RecordsRooms;
 use App\Enums\KnowiiRecordingEnd;
 use App\Exceptions\ConflictException;
+use App\Exceptions\MediaServerException;
 use App\Exceptions\RecorderException;
 use App\Exceptions\RecordingException;
 use App\Exceptions\RecordingNoticeException;
@@ -77,10 +78,14 @@ class RecordRoom implements RecordsRooms
             'screen.sound' => ['nullable', 'string', self::TRACK_RULE],
         ])->validate();
         $number = (int) $validated['number'];
+        $isYes = filter_var($validated['recorded'], FILTER_VALIDATE_BOOLEAN);
         if ($session === null) {
+            // The session is over, and the recorder can still be in its room for a moment
+            throw_if(! $isYes && ! Recordings::confirmNoAfterTheEnd($event), new RecordingException(self::NOT_CONFIRMED_MESSAGE));
+
             return null;
         }
-        if (! filter_var($validated['recorded'], FILTER_VALIDATE_BOOLEAN)) {
+        if (! $isYes) {
             return self::no($session, $user, $validated['place'], $number);
         }
         RoomRights::assertJoins($user, $event);
@@ -92,14 +97,19 @@ class RecordRoom implements RecordsRooms
 
     /**
      * @throws RecordingException The recorder did not confirm it
+     * @throws RoomElsewhereException The person went on with another place, and said yes there
      */
     private static function no(RoomSession $session, User $user, string $place, int $number): false
     {
-        $isNewest = RoomAnswers::say($session, $user->cuid, $place, $number, false);
+        // Another place that they got since and do not use gives way to this no
+        $isNewest = RoomAnswers::say($session, $user->cuid, $place, $number, false, isThere: rescue(static fn (): bool => self::isThere($session, $user, $place), false, report: false));
         $answer = RoomAnswers::of($session, $user->cuid);
         // A late one: the person said yes after it, in the same place
         throw_if(! $isNewest && $answer?->place === $place && $answer->number > $number && $answer->isYes === true, new ConflictException(self::NEWER_MESSAGE));
         throw_if(! Recordings::confirmNo($session), new RecordingException(self::NOT_CONFIRMED_MESSAGE));
+        // "Not stored any more" is said to nobody who is stored
+        $now = RoomAnswers::of($session, $user->cuid);
+        throw_if($now !== null && $now->place !== $place && $now->mayBeRecorded(), RoomElsewhereException::make());
 
         return false;
     }
@@ -109,10 +119,8 @@ class RecordRoom implements RecordsRooms
      */
     private static function yes(RoomSession $session, User $user, string $place, int $number, ?RecordedScreen $screen): ?bool
     {
-        $answer = RoomAnswers::of($session, $user->cuid);
-        $isThere = $answer?->place !== $place
-            && array_any(app(MediaServer::class)->people($session->room_name), static fn (MediaPerson $person): bool => $person->identity === $user->cuid && $person->place === $place);
-        throw_if($answer?->place !== $place && ! $isThere, RoomElsewhereException::make());
+        $isThere = self::isThere($session, $user, $place);
+        throw_if(! $isThere && RoomAnswers::of($session, $user->cuid)?->place !== $place, RoomElsewhereException::make());
         throw_if(! RoomAnswers::say($session, $user->cuid, $place, $number, true, $screen, $isThere), new ConflictException(self::NEWER_MESSAGE));
         try {
             return Recordings::tellYes($session, $user->cuid);
@@ -122,5 +130,16 @@ class RecordRoom implements RecordsRooms
             throw_if(! Recordings::confirmNo($session), new RecordingException(self::NOT_CONFIRMED_MESSAGE));
             throw new RecordingException(self::NOT_REACHED_MESSAGE);
         }
+    }
+
+    /**
+     * Whether the person is in the room with this place, while our server has another one of them
+     *
+     * @throws MediaServerException
+     */
+    private static function isThere(RoomSession $session, User $user, string $place): bool
+    {
+        return RoomAnswers::of($session, $user->cuid)?->place !== $place
+            && array_any(app(MediaServer::class)->people($session->room_name), static fn (MediaPerson $person): bool => $person->identity === $user->cuid && $person->place === $place);
     }
 }
