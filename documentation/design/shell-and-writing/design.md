@@ -48,7 +48,7 @@ This changes three designs: "Your programs" is in the user menu, not in the main
 7. Ctrl+Enter or Cmd+Enter presses the send button of a comment, a reply, an edit, a post, a page and a first direct message. The chat keeps its keys. The form of an event, the one of a resource and the lock screen have no such key.
 8. A send button that is off says what is missing, once the person wrote something. An image or a video that waits in the box is missing too.
 9. "Cancel" asks before it loses a changed reply or edit, and so does Escape. Escape closes one thing at a time.
-10. One sentence at the field says who can read a new text. It follows the space while a person writes, and a screen reader hears a change once. It names no access group. A reply and an edit of a comment have it only where people outside the community read. An empty message field of a chat says it with its own words, and only a public chat has the line too.
+10. One sentence at the field says who can read a new text. It follows the space while a person writes, and a screen reader hears a change once. It names no access group. A reply and an edit of a comment have it only where people outside the community read, and once their comment is deleted and the words go out as a new comment. An empty message field of a chat says it with its own words, and only a public chat has the line too.
 
 ### Who reads
 

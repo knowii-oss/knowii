@@ -57,7 +57,8 @@ export interface CommentSectionProps {
   currentUserCuid: string | null;
   canComment: boolean;
   /**
-   * Who can read a comment now (`readersOf`). A reply and an edit say it only where people outside the community read
+   * Who can read a comment now (`readersOf`). A reply and an edit say it only where people outside the community read, and when their
+   * words go out as a new comment
    */
   readers: Readers | null;
   /**

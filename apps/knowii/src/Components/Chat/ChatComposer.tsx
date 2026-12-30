@@ -65,6 +65,10 @@ export interface ChatComposerProps {
    */
   onCancel?: (() => void) | undefined;
   /**
+   * The words can only be copied, once nothing waits in the box: no button and no key sends them, and no hint names one
+   */
+  copyOnly?: boolean;
+  /**
    * Out of view, with its text: the field of an edit is in its place
    */
   hidden?: boolean;
@@ -101,6 +105,7 @@ export function ChatComposer({
   text,
   submitLabel = 'Send',
   onCancel,
+  copyOnly = false,
   hidden = false,
   autoFocus = false,
   onTypingChange,
@@ -177,7 +182,7 @@ export function ChatComposer({
   const send = async () => {
     // The field stays usable while a message is sent (the focus stays in it); a second Enter waits. So does the one for a message
     // whose image is not in the text yet: the hint says it
-    if (sending || waits !== null) {
+    if (copyOnly || sending || waits !== null) {
       return;
     }
     const parsed = chatMessageFormSchema.safeParse({ body: value });
@@ -247,7 +252,7 @@ export function ChatComposer({
   };
 
   const verb = onCancel ? 'saves' : 'sends';
-  const missing = whatIsMissing(onCancel ? 'save' : 'send', waits);
+  const missing = copyOnly ? null : whatIsMissing(onCancel ? 'save' : 'send', waits);
   const SubmitIcon = onCancel ? FaCheck : FaPaperPlane;
 
   return (
@@ -324,7 +329,7 @@ export function ChatComposer({
           <span role="status" className="text-sm font-bold text-primary">
             {missing}
           </span>
-          {missing !== null ? null : coarsePointer ? (
+          {missing !== null || copyOnly ? null : coarsePointer ? (
             `Enter adds a line, the button ${verb}. On a keyboard, ${sendKeyName()} ${verb}.`
           ) : (
             <>
@@ -349,24 +354,26 @@ export function ChatComposer({
               Cancel
             </Button>
           )}
-          <Button
-            size="sm"
-            title={submitLabel}
-            onClick={() => void send()}
-            disabled={waits !== null}
-            loading={sending}
-            // The press leaves the focus in the field: the keyboard of a phone stays open between two messages
-            onMouseDown={(event) => {
-              if (document.activeElement === textarea.current) {
-                event.preventDefault();
-              }
-            }}
-            // With little room, an icon with its name in the tooltip; the word shows when the keyboard comes to the button
-            className="group/send compact-editor:h-11 compact-editor:min-w-11"
-          >
-            {!sending && <SubmitIcon aria-hidden="true" />}
-            <span className="compact-editor:not-group-focus-visible/send:sr-only">{submitLabel}</span>
-          </Button>
+          {!copyOnly && (
+            <Button
+              size="sm"
+              title={submitLabel}
+              onClick={() => void send()}
+              disabled={waits !== null}
+              loading={sending}
+              // The press leaves the focus in the field: the keyboard of a phone stays open between two messages
+              onMouseDown={(event) => {
+                if (document.activeElement === textarea.current) {
+                  event.preventDefault();
+                }
+              }}
+              // With little room, an icon with its name in the tooltip; the word shows when the keyboard comes to the button
+              className="group/send compact-editor:h-11 compact-editor:min-w-11"
+            >
+              {!sending && <SubmitIcon aria-hidden="true" />}
+              <span className="compact-editor:not-group-focus-visible/send:sr-only">{submitLabel}</span>
+            </Button>
+          )}
         </span>
       </div>
       {question}

@@ -400,9 +400,16 @@ describe('an image that waits in a thread or in an edit (#1581)', () => {
     await userEvent.type(field, ', and more');
     await addImage(field);
     expect(field).toHaveAccessibleDescription(/^Anyone with an account can read this/);
+    expect(screen.getByText(/, then save\.$/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
 
     await comes(message('m1', '', 'me', { deleted_at: new Date() }));
-    expect(field).not.toHaveAccessibleDescription(/can read this/);
+    // Nor a hint of the key, nor a button: the note says what to do
+    expect(field).not.toHaveAccessibleDescription();
+    expect(screen.queryByText(/, then save\.$/)).toBeNull();
+    expect(screen.queryByText(/Enter saves/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
     await userEvent.type(field, '{Control>}{Enter}{/Control}{Enter}');
     expect(update).not.toHaveBeenCalled();
     expect(editField()).toBe(field);

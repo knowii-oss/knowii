@@ -108,6 +108,12 @@ export interface CommentFormProps {
 const withoutSent = (now: string, sent: string) => (now.startsWith(sent) ? now.slice(sent.length).trimStart() : now);
 
 /**
+ * The whole form with its buttons, and last what has the focus: in a window that is too low for both, that one
+ */
+const showInWindow = (...parts: (Element | null | undefined)[]) =>
+  parts.forEach((part) => part?.scrollIntoView({ block: 'nearest', behavior: 'instant' }));
+
+/**
  * Comment, reply and edit form: a text field with its buttons in its box, so that they stay in the window with it (#1581).
  */
 export function CommentForm({
@@ -161,13 +167,21 @@ export function CommentForm({
   const { showToast } = useAppData();
   const copy = useCopy();
 
+  // The note, or the line on who reads, makes the form higher while the person writes: its buttons stay in the window
+  const reader = readers?.who;
+  useEffect(() => {
+    if (root.current?.contains(document.activeElement)) {
+      showInWindow(root.current, document.activeElement);
+    }
+  }, [goneNote, reader]);
+
   useEffect(() => {
     if (autoFocus) {
       // After the text that is there: the browser scrolls to the caret for the focus
       const field = root.current?.querySelector('textarea');
       field?.setSelectionRange(field.value.length, field.value.length);
       form.setFocus('body');
-      [root.current, field].forEach((part) => part?.scrollIntoView({ block: 'nearest', behavior: 'instant' }));
+      showInWindow(root.current, field);
     }
   }, [autoFocus, form]);
 
