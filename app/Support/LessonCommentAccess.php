@@ -2,9 +2,11 @@
 
 namespace App\Support;
 
+use App\Enums\KnowiiPageKind;
 use App\Models\Page;
 use App\Models\Quiz;
 use App\Models\QuizResult;
+use App\Models\Space;
 use App\Models\User;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
@@ -66,14 +68,39 @@ final class LessonCommentAccess
 
         return CommunityRoles::withKnownAdminsIn($communities, array_values($userIds), static function () use ($others): array {
             $closed = [];
+            // The right is the one on the space: it is asked once for a person and a space, whatever the number of its lessons (#123)
+            $manages = [];
             foreach ($others as [$user, $page]) {
-                if (! Gate::forUser($user)->allows('managePages', $page->space)) {
+                if (! ($manages[self::key($user->id, $page->space_id)] ??= Gate::forUser($user)->allows('managePages', $page->space))) {
                     $closed[self::key($user->id, $page->id)] = true;
                 }
             }
 
             return $closed;
         });
+    }
+
+    /**
+     * The lessons and pages of these spaces whose comments the person reads, by id: `PagePolicy::viewComments` for a set, for the search
+     * (#123). It names what is open, so a page that it does not know stays closed. A fixed number of queries
+     *
+     * @param  Collection<int, Space>  $readable  The spaces that the person reads (ReadableSpaces), by id, with their community
+     * @return list<int>
+     */
+    public static function openIn(User $reader, Collection $readable): array
+    {
+        $holders = $readable->filter(static fn (Space $space): bool => $space->type->holdsPages())->keys()->all();
+        /** @var array<int, int> $pages  The space of each page */
+        $pages = $holders === [] ? [] : Page::query()->toBase()->whereIn('space_id', $holders)->where('kind', KnowiiPageKind::Page)->pluck('space_id', 'id')->all();
+
+        $pairs = [];
+        foreach (array_keys(self::gradedQuizzes(array_keys($pages))) as $id) {
+            $page = (new Page)->forceFill(['id' => $id, 'space_id' => $pages[$id]]);
+            $pairs[] = [$reader, $page->setRelation('space', $readable->get($pages[$id]))];
+        }
+        $closed = self::closedAmong($pairs);
+
+        return array_values(array_filter(array_keys($pages), static fn (int $id): bool => ! isset($closed[self::key($reader->id, $id)])));
     }
 
     public static function key(int $userId, int $pageId): string

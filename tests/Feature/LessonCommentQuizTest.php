@@ -13,6 +13,7 @@ use App\Support\LessonComments;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Gate;
 
 /*
  * The comments of a lesson with a quiz that gives a grade are for the members who answered it once, and for the people who
@@ -154,6 +155,27 @@ test('the people who did not answer the quiz cost no query each', function () {
     };
 
     expect($queriesOf(4, 3))->toBe($queriesOf(1, 1));
+});
+
+test('the right to manage the lessons is asked once for a person and a space, whatever the number of lessons (#123)', function () {
+    $lessons = [$this->quizLesson];
+    foreach (range(1, 4) as $_) {
+        lessonQuiz($lessons[] = Page::factory()->inSpace($this->spaces['course'])->create());
+    }
+    lessonQuiz($this->page);
+    $pages = Page::query()->with('space.community')->findMany([...array_column($lessons, 'id'), $this->page->id]);
+    $asked = [];
+    Gate::after(function (User $user, string $ability, ?bool $result, array $arguments) use (&$asked) {
+        if ($ability === 'managePages') {
+            $asked[] = $user->id.':'.$arguments[0]->id;
+        }
+    });
+
+    $closed = LessonCommentAccess::closedAmong(User::query()->with('communities')->findMany([$this->c['member']->id, $this->c['moderator']->id])->crossJoin($pages)->all());
+
+    // Each lesson keeps its own answer: closed for the member, open for the moderator
+    expect($closed)->toHaveCount(6)
+        ->and($asked)->toHaveCount(4)->toBe(array_values(array_unique($asked)));
 });
 
 test('in a public course, a person who is not a member learns nothing of the comments of a graded lesson', function (?string $reader, int $status) {
