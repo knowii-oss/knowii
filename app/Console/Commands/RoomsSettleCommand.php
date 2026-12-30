@@ -40,7 +40,7 @@ class RoomsSettleCommand extends Command
     public function handle(): int
     {
         // The recordings whose session is over, and their files (#1939)
-        if (Recordings::exist() || Recording::query()->exists()) {
+        if (Recordings::exist() || Recording::query()->exists() || RecordingParts::areThere()) {
             Recordings::finishEnded();
             rescue(RecordingParts::tidy(...));
         }

@@ -1,19 +1,30 @@
 <?php
 
+use App\Constants;
 use App\Contracts\Rooms\MediaServer;
+use App\Enums\KnowiiRecorderRefusal;
+use App\Enums\KnowiiRecordingEnd;
 use App\Exceptions\RecorderException;
+use App\Exceptions\RecorderRejectedException;
+use App\Jobs\EndRooms;
 use App\Models\Recording;
 use App\Models\RecordingPerson;
+use App\Support\Rooms\MediaPerson;
 use App\Support\Rooms\RecorderList;
 use App\Support\Rooms\RecordingNotice;
 use App\Support\Rooms\Recordings;
 use App\Support\Rooms\RoomAnswers;
 use App\Support\Rooms\RoomNote;
 use App\Support\Rooms\RoomSessions;
+use Illuminate\Cache\Events\CacheHit;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
+use Illuminate\Testing\TestResponse;
+use Laravel\Sanctum\Sanctum;
 
 /*
  * Who may be stored of a live room (#1939, ADR 0095 and 0101): only a person who said yes, for the place that they have, to the notice of
@@ -79,6 +90,14 @@ test('the highest number of a place counts, in whatever order the answers arrive
     // A no from before this yes confirms nothing
     $say(false, 3)->assertConflict();
     expect(recordedPeople())->toBe(['member']);
+});
+
+test('one number holds one answer: the first one that arrived', function () {
+    recordingRuns();
+    recordingAnswer('member', false, ['number' => 1])->assertOk();
+    recordingAnswer('member', true, ['number' => 1])->assertConflict();
+
+    expect(recordedPeople())->toBe([]);
 });
 
 test('a no that is written while a list is made is in the next one, and the older list does not come after it', function () {
@@ -453,3 +472,161 @@ test('the media server names the place of a person, and nothing of an answer', f
 
     expect(array_column($people, 'place'))->toEqualCanonicalizing(array_values($this->places->getArrayCopy()));
 });
+
+test('a no after the end of the session is confirmed too, while the recorder is still in the room', function () {
+    recordingAnswer('member', true)->assertOk();
+    $recording = recordingRuns();
+    Queue::fake([EndRooms::class]);
+    roomCall('POST', '/end', 'host')->assertNoContent();
+    expect($this->recorder->allowed($recording->cuid))->toBe([$this->c['member']->cuid]);
+
+    recordingAnswer('member', false)->assertOk()->assertJsonPath('data.in_recording', null);
+    expect($this->recorder->allowed($recording->cuid))->toBe([]);
+});
+
+test('a no after the end of the session is not confirmed without an answer of the recorder', function () {
+    recordingAnswer('member', true)->assertOk();
+    recordingRuns();
+    Queue::fake([EndRooms::class]);
+    roomCall('POST', '/end', 'host')->assertNoContent();
+    $this->recorder->fail(1000);
+
+    recordingAnswer('member', false)->assertStatus(503);
+    // Out of the room, the recorder stores nothing more
+    expect(array_any($this->media->people($this->session->room_name), static fn (MediaPerson $person): bool => $person->isHidden))->toBeFalse();
+});
+
+test('a no is never confirmed for a person who is stored in another place', function () {
+    $recording = recordingRuns();
+    recordingAnswer('member', true)->assertOk();
+    $first = $this->places['member'];
+    recordingEnter('member', true);
+    RoomSessions::settle($this->session->refresh());
+    $second = $this->places['member'];
+
+    // The first device is out of the room, and the second one is stored
+    $this->places['member'] = $first;
+    recordingAnswer('member', false, ['number' => 90])->assertConflict()->assertJsonPath('metadata.elsewhere', true);
+    expect($this->recorder->allowed($recording->cuid))->toBe([$this->c['member']->cuid]);
+
+    $this->places['member'] = $second;
+    recordingAnswer('member', false, ['number' => 91])->assertOk()->assertJsonPath('data.in_recording', false);
+    expect($this->recorder->allowed($recording->cuid))->toBe([]);
+});
+
+test('a no from the room counts before a yes at another door', function () {
+    $recording = recordingRuns();
+    recordingAnswer('member', true)->assertOk();
+    // The next place is given and not used yet
+    roomCall('POST', '/place', 'member', ['device' => 'two', 'recorded' => true, 'notice_version' => RecordingNotice::version()])->assertCreated();
+
+    recordingAnswer('member', false, ['number' => 90])->assertOk()->assertJsonPath('data.in_recording', false);
+    expect($this->recorder->allowed($recording->cuid))->toBe([])
+        ->and(RoomAnswers::of($this->session, $this->c['member']->cuid)?->mayBeRecorded())->toBeFalse();
+});
+
+test('a person who comes and goes is stored with the newest connection only, with one proof', function () {
+    $recording = recordingRuns();
+    recordingAnswer('member', true)->assertOk();
+    foreach (range(1, 9) as $time) {
+        $this->travel(6)->seconds();
+        recordingEnter('member', true, isAgain: true);
+        RoomSessions::settle($this->session->refresh());
+        $connection = array_find($this->media->people($this->session->room_name), fn (MediaPerson $person): bool => $person->identity === $this->c['member']->cuid)?->session;
+        $list = array_last(array_filter($this->recorder->calls, static fn (array $call): bool => $call[0] === 'people'));
+        expect(array_column($list[3], 'session'))->toBe([$connection], "time {$time}");
+    }
+    expect($recording->people()->count())->toBe(1);
+});
+
+test('the recorder goes out of the room before the mark does, also when the operator takes it away', function () {
+    $recording = recordingRuns();
+    config()->set('recorder.url', null);
+    RoomSessions::settle($this->session->refresh());
+
+    expect($recording->refresh()->ended_at)->not->toBeNull()
+        ->and(array_any($this->media->people($this->session->room_name), static fn (MediaPerson $person): bool => $person->isHidden))->toBeFalse();
+});
+
+test('the number of a list is taken before its answers are read', function () {
+    $recording = recordingRuns();
+    recordingAnswer('member', true)->assertOk();
+    // The answers of a list were just read, and a no comes with a list of its own
+    $isRead = false;
+    Event::listen(CacheHit::class, function () use (&$isRead): void {
+        if (! $isRead) {
+            $isRead = true;
+            recordingAnswer('member', false)->assertOk();
+        }
+    });
+
+    expect(fn () => RecorderList::send($recording, $this->session))->toThrow(RecorderException::class)
+        ->and($isRead)->toBeTrue()
+        ->and(recordedPeople())->toBe([]);
+});
+
+test('only these refusals of the recorder say that nobody without a yes is stored', function () {
+    $settled = array_filter(KnowiiRecorderRefusal::cases(), static fn (KnowiiRecorderRefusal $reason): bool => RecorderList::isSettledBy(new RecorderRejectedException($reason)));
+
+    expect(array_values($settled))->toEqualCanonicalizing([KnowiiRecorderRefusal::Newer, KnowiiRecorderRefusal::Ended, KnowiiRecorderRefusal::Unknown]);
+});
+
+test('a second device that comes back without a word ends the yes of the first one at once', function () {
+    recordingRuns();
+    recordingAnswer('member', true)->assertOk();
+    expect(recordedPeople())->toBe(['member']);
+
+    roomCall('POST', '/place', 'member', ['device' => 'one', 'again' => true])->assertCreated();
+    expect(recordedPeople())->toBe([]);
+});
+
+test('the recording is empty when its only yes belongs to another place', function () {
+    recordingRuns();
+    recordingAnswer('member', true)->assertOk();
+    roomCall('GET', '', 'host')->assertOk()->assertJsonPath('data.recording.is_empty', false);
+
+    roomCall('POST', '/place', 'member', ['device' => 'two', 'recorded' => true, 'notice_version' => RecordingNotice::version()])->assertCreated();
+    roomCall('GET', '', 'host')->assertOk()->assertJsonPath('data.recording.is_empty', true);
+});
+
+test('the recorder stays in no room that nobody looks at', function () {
+    $isIn = fn (string $room): bool => array_any($this->media->peopleIn($room) ?? [], static fn (MediaPerson $person): bool => $person->isHidden);
+    $recording = recordingRuns();
+    $room = $this->session->refresh()->room_name;
+    expect($isIn($room))->toBeTrue();
+
+    RoomSessions::renew($this->session);
+    expect($isIn($room))->toBeFalse()->and($recording->refresh()->stop_reason)->toBe(KnowiiRecordingEnd::Connection);
+});
+
+test('a recorder without a row that does not answer goes out of the room', function () {
+    $recording = recordingRuns();
+    $room = $this->session->refresh()->room_name;
+    $recording->delete();
+    $this->recorder->fail(1000);
+    Recordings::letGo($recording->cuid, $room);
+
+    expect(array_any($this->media->peopleIn($room) ?? [], static fn (MediaPerson $person): bool => $person->isHidden))->toBeFalse();
+});
+
+test('each act on a recording needs its own ability of a token, and has its own limit', function (string $method, string $path, string $ability, ?int $limit) {
+    $url = '/api/v1/communities/'.$this->c['community']->cuid.'/spaces/'.$this->space->cuid.'/events/'.$this->event->cuid.'/room'.$path;
+    $try = function (array $abilities) use ($method, $url): TestResponse {
+        app('auth')->forgetGuards();
+        Sanctum::actingAs($this->c['host']->fresh(), $abilities);
+
+        return $this->json($method, $url);
+    };
+
+    $try(array_values(array_diff(['events:read', 'events:write', 'rooms:join', 'rooms:run'], [$ability])))->assertForbidden();
+    $answer = $try([$ability]);
+    expect($answer->status())->not->toBe(403);
+    if ($limit !== null) {
+        expect($answer->headers->get('X-RateLimit-Limit'))->toBe((string) $limit);
+    }
+})->with([
+    'record' => ['POST', '/recording', 'rooms:run', Constants::ROOM_RECORDINGS_PER_MINUTE],
+    // A stop is never held back
+    'stop' => ['DELETE', '/recording', 'rooms:run', null],
+    'answer' => ['PUT', '/answer', 'rooms:join', Constants::ROOM_ANSWERS_PER_MINUTE],
+]);

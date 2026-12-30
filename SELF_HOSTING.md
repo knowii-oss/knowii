@@ -592,7 +592,7 @@ The scheduled tasks:
 
 The periods come from `config/retention.php` (see step 4).
 
-If you want automatic backups, schedule `php artisan backup:run` too (the `spatie/laravel-backup` package is installed; see `config/backup.php`).
+If you want automatic backups, schedule `php artisan backup:run` too (the `spatie/laravel-backup` package is installed; see `config/backup.php`). It leaves out the raw files of the [recordings](#recordings-of-live-rooms).
 
 ## 7. Configure nginx
 
@@ -1217,7 +1217,7 @@ Optional, and only with [live rooms](#live-rooms). A small program beside the me
 
 6. **Check it** with `docker compose -f compose.production.yaml exec -T app php artisan app:health --only=media`. `OK   media` says that the recorder answers, that both have the same secret and the same volume, and that 15 GB are free. Every other line names the cause.
 
-**Never put the volume `media-work` in a backup.** It holds the voices and the pictures of people for a short time only (`RETENTION_RECORDING_PARTS_DAYS`), and a copy would outlive their deletion.
+**Never put the volume `media-work` in a backup.** It holds the voices and the pictures of people for a short time only (`RETENTION_RECORDING_PARTS_DAYS`), and a copy would outlive their deletion. `php artisan backup:run` leaves the folder `storage/media-work` out by itself. So after a restore the raw files of the last days are not there. Within some minutes the application sees it: these recordings take no storage any more, and no film can be made of them.
 
 A recording holds the voices and the pictures of people. Before you set `RECORDER_URL`, read your privacy policy and your terms once more: the templates have the sentences.
 

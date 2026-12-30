@@ -7,6 +7,7 @@ use App\Jobs\CheckRecordingParts;
 use App\Models\Recording;
 use App\Models\RecordingPerson;
 use App\Models\RecordingTrack;
+use App\Support\Rooms\RecorderCheck;
 use App\Support\Rooms\RecordingList;
 use App\Support\Rooms\RecordingParts;
 use App\Support\StorageUse;
@@ -15,8 +16,11 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Sleep;
+use Illuminate\Support\Str;
+use Spatie\Backup\Tasks\Backup\FileSelection;
 
 /*
  * The files of the recordings (#1939, ADR 0094, 0095 and 0101): a file stays only with an account and a proof of the yes for its list. It
@@ -66,7 +70,7 @@ test('a file without a proof for its list goes, and nothing of its person stays 
             // Nothing of the others is stored, so there is nothing to prove
             ->and(RecordingPerson::query()->pluck('user_id')->unique()->all())->toBe([$this->c['member']->id]);
         $text = $this->disk->get("recordings/{$recording->cuid}/list.jsonl");
-        expect($text)->toContain($this->c['member']->cuid)->not->toContain($this->c['other']->cuid)->not->toContain($this->c['host']->cuid)->not->toContain('t2')->not->toContain('t3');
+        expect($text)->toContain($this->c['member']->cuid)->not->toContain($this->c['other']->cuid)->not->toContain($this->c['host']->cuid)->not->toContain('"t2')->not->toContain('"t3');
         $read = RecordingList::read($recording->cuid);
         expect($read->isComplete())->toBeTrue()->and($read->parts)->toHaveCount(1)->and($read->speaking[0]['people'])->toBe([$this->c['member']->cuid])
             ->and($read->switches)->toHaveCount(2);
@@ -197,3 +201,71 @@ test('the database refuses a recording that cannot be', function (array $values)
     'it runs without a beginning' => [['started_at' => null]],
     'files after their deletion' => [['size_bytes' => 5, 'parts_deleted_at' => '2026-11-10 09:00:00']],
 ]);
+
+test('a refusal of the recorder names nobody whose files are gone', function () {
+    [$recording, $list] = recordingOver(['member', 'other']);
+    recordingFiles($recording, [['member', $list, 700], ['other', $list + 1000, 50]]);
+    foreach (['member', 'other'] as $person) {
+        $this->disk->append("recordings/{$recording->cuid}/list.jsonl", json_encode(['type' => 'refused', 'person' => $this->c[$person]->cuid, 'kind' => 'camera', 'cause' => 'codec', 'at' => 5])."\n");
+    }
+    RecordingParts::check($recording->refresh());
+
+    expect($this->disk->get("recordings/{$recording->cuid}/list.jsonl"))->not->toContain($this->c['other']->cuid)
+        ->and(substr_count((string) $this->disk->get("recordings/{$recording->cuid}/list.jsonl"), '"refused"'))->toBe(1);
+});
+
+test('the raw files go within a minute after their time, also when the recorder never said that it stopped', function (bool $answers) {
+    recordingAnswer('member', true)->assertOk();
+    $recording = recordingRuns();
+    recordingFiles($recording, [['member', $recording->first_list]]);
+    if (! $answers) {
+        $this->recorder->fail(100000);
+    }
+    roomCall('POST', '/end', 'host')->assertNoContent();
+    $this->travel(30)->days();
+    $this->artisan('rooms:settle')->assertSuccessful();
+    expect($this->disk->exists("recordings/{$recording->cuid}/t1-1.mkv"))->toBeTrue();
+
+    $this->travel(1)->minutes();
+    $this->artisan('rooms:settle')->assertSuccessful();
+    expect($this->disk->directories('recordings'))->toBe([])->and($recording->refresh()->size_bytes)->toBe(0);
+})->with(['the recorder answers' => true, 'the recorder is away' => false]);
+
+test('a folder without a row goes, also when the recordings are off', function (string $key, mixed $value) {
+    config()->set($key, $value);
+    $this->disk->put('recordings/recording0001/t1-1.mkv', 'x');
+    touch($this->disk->path('recordings/recording0001/t1-1.mkv'), now()->subMinutes(11)->getTimestamp());
+    $this->artisan('rooms:settle')->assertSuccessful();
+
+    expect($this->disk->directories('recordings'))->toBe([]);
+})->with(['the feature is off' => ['features.off', ['recordings']], 'without a recorder' => ['recorder.url', null]]);
+
+test('after a restore, a recording without its files takes no storage, and an empty volume says nothing', function () {
+    [$recording, $list] = recordingOver(['member']);
+    recordingFiles($recording, [['member', $list, 700]]);
+    RecordingParts::check($recording->refresh());
+    $this->disk->deleteDirectory('recordings/'.$recording->cuid);
+    RecordingParts::tidy();
+    expect($recording->refresh()->size_bytes)->toBe(700);
+
+    // The volume is the one of the recorder, and the folder is not there
+    $this->disk->put(RecorderCheck::MARK, 'x');
+    RecordingParts::tidy();
+    expect($recording->refresh()->size_bytes)->toBe(0)->and($recording->tracks()->count())->toBe(0)->and($recording->parts_checked_at)->not->toBeNull();
+});
+
+test('a backup of the application holds no raw file of a recording', function () {
+    $folder = storage_path('media-work/recordings/'.Str::lower(Str::random(24)));
+    File::ensureDirectoryExists($folder);
+    try {
+        File::put($folder.'/t1-1.mkv', 'x');
+        $source = config()->array('backup.backup.source.files');
+        // Only the storage: to list the whole application takes long
+        $files = iterator_to_array(FileSelection::create(storage_path())->excludeFilesFrom($source['exclude'])->selectedFiles(), false);
+
+        expect($source['include'])->toContain(base_path())
+            ->and(array_filter($files, static fn (string $file): bool => str_contains($file, 'media-work')))->toBe([]);
+    } finally {
+        File::deleteDirectory($folder);
+    }
+});
