@@ -28,7 +28,7 @@ return [
                  */
                 'include' => [
                     // Without storage/places: another disk has a backup of its own (SELF_HOSTING.md, "Another disk for the files")
-                    ...PlaceSettings::foldersOfTheBackup(base_path(), env('STORAGE_PLACES')),
+                    ...PlaceSettings::foldersOfTheBackup(base_path()),
                     // storage_path(),  // Include if you use zero downtime deployments and don't follow symlinks
                 ],
 

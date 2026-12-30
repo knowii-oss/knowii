@@ -25,7 +25,10 @@ final class CheckPlace implements ChecksPlaces
 
     private const int CHUNK = 1000;
 
-    public function __construct(private readonly int $trialBytes = self::TRIAL_BYTES) {}
+    /**
+     * @param  ?int  $user  The user of this process. A test names another one
+     */
+    public function __construct(private readonly int $trialBytes = self::TRIAL_BYTES, private readonly ?int $user = null) {}
 
     final public function filesThere(string $place): array
     {
@@ -45,13 +48,32 @@ final class CheckPlace implements ChecksPlaces
                 });
         }
 
-        return $found;
+        return [...$found, 'whose' => trim(($folder === null ? null : PlaceMark::read($folder->root))?->whose() ?? '')];
     }
 
     final public function check(string $place, bool $take = false): array
     {
+        if (! self::lock()) {
+            // The other check has the files of its trial in the folder: this one would call a right disk wrong
+            return ['problem' => 'Another check of a place runs. Start this one again when it is done.', 'seconds' => 0.0, 'isFirst' => false];
+        }
+        try {
+            return $this->checkAlone($place, $take);
+        } finally {
+            DB::select('select pg_advisory_unlock(?, ?)', [AdvisoryLocks::PLACE_CHECK, 0]);
+        }
+    }
+
+    /**
+     * @return array{problem: ?string, isFirst: bool, seconds: float}
+     */
+    private function checkAlone(string $place, bool $take): array
+    {
         $isFirst = StoragePlace::query()->where('name', $place)->doesntExist();
         $answer = $this->tryPlace($place, $take);
+        if ($answer['problem'] === null) {
+            PlaceState::isRightNow($place);
+        }
         // A place that was open stays in the list with its problem. A place that never was has nothing to store
         StoragePlace::query()->where('name', $place)->update($answer['problem'] === null
             ? ['problem' => null, 'problem_at' => null, 'problem_from' => null]
@@ -77,6 +99,10 @@ final class CheckPlace implements ChecksPlaces
         if (! FilePlaces::isAdded($place) || ! $state->opens || $folder === null) {
             return $refused($state->problem ?? "The place \"{$place}\" is one of the places that each instance has. It needs no check.");
         }
+        $owner = (int) @fileowner(storage_path('app'));
+        if (($this->user ?? posix_geteuid()) === 0 && $owner !== 0) {
+            return $refused("Run this command as the user of the application, not as root: a disk that takes a file of root can refuse the ones of the application. For example: sudo -u '#{$owner}' php artisan storage:check {$place}");
+        }
         $row = StoragePlace::query()->where('name', $place)->first();
         $mark = PlaceMark::read($folder->root);
         $isNew = $row === null && $mark === null;
@@ -91,6 +117,10 @@ final class CheckPlace implements ChecksPlaces
         if ($other !== null) {
             return $refused("The folder of the place \"{$place}\" has the mark of the place \"{$other->name}\": it is the same disk, or a copy of it. One disk is one place.");
         }
+        $beside = $state->writes ? null : $folder->placeOnTheSameDisk();
+        if ($beside !== null) {
+            return $refused("The place \"{$place}\" is on the same disk as the place \"{$beside}\". One disk is one place.");
+        }
         ['problem' => $problem, 'seconds' => $seconds] = PlaceTrial::run($folder, $this->trialBytes);
         if ($problem !== null) {
             return $refused("The place \"{$place}\" does not work: {$problem}. ".self::whatToDo($folder, $problem));
@@ -100,18 +130,21 @@ final class CheckPlace implements ChecksPlaces
         return $problem === null ? ['problem' => null, 'seconds' => $seconds] : $refused($problem);
     }
 
+    private static function lock(): bool
+    {
+        $result = DB::selectOne('select pg_try_advisory_lock(?, ?) as locked', [AdvisoryLocks::PLACE_CHECK, 0]);
+
+        return is_object($result) && ($result->locked ?? false) === true;
+    }
+
     /**
-     * Write the mark into the folder and into the database, one check at a time
+     * Write the mark into the folder and into the database
      */
     private static function open(string $place, PlaceFolder $folder, ?PlaceMark $before): ?string
     {
         $new = Str::random(40);
         try {
             return DB::transaction(static function () use ($place, $folder, $before, $new): ?string {
-                DB::select('select pg_advisory_xact_lock(?, ?)', [AdvisoryLocks::PLACE_CHECK, 0]);
-                if (! PlaceMark::same(PlaceMark::read($folder->root), $before)) {
-                    return "Another check of the place \"{$place}\" ran at the same time. Start this one again.";
-                }
                 if (! ($before === null ? PlaceMark::make($folder->root, $new) : PlaceMark::replace($folder->root, $new))) {
                     return "The place \"{$place}\" did not take the file with its mark. ".self::whatToDo($folder);
                 }

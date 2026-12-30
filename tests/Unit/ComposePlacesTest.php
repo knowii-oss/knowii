@@ -39,9 +39,9 @@ test('the backup of the application leaves the other disks out, also one with a 
         file_put_contents($root.'/'.$file, 'x');
     }
     mkdir($root.'/storage/places/disk2/lost+found', 0);
-    $select = static function (?string $names) use ($root): array {
+    $select = static function () use ($root): array {
         $files = [];
-        foreach (FileSelection::create(PlaceSettings::foldersOfTheBackup($root, $names))->excludeFilesFrom([$root.'/vendor', $root.'/storage/framework', $root.'/storage/'.PlaceSettings::FOLDER])->selectedFiles() as $path) {
+        foreach (FileSelection::create(PlaceSettings::foldersOfTheBackup($root))->excludeFilesFrom([$root.'/vendor', $root.'/storage/framework', $root.'/storage/'.PlaceSettings::FOLDER])->selectedFiles() as $path) {
             if (is_file($path)) {
                 $files[] = substr($path, strlen($root) + 1);
             }
@@ -52,16 +52,22 @@ test('the backup of the application leaves the other disks out, also one with a 
     };
 
     try {
-        expect($select('disk2'))->toBe(['.env', 'app/Code.php', 'storage/app/public/image.webp'])
-            // Without a setting, the backup is the one of before
-            ->and(PlaceSettings::foldersOfTheBackup($root, null))->toBe([$root])->and(PlaceSettings::foldersOfTheBackup($root, ''))->toBe([$root]);
+        // Whatever the settings say: a disk can be mounted after its name is gone from them
+        $files = $select();
+        expect($files)->toBe(['.env', 'app/Code.php', 'storage/app/public/image.webp'])->and(PlaceSettings::foldersOfTheBackup($root))->not->toContain($root);
+        // Without another disk, and in a folder that this user cannot list, the backup is the one of before
         rmdir($root.'/storage/places/disk2/lost+found');
-        expect($select(null))->toBe($select('disk2'));
+        exec('rm -rf '.escapeshellarg($root.'/storage/places/disk2'));
+        expect(PlaceSettings::foldersOfTheBackup($root))->toBe([$root])->and($select())->toBe($files);
+        mkdir($root.'/storage/places/disk2');
+        chmod($root, 0311);
+        expect(PlaceSettings::foldersOfTheBackup($root))->toBe(posix_geteuid() === 0 ? PlaceSettings::foldersOfTheBackup($root) : [$root]);
+        chmod($root, 0755);
     } finally {
         exec('rm -rf '.escapeshellarg($root));
     }
 });
 
 test('the configuration of the backup names the folder of the places', function () {
-    expect(placesOfTheRepository('config/backup.php'))->toContain('...PlaceSettings::foldersOfTheBackup(base_path(), env(\'STORAGE_PLACES\')),')->toContain('storage_path(PlaceSettings::FOLDER),');
+    expect(placesOfTheRepository('config/backup.php'))->toContain('...PlaceSettings::foldersOfTheBackup(base_path()),')->toContain('storage_path(PlaceSettings::FOLDER),');
 });

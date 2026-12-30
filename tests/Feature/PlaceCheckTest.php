@@ -5,10 +5,12 @@ use App\Contracts\Files\ChecksPlaces;
 use App\Contracts\Files\ListsPlaces;
 use App\Enums\KnowiiSpaceType;
 use App\Models\StoragePlace;
+use App\Support\AdvisoryLocks;
 use App\Support\Files\FilePlaces;
+use App\Support\Files\PlaceFolder;
 use App\Support\Files\PlaceMark;
 use App\Support\Files\PlaceTrial;
-use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Tests\OtherDisk;
@@ -172,20 +174,85 @@ test('a check that stops in its middle leaves no mark, and an old mark stays', f
     expect(($this->check)(true))->toContain('did not take the file with its mark')->and(OtherDisk::everythingIn($this->root))->toBe($before);
 });
 
-test('of two checks at the same time, one mark stays', function () {
-    DB::listen(function (QueryExecuted $query): void {
-        // The other check was faster: its mark is there when this one gets the lock
-        if (str_contains($query->sql, 'pg_advisory_xact_lock') && PlaceMark::read($this->root) === null) {
-            PlaceMark::make($this->root, 'faster');
+test('a second check at the same time waits for nobody, writes nothing, and calls no disk wrong', function () {
+    ($this->check)();
+    $before = [OtherDisk::everythingIn($this->root), StoragePlace::query()->sole()->getAttributes()];
+    config(['database.connections.second_check' => config('database.connections.'.config('database.default'))]);
+    $other = DB::connection('second_check');
+    $other->select('select pg_advisory_lock(?, ?)', [AdvisoryLocks::PLACE_CHECK, 0]);
+    try {
+        expect(($this->check)())->toBe('Another check of a place runs. Start this one again when it is done.')->and(($this->check)(true))->toContain('Another check')
+            ->and([OtherDisk::everythingIn($this->root), StoragePlace::query()->sole()->getAttributes()])->toBe($before);
+    } finally {
+        DB::purge('second_check');
+    }
+    // A check that ends gives its place back, also one that failed
+    OtherDisk::goAway();
+    expect(($this->check)())->toContain('has no mark');
+    $other = DB::connection('second_check');
+    expect($other->selectOne('select pg_try_advisory_lock(?, ?) as locked', [AdvisoryLocks::PLACE_CHECK, 0])->locked)->toBeTrue();
+    DB::purge('second_check');
+});
+
+test('the trial says which step does not work, and keeps no file', function (string $at, Closure $break, string $words) {
+    $folder = $this->root.'/'.PlaceTrial::FOLDER;
+    $answer = PlaceTrial::run(PlaceFolder::of('disk2'), 1024 * 1024, static function (string $step) use ($at, $break, $folder): void {
+        if ($step === $at) {
+            $break($folder);
         }
     });
 
-    expect(($this->check)())->toContain('Another check of the place "disk2" ran at the same time')->and(PlaceMark::read($this->root)->is('faster'))->toBeTrue()->and(StoragePlace::query()->count())->toBe(0);
+    expect($answer['problem'])->toContain($words);
+    @unlink($folder.'/other');
+    @rmdir($folder);
+    expect(OtherDisk::everythingIn($this->root))->toBe([]);
+})->with([
+    'another byte comes back' => ['read', fn (string $folder) => file_put_contents($folder.'/large', 'x', FILE_APPEND), 'a file that was read back is not the one that was written'],
+    'a file is not in the list' => ['list', fn (string $folder) => unlink($folder.'/small'), 'its list of files is not complete'],
+    'a delete does not work' => ['delete', fn (string $folder) => touch($folder.'/other'), 'a file cannot be deleted there'],
+]);
+
+test('root does not check a disk for the user of the application', function () {
+    app()->instance(ChecksPlaces::class, new CheckPlace(1024 * 1024, user: 0));
+
+    expect(($this->check)())->toContain('Run this command as the user of the application, not as root')->toContain("sudo -u '#".fileowner(storage_path('app'))."' php artisan storage:check disk2")
+        ->and(StoragePlace::query()->count())->toBe(0)->and(OtherDisk::everythingIn($this->root))->toBe([]);
+})->skip(fn (): bool => fileowner(storage_path('app')) === 0, 'The user of the application is root here');
+
+test('one disk is one place, also with two folders', function () {
+    ($this->check)();
+    OtherDisk::settings([], 'disk2', 'disk3');
+
+    expect(app(ChecksPlaces::class)->check('disk3')['problem'])->toBe('The place "disk3" is on the same disk as the place "disk2". One disk is one place.')
+        ->and(OtherDisk::everythingIn(OtherDisk::root('disk3')))->toBe([])
+        // The one that is open stays open, and a later check of it says nothing about the other name
+        ->and(($this->check)())->toBeNull();
+});
+
+test('--take names the instance whose mark is in the folder, and nobody takes it without an answer', function () {
+    PlaceMark::make($this->root, 'theirs');
+    $theirs = str_replace(PlaceMark::here(), 'https://garden.example.org', (string) file_get_contents($this->root.'/'.PlaceMark::FILE));
+    file_put_contents($this->root.'/'.PlaceMark::FILE, $theirs);
+    $sentence = 'Its mark names https://garden.example.org, and this instance is '.PlaceMark::here().'.';
+
+    expect(($this->check)())->toContain('that the database does not know. '.$sentence);
+    StoragePlace::query()->create(['name' => 'disk2', 'holds' => 'private-files', 'mark' => 'ours', 'opened_at' => now()]);
+    expect(($this->check)())->toContain('the mark of another place. '.$sentence);
+    $this->artisan('storage:check', ['place' => 'disk2', '--take' => true])->expectsOutputToContain($sentence)->expectsConfirmation('Take this folder as the place "disk2"? The instance writes and deletes there from now on.', 'no')->assertFailed();
+    expect(Artisan::call('storage:check', ['place' => 'disk2', '--take' => true, '--no-interaction' => true]))->toBe(1)->and(Artisan::output())->toContain('Nothing changed.');
+
+    expect(file_get_contents($this->root.'/'.PlaceMark::FILE))->toBe($theirs)->and(StoragePlace::query()->sole()->mark)->toBe('ours');
 });
 
 test('the list says what is at each place, what names it, and when it can go', function () {
     $this->artisan('storage:places')->expectsOutputToContain('is closed until its check: php artisan storage:check disk2')->assertSuccessful();
     ($this->check)();
+    // The list changes nothing, also not the problem of a place that is away
+    OtherDisk::goAway();
+    [$row, $files] = [StoragePlace::query()->sole()->getAttributes(), OtherDisk::everythingIn(OtherDisk::folder())];
+    $this->artisan('storage:places')->expectsOutputToContain('its folder has no mark')->assertSuccessful();
+    expect(StoragePlace::query()->sole()->getAttributes())->toBe($row)->and(OtherDisk::everythingIn(OtherDisk::folder()))->toBe($files);
+    OtherDisk::comeBack();
     $this->artisan('storage:places')->expectsOutputToContain('Nothing names the place "disk2"')->assertSuccessful();
 
     $c = communityWithMembers();

@@ -7,7 +7,7 @@ interface ChecksPlaces
     /**
      * How many of the files that the rows name at this place are in its folder, whatever its mark says. The question of `--take`
      *
-     * @return array{there: int, named: int}
+     * @return array{there: int, named: int, whose: string} `whose`: a sentence when the mark names another instance, or nothing
      */
     public function filesThere(string $place): array;
 

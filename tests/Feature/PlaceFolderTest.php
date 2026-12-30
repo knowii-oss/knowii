@@ -1,5 +1,6 @@
 <?php
 
+use App\Contracts\Files\ChecksPlaces;
 use App\Exceptions\StorageUnavailableException;
 use App\Models\StoragePlace;
 use App\Support\Files\FilePlaces;
@@ -43,6 +44,47 @@ test('a place is a disk of its own, and a folder on the disk of the server is no
     expect(PlaceFolder::of('disk2')->isADiskOfItsOwn())->toBeFalse()->and(PlaceFolder::of('nowhere'))->toBeNull();
 });
 
+test('each folder of the instance is on the disk of the server, also when they are on three', function (string $folder) {
+    // The place is a plain folder. Only this folder of the instance is on the same disk
+    $place = OtherDisk::onTheServer('disk3');
+    config()->set('filesystems.disks.disk3', ['driver' => 'local', 'root' => $place]);
+    foreach (['public', 'local', 'replays'] as $disk) {
+        config()->set("filesystems.disks.{$disk}.root", $this->outside);
+    }
+    $storage = OtherDisk::folder().'/storage';
+    File::ensureDirectoryExists($storage.'/app');
+    File::ensureDirectoryExists($storage.'/places');
+    [$before, $application] = [storage_path(), base_path()];
+    app()->useStoragePath($storage);
+    app()->setBasePath(OtherDisk::folder());
+    try {
+        expect(PlaceFolder::of('disk3')->isADiskOfItsOwn())->toBeTrue();
+        if ($folder === 'the application') {
+            app()->setBasePath($application);
+        } else {
+            rmdir($storage.'/'.$folder);
+            symlink($place, $storage.'/'.$folder);
+        }
+        expect(PlaceFolder::of('disk3')->isADiskOfItsOwn())->toBeFalse();
+    } finally {
+        app()->setBasePath($application);
+        app()->useStoragePath($before);
+    }
+})->with(['the application', 'app', 'places']);
+
+test('a wrong new place never closes the right one', function () {
+    mkdir($this->root.'/films');
+    config()->set('filesystems.added_places.disk3', ['holds' => 'private-files', 'problem' => null]);
+    config()->set('filesystems.disks.disk3', ['driver' => 'local', 'root' => OtherDisk::root('disk3')]);
+    symlink($this->root.'/films', OtherDisk::root('disk3'));
+    expect(PlaceState::of('disk3')->problem)->toContain('leads into the place "disk2".')->and(PlaceState::of('disk2')->problem)->toBeNull();
+
+    // The same folder under two names: the mark says whose it is
+    unlink(OtherDisk::root('disk3'));
+    symlink($this->root, OtherDisk::root('disk3'));
+    expect(PlaceState::of('disk3')->writes)->toBeFalse()->and(PlaceState::of('disk2')->problem)->toBeNull();
+});
+
 test('a folder that leads to the files of the instance, or to another place, is no place', function (Closure $to, string $words) {
     $target = $to->call($this);
     File::ensureDirectoryExists($target);
@@ -57,10 +99,10 @@ test('a folder that leads to the files of the instance, or to another place, is 
     'a folder above it' => [fn () => dirname(public_path()), 'leads to'],
     'another added place' => [function () {
         config()->set('filesystems.disks.disk3', ['driver' => 'local', 'root' => OtherDisk::root('disk3')]);
-        config()->set('filesystems.places.disk3', ['films']);
+        config()->set('filesystems.added_places.disk3', ['holds' => 'private-files', 'problem' => null]);
 
-        return OtherDisk::root('disk3');
-    }, 'leads to the place "disk3"'],
+        return OtherDisk::root('disk3').'/films';
+    }, 'leads into the place "disk3"'],
 ]);
 
 test('a link in a place that leads out of it gives no file, takes none and loses none', function (string $link, string $path) {
@@ -153,6 +195,18 @@ test('a container that sees another folder says it once an hour, and the health 
     expect((string) StorageCheck::problem())->not->toContain('container-3f2a');
 });
 
+test('after a check that found the place right, a server that still sees another folder says it again', function () {
+    $row = StoragePlace::query()->where('name', 'disk2')->sole();
+    OtherDisk::goAway();
+    FilePlaces::whyNot('disk2', 'films/c1/a.mp4');
+    OtherDisk::comeBack();
+    expect(app(ChecksPlaces::class)->check('disk2')['problem'])->toBeNull()->and($row->fresh()->problem)->toBeNull();
+
+    OtherDisk::goAway();
+    FilePlaces::whyNot('disk2', 'films/c1/a.mp4');
+    expect($row->fresh()->problem)->toContain('its folder has no mark');
+});
+
 test('two containers with two folders under one name: the wrong one changes nothing', function () {
     $wrong = OtherDisk::folder().'/wrong';
     mkdir($wrong);
@@ -177,3 +231,19 @@ test('a wrong setting never stops the start, with and without a stored configura
     Process::path(base_path())->env($env)->run([PHP_BINARY, 'artisan', 'config:cache'])->throw();
     expect($cache)->toBeFile()->and($show())->toBe($fresh);
 })->with([['disk2,,disk2, Disk 3,public', 'nfs'], ['true', 'false'], ['disk2', '']]);
+
+test('the settings of an operator reach the application, with and without a stored configuration', function () {
+    $env = ['STORAGE_PLACES' => 'disk2,Bad', 'STORAGE_DISK2_TYPE' => 'local', 'STORAGE_COURSE_FILES' => 'disk2', 'STORAGE_FILMS' => 'disk2', 'STORAGE_IMAGES' => 'pictures', 'APP_CONFIG_CACHE' => OtherDisk::folder().'/config.php'];
+    $run = static fn (string ...$command): string => Process::path(base_path())->env($env)->run([PHP_BINARY, 'artisan', ...$command])->throw()->output();
+    $code = 'echo json_encode(array_intersect_key(config("filesystems"), array_flip(["added_places", "place_problems", "places", "places_of_new_communities"])) + ["disk" => config("filesystems.disks.disk2")]);';
+
+    $fresh = json_decode($run('tinker', '--execute='.$code), true);
+    expect($fresh)->toMatchArray([
+        'added_places' => ['disk2' => ['holds' => 'private-files', 'problem' => null]],
+        'places' => ['public' => ['images', 'pictures'], 'local' => ['course_files'], 'replays' => ['films'], 'disk2' => ['course_files', 'films']],
+        'places_of_new_communities' => ['course_files' => 'disk2', 'films' => 'disk2', 'images' => 'pictures'],
+    ])->and($fresh['place_problems'])->toHaveCount(1)->and($fresh['place_problems'][0])->toContain('"Bad"')
+        ->and($fresh['disk'])->toMatchArray(['driver' => 'local', 'root' => base_path('storage/places/disk2')]);
+    $run('config:cache');
+    expect(json_decode($run('tinker', '--execute='.$code), true))->toBe($fresh);
+});

@@ -58,6 +58,13 @@ test('a new community gets the places of the settings, also while their disk is 
         ->and(placesGivenTo($before))->toBe(['public', 'local', 'replays']);
 });
 
+test('a place that the caller names stays', function () {
+    OtherDisk::open();
+    config()->set('filesystems.places_of_new_communities', ['course_files' => 'disk2', 'films' => 'disk2']);
+
+    expect(placesGivenTo(Community::factory()->create(['films_place' => 'replays'])))->toBe(['public', 'disk2', 'replays']);
+});
+
 test('a setting that cannot be gives the places of today, and the health check names it', function (array $settings, Closure $make, string $words) {
     OtherDisk::open();
     config()->set('filesystems.places_of_new_communities', $settings);

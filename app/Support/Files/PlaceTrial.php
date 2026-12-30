@@ -2,6 +2,8 @@
 
 namespace App\Support\Files;
 
+use Closure;
+
 /**
  * Everything that the application does at an added place, tried once (#1943): make a folder, write a small file and a large one, read them
  * back, list them and delete them. The files are in a folder of their own with names that never change, so the next trial takes away what a
@@ -18,15 +20,19 @@ final class PlaceTrial
     /** What the system said last */
     private string $refusal = '';
 
-    private function __construct(private readonly string $folder, private readonly int $bytes) {}
+    /**
+     * @param  ?Closure(string): void  $before
+     */
+    private function __construct(private readonly string $folder, private readonly int $bytes, private readonly ?Closure $before) {}
 
     /**
      * @param  int  $bytes  The size of the large file
+     * @param  ?Closure(string): void  $before  For a test: called before each step with its name, so that it can be the disk that fails
      * @return array{problem: ?string, seconds: float} What does not work, as the system says it, and the time that the large file took to be safe on the disk
      */
-    public static function run(PlaceFolder $folder, int $bytes): array
+    public static function run(PlaceFolder $folder, int $bytes, ?Closure $before = null): array
     {
-        $trial = new self($folder->root.'/'.self::FOLDER, $bytes);
+        $trial = new self($folder->root.'/'.self::FOLDER, $bytes, $before);
         set_error_handler(static function (int $level, string $message) use ($trial): bool {
             $trial->refusal = trim(substr($message, (int) strrpos($message, ':') + 1));
 
@@ -59,18 +65,28 @@ final class PlaceTrial
         if ($written === null) {
             return $this->refused('it did not take a file of '.intdiv($this->bytes, 1024 * 1024).' MB');
         }
+        $this->isAt('read');
         if (hash_file('sha256', $this->folder.'/large') !== $written) {
             return $this->refused('a file that was read back is not the one that was written');
         }
+        $this->isAt('list');
         $names = scandir($this->folder);
         if ($names === false || array_diff(self::FILES, $names) !== []) {
             return $this->refused('its list of files is not complete');
         }
+        $this->isAt('delete');
         if (! $this->clean()) {
             return $this->refused('a file cannot be deleted there');
         }
 
         return ['problem' => null, 'seconds' => max($seconds, 0.001)];
+    }
+
+    private function isAt(string $step): void
+    {
+        if ($this->before !== null) {
+            ($this->before)($step);
+        }
     }
 
     /**

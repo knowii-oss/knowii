@@ -64,15 +64,18 @@ final class StorageCheck
 
     /**
      * What is wrong with a place that is open
+     *
+     * @param  int  $enough  The free bytes without a warning
      */
-    public static function warning(string $name): ?string
+    public static function warning(string $name, int $enough = MediaDisk::MIN_FREE_BYTES): ?string
     {
         $folder = PlaceFolder::of($name);
         $free = $folder?->freeBytes();
 
         return match (true) {
+            $folder !== null && is_dir($folder->root) && ! is_writable($folder->root) => "The place \"{$name}\" takes no new file: the user of the application cannot write in {$folder->root}. php artisan storage:check {$name} says more.",
             $folder?->isADiskOfItsOwn() === false => "The place \"{$name}\" is open, and it is on the disk of the server: no other disk is mounted at {$folder->root}. New files fill the disk of the server.",
-            $free !== null && $free < MediaDisk::MIN_FREE_BYTES => "The place \"{$name}\" has ".ByteSizes::inWords($free).' free. When it is full, it takes no new file.',
+            $free !== null && $free < $enough => "The place \"{$name}\" has ".ByteSizes::inWords($free).' free. When it is full, it takes no new file.',
             default => null,
         };
     }
