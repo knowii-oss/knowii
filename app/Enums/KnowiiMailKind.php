@@ -15,6 +15,7 @@ enum KnowiiMailKind: string
     case ImportantNews = 'important_news';
     case WeeklySummary = 'weekly_summary';
     case Events = 'events';
+    case MemberPlaces = 'member_places';
     case Invitation = 'invitation';
     case Account = 'account';
     // About a decision on a report: to the author, and to a reporter. The limit of these emails counts each kind

@@ -124,31 +124,49 @@ final readonly class PlanGate
 
     /**
      * One more member, who comes by themselves. Every person who is not a member yet asks, after each other rule of the join: a person who
-     * could not join does not hear that the community is full
+     * could not join does not hear that the community is full.
+     *
+     * The refusal is a value: the action ends its transaction with it, and throws it after the commit. An exception in the transaction would
+     * take back the message to the managers.
      *
      * @param  bool  $hasLink  The person has an invite link, so there is somebody to ask
-     *
-     * @throws PlanRefusalException
      */
-    public function member(bool $hasLink = false): void
+    #[\NoDiscard('The refusal of the plan ends the join')]
+    public function member(bool $hasLink = false): ?PlanRefusalException
     {
-        if (self::isFull($this->community)) {
-            throw PlanRefusals::full($this->community, $hasLink);
-        }
+        return $this->isFullNow() ? PlanRefusals::full($this->community, $hasLink) : null;
     }
 
     /**
-     * One more member, who has an invitation. It is not used up
+     * One more member, who has an invitation. It is not used up. The refusal is a value too
      *
      * @param  CarbonInterface  $until  The end of the invitation
-     *
-     * @throws PlanRefusalException
      */
-    public function invited(User $person, CarbonInterface $until): void
+    #[\NoDiscard('The refusal of the plan ends the join')]
+    public function invited(User $person, CarbonInterface $until): ?PlanRefusalException
     {
-        if (self::isFull($this->community)) {
-            throw PlanRefusals::fullForInvited($this->community, $person, $until);
+        return $this->isFullNow() ? PlanRefusals::fullForInvited($this->community, $person, $until) : null;
+    }
+
+    /**
+     * After the row of the new member: the managers hear that the community is nearly full, or full (MemberAlerts)
+     */
+    public function joined(): void
+    {
+        MemberAlerts::check($this->community);
+    }
+
+    /**
+     * The managers hear it too when a person finds no place: the plan can have got a smaller number, and nobody joins after that
+     */
+    private function isFullNow(): bool
+    {
+        if (! self::isFull($this->community)) {
+            return false;
         }
+        MemberAlerts::check($this->community);
+
+        return true;
     }
 
     /**

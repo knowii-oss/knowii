@@ -28,6 +28,7 @@ use App\Models\InviteLinkUse;
 use App\Models\LessonProgress;
 use App\Models\MailDelivery;
 use App\Models\MailDeliveryItem;
+use App\Models\MemberAlert;
 use App\Models\MemberTag;
 use App\Models\ModerationCase;
 use App\Models\Notification;
@@ -512,7 +513,20 @@ test('the export gives the numbers of a line about a full storage (#1909)', func
 
     $lines = json_decode(runUserExport($f['member'])['activity.json'], true)['notifications'];
 
-    expect(collect($lines)->where('kind', 'storage')->sole()['storage'])->toBe($numbers);
+    expect(collect($lines)->where('kind', 'storage')->sole()['storage'])->toBe($numbers)
+        // Only a line about the members has their numbers
+        ->and(collect($lines)->every(static fn (array $line): bool => ! array_key_exists('member_places', $line)))->toBeTrue();
+});
+
+test('the export gives the numbers of a line about a community that is nearly full (#1910)', function () {
+    $f = userExportFixture();
+    $numbers = ['percent' => MemberAlert::NEARLY_FULL, 'used' => 8, 'most' => 10];
+    $alert = MemberAlert::query()->create(['community_id' => $f['community']->id, ...$numbers]);
+    Notification::query()->create(['user_id' => $f['member']->id, 'community_id' => $f['community']->id, 'kind' => KnowiiNotificationKind::MemberPlaces, 'member_alert_id' => $alert->id, 'dedupe_key' => 'member_places:'.$alert->id]);
+
+    $lines = json_decode(runUserExport($f['member'])['activity.json'], true)['notifications'];
+
+    expect(collect($lines)->where('kind', 'member_places')->sole()['member_places'])->toBe($numbers);
 });
 
 test('the export names the report and the decision of the lines about a decision, and the email of each (#1480)', function () {

@@ -28,7 +28,7 @@ class NotificationEmailSettingsResource extends AbstractKnowiiJsonResource
         $user = $this->resource;
         $choices = NotificationMailChoices::of($user);
         $groups = [];
-        foreach (NotificationMailChoices::SETTINGS_GROUPS as $group) {
+        foreach (NotificationMailChoices::settingsGroupsOf($user) as $group) {
             $groups[$group->value] = ! in_array($group, $choices->stoppedGroups, true);
         }
 

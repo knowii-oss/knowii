@@ -25,7 +25,8 @@ use Illuminate\Support\Facades\Gate;
  * "Can view" is the community membership plus SpacePolicy::view, the one place that knows the rule (ADR 0025, 0041). The
  * lines about a decision on a report (level 0, #1480) follow the role of the person in the case (ModerationNotices), never
  * the membership. The line about a new report stands while its case is open and waits for the person. The line
- * about a full storage (#1909) stands while the person manages the community and the storage has a limit. A line about a comment
+ * about a full storage (#1909) stands while the person manages the community and the storage has a limit, and the one about a full
+ * community (#1910) while its plan has the number that the line says. A line about a comment
  * of a lesson also needs what the comments need: the quiz of the lesson, when it gives a grade (LessonCommentAccess, #1440).
  */
 final class NotificationAccess
@@ -169,7 +170,7 @@ final class NotificationAccess
     public static function prune(Builder $rows): int
     {
         /** @var Collection<int, Notification> $candidates */
-        $candidates = (clone $rows)->get(['notifications.id', 'notifications.cuid', 'notifications.user_id', 'notifications.community_id', 'notifications.space_id', 'notifications.kind', 'notifications.comment_id', 'notifications.moderation_case_id', 'notifications.storage_alert_id']);
+        $candidates = (clone $rows)->get(['notifications.id', 'notifications.cuid', 'notifications.user_id', 'notifications.community_id', 'notifications.space_id', 'notifications.kind', 'notifications.comment_id', 'notifications.moderation_case_id', 'notifications.storage_alert_id', 'notifications.member_alert_id']);
         if ($candidates->isEmpty()) {
             return 0;
         }
@@ -185,6 +186,7 @@ final class NotificationAccess
             ->keyBy('id');
         $users = User::query()->with(['communities', 'accessGroups'])->whereIn('id', $candidates->pluck('user_id')->unique()->values()->all())->get()->keyBy('id');
 
+        $candidates->loadMissing('memberAlert');
         $ofCases = ModerationNotices::withStandingRole($candidates);
         $behindQuiz = self::behindQuiz($candidates, $spaces, $communities, $users);
 
@@ -199,6 +201,9 @@ final class NotificationAccess
             }
             if ($row->storage_alert_id !== null) {
                 return ! StorageAlerts::isFor($user, $community);
+            }
+            if ($row->memberAlert !== null) {
+                return ! MemberAlerts::isFor($user, $community, $row->memberAlert);
             }
             $space = $row->space_id === null ? null : $spaces->get($row->space_id);
 

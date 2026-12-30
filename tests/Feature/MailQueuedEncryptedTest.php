@@ -21,6 +21,7 @@ use App\Mail\FinishSignUp;
 use App\Mail\IllegalContentReported;
 use App\Mail\MagicLink;
 use App\Mail\MailBudgetAlert;
+use App\Mail\MemberPlaces;
 use App\Mail\ModerationMail;
 use App\Mail\NeedsYou;
 use App\Mail\NewReports;
@@ -34,6 +35,7 @@ use App\Mail\StorageNotice;
 use App\Models\AccessGroup;
 use App\Models\Community;
 use App\Models\CommunityPlanGrant;
+use App\Models\MemberAlert;
 use App\Models\ModerationCase;
 use App\Models\Notification;
 use App\Models\Report;
@@ -152,6 +154,17 @@ function mailQueuedCase(string $class): Closure
             $alert = StorageAlert::query()->create(['community_id' => $full->id, 'percent' => StorageAlert::FULL, 'used_bytes' => 1000, 'limit_bytes' => 1000]);
 
             return $queue((new StorageNotice($manager, $alert, $full))->recordDelivery($manager));
+        case MemberPlaces::class:
+            $owner = $account();
+            plansConfigured();
+            config()->set('plans.plans.0.limits.members', 2);
+            $community = Community::factory()->create(['owner_id' => $owner->id]);
+            $community->forceFill(['plan_key' => 'acorn'])->save();
+            $community->users()->attach(User::factory()->create(), ['role' => 'member']);
+            $alert = MemberAlert::query()->create(['community_id' => $community->id, 'percent' => MemberAlert::FULL, 'used' => 2, 'most' => 2]);
+            Notification::query()->create(['user_id' => $owner->id, 'community_id' => $community->id, 'kind' => KnowiiNotificationKind::MemberPlaces, 'member_alert_id' => $alert->id, 'dedupe_key' => 'member_places:'.$alert->id]);
+
+            return $queue(new MemberPlaces($owner, $alert));
         case PlanNotice::class:
             $owner = $account();
             plansConfigured();

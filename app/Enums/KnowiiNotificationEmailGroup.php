@@ -14,6 +14,8 @@ enum KnowiiNotificationEmailGroup: string
     case ImportantNews = 'important_news';
     case WeeklySummary = 'weekly_summary';
     case Events = 'events';
+    // A community that the person manages is nearly full or full (#1910): only on an instance with plans
+    case MemberPlaces = 'member_places';
 
     /**
      * The groups in the order of the enum, each one once: one list of groups has one kind and one stop link

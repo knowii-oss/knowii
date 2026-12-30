@@ -15,6 +15,7 @@ use App\Mail\FinishSignUp;
 use App\Mail\IllegalContentReported;
 use App\Mail\MagicLink;
 use App\Mail\MailBudgetAlert;
+use App\Mail\MemberPlaces;
 use App\Mail\ModerationMail;
 use App\Mail\NeedsYou;
 use App\Mail\NewReports;
@@ -45,6 +46,7 @@ final class MailKinds
     public const array CLASSES = [
         NotificationMail::class => null,
         NeedsYou::class => null,
+        MemberPlaces::class => null,
         NewReports::class => KnowiiMailKind::NewReport,
         AccessEndsSoon::class => KnowiiMailKind::AccessEndsSoon,
         // A person asked for it a moment ago: always handed to the mailer, after a removal from the list of the provider

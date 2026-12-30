@@ -17,6 +17,7 @@ User ──< CommunityMember >── Community ──< SpaceGroup ──< Space
  │                               ├──< Conversation ──< ConversationParticipant (direct messages)
  │                               │         └──< DirectMessage
  │                               ├──< StorageAlert ("nearly full" or "full"; of the User for the personal communities, #1909)
+ │                               ├──< MemberAlert ("nearly full" or "full": the members of the plan, #1910)
  │                               ├──< CommunityPlanGrant (a plan or an exemption that was given by hand, #1910)
  │                               └──< CommunityInvitation
  ├── UserProfile
