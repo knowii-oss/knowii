@@ -25,6 +25,11 @@ final class SearchExtract
     private const int BEFORE = 60;
 
     /**
+     * The same, when the text ends soon after this word. The page shows three lines on a phone, about 120 signs: the word is in them
+     */
+    private const int MOST_BEFORE = 100;
+
+    /**
      * The signs of a text that are read at once, from its start to the first piece with a match
      */
     private const int PIECE = 1000;
@@ -270,8 +275,8 @@ final class SearchExtract
     {
         $from = max(0, $place - self::BEFORE);
         if ($isEnd) {
-            // The text ends soon after the match: the room that is left shows more of what comes before it, so a short text is whole
-            $from = min($from, max(0, count($signs) - self::LENGTH));
+            // The text ends soon after the match: some of the room that is left shows more of what comes before it
+            $from = min($from, max(0, count($signs) - self::LENGTH, $place - self::MOST_BEFORE));
         }
         if ($from > 0 || ! $isStart) {
             $space = array_search(' ', array_slice($signs, $from, $place - $from), true);

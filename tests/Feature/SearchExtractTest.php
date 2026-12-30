@@ -75,21 +75,20 @@ test('a long text gives the part around the first match, from a word to a word (
     }
 });
 
-test('a short text is whole, wherever the match is, and the end of a long one fills its room (#123)', function () {
-    foreach ([0, 5, 12, 30] as $before) {
-        $text = trim(str_repeat('sit amet ', $before).'kumquat '.str_repeat('ut elit ', 30 - $before > 20 ? 3 : 0));
-        $words = searchExtractOf('kumquat', "<p>{$text}</p>")[0];
-        if (mb_strlen($text) <= SearchExtract::LENGTH) {
-            expect($words)->toBe(str_replace('kumquat', '[kumquat]', $text));
-        } else {
-            expect($words)->toStartWith('…')->and(mb_strlen(trim($words, '…[]')))->toBeGreaterThan(200)->toBeLessThanOrEqual(SearchExtract::LENGTH + 2);
-        }
-    }
-    // Two hundred and forty signs are whole, and one more is not
-    foreach ([[232, false], [233, true]] as [$signs, $isCut]) {
-        expect(str_starts_with(searchExtractOf('kumquat', '<p>'.str_repeat('a', $signs).' kumquat</p>')[0], '…'))->toBe($isCut);
-    }
-});
+test('a short text keeps its start, and a match at the end of a text stays in the lines that a phone shows (#123)', function (int $before, int $after, int $left) {
+    $text = str_repeat('a ', intdiv($before, 2)).'kumquat'.str_repeat(' b', intdiv($after, 2));
+    $words = searchExtractOf('kumquat', "<p>{$text}</p>")[0];
+
+    expect(mb_strpos(ltrim($words, '…'), '[kumquat]'))->toBe($left)
+        ->and(str_starts_with($words, '…'))->toBe($left < $before);
+})->with([
+    'near the start' => [20, 10, 20],
+    'a text of 90 signs, a match at 80' => [80, 2, 80],
+    'one hundred signs before it' => [100, 100, 100],
+    'more before it: a word later' => [110, 20, 98],
+    'the end of a long text' => [900, 0, 98],
+    'the room at the end counts first' => [300, 200, 58],
+]);
 
 test('the short way gives the start of the text, with the words that match in it (#123)', function (string $html, string $expected) {
     expect(searchWords(SearchExtract::ofStart($html, SearchText::parts(SearchText::question('kumquat')['wide']))))->toBe($expected);
