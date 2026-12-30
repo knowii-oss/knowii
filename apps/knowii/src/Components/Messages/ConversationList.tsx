@@ -47,12 +47,12 @@ export function ConversationList({ communitySlug, conversations, activeCuid, cur
             >
               <Avatar name={first?.name} imageUrl={first?.avatar_url ?? null} size="sm" />
               <span className="flex min-w-0 grow flex-col">
-                <span className="flex items-baseline gap-2">
+                <span className="flex items-baseline gap-x-2 large-text:flex-wrap">
                   <span dir="auto" className={cn('min-w-0 grow truncate text-sm', unread > 0 ? 'font-extrabold' : 'font-bold')}>
                     {title}
                   </span>
                   {conversation.last_message_at && (
-                    <span className="shrink-0 text-xs text-muted">
+                    <span className="shrink-0 text-xs text-muted large-text:shrink">
                       <RelativeTime date={conversation.last_message_at} />
                     </span>
                   )}

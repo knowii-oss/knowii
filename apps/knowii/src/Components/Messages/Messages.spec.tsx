@@ -101,6 +101,23 @@ describe('ConversationList, a conversation with nobody else', () => {
   });
 });
 
+describe('ConversationList with large text on a phone', () => {
+  it('puts the time under the name, so that the name has the line for itself (WCAG 1.4.4)', () => {
+    render(
+      <ConversationList
+        communitySlug="tests"
+        currentUserCuid="me"
+        activeCuid={null}
+        conversations={[conversation('c1', [me, ada], { last_message_at: new Date() })]}
+      />,
+    );
+
+    const time = document.querySelector('time')?.closest('.shrink-0');
+    expect(time).toHaveClass('large-text:shrink');
+    expect(time?.parentElement).toHaveClass('large-text:flex-wrap');
+  });
+});
+
 describe('ConversationList, a member who left a group (ADR 0028)', () => {
   it('says who left as the newest line of the group', () => {
     render(

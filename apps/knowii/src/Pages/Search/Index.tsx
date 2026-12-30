@@ -181,15 +181,17 @@ export default function SearchPage({ community, spaceGroups, search }: Props) {
   }, []);
 
   // "Show all" opens the results of one kind, and its link goes away: the focus goes to the line with the number, at the top of the new
-  // list. Not the focus of a person who went somewhere else meanwhile
+  // list. Not the focus of a person who went somewhere else meanwhile. A refused search has no number: the field, as after Enter
   const goesToNumber = useRef(false);
   const showAllVisit = {
     onStart: () => setIsFocused(true),
-    onSuccess: () => {
+    onSuccess: ({ props }: { props: object }) => {
       const active = document.activeElement;
-      goesToNumber.current = active === null || active === document.body || active.closest('[data-show-all]') !== null;
-      if (goesToNumber.current) {
-        focusAfterRender(() => statusRef.current);
+      const stayed = active === null || active === document.body || active.closest('[data-show-all]') !== null;
+      const hasResults = ((props as Partial<Props>).search?.results ?? null) !== null;
+      goesToNumber.current = stayed && hasResults;
+      if (stayed) {
+        focusAfterRender(() => (hasResults ? statusRef.current : fieldRef.current));
       }
     },
     onFinish: () => {

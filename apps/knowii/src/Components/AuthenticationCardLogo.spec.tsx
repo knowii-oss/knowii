@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import AuthenticationCard from './AuthenticationCard';
 import AuthenticationCardLogo from './AuthenticationCardLogo';
 
 const page = vi.hoisted(() => ({ props: {} as Record<string, unknown> }));
@@ -26,5 +27,12 @@ describe('the logo above a card (#1580)', () => {
     render(<AuthenticationCardLogo />);
 
     expect(screen.getByRole('link', { name })).toHaveAttribute('href', href);
+  });
+
+  it('stays in the width of a phone with large text (WCAG 1.4.4)', () => {
+    page.props = { auth: { user: null }, jetstream };
+    render(<AuthenticationCard title="Log in">The form</AuthenticationCard>);
+
+    expect(screen.getByRole('link', { name: 'Knowii home page' }).closest('.w-48')).toHaveClass('max-w-full');
   });
 });
