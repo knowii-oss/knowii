@@ -72,8 +72,8 @@ class AcceptCommunityInvitation implements AcceptsCommunityInvitations
         // events of the join wait for the commit. The closure answers whether the person became a member now, the groups that
         // gave nothing because the person had them for a time before, and whether the person got no role
         [$joined, $hadBefore, $withoutRole] = DB::transaction(static function () use ($user, $community, $invitation): array {
-            // The community first, then the invitation. With and without plans, the lock is the one of each way in and of a removal: two joins
-            // count one after the other, and a person who joins by two ways at once is a member for the second one.
+            // The community first, then the invitation. With and without plans, the lock is the one of an invite link and of a removal:
+            // two joins count one after the other, and a person who joins by two ways at once is a member for the second one.
             // A deletion of the community or of an account can still take some rows in another order; the attempts of
             // this transaction cover it
             $gate = PlanGate::lockToCount($community);

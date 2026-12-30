@@ -178,7 +178,7 @@ test('the page of a link says it after a press too, and the browser keeps the li
     $this->actingAs($this->c['outsider'])->get(route('invite-links.open', ['inviteLinkToken' => $link->token]))->assertRedirect();
 
     $this->post(route('invite-links.join'), ['community' => $this->community->cuid])->assertRedirect(route('invite-links.show'))
-        ->assertSessionHasErrors([InviteLinkController::FULL_KEY => FULL_BY_THEMSELVES.' Ask the person who sent you this link.'])
+        ->assertSessionHasErrors(['full' => FULL_BY_THEMSELVES.' Ask the person who sent you this link.'])
         ->assertSessionDoesntHaveErrors([InviteLinkController::ERROR_KEY]);
     $this->get(route('invite-links.show'))->assertOk()->assertInertia(fn ($page) => $page->where('state', 'join')->where('is_full', true));
 });

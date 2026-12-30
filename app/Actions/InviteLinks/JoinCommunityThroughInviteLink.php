@@ -35,7 +35,7 @@ class JoinCommunityThroughInviteLink implements JoinsCommunitiesThroughInviteLin
      * invitation as in an open one. It does not go through JoinCommunity, which refuses a community that is not open.
      *
      * The checks, in this order: a verified email address; a token that finds a link; then, in one transaction that locks
-     * the community (the lock of each way in and of a removal, PlanGate::lockToCount(), with and without plans)
+     * the community (the lock of an accepted invitation and of a removal, PlanGate::lockToCount(), with and without plans)
      * and then the link, always in this order as the accept of an invitation: a link that works (on, before its end, below its maximum) of a community that
      * is not personal; a person who is not a member (the owner counts); a person whom no manager removed (a link does not
      * lift the block); a free place in the plan of the community (#1910, ADR 0090). Then the person becomes a member, the count of the link goes up by one, the join is recorded, and
