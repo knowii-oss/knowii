@@ -36,12 +36,7 @@ export function MemberIdentity({ author, communitySlug, children, badge, classNa
   const name = author?.name ?? 'Deleted member';
   return (
     <div data-slot="member-identity" className={cn('relative flex w-fit max-w-full min-w-0 items-center gap-2 max-md:py-1', className)}>
-      <Avatar
-        name={author ? name : null}
-        imageUrl={author?.avatar_url ?? null}
-        size="sm"
-        className={cn(!author && 'bg-overlay/15 text-muted')}
-      />
+      <Avatar name={author ? name : null} imageUrl={author?.avatar_url ?? null} size="sm" />
       <div className="flex min-w-0 flex-col md:flex-row md:flex-wrap md:items-baseline md:gap-x-2">
         {author?.can_open ? (
           <Link
