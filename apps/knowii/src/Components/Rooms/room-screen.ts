@@ -192,15 +192,18 @@ export class RoomScreen extends Watched<RoomScreenState> {
    */
   readonly comesBack = async (): Promise<string | null> => {
     this.#waits = false;
-    if (this.#stream !== null && this.getState().step === 'on') {
-      return this.#ask(this.#stream, null, true);
-    }
+    return this.#stream !== null && this.getState().step === 'on' ? this.#ask(this.#stream, null, true) : null;
+  };
+
+  /**
+   * The same connection goes on, and can still hold the screen that ended meanwhile: it goes at once, and its right is free
+   */
+  readonly endsWhatEnded = (): void => {
     if (this.#owesEnd) {
       this.#owesEnd = false;
       this.#leaves();
       this.#turnOff();
     }
-    return null;
   };
 
   /**
