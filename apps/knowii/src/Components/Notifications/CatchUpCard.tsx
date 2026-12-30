@@ -158,7 +158,7 @@ export function CatchUpCard({
         <section
           aria-labelledby={showCommunity ? `${headingId} ${communityId}` : headingId}
           data-testid="catch-up-card"
-          className="flex flex-col gap-3 rounded-xl border border-border bg-surface-elevated p-4"
+          className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0">

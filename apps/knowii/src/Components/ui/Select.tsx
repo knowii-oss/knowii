@@ -2,6 +2,7 @@ import type { ComponentProps, KeyboardEvent, ReactNode } from 'react';
 import { useRef } from 'react';
 import { Listbox, ListboxButton, ListboxOption, ListboxOptions, Portal } from '@headlessui/react';
 import { FaCheck, FaChevronDown } from 'react-icons/fa';
+import { activeEntryClasses } from './active-entry';
 import { cn } from './cn';
 import type { FormControlSize } from './form-field';
 import { formControlClasses, formControlSizeClasses } from './form-field';
@@ -132,10 +133,9 @@ export function Select<V extends string>({
             <ListboxOption
               key={option.value}
               value={option.value}
-              // Forced colors show no fill: the active option gets an outline there
               className={cn(
-                'group flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-sm text-primary select-none data-focus:bg-overlay/10 data-selected:font-bold',
-                'forced-colors:data-focus:outline-2 forced-colors:data-focus:-outline-offset-2',
+                'group flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-sm text-primary select-none data-selected:font-bold',
+                activeEntryClasses,
               )}
             >
               {option.icon && <span aria-hidden="true">{option.icon}</span>}

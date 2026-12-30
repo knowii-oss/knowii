@@ -379,6 +379,20 @@
   @apply text-sm text-muted underline underline-offset-2 transition-colors hover:text-primary;
 }
 
+/*
+ * A card under the pointer (#1602): a thin layer over its own color, and a stronger line. `hover:bg-overlay/5` would take the
+ * place of the color of the card, which gets darker in the dark theme. A row without a color of its own takes that class.
+ */
+@utility hover-layer {
+  @variant hover {
+    background-image: linear-gradient(
+      color-mix(in oklab, var(--color-overlay) 5%, transparent),
+      color-mix(in oklab, var(--color-overlay) 5%, transparent)
+    );
+    border-color: var(--color-border-strong);
+  }
+}
+
 /* Key word of a headline: gradient magenta treatment ("Knowii Brand Style") */
 @utility text-gradient-brand {
   background-image: linear-gradient(90deg, #ff1493, #e5007d, #a855f7);

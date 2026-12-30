@@ -386,7 +386,7 @@ export function ProgramEditor({ account, community, program, course, canPublishA
             role="region"
             tabIndex={-1}
             aria-labelledby={`${id}-kept`}
-            className="readable-width sticky top-0 z-30 col-start-1 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border bg-well p-3 shadow-lg"
+            className="readable-width sticky top-0 z-30 col-start-1 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border bg-surface-elevated p-3 shadow-lg"
           >
             <p id={`${id}-kept`} className="min-w-0 grow font-bold">
               You have changes that are not saved.

@@ -1,4 +1,5 @@
 // Knowii UI components: Tailwind CSS with the Knowii brand tokens (styles.css), Headless UI for dialog, listbox and menu
+export * from './active-entry';
 export * from './AccountTimeZone';
 export * from './Avatar';
 export * from './Badge';

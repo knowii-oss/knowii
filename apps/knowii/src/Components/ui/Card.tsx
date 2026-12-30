@@ -4,7 +4,7 @@ import { cn } from './cn';
 export interface CardProps extends HTMLAttributes<HTMLElement> {
   as?: 'section' | 'article' | 'div';
   /**
-   * Hover effect for cards that are links or buttons: slight lift and shadow (no colored border)
+   * Hover effect for cards that are links or buttons: a thin layer and a stronger line, a slight lift and a shadow
    */
   interactive?: boolean;
 }
@@ -17,7 +17,7 @@ export function Card({ as: Element = 'section', interactive = false, className, 
     <Element
       className={cn(
         'rounded-xl border border-border bg-surface text-primary',
-        interactive && 'transition duration-200 hover:bg-surface-elevated hover:shadow-xl motion-safe:hover:-translate-y-0.5',
+        interactive && 'hover-layer transition duration-200 hover:shadow-xl motion-safe:hover:-translate-y-0.5',
         className,
       )}
       {...props}

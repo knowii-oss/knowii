@@ -141,6 +141,9 @@ describe('MarkdownEditor', () => {
     await userEvent.keyboard('{ArrowDown}');
     expect(screen.getByRole('option', { name: /@adam/ })).toHaveAttribute('aria-selected', 'true');
     expect(textarea).toHaveAttribute('aria-activedescendant', `${listbox.id}-1`);
+    // The member that Enter takes has an outline, not only a fill (#1602)
+    expect(screen.getByRole('option', { name: /@adam/ })).toHaveClass('outline-2', '-outline-offset-2', 'outline-primary');
+    expect(screen.getByRole('option', { name: /@ada Ada Lovelace/ })).not.toHaveClass('outline-2');
 
     await userEvent.keyboard('{Enter}');
     expect(textarea).toHaveValue('Thanks @adam ');

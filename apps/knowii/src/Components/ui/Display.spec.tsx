@@ -189,6 +189,14 @@ describe('Card', () => {
     expect(screen.getByRole('region', { name: 'Recent resources' })).toHaveTextContent('No resources yet.');
   });
 
+  it('keeps its color under the pointer when it is a link, with a layer over it (#1602)', () => {
+    render(<Card interactive aria-label="Garden" />);
+
+    const card = screen.getByRole('region', { name: 'Garden' });
+    expect(card).toHaveClass('bg-surface', 'hover-layer');
+    expect(card.className).not.toMatch(/hover:bg-/);
+  });
+
   it('has a title with a muted icon and nothing in the magenta (#1602)', () => {
     const { container } = render(<CardHeader title="Recent resources" icon={<svg data-testid="icon" />} />);
 

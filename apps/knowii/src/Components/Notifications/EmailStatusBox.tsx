@@ -63,7 +63,7 @@ export function EmailStatusBox({ onStatus }: EmailStatusBoxProps) {
   return (
     <section
       aria-labelledby="email-status-title"
-      className="mb-8 flex flex-col gap-3 rounded-lg border-2 border-warning bg-surface-elevated p-4 wrap-anywhere"
+      className="mb-8 flex flex-col gap-3 rounded-lg border-2 border-warning bg-surface p-4 wrap-anywhere"
     >
       <h2 id="email-status-title" className="text-lg font-bold">
         {EMAIL_STATUS_WORDS.heading(status.address_hint)}

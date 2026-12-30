@@ -9,6 +9,7 @@ import {
   Portal,
 } from '@headlessui/react';
 import { FaCheck, FaChevronDown } from 'react-icons/fa';
+import { activeEntryClasses } from './active-entry';
 import { cn } from './cn';
 import { formControlClasses, formControlSizeClasses } from './form-field';
 import { useLandmarkPortalTarget } from './landmark-portal';
@@ -298,10 +299,9 @@ export function Combobox<V extends string>({
                   key={option.value}
                   value={option.value}
                   order={index}
-                  // The active option has an outline too: a fill alone is lost in forced colors
                   className={cn(
-                    'group flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-sm text-primary select-none md:min-h-0',
-                    'data-focus:bg-overlay/10 data-focus:outline-2 data-focus:-outline-offset-2 data-focus:outline-primary data-selected:font-bold',
+                    'group flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-sm text-primary select-none md:min-h-0 data-selected:font-bold',
+                    activeEntryClasses,
                   )}
                 >
                   <span className="min-w-0 grow wrap-anywhere">

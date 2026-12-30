@@ -631,6 +631,13 @@ describe('DropdownMenu', () => {
 
     expect(await screen.findByRole('menu')).toBeInTheDocument();
     expect(screen.getAllByRole('menuitem')).toHaveLength(2);
+    // The entry that Enter takes has an outline, not only a fill (#1602)
+    expect(screen.getByRole('menuitem', { name: 'Edit profile' })).toHaveAttribute('data-focus');
+    expect(screen.getByRole('menuitem', { name: 'Edit profile' })).toHaveClass(
+      'data-focus:outline-2',
+      'data-focus:-outline-offset-2',
+      'data-focus:outline-primary',
+    );
     // A menu without a header starts with its first entry, not with a line
     expect(screen.queryByRole('separator')).toBeNull();
 
@@ -643,6 +650,16 @@ describe('DropdownMenu', () => {
 });
 
 describe('Select', () => {
+  it('shows the active option with an outline, not only with a fill (#1602)', async () => {
+    render(<SelectHarness />);
+    screen.getByRole('button', { name: /Level/ }).focus();
+    await userEvent.keyboard('{ArrowDown}');
+
+    const option = await screen.findByRole('option', { name: 'Beginner' });
+    await waitFor(() => expect(option).toHaveAttribute('data-focus'));
+    expect(option).toHaveClass('data-focus:outline-2', 'data-focus:-outline-offset-2', 'data-focus:outline-primary');
+  });
+
   const options = [
     { value: 'beginner', label: 'Beginner' },
     { value: 'expert', label: 'Expert' },

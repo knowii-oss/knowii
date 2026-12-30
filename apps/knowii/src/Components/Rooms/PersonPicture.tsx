@@ -44,7 +44,7 @@ export function PersonPicture({ connection, person, author, size, isPinned, onPi
     <li
       style={style}
       className={cn(
-        'group relative isolate flex min-w-0 items-center justify-center overflow-hidden rounded-xl bg-surface-elevated',
+        'group relative isolate flex min-w-0 items-center justify-center overflow-hidden rounded-xl bg-surface',
         person.speaking ? 'outline-3 -outline-offset-3 outline-success' : 'outline-1 -outline-offset-1 outline-border',
         className,
       )}

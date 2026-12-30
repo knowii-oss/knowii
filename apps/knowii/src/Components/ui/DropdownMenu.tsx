@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useRef } from 'react';
 import { Menu, MenuButton, MenuItems, MenuSeparator, Portal } from '@headlessui/react';
+import { activeEntryClasses } from './active-entry';
 import { cn } from './cn';
 import { useLandmarkPortalTarget } from './landmark-portal';
 
@@ -63,10 +64,13 @@ export function DropdownMenu({ trigger, label, children, header, triggerClassNam
 
 /**
  * Classes of a menu entry. Give them to the element rendered inside a Headless UI <MenuItem>
- * (an Inertia <Link> or a <button>). Forced colors show no fill: the entry under the cursor gets an outline there.
+ * (an Inertia <Link> or a <button>). An entry that deletes has a red icon, and its word in the text color: on the active entry
+ * a red word would be too weak (#1602).
  */
-export const dropdownMenuItemClasses =
-  'flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2 max-md:min-h-11 text-left text-sm font-medium text-primary data-focus:bg-overlay/10 forced-colors:data-focus:outline-2 forced-colors:data-focus:-outline-offset-2';
+export const dropdownMenuItemClasses = cn(
+  'flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2 max-md:min-h-11 text-left text-sm font-medium text-primary',
+  activeEntryClasses,
+);
 
 /**
  * The line between two groups of entries. A border: forced colors show no fill

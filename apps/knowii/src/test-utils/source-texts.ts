@@ -36,6 +36,52 @@ export function textsOf(source: string): SourceText[] {
 }
 
 /**
+ * The class texts of a source file: what one element gets, as one text. All the strings of one class attribute (`className`,
+ * `triggerClassName`) together, also those of a `cn()` over several lines and of its conditions; the same for a `cn()` outside an
+ * attribute; and each other string alone, for a class in a constant. The strings of an element inside another one are not mixed
+ */
+export function classTextsOf(source: string): SourceText[] {
+  const file = ts.createSourceFile('source.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const texts: SourceText[] = [];
+  const add = (node: ts.Node, text: string) => {
+    if (text.trim() !== '') {
+      texts.push({ line: file.getLineAndCharacterOfPosition(node.getStart()).line + 1, text: text.replace(/\s+/g, ' ').trim() });
+    }
+  };
+  const stringOf = (node: ts.Node): string | undefined =>
+    ts.isStringLiteral(node) ||
+    ts.isNoSubstitutionTemplateLiteral(node) ||
+    ts.isTemplateHead(node) ||
+    ts.isTemplateMiddleOrTemplateTail(node)
+      ? node.text
+      : undefined;
+  const allIn = (node: ts.Node): string[] => {
+    const own = stringOf(node);
+    const inside: string[] = own === undefined ? [] : [own];
+    ts.forEachChild(node, (child) => {
+      inside.push(...allIn(child));
+    });
+    return inside;
+  };
+  const visit = (node: ts.Node): void => {
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node) || ts.isLiteralTypeNode(node)) {
+      return;
+    }
+    const isOneElement =
+      (ts.isJsxAttribute(node) && /class(Name)?$/i.test(node.name.getText())) ||
+      (ts.isCallExpression(node) && node.expression.getText() === 'cn');
+    if (isOneElement) {
+      add(node, allIn(node).join(' '));
+      return;
+    }
+    add(node, stringOf(node) ?? '');
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return texts;
+}
+
+/**
  * The values of the attributes of a source file that `wanted` takes, by the name of the tag and of the attribute, in their order: a
  * text without its quotes, a template without its marks, another value as the code writes it
  */

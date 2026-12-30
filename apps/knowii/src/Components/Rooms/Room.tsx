@@ -486,13 +486,13 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
                       <DropdownMenuItem>
                         <button
                           type="button"
-                          className={cn(dropdownMenuItemClasses, 'text-danger-text')}
+                          className={dropdownMenuItemClasses}
                           onClick={() => {
                             setRemoving({ cuid: one.cuid, name, isOpen: true });
                             setPanel(null);
                           }}
                         >
-                          <FaUserMinus aria-hidden="true" /> {ROOM_WORDS.removePerson}
+                          <FaUserMinus aria-hidden="true" className="text-danger-text" /> {ROOM_WORDS.removePerson}
                         </button>
                       </DropdownMenuItem>
                     )}

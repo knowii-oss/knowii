@@ -1207,10 +1207,8 @@ export function MarkdownEditor({
                 }}
                 className={cn(
                   'flex cursor-pointer items-baseline gap-2 rounded-md px-3 py-1.5 text-sm',
-                  // Forced colors show no fill: the active member gets an outline there
-                  index === activeSuggestion
-                    ? 'bg-overlay/10 text-primary forced-colors:outline-2 forced-colors:-outline-offset-2'
-                    : 'text-primary/90',
+                  // The look of `activeEntryClasses`, for a list whose active entry has no `data-focus`
+                  index === activeSuggestion ? 'bg-overlay/10 text-primary outline-2 -outline-offset-2 outline-primary' : 'text-primary/90',
                 )}
               >
                 <span className="font-bold">@{suggestion.username}</span>{' '}

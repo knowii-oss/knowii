@@ -71,7 +71,9 @@ export default function NotificationSettings({ communities }: Props) {
         role="status"
         aria-live="polite"
         className={
-          status ? 'sticky top-2 z-10 mb-4 rounded-lg border border-border bg-surface-elevated px-3 py-2 text-sm font-bold' : 'sr-only'
+          status
+            ? 'sticky top-2 z-10 mb-4 rounded-lg border border-border bg-surface-elevated px-3 py-2 text-sm font-bold shadow-lg'
+            : 'sr-only'
         }
       >
         {status}

@@ -13,7 +13,7 @@ import {
   FaVolumeHigh,
   FaVolumeXmark,
 } from 'react-icons/fa6';
-import { Button, cn, Spinner, useCoarsePointer, useFocusAfterRender } from '@/Components/ui';
+import { activeEntryClasses, Button, cn, Spinner, useCoarsePointer, useFocusAfterRender } from '@/Components/ui';
 import { clock, FILM_WORDS, filmLength } from './film-words';
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2];
@@ -526,7 +526,10 @@ export function FilmPlayer({ account, film, url, durationMs, title, onTryAgain }
                     <ListboxOption
                       key={one}
                       value={one}
-                      className="flex h-11 cursor-pointer items-center justify-between rounded-lg px-3 text-sm font-medium tabular-nums data-focus:bg-overlay/10 md:h-9 forced-colors:data-focus:outline-2 forced-colors:data-focus:-outline-offset-2"
+                      className={cn(
+                        'flex h-11 cursor-pointer items-center justify-between rounded-lg px-3 text-sm font-medium tabular-nums md:h-9',
+                        activeEntryClasses,
+                      )}
                     >
                       {one === 1 ? FILM_WORDS.normalSpeed : `${one}×`}
                       {one === speed && <FaCheck aria-hidden="true" />}

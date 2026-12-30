@@ -54,7 +54,7 @@ function Rows({ community, programs, labelledBy, label }: NextProgramsProps & { 
       {programs.map((program) => (
         <li
           key={program.cuid}
-          className="relative flex gap-3 border-b border-border p-4 transition-colors last:border-b-0 hover:bg-surface-elevated"
+          className="relative flex gap-3 border-b border-border p-4 transition-colors last:border-b-0 hover:bg-overlay/5"
         >
           {program.emoji !== '' && (
             <span aria-hidden="true" className="w-8 shrink-0 text-center text-2xl leading-tight">
