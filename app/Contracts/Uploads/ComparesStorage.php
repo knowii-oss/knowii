@@ -10,7 +10,10 @@ interface ComparesStorage
      * first ones, and it writes and deletes nothing. What is younger than one day is left out: an upload or a delete can be on its
      * way. An image without a measured size (`uploads:measure`) counts for its file only.
      *
-     * @return array{missing_files: int, files_without_row: int, other_sizes: int} The rows without a file, the files without a row, and the rows whose files take another size
+     * A place that is closed says nothing for sure, so nothing of it counts: the answer names it with its problem (#1943). The files
+     * without a row of an added place come by name, because the operator deletes them there.
+     *
+     * @return array{missing_files: int, files_without_row: int, other_sizes: int, not_compared?: array<string, string>, at_added_places?: array<string, list<string>>} The rows without a file, the files without a row, and the rows whose files take another size
      */
     public function compare(): array;
 }

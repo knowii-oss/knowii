@@ -5,6 +5,7 @@ use App\Contracts\Users\UpdatesAvatars;
 use App\Enums\KnowiiFileKind;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiStorageKind;
+use App\Exceptions\StorageUnavailableException;
 use App\Exceptions\TechnicalException;
 use App\Models\Community;
 use App\Models\CommunityResource;
@@ -144,13 +145,16 @@ test('a place takes only the kinds that it holds', function (string $place, Know
         default => "uploads/{$community->cuid}/2026/12/image1.webp",
     };
     DB::table('communities')->where('id', $community->id)->update([(string) $kind->column() => $place]);
-    $isIts = in_array($kind->value, config('filesystems.places')[$place] ?? [], true);
+    $holds = config('filesystems.places')[$place] ?? null;
 
     $ask = static fn () => FilePlaces::forNew($community, $kind, $path);
 
-    $isIts
-        ? expect($ask())->place->toBe($place)->path->toBe($path)
-        : expect($ask)->toThrow(InvalidArgumentException::class, "The place \"{$place}\" does not hold files of the kind {$kind->value}");
+    match (true) {
+        // No place at all: an operator can have taken it out of the settings
+        $holds === null => expect($ask)->toThrow(StorageUnavailableException::class),
+        in_array($kind->value, $holds, true) => expect($ask())->place->toBe($place)->path->toBe($path),
+        default => expect($ask)->toThrow(InvalidArgumentException::class, "The place \"{$place}\" does not hold files of the kind {$kind->value}"),
+    };
 })->with(['public', 'local', 'replays', 'gardenfiles', 'gardenimages', 'media-work', 's3', 'nowhere', ''])
     ->with([[KnowiiFileKind::Images], [KnowiiFileKind::CourseFiles], [KnowiiFileKind::Films]]);
 

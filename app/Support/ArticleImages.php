@@ -161,9 +161,9 @@ final class ArticleImages
         $text = ResourceCapture::query()->where('community_resource_id', $communityResource->id)->first(['id', 'markdown'])->markdown ?? '';
         $row = CommunityResource::query()->whereKey($communityResource->id)->first(['id', 'community_id', 'captured_images_disk']);
         $named = $row?->captured_images_disk;
-        // A place that is not in the configuration shows no file: the row goes on naming it
-        [$bytes, $keeper, $others] = [0, $named !== null && ! FilePlaces::has($named) ? $named : null, []];
-        foreach (FilePlaces::disksOf(...CommunityResourceFiles::places($named, $row?->community_id)) as $disk) {
+        // A place that is closed shows no file: the row goes on naming it
+        [$bytes, $keeper, $others] = [0, $named !== null && ! FilePlaces::knows($named) ? $named : null, []];
+        foreach (array_filter(FilePlaces::disksOf(...CommunityResourceFiles::places($named, $row?->community_id)), FilePlaces::knows(...)) as $disk) {
             foreach (FilePlaces::files($disk, CommunityResourceFiles::imagesFolder($communityResource->cuid)) as $file) {
                 if (str_contains($text, '/'.$file->path().')')) {
                     $bytes += $file->fileSize() ?? 0;

@@ -7,6 +7,7 @@ use App\Contracts\Users\ExportsUsers;
 use App\Enums\KnowiiModerationCaseStatus;
 use App\Enums\KnowiiNotificationKind;
 use App\Enums\KnowiiReportItemKind;
+use App\Exceptions\StorageUnavailableException;
 use App\Models\AccessGroup;
 use App\Models\AccessGroupGrant;
 use App\Models\ChatMessage;
@@ -187,6 +188,8 @@ final class ExportUser implements ExportsUsers
             }
 
             $this->zip($path, array_keys($json));
+        } catch (StorageUnavailableException $e) {
+            throw $e->ofAnExport();
         } finally {
             File::deleteDirectory($this->workDirectory);
             $this->files = [];
@@ -1427,7 +1430,9 @@ final class ExportUser implements ExportsUsers
 
     /**
      * Copies a stored file to the work directory, to put it in the zip file under `files/<name>`. Returns its path in
-     * the zip file, null when the file is not on its disk any more, or when the configuration does not have the disk.
+     * the zip file, null when the file is not on its disk any more.
+     *
+     * @throws StorageUnavailableException When nobody knows whether it is there
      */
     private function collectFile(string $name, ?string $disk, ?string $path): ?string
     {
@@ -1435,20 +1440,14 @@ final class ExportUser implements ExportsUsers
             return null;
         }
 
-        $stream = FilePlaces::find($disk, $path)?->stream();
-        if ($stream === null) {
+        $file = FilePlaces::find($disk, $path);
+        if ($file === null) {
             return null;
         }
 
         $entry = 'files/'.$name;
         $copy = $this->workDirectory.'/file-'.count($this->files);
-        $target = fopen($copy, 'wb');
-        if ($target === false) {
-            throw new RuntimeException('Cannot write the export file');
-        }
-        stream_copy_to_stream($stream, $target);
-        fclose($target);
-        fclose($stream);
+        $file->copyTo($copy);
 
         $this->files[$entry] = $copy;
 

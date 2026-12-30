@@ -4,6 +4,7 @@ namespace App\Actions\Communities;
 
 use App\Contracts\Communities\ExportsCommunities;
 use App\Enums\KnowiiReportItemKind;
+use App\Exceptions\StorageUnavailableException;
 use App\Models\AccessGroup;
 use App\Models\AccessGroupGrant;
 use App\Models\AccessGroupRule;
@@ -100,9 +101,9 @@ final class ExportCommunity implements ExportsCommunities
     private bool $withPlans = false;
 
     /**
-     * The films to put in the zip file from their own place, never copied before: the entry name, with the path on the disk
+     * The films to put in the zip file from their own place, never copied before: the entry name, with its place, its path there and its path on the server
      *
-     * @var array<string, string>
+     * @var array<string, array{place: string, path: string, file: string}>
      */
     private array $films = [];
 
@@ -162,6 +163,10 @@ final class ExportCommunity implements ExportsCommunities
             }
 
             $this->zip($path, array_keys($json), $withDirectMessages);
+        } catch (StorageUnavailableException $e) {
+            Log::warning('An export stopped at a place that is closed', ['community' => $community->cuid, 'place' => $e->place, 'problem' => $e->problem]);
+
+            throw $e->ofAnExport();
         } finally {
             File::deleteDirectory($this->workDirectory);
             $this->files = $this->films = $this->missingFilms = [];
@@ -957,6 +962,8 @@ final class ExportCommunity implements ExportsCommunities
 
     /**
      * The path of a stored film in the zip file, or null: no film, no option, or a film that is not there
+     *
+     * @throws StorageUnavailableException When nobody knows whether it is there
      */
     private function collectFilm(Event $event): ?string
     {
@@ -964,21 +971,23 @@ final class ExportCommunity implements ExportsCommunities
         if (! $this->withFilms || $film?->path === null || $film->disk === null) {
             return null;
         }
-        $path = FilePlaces::pathOnThisServer($film->disk, $film->path) ?? '';
+        $path = FilePlaces::find($film->disk, $film->path) === null ? '' : FilePlaces::pathOnThisServer($film->disk, $film->path) ?? '';
         if (! is_file($path) || ! is_readable($path)) {
             $this->missingFilms[] = $event->cuid;
 
             return null;
         }
         $entry = 'files/replays/'.$event->cuid.'.mp4';
-        $this->films[$entry] = $path;
+        $this->films[$entry] = ['place' => $film->disk, 'path' => $film->path, 'file' => $path];
 
         return $entry;
     }
 
     /**
      * Copies a stored file to the work directory, to put it in the zip file. Returns its path in the zip file, null
-     * when the file is not on its disk any more, or when the configuration does not have the disk.
+     * when the file is not on its disk any more.
+     *
+     * @throws StorageUnavailableException When nobody knows whether it is there
      */
     private function collectFile(string $folder, string $cuid, ?string $disk, ?string $path): ?string
     {
@@ -986,20 +995,14 @@ final class ExportCommunity implements ExportsCommunities
             return null;
         }
 
-        $stream = FilePlaces::find($disk, $path)?->stream();
-        if ($stream === null) {
+        $file = FilePlaces::find($disk, $path);
+        if ($file === null) {
             return null;
         }
 
         $entry = 'files/'.$folder.'/'.$cuid.'-'.basename($path);
         $copy = $this->workDirectory.'/file-'.count($this->files);
-        $target = fopen($copy, 'wb');
-        if ($target === false) {
-            throw new RuntimeException('Cannot write the export file');
-        }
-        stream_copy_to_stream($stream, $target);
-        fclose($target);
-        fclose($stream);
+        $file->copyTo($copy);
 
         $this->files[$entry] = $copy;
 
@@ -1018,9 +1021,19 @@ final class ExportCommunity implements ExportsCommunities
 
         foreach ($this->films as $entry => $film) {
             // Opened now: a person who deletes this film while the file is written does not stop the export
-            if (! @$zip->addFile($film, $entry, flags: ZipArchive::FL_OPEN_FILE_NOW)) {
-                clearstatcache(true, $film);
-                if (is_file($film) && is_readable($film)) {
+            if (! @$zip->addFile($film['file'], $entry, flags: ZipArchive::FL_OPEN_FILE_NOW)) {
+                clearstatcache(true, $film['file']);
+                try {
+                    // The place can be away since the film was found: this stops the export
+                    $isThere = FilePlaces::find($film['place'], $film['path']) !== null;
+                } catch (StorageUnavailableException $e) {
+                    // Without this, the end of the object writes a file with the films until here
+                    $zip->unchangeAll();
+                    $zip->close();
+
+                    throw $e;
+                }
+                if ($isThere && is_file($film['file']) && is_readable($film['file'])) {
                     throw new RuntimeException('Cannot read the film of the event '.basename($entry, '.mp4').' for the export file');
                 }
                 $this->missingFilms[] = basename($entry, '.mp4');

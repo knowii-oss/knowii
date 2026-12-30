@@ -3,6 +3,7 @@
 namespace App\Support\Files;
 
 use App\Enums\KnowiiFileKind;
+use App\Exceptions\StorageUnavailableException;
 use App\Models\Community;
 use Closure;
 use Generator;
@@ -11,13 +12,15 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
 use League\Flysystem\FileAttributes;
+use League\Flysystem\UnableToListContents;
 use Throwable;
 
 /**
  * The one door to the files of the members (#1943, ADR 0100). The row of a community says where its new files go: a writer asks
  * `forNew`. The row of a file says where the file is (#1945): every reader and every delete asks the row.
  *
- * A place is a disk of the list `places` in config/filesystems.php.
+ * A place is a disk of the list `places` in config/filesystems.php. An added place is asked for its mark each time (PlaceState): a place
+ * that is closed takes no file and gives none away, and "the file is not there" is said only when it is true.
  */
 final class FilePlaces
 {
@@ -46,6 +49,7 @@ final class FilePlaces
      * Where a new file of a community goes. Ask once, and keep the answer until the row of the file is written
      *
      * @throws InvalidArgumentException When this kind cannot have the path, or when the place of the community does not hold this kind
+     * @throws StorageUnavailableException When the place is closed. The file goes to no other one
      */
     public static function forNew(Community $community, KnowiiFileKind $kind, string $path): NewFile
     {
@@ -93,6 +97,11 @@ final class FilePlaces
 
     private static function atPlace(string $place, KnowiiFileKind $kind, string $path): NewFile
     {
+        // First: the settings of a place that is closed can say something else than what it holds
+        $problem = self::whyNot($place, $path);
+        if ($problem !== null) {
+            throw StorageUnavailableException::toStore($place, $problem);
+        }
         $kinds = self::places()[$place] ?? [];
         // The list of an operator can be wrong after the update that looked at it
         $isMixed = array_any($kinds, static fn (string $other): bool => KnowiiFileKind::tryFrom($other)?->isPrivate() === ! $kind->isPrivate());
@@ -101,6 +110,44 @@ final class FilePlaces
         }
 
         return new NewFile(Storage::disk($place), $place, $path, $kind);
+    }
+
+    /**
+     * Why nobody can write or delete at this path of a place now, or null. A writer asks it a second time after its last byte: another
+     * folder can be at the place by then
+     */
+    public static function whyNot(string $place, string $path): ?string
+    {
+        $state = PlaceState::of($place);
+        if (! $state->writes) {
+            return $state->tell()->problem;
+        }
+
+        return self::folderOf($place)?->holds($path) === false ? "The path {$path} leads out of the place \"{$place}\"" : null;
+    }
+
+    /**
+     * Whether an operator added this place: it can be away, and the places of today cannot
+     */
+    public static function isAdded(string $place): bool
+    {
+        return array_key_exists($place, config()->array('filesystems.added_places', [])) || ! self::has($place);
+    }
+
+    /**
+     * Whether a place says for sure which files it has. Where it does not, a row goes on naming it
+     */
+    public static function knows(string $place): bool
+    {
+        return PlaceState::of($place)->tell()->knows;
+    }
+
+    /**
+     * The folder of an added place. Null for a place of today: an operator can have moved a part of it with a link
+     */
+    private static function folderOf(string $place): ?PlaceFolder
+    {
+        return self::isAdded($place) ? PlaceFolder::of($place) : null;
     }
 
     /**
@@ -138,22 +185,37 @@ final class FilePlaces
     }
 
     /**
-     * The file that a row names, or null: it is not there
+     * The file that a row names, or null: it is not there, for sure
+     *
+     * @throws StorageUnavailableException When nobody knows whether it is there
      */
     public static function find(string $place, string $path): ?PlacedFile
     {
-        $disk = self::open($place);
+        $state = PlaceState::of($place);
+        $folder = self::folderOf($place);
+        if ($state->opens && $folder?->holds($path) !== false) {
+            $disk = Storage::disk($place);
+            if ($disk->exists($path)) {
+                return new PlacedFile($disk, $place, $path);
+            }
+            // In this order: a disk that went away in between has no mark any more
+            if ($folder === null || ($folder->isWithout($path) && ($state = PlaceState::of($place))->knows)) {
+                return null;
+            }
+        }
 
-        return $disk?->exists($path) === true ? new PlacedFile($disk, $path) : null;
+        throw StorageUnavailableException::toOpen($place, $state->tell()->problem ?? "The place \"{$place}\" does not say whether {$path} is there");
     }
 
     /**
      * The path of a file or of a folder on this server, for a program that reads it by itself (the web server, a zip file). It can lead
-     * to nothing. Null: the place is not on this server
+     * to nothing. Null: the place is not on this server, or the path leads out of it
      */
     public static function pathOnThisServer(string $place, string $path): ?string
     {
-        return config("filesystems.disks.{$place}.driver") === 'local' ? self::open($place)?->path($path) : null;
+        return config("filesystems.disks.{$place}.driver") === 'local' && PlaceState::of($place)->opens && self::folderOf($place)?->holds($path) !== false
+            ? Storage::disk($place)->path($path)
+            : null;
     }
 
     /**
@@ -161,31 +223,56 @@ final class FilePlaces
      * of all articles of the instance
      *
      * @return Generator<int, FileAttributes>
+     *
+     * @throws StorageUnavailableException When the place does not give its whole list: also after the last file, when the place went away
      */
     public static function files(string $place, string $folder): Generator
     {
-        foreach (self::open($place)?->getDriver()->listContents($folder, true) ?? [] as $file) {
-            if ($file instanceof FileAttributes) {
-                yield $file;
+        try {
+            foreach (self::open($place, $folder)->getDriver()->listContents($folder, true) as $file) {
+                if ($file instanceof FileAttributes) {
+                    yield $file;
+                }
             }
+        } catch (UnableToListContents $e) {
+            throw self::isAdded($place) ? StorageUnavailableException::toOpen($place, $e->getMessage()) : $e;
         }
+        self::open($place, $folder);
     }
 
     /**
      * @return list<string> The names of the folders in a folder of a place
+     *
+     * @throws StorageUnavailableException When the place does not give its list
      */
     public static function folders(string $place, string $folder): array
     {
-        return array_map(basename(...), self::open($place)?->directories($folder) ?? []);
+        try {
+            $folders = array_map(basename(...), self::open($place, $folder)->directories($folder));
+        } catch (UnableToListContents $e) {
+            throw self::isAdded($place) ? StorageUnavailableException::toOpen($place, $e->getMessage()) : $e;
+        }
+        self::open($place, $folder);
+
+        return $folders;
     }
 
     /**
-     * The disk of a place, for this class alone: everybody else gets a file, never a disk, so nobody writes beside the door. A disk
-     * that does not open (a driver without its package, a key that is missing) is a fault, and it is thrown
+     * The disk of a place for a list, for this class alone: everybody else gets a file, never a disk, so nobody writes beside the door. A
+     * disk that does not open (a driver without its package, a key that is missing) is a fault, and it is thrown
+     *
+     * @throws StorageUnavailableException
      */
-    private static function open(string $place): ?FilesystemAdapter
+    private static function open(string $place, string $path): FilesystemAdapter
     {
-        return self::has($place) ? Storage::disk($place) : null;
+        $state = PlaceState::of($place);
+        $folder = self::folderOf($place);
+        // A folder that is not there has an empty list only when this is sure
+        if (! $state->knows || $folder?->holds($path) === false || ($folder !== null && ! is_dir($folder->root.'/'.$path) && ! $folder->isWithout($path))) {
+            throw StorageUnavailableException::toOpen($place, $state->tell()->problem ?? "The place \"{$place}\" does not give the list of {$path}");
+        }
+
+        return Storage::disk($place);
     }
 
     /**
@@ -239,20 +326,20 @@ final class FilePlaces
      *
      * @param  Closure(FilesystemAdapter): bool  $delete
      */
-    private static function deleteFrom(string $disk, string $path, Closure $delete): bool
+    private static function deleteFrom(string $place, string $path, Closure $delete): bool
     {
         try {
-            $storage = self::open($disk);
-            $reason = match (true) {
-                $storage === null => 'The disk is not in the configuration',
-                ! $delete($storage) => 'The disk refused',
-                default => null,
+            $reason = self::whyNot($place, $path) ?? match (true) {
+                ! $delete(Storage::disk($place)) => 'The disk refused',
+                // The library says "it is gone" also for a disk that gives no answer, and for a disk that went away in between
+                self::folderOf($place)?->isWithout($path) === false => 'The disk does not say that they are gone',
+                default => self::whyNot($place, $path),
             };
         } catch (Throwable $e) {
             $reason = $e->getMessage();
         }
         if ($reason !== null) {
-            self::tell($disk, $path, $reason);
+            self::tell($place, $path, $reason);
         }
 
         return $reason === null;

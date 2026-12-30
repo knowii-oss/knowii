@@ -2,6 +2,7 @@
 
 namespace App\Support\Files;
 
+use App\Exceptions\StorageUnavailableException;
 use App\Models\CommunityResource;
 use App\Models\Resource;
 use App\Models\ResourceCapture;
@@ -69,11 +70,13 @@ final class StoredFiles
      * The file on this server. Null when it is not there: the log then names it for the operator, once an hour
      *
      * @param  Place  $place
+     *
+     * @throws StorageUnavailableException When its place is closed: nobody knows whether it is there
      */
     public static function onThisServer(array $place): ?string
     {
         ['disk' => $disk, 'path' => $path] = $place;
-        $file = FilePlaces::pathOnThisServer($disk, $path);
+        $file = FilePlaces::find($disk, $path) === null ? null : FilePlaces::pathOnThisServer($disk, $path);
         if ($file !== null && is_file($file) && is_readable($file)) {
             return $file;
         }

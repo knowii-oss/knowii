@@ -84,6 +84,7 @@ test('the files of a community that is gone are found', function () {
 
 test('the rows of a disk that is not the one of new files are compared too', function () {
     Storage::fake('archive');
+    config()->set('filesystems.places.archive', ['images', 'course_files', 'films']);
     DB::table('uploads')->update(['disk' => 'archive']);
     DB::table('course_materials')->update(['disk' => 'archive']);
     DB::table('replays')->update(['disk' => 'archive']);

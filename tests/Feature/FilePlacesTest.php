@@ -11,6 +11,7 @@ use App\Contracts\Users\DeletesAccounts;
 use App\Contracts\Users\UpdatesAvatars;
 use App\Enums\KnowiiCaptureStatus;
 use App\Enums\KnowiiSpaceType;
+use App\Exceptions\StorageUnavailableException;
 use App\Jobs\CaptureCommunityResource;
 use App\Models\Community;
 use App\Models\CommunityResource;
@@ -368,11 +369,14 @@ test('an account goes with its connections when the disk of its avatar is not in
     Log::shouldHaveReceived('info')->with('User deleted', ['user' => $user->cuid])->once();
 });
 
-test('the export of an account goes on when the disk of its avatar is not in the configuration', function () {
-    $user = placesAvatar($this->c['member']);
+test('the export of an account stops at a place that is not in the settings, and says what to do', function () {
+    $user = $this->c['member'];
+    placesAvatar($user);
     placesGone('users', $user->id, 'avatar_disk');
 
-    expect(app(ExportUser::class)->export($user->fresh()))->toBeFile();
+    $this->artisan('users:export', ['email' => $user->email])
+        ->expectsOutputToContain('it needs files that are at the place "gone". The place "gone" is not in the settings. Write it in STORAGE_PLACES again')
+        ->assertFailed();
 });
 
 test('the images of the other articles go when one row names a disk that is not in the configuration', function () {
@@ -405,21 +409,22 @@ test('the files of a community go when one row of each kind names a disk that is
     Log::shouldHaveReceived('error')->with('Files that a delete could not take are still on their disk', Mockery::on(static fn (array $context): bool => $context['disk'] === 'gone'))->times(3);
 });
 
-test('the export of a community goes on when a disk is not in the configuration', function () {
-    $course = StorageFiles::space($this->c['community'], KnowiiSpaceType::Course);
-    [$there, $gone] = [StorageFiles::image($this->c['member'], $this->c['community']), StorageFiles::image($this->c['member'], $this->c['community'])];
-    $material = StorageFiles::material($this->c['owner'], $course);
-    placesGone('uploads', $gone->id, 'disk');
-    placesGone('course_materials', $material->id, 'disk');
+test('the export of a community stops at a place that is not in the settings, and says what to do', function (string $table) {
+    StorageFiles::image($this->c['member'], $this->c['community']);
+    $id = $table === 'uploads'
+        ? StorageFiles::image($this->c['member'], $this->c['community'])->id
+        : StorageFiles::material($this->c['owner'], StorageFiles::space($this->c['community'], KnowiiSpaceType::Course))->id;
+    placesGone($table, $id, 'disk');
 
-    $zip = new ZipArchive;
-    $zip->open(app(ExportCommunity::class)->export($this->c['community']->fresh()));
-    $files = array_column(json_decode((string) $zip->getFromName('uploads.json'), true)['uploads'], 'file', 'cuid');
+    $this->artisan('communities:export', ['slug' => $this->c['community']->slug])
+        ->expectsOutputToContain('The export stopped, and there is no export file: it needs files that are at the place "gone". The place "gone" is not in the settings. Write it in STORAGE_PLACES again')
+        ->assertFailed();
 
-    expect($files)->toBe([$there->cuid => 'files/uploads/'.$there->cuid.'-'.$there->cuid.'.webp', $gone->cuid => null]);
-});
+    // An archive without these files would say that they do not exist
+    expect(Storage::disk('local')->allFiles(ExportCommunity::DIRECTORY))->toBe([]);
+})->with(['uploads', 'course_materials']);
 
-test('storage:compare counts the files of a disk that is not in the configuration as missing', function () {
+test('storage:compare does not compare a place that is not in the settings, and names it', function () {
     $c = $this->c;
     $rows = ['uploads' => StorageFiles::image($c['member'], $c['community'])->id, 'course_materials' => StorageFiles::material($c['owner'], StorageFiles::space($c['community'], KnowiiSpaceType::Course))->id, 'replays' => StorageFiles::film(StorageFiles::event($c['community']))->id];
     $article = StorageFiles::article($this->library);
@@ -431,8 +436,10 @@ test('storage:compare counts the files of a disk that is not in the configuratio
     }
     placesGone('community_resources', $article->id, 'captured_images_disk');
 
-    // Each file is there without a row that names its disk
-    expect(array_values(app(ComparesStorage::class)->compare()))->toBe([4, 4, 0]);
+    // Each file is there without a row that names its disk. Nobody knows whether the place that the rows name has them
+    expect(app(ComparesStorage::class)->compare())->toMatchArray(['missing_files' => 0, 'files_without_row' => 4, 'other_sizes' => 0])
+        ->toHaveKey('not_compared.gone');
+    $this->artisan('storage:compare')->expectsOutputToContain('Not compared: gone. The place "gone" is not in the settings.')->assertExitCode(1);
 });
 
 test('uploads:prune keeps the row of a file that stays, and goes on', function () {
@@ -445,11 +452,11 @@ test('uploads:prune keeps the row of a file that stays, and goes on', function (
     expect($gone->fresh())->not->toBeNull()->and($there->fresh())->toBeNull();
 });
 
-test('a course file of a disk that is not in the configuration does not exist', function () {
+test('nobody says that a course file does not exist when its place is not in the settings', function () {
     $material = StorageFiles::material($this->c['owner'], StorageFiles::space($this->c['community'], KnowiiSpaceType::Course));
     placesGone('course_materials', $material->id, 'disk');
 
-    expect(fn () => CourseMaterials::download($material->fresh()))->toThrow(NotFoundHttpException::class);
+    expect(fn () => CourseMaterials::download($material->fresh()))->toThrow(StorageUnavailableException::class);
 });
 
 test('the way back of the migration stops when a row names another disk than the setting', function (string $table, string $column) {
@@ -652,11 +659,11 @@ test('a disk that is in the configuration and does not open is an error, and a d
     Log::spy();
 
     expect(fn () => FilePlaces::find('broken', 'resources/a/cover.webp'))->toThrow(InvalidArgumentException::class, $reason)
-        ->and(FilePlaces::find('gone', 'resources/a/cover.webp'))->toBeNull();
+        ->and(fn () => FilePlaces::find('gone', 'resources/a/cover.webp'))->toThrow(StorageUnavailableException::class);
 
     FilePlaces::deleteFolder('resources/a', 'broken', 'gone');
-    foreach (['broken' => $reason, 'gone' => 'The disk is not in the configuration'] as $name => $why) {
-        Log::shouldHaveReceived('error')->withArgs(static fn (string $message, array $context): bool => $context['disk'] === $name && $context['path'] === 'resources/a' && str_contains($context['reason'], $why))->once();
+    foreach (['broken' => $reason, 'gone' => 'The place "gone" is not in the settings'] as $name => $why) {
+        Log::shouldHaveReceived('error')->withArgs(static fn (string $message, array $context): bool => ($context['disk'] ?? null) === $name && $context['path'] === 'resources/a' && str_contains($context['reason'], $why))->once();
     }
 })->with([
     'no driver' => [['root' => '/tmp'], 'does not have a configured driver'],
@@ -842,14 +849,14 @@ test('an article that is deleted during its capture leaves no image at the place
     expect(Storage::disk('garden')->allFiles())->toBe([])->and(placesCount())->toBe(['public' => 0, 'archive' => 0]);
 });
 
-test('a disk that is in the configuration and in no list of places gives nothing', function (string $disk) {
+test('a disk that is in the configuration and in no list of places is closed for the files of the members', function (string $disk) {
     config()->set("filesystems.disks.{$disk}", ['driver' => 'local', 'root' => Storage::disk('archive')->path('')]);
     Storage::disk('archive')->put('films/a/b.mp4', 'x');
 
     expect(FilePlaces::pathOnThisServer($disk, 'films/a/b.mp4'))->toBeNull()
-        ->and(FilePlaces::find($disk, 'films/a/b.mp4'))->toBeNull()
-        ->and(iterator_to_array(FilePlaces::files($disk, 'films')))->toBe([])
-        ->and(FilePlaces::folders($disk, 'films'))->toBe([])
+        ->and(fn () => FilePlaces::find($disk, 'films/a/b.mp4'))->toThrow(StorageUnavailableException::class)
+        ->and(fn () => iterator_to_array(FilePlaces::files($disk, 'films')))->toThrow(StorageUnavailableException::class)
+        ->and(fn () => FilePlaces::folders($disk, 'films'))->toThrow(StorageUnavailableException::class)
         ->and(FilePlaces::deleteFolderOn($disk, 'films/a'))->toBeFalse()
         ->and(Storage::disk('archive')->exists('films/a/b.mp4'))->toBeTrue();
 })->with(['shelf', 'media-work', 's3']);

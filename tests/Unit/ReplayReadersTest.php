@@ -88,6 +88,7 @@ test('only these classes see the row of a replay', function () {
         'app/Support/FeatureParts.php',
         // The name of the place of the films (#1943). It reads no row
         'app/Support/Files/FilePlaces.php',
+        'app/Support/Files/PlacesInUse.php',
         // The disk of the films, their sizes and their place
         'app/Support/Films/FilmResponse.php',
         'app/Support/Films/MediaDisk.php',

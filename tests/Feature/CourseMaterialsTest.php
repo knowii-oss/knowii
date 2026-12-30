@@ -285,9 +285,9 @@ test('the application sends a file from each place that the configuration names,
     $answer = $this->actingAs($this->c['member'])->get(materialsPath($this->course, $material, '/download'))->assertOk()->assertHeader('Content-Type', 'application/pdf');
     expect($answer->streamedContent())->toBe('THE FILE');
 
-    // A place that is gone from the configuration has no file
+    // A place that is gone from the configuration can still have the file
     config(['filesystems.places' => array_diff_key(config('filesystems.places'), ['elsewhere' => 0])]);
-    $this->get(materialsPath($this->course, $material, '/download'))->assertNotFound();
+    $this->get(materialsPath($this->course, $material, '/download'))->assertStatus(503)->assertJsonPath('metadata.reason', 'storage_unavailable');
 });
 
 // ---------------------------------------------------------------------------------------------------------------------

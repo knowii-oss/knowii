@@ -1,0 +1,148 @@
+<?php
+
+namespace App\Support\Files;
+
+/**
+ * The folder of an added place on this server (#1943, ADR 0100): facts about it, without the database. PlaceState decides what they mean.
+ */
+final readonly class PlaceFolder
+{
+    private function __construct(private string $name, public string $root) {}
+
+    /**
+     * Null: the settings give this place no disk
+     */
+    public static function of(string $name): ?self
+    {
+        $root = config("filesystems.disks.{$name}.root");
+
+        return is_string($root) && $root !== '' ? new self($name, rtrim($root, '/')) : null;
+    }
+
+    /**
+     * Why this folder can be no place, or null. It says what follows "The place ... is closed:"
+     */
+    public function problem(): ?string
+    {
+        clearstatcache(true, $this->root);
+        $real = realpath($this->root);
+        if ($real === false || ! is_dir($real)) {
+            return "its folder {$this->root} is not there. Is its disk mounted, and does your compose.production.yaml have the line for storage/places?";
+        }
+        foreach ($this->others() as $what => $folder) {
+            $other = realpath($folder);
+            if ($other !== false && (self::isIn($real, $other) || self::isIn($other, $real))) {
+                return "its folder {$this->root} leads to {$what}.";
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Whether another disk is mounted at this folder itself. Only the check asks it: a server with one disk can go on with the files of a
+     * backup, and an operator reads a warning then
+     */
+    public function isADiskOfItsOwn(): bool
+    {
+        $device = self::device($this->root);
+        $others = [base_path(), storage_path('app'), storage_path(PlaceSettings::FOLDER), ...array_map(self::rootOf(...), array_keys(FilePlaces::OF_TODAY))];
+
+        return $device !== null && ! in_array($device, array_map(self::device(...), array_filter($others, is_string(...))), true);
+    }
+
+    /**
+     * Whether a file or a folder is really in this place, also when a part of its path is a link. For a path that is not there yet, the
+     * folder above it counts
+     */
+    public function holds(string $path): bool
+    {
+        $there = realpath($this->nearest($path));
+        $root = realpath($this->root);
+
+        return $there !== false && $root !== false && self::isIn($there, $root);
+    }
+
+    /**
+     * Whether nothing is at this path, for sure: the folder above it gave its list, and the name is not in it. A disk with an error, or a
+     * folder that nobody can read, gives no answer, and PHP says "there is no file" for both
+     */
+    public function isWithout(string $path): bool
+    {
+        clearstatcache();
+        $at = $this->nearest($path);
+        $full = $this->root.'/'.$path;
+        if ($at === $full) {
+            return false;
+        }
+        $names = @scandir($at);
+
+        return $names !== false && ! in_array(explode('/', substr($full, strlen($at) + 1))[0], $names, true);
+    }
+
+    public function freeBytes(): ?int
+    {
+        $bytes = is_dir($this->root) ? @disk_free_space($this->root) : false;
+
+        return $bytes === false ? null : (int) $bytes;
+    }
+
+    public function totalBytes(): ?int
+    {
+        $bytes = is_dir($this->root) ? @disk_total_space($this->root) : false;
+
+        return $bytes === false ? null : (int) $bytes;
+    }
+
+    /**
+     * The path itself, or the folder above it that is there
+     */
+    private function nearest(string $path): string
+    {
+        $at = $this->root.'/'.$path;
+        while ($at !== $this->root && ! file_exists($at) && ! is_link($at)) {
+            $at = dirname($at);
+        }
+
+        return $at;
+    }
+
+    /**
+     * The folders that no place shares, with their names for the operator
+     *
+     * @return array<string, string>
+     */
+    private function others(): array
+    {
+        $others = ['the folder that the web server sends' => public_path(), 'the folder storage/app' => storage_path('app')];
+        /** @var array<string, list<string>> $places */
+        $places = config('filesystems.places', []);
+        foreach (array_keys($places) as $place) {
+            $root = $place === $this->name ? null : self::rootOf($place);
+            if ($root !== null) {
+                $others["the place \"{$place}\""] = $root;
+            }
+        }
+
+        return $others;
+    }
+
+    private static function rootOf(string $place): ?string
+    {
+        $root = config("filesystems.disks.{$place}.root");
+
+        return is_string($root) && $root !== '' ? $root : null;
+    }
+
+    private static function isIn(string $folder, string $other): bool
+    {
+        return $folder === $other || str_starts_with($folder.'/', rtrim($other, '/').'/');
+    }
+
+    private static function device(string $folder): ?int
+    {
+        $facts = @stat($folder);
+
+        return $facts === false ? null : $facts['dev'];
+    }
+}

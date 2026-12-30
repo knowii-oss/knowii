@@ -3,6 +3,7 @@
 namespace App\Support\Films;
 
 use App\Constants;
+use App\Exceptions\StorageUnavailableException;
 use App\Models\Replay;
 use App\Support\Files\FilePlaces;
 use App\Support\PlainText;
@@ -103,12 +104,18 @@ final class FilmResponse
      * file, a file that the application cannot read, or a file that is not in the folder of the films
      *
      * @return array{string, string}|null
+     *
+     * @throws StorageUnavailableException
      */
     private static function file(Replay $film): ?array
     {
         // films/<cuid of the community>/<letters and digits>.mp4
         $parts = explode('/', (string) $film->path);
         if (count($parts) !== 3 || $parts[0] !== MediaDisk::FILMS || preg_match(Constants::CUID_PATTERN, $parts[1]) !== 1 || preg_match(self::FILE_PATTERN, $parts[2]) !== 1) {
+            return null;
+        }
+        // A place that is closed answers for itself: "no film" is said only when it is true
+        if (FilePlaces::find((string) $film->disk, (string) $film->path) === null) {
             return null;
         }
         $films = FilePlaces::pathOnThisServer((string) $film->disk, MediaDisk::FILMS);
