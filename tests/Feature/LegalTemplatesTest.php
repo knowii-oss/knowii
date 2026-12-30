@@ -85,7 +85,7 @@ test('the template of the privacy policy tells about the answers to events, with
 });
 
 test('the template of the privacy policy tells what is kept about a plan by hand, where the instance has plans (#1910)', function () {
-    expect(File::get(legalTemplatesFolder().'/policy.md'))->toContain('until you delete your account.{{#feature plans}} When the team of this site gives a plan or an exemption to a community by hand or ends it, we keep which one, the dates, the reason and which account did it, until the community is deleted. When that account is deleted, the record names nobody.{{/feature}}');
+    expect(File::get(legalTemplatesFolder().'/policy.md'))->toContain('until you delete your account.{{#feature plans}} When the team of this site gives a plan or an exemption to a community by hand or ends it, we keep which one, the dates, the reason and which account did it, until the community is deleted. When that account is deleted, the record names nobody. When you are the owner or an administrator of a community whose plan has a number of members, the notifications that it is nearly full or full (which message, and when you saw it).{{/feature}}');
 });
 
 test('the templates tell about the reports of content, with the period of the configuration (#1394, ADR 0081)', function () {
