@@ -10,7 +10,6 @@ use App\Models\User;
 use App\Support\CommunityResourceFiles;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * The stored image behind an address of the instance (#1945, ADR 0098). The address leads to a row, and the row says where the
@@ -57,11 +56,9 @@ final class StoredFiles
     public static function onThisServer(array $place): ?string
     {
         ['disk' => $disk, 'path' => $path] = $place;
-        if (config("filesystems.disks.{$disk}.driver") === 'local') {
-            $file = Storage::disk($disk)->path($path);
-            if (is_file($file) && is_readable($file)) {
-                return $file;
-            }
+        $file = FilePlaces::pathOnThisServer($disk, $path);
+        if ($file !== null && is_file($file) && is_readable($file)) {
+            return $file;
         }
         if (self::isExpected($path) && Cache::add('missing-file:'.hash('sha256', $disk.':'.$path), true, 3600)) {
             Log::error('A stored image is not on the disk that its row names', $place);

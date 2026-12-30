@@ -964,7 +964,7 @@ final class ExportCommunity implements ExportsCommunities
         if (! $this->withFilms || $film?->path === null || $film->disk === null) {
             return null;
         }
-        $path = config("filesystems.disks.{$film->disk}.driver") === 'local' ? Storage::disk($film->disk)->path($film->path) : '';
+        $path = FilePlaces::pathOnThisServer($film->disk, $film->path) ?? '';
         if (! is_file($path) || ! is_readable($path)) {
             $this->missingFilms[] = $event->cuid;
 
@@ -986,8 +986,7 @@ final class ExportCommunity implements ExportsCommunities
             return null;
         }
 
-        $storage = FilePlaces::open($disk);
-        $stream = $storage?->exists($path) === true ? $storage->readStream($path) : null;
+        $stream = FilePlaces::find($disk, $path)?->stream();
         if ($stream === null) {
             return null;
         }

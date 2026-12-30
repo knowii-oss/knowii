@@ -3,6 +3,7 @@
 use App\Actions\Communities\ExportCommunity;
 use App\Actions\Users\ExportUser;
 use App\Contracts\Communities\DeletesCommunities;
+use App\Contracts\CourseMaterials\DeletesCourseMaterials;
 use App\Contracts\Resources\DeletesCommunityResources;
 use App\Contracts\Spaces\DeletesSpaces;
 use App\Contracts\Uploads\ComparesStorage;
@@ -251,7 +252,7 @@ test('storage:compare asks each disk for the images of the articles that name it
     DB::table('community_resources')->where('id', $there->id)->update(['captured_images_bytes' => 1]);
     expect($compare())->toBe([0, 0, 1]);
 
-    CommunityResourceFiles::deleteImages($there->cuid, 'archive');
+    CommunityResourceFiles::deleteImages($there->cuid, ['archive']);
     expect($compare())->toBe([1, 0, 0]);
 
     // A row that names no disk has no image: one on the disk of new images is a difference of its size
@@ -647,10 +648,11 @@ test('the room of a capture is the one of the stored images, also after a captur
 
 test('a disk that is in the configuration and does not open is an error, and a delete writes it in the log', function (array $disk, string $reason) {
     config()->set('filesystems.disks.broken', $disk);
+    config()->set('filesystems.places.broken', ['pictures']);
     Log::spy();
 
-    expect(fn () => FilePlaces::open('broken'))->toThrow(InvalidArgumentException::class, $reason)
-        ->and(FilePlaces::open('gone'))->toBeNull();
+    expect(fn () => FilePlaces::find('broken', 'resources/a/cover.webp'))->toThrow(InvalidArgumentException::class, $reason)
+        ->and(FilePlaces::find('gone', 'resources/a/cover.webp'))->toBeNull();
 
     FilePlaces::deleteFolder('resources/a', 'broken', 'gone');
     foreach (['broken' => $reason, 'gone' => 'The disk is not in the configuration'] as $name => $why) {
@@ -664,10 +666,11 @@ test('a disk that is in the configuration and does not open is an error, and a d
 test('a storage service without its package is an error, and a delete goes on', function () {
     Storage::extend('without-package', static fn () => throw new Error('Class "S3Client" not found'));
     config()->set('filesystems.disks.service', ['driver' => 'without-package']);
+    config()->set('filesystems.places.service', ['pictures']);
     Storage::disk('public')->put('resources/a/cover.webp', 'x');
     Log::spy();
 
-    expect(fn () => FilePlaces::open('service'))->toThrow(Error::class);
+    expect(fn () => FilePlaces::find('service', 'resources/a/cover.webp'))->toThrow(Error::class);
 
     FilePlaces::deleteFolder('resources/a', 'service');
     Storage::disk('public')->assertMissing('resources/a/cover.webp');
@@ -695,4 +698,81 @@ test('the migration stops before its first change when the configuration does no
     config()->set('filesystems.uploads_disk', 'public');
     $migration->up();
     expect(Schema::hasColumn('users', 'avatar_disk'))->toBeTrue();
+});
+
+test('a delete takes only the folder of one item, or the one of the films of a community', function (string $folder) {
+    $files = ['uploads/a/2026/12/a.webp', 'course-materials/a/b/c.pdf', 'films/a/b.mp4', 'avatars/a/b.webp', 'resources/a/cover-b.webp', 'community-resources/a/images/b.webp'];
+    foreach (['public', 'local', 'replays'] as $place) {
+        array_map(static fn (string $path): bool => Storage::disk($place)->put($path, 'x'), $files);
+        Log::spy();
+
+        expect(FilePlaces::deleteFolderOn($place, $folder))->toBeFalse()
+            ->and(Storage::disk($place)->allFiles())->toEqualCanonicalizing($files);
+        Log::shouldHaveReceived('error')->with('Files that a delete could not take are still on their disk', ['disk' => $place, 'path' => $folder, 'reason' => 'This is not the folder of one item']);
+    }
+})->with([
+    'the folder of a path without one' => [dirname('c.pdf')],
+    'nothing' => [''], 'the root' => ['/'], 'up' => ['..'], 'up from an item' => ['course-materials/a/b/..'], 'up from the films' => ['films/a/../../course-materials/a'],
+    'all images' => ['uploads'], 'the images of a community' => ['uploads/a'], 'the images of a month' => ['uploads/a/2026/12'],
+    'all courses' => ['course-materials'], 'the courses of a community' => ['course-materials/a'], 'all films' => ['films'], 'all pictures' => ['avatars'], 'all pages' => ['resources'], 'all articles' => ['community-resources'],
+    'a slash at the end' => ['films/a/'], 'a new line at the end' => ["films/a\n"], 'the exports' => ['exports'], 'the plans' => ['instance'],
+]);
+
+test('a delete takes the folder of an item, and nothing beside it', function (string $folder, string $file, string $beside) {
+    Storage::disk('local')->put($file, 'x');
+    Storage::disk('local')->put($beside, 'x');
+
+    expect(FilePlaces::deleteFolderOn('local', $folder))->toBeTrue()->and(Storage::disk('local')->allFiles())->toBe([$beside]);
+})->with([
+    ['course-materials/a/b', 'course-materials/a/b/c.pdf', 'course-materials/a/d/c.pdf'],
+    ['films/a', 'films/a/b.mp4', 'films/b/b.mp4'],
+    ['community-resources/a', 'community-resources/a/images/b.webp', 'community-resources/b/images/b.webp'],
+    ['community-resources/a/images', 'community-resources/a/images/b.webp', 'community-resources/b/images/b.webp'],
+    ['resources/a', 'resources/a/cover-b.webp', 'resources/b/cover-b.webp'],
+    ['avatars/a', 'avatars/a/b.webp', 'avatars/b/b.webp'],
+]);
+
+test('a course file whose path has no folder takes no other file along', function () {
+    $material = StorageFiles::material($this->c['owner'], StorageFiles::space($this->c['community'], KnowiiSpaceType::Course));
+    $other = StorageFiles::material($this->c['owner'], $material->space);
+    Storage::disk('local')->move((string) $other->path, 'plan.pdf');
+    DB::table('course_materials')->where('id', $other->id)->update(['path' => 'plan.pdf']);
+
+    app(DeletesCourseMaterials::class)->delete($this->c['owner'], $other->fresh());
+
+    expect(Storage::disk('local')->allFiles())->toEqualCanonicalizing([$material->path, 'plan.pdf']);
+});
+
+test('the images of an article that was killed at the place of its community go with it', function (Closure $delete) {
+    // The row names the place of before, and the new images went to the new place of the community before the worker stopped
+    Storage::fake('garden');
+    config()->set('filesystems.places.garden', ['images']);
+    $article = placesBefore(fn () => StorageFiles::article($this->library));
+    DB::table('communities')->update(['images_place' => 'garden']);
+    placesKilled($article->fresh());
+    expect($article->fresh()->captured_images_disk)->toBe('archive')->and(Storage::disk('garden')->allFiles())->toHaveCount(1);
+
+    $delete($this->c, $article->fresh());
+
+    expect(Storage::disk('garden')->allFiles())->toBe([])->and(Storage::disk('public')->allFiles())->toBe([]);
+})->with([
+    'with the resource' => [fn (array $c, CommunityResource $article) => app(DeletesCommunityResources::class)->delete($c['owner'], $article)],
+    'with the model of the resource' => [fn (array $c, CommunityResource $article) => $article->delete()],
+    'with the capture' => [fn (array $c, CommunityResource $article) => $article->capture->delete()],
+    'with the space' => [fn (array $c, CommunityResource $article) => app(DeletesSpaces::class)->delete($c['owner'], $article->space)],
+    'with the community' => [fn (array $c) => app(DeletesCommunities::class)->delete($c['owner'], $c['community'])],
+    'at the end of its job' => [fn (array $c, CommunityResource $article) => (new CaptureCommunityResource($article))->failed(null)],
+]);
+
+test('uploads:measure leaves out a file at a place that is not in the configuration', function () {
+    $article = StorageFiles::article($this->library, 1);
+    $image = StorageFiles::image($this->c['member'], $this->c['community']);
+    placesGone('community_resources', $article->id, 'captured_images_disk');
+    placesGone('uploads', $image->id, 'disk');
+    DB::table('community_resources')->update(['captured_images_bytes' => null]);
+    DB::table('uploads')->update(['stored_bytes' => null]);
+
+    $this->artisan('uploads:measure')->expectsOutputToContain('the file is missing or cannot be read')->assertSuccessful();
+
+    expect($article->fresh()->captured_images_bytes)->toBeNull()->and($image->fresh()->stored_bytes)->toBeNull();
 });

@@ -9,6 +9,7 @@ use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
+use League\Flysystem\FileAttributes;
 use Throwable;
 
 /**
@@ -23,6 +24,12 @@ final class FilePlaces
      * The place that the web server sends by itself: the images, and the pictures of the instance
      */
     public const string PUBLIC = 'public';
+
+    /**
+     * The folders that a delete takes: the one of an item (a file of a course, an article or its images, a web page, an account), and
+     * the one of the films of a community. A folder goes with all that is in it, so no other one ever does
+     */
+    private const string FOLDERS = '~\A(course-materials/[a-z0-9]+/[a-z0-9]+|films/[a-z0-9]+|community-resources/[a-z0-9]+(/images)?|resources/[a-z0-9]+|avatars/[a-z0-9]+)\z~i';
 
     /**
      * Where a new file of a community goes. Ask once, and keep the answer until the row of the file is written
@@ -107,18 +114,65 @@ final class FilePlaces
     }
 
     /**
-     * The disk with this name, or null when the configuration does not have it: one file is missing then, and nothing else stops.
-     * A disk that the configuration has and that does not open (a driver without its package, a key that is missing) is a fault,
-     * and it is thrown
+     * Whether the configuration has this place. A row can name a place that is gone from it: its file is missing then, and nothing
+     * else stops
      */
-    public static function open(string $disk): ?FilesystemAdapter
+    public static function has(string $place): bool
     {
-        try {
-            return Storage::disk($disk);
-        } catch (InvalidArgumentException $e) {
-            // The same class says "no such disk" and "this disk has a wrong value"
-            return config('filesystems.disks.'.$disk) === null ? null : throw $e;
+        return array_key_exists($place, self::places());
+    }
+
+    /**
+     * The file that a row names, or null: it is not there
+     */
+    public static function find(string $place, string $path): ?PlacedFile
+    {
+        $disk = self::open($place);
+
+        return $disk?->exists($path) === true ? new PlacedFile($disk, $path) : null;
+    }
+
+    /**
+     * The path of a file or of a folder on this server, for a program that reads it by itself (the web server, a zip file). It can lead
+     * to nothing. Null: the place is not on this server
+     */
+    public static function pathOnThisServer(string $place, string $path): ?string
+    {
+        return config("filesystems.disks.{$place}.driver") === 'local' ? self::open($place)?->path($path) : null;
+    }
+
+    /**
+     * The files in a folder of a place and below it, with their size and their time
+     *
+     * @return list<FileAttributes>
+     */
+    public static function files(string $place, string $folder): array
+    {
+        $files = [];
+        foreach (self::open($place)?->getDriver()->listContents($folder, true) ?? [] as $file) {
+            if ($file instanceof FileAttributes) {
+                $files[] = $file;
+            }
         }
+
+        return $files;
+    }
+
+    /**
+     * @return list<string> The names of the folders in a folder of a place
+     */
+    public static function folders(string $place, string $folder): array
+    {
+        return array_map(basename(...), self::open($place)?->directories($folder) ?? []);
+    }
+
+    /**
+     * The disk of a place, for this class alone: everybody else gets a file, never a disk, so nobody writes beside the door. A disk
+     * that does not open (a driver without its package, a key that is missing) is a fault, and it is thrown
+     */
+    private static function open(string $place): ?FilesystemAdapter
+    {
+        return self::has($place) ? Storage::disk($place) : null;
     }
 
     /**
@@ -152,8 +206,17 @@ final class FilePlaces
         }
     }
 
+    /**
+     * @return bool Whether the disk has the folder no more
+     */
     public static function deleteFolderOn(string $disk, string $folder): bool
     {
+        if (preg_match(self::FOLDERS, $folder) !== 1) {
+            self::tell($disk, $folder, 'This is not the folder of one item');
+
+            return false;
+        }
+
         return self::deleteFrom($disk, $folder, static fn (FilesystemAdapter $storage): bool => $storage->deleteDirectory($folder));
     }
 
@@ -176,9 +239,14 @@ final class FilePlaces
             $reason = $e->getMessage();
         }
         if ($reason !== null) {
-            Log::error('Files that a delete could not take are still on their disk', ['disk' => $disk, 'path' => $path, 'reason' => $reason]);
+            self::tell($disk, $path, $reason);
         }
 
         return $reason === null;
+    }
+
+    private static function tell(string $disk, string $path, string $reason): void
+    {
+        Log::error('Files that a delete could not take are still on their disk', ['disk' => $disk, 'path' => $path, 'reason' => $reason]);
     }
 }

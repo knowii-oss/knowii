@@ -13,20 +13,13 @@
  * @var array<string, array{0: string, 1?: list<string>}>
  */
 const ONE_DOOR_FILES = [
-    // They ask the door from the next commits on
-    'app/Actions/Uploads/BuildUploadSizes.php' => ['the original of an image', ['$upload->disk']],
-    'app/Actions/Uploads/CompareStorage.php' => ['the comparison'],
-    'app/Actions/Uploads/MeasureUploads.php' => ['the measure', ['$upload->disk', '$name']],
-    'app/Support/Files/StoredFiles.php' => ['an image on this server', ['$disk']],
-    'app/Support/Films/FilmResponse.php' => ['a film', ['(string) $film->disk']],
-    'app/Support/Films/MediaDisk.php' => ['the free space', ['self::DISK']],
-
     // The door
-    'app/Support/Files/FilePlaces.php' => ['the door', ['$disk', '$place']],
+    'app/Support/Files/FilePlaces.php' => ['the door', ['$place']],
     'app/Support/Files/NewFile.php' => ['a new file, with the disk that the door gave it'],
+    'app/Support/Files/PlacedFile.php' => ['a file that is there, with the disk that the door gave it'],
 
     // No files of a member
-    'app/Actions/Communities/ExportCommunity.php' => ['the export file, made in a folder of its own and then kept in the folder of the exports', ['self::DISK', '$film->disk']],
+    'app/Actions/Communities/ExportCommunity.php' => ['the export file, made in a folder of its own and then kept in the folder of the exports', ['self::DISK']],
     'app/Actions/Retention/PruneExpiredData.php' => ['the export files whose time is over', ['ExportCommunity::DISK']],
     'app/Actions/Users/ExportUser.php' => ['the export file, made in a folder of its own and then kept in the folder of the exports', ['self::DISK']],
     'app/Support/ArticleImages.php' => ['the downloaded image in the temporary folder, before it is an image of the instance'],

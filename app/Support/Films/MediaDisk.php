@@ -4,7 +4,7 @@ namespace App\Support\Films;
 
 use App\Exceptions\BusinessException;
 use App\Support\ByteSizes;
-use Illuminate\Support\Facades\Storage;
+use App\Support\Files\FilePlaces;
 
 /**
  * Where the films of the replays lie (#1937, ADR 0096), and how much must stay free there: the storage of a community says how much
@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Storage;
  */
 class MediaDisk
 {
-    /** The disk of new films. The row of a film holds the name of its own disk */
+    /** The place of the films of today. The row of a community names the one of its new films, and the row of a film its own one (FilePlaces) */
     public const string DISK = 'replays';
 
     /** The folder of the films on that disk, then one for each community. WARNING: the Caddyfile and the guide for nginx name it */
@@ -54,11 +54,11 @@ class MediaDisk
      */
     public function freeBytes(): ?int
     {
-        if (config('filesystems.disks.'.self::DISK.'.driver') !== 'local') {
+        $folder = FilePlaces::pathOnThisServer(self::DISK, '');
+        if ($folder === null) {
             return null;
         }
         // The folder is made with the first film: until then, the one above it is on the same disk
-        $folder = Storage::disk(self::DISK)->path('');
         while (! is_dir($folder) && $folder !== dirname($folder)) {
             $folder = dirname($folder);
         }

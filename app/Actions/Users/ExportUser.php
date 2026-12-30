@@ -1412,8 +1412,7 @@ final class ExportUser implements ExportsUsers
             return null;
         }
 
-        $storage = FilePlaces::open($disk);
-        $stream = $storage?->exists($path) === true ? $storage->readStream($path) : null;
+        $stream = FilePlaces::find($disk, $path)?->stream();
         if ($stream === null) {
             return null;
         }

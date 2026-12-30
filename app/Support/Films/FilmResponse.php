@@ -4,10 +4,10 @@ namespace App\Support\Films;
 
 use App\Constants;
 use App\Models\Replay;
+use App\Support\Files\FilePlaces;
 use App\Support\PlainText;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\HeaderUtils;
@@ -110,12 +110,13 @@ final class FilmResponse
         if (count($parts) !== 3 || $parts[0] !== MediaDisk::FILMS || preg_match(Constants::CUID_PATTERN, $parts[1]) !== 1 || preg_match(self::FILE_PATTERN, $parts[2]) !== 1) {
             return null;
         }
-        if (config("filesystems.disks.{$film->disk}.driver") !== 'local') {
+        $films = FilePlaces::pathOnThisServer((string) $film->disk, MediaDisk::FILMS);
+        $stored = FilePlaces::pathOnThisServer((string) $film->disk, (string) $film->path);
+        if ($films === null || $stored === null) {
             return null;
         }
-        $disk = Storage::disk((string) $film->disk);
-        $folder = realpath($disk->path(MediaDisk::FILMS));
-        $path = realpath($disk->path((string) $film->path));
+        $folder = realpath($films);
+        $path = realpath($stored);
 
         return $folder !== false && $path === implode(DIRECTORY_SEPARATOR, [$folder, $parts[1], $parts[2]]) && is_file($path) && is_readable($path)
             ? [$parts[1].'/'.$parts[2], $path]

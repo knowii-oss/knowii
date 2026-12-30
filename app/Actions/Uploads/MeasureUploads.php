@@ -6,11 +6,12 @@ use App\Contracts\Uploads\MeasuresUploads;
 use App\Models\CommunityResource;
 use App\Models\Upload;
 use App\Support\CommunityResourceFiles;
+use App\Support\Files\FilePlaces;
 use App\Support\UploadFiles;
 use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
+use League\Flysystem\FileAttributes;
 use Throwable;
 
 /**
@@ -53,7 +54,7 @@ final class MeasureUploads implements MeasuresUploads
                 foreach ($resources as $resource) {
                     /** @var CommunityResource $resource */
                     $folder = CommunityResourceFiles::imagesFolder($resource->cuid);
-                    $sizes = self::read($folder, $report, static fn (): array => ['captured_images_bytes' => self::sizeOfFolder((string) $resource->captured_images_disk, $folder)]);
+                    $sizes = self::read($folder, $report, static fn (): ?array => self::sizeOfArticle((string) $resource->captured_images_disk, $folder));
                     if ($sizes === null) {
                         $counts['skipped']++;
 
@@ -99,24 +100,26 @@ final class MeasureUploads implements MeasuresUploads
      */
     private static function sizesOfImage(Upload $upload): ?array
     {
-        $disk = Storage::disk($upload->disk);
-        if (! $disk->exists($upload->path)) {
+        $original = FilePlaces::find($upload->disk, $upload->path)?->size();
+        if ($original === null) {
             return null;
         }
 
-        $original = $disk->size($upload->path);
         $all = $original;
         foreach (array_diff(UploadFiles::paths($upload->path, $upload->sizes), [$upload->path]) as $version) {
-            $all += $disk->exists($version) ? $disk->size($version) : 0;
+            $all += FilePlaces::find($upload->disk, $version)?->size() ?? 0;
         }
 
         return ['size_bytes' => $original, 'stored_bytes' => $all];
     }
 
-    private static function sizeOfFolder(string $name, string $folder): int
+    /**
+     * @return array{captured_images_bytes: int}|null Null: the configuration does not have the place, so nobody knows
+     */
+    private static function sizeOfArticle(string $place, string $folder): ?array
     {
-        $disk = Storage::disk($name);
-
-        return array_sum(array_map($disk->size(...), $disk->allFiles($folder)));
+        return FilePlaces::has($place)
+            ? ['captured_images_bytes' => array_sum(array_map(static fn (FileAttributes $file): int => $file->fileSize() ?? 0, FilePlaces::files($place, $folder)))]
+            : null;
     }
 }

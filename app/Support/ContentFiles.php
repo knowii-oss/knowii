@@ -30,7 +30,7 @@ final class ContentFiles
     /**
      * @param  list<array{disk: string, path: string, sizes: list<int>|null}>  $uploads
      * @param  list<int>  $resourceIds
-     * @param  list<array{cuid: string, disk: ?string}>  $articles  the community resources, with the disk of their images
+     * @param  list<array{cuid: string, places: list<?string>}>  $articles  the community resources, with the places of their images
      * @param  list<array{disk: string, path: string}>  $materials  the files of course materials (#1336)
      * @param  list<array{disk: string, path: string}>  $films  the stored films of the replays (#1937)
      * @param  ?string  $filmFolder  the folder of the films of a community that goes
@@ -243,13 +243,15 @@ final class ContentFiles
 
     /**
      * @param  Builder<CommunityResource>  $query
-     * @return list<array{cuid: string, disk: ?string}>
+     * @return list<array{cuid: string, places: list<?string>}>
      */
     private static function articles($query): array
     {
-        $articles = [];
-        foreach ($query->get(['cuid', 'captured_images_disk']) as $resource) {
-            $articles[] = ['cuid' => $resource->cuid, 'disk' => $resource->captured_images_disk];
+        $articles = $new = [];
+        foreach ($query->get(['cuid', 'community_id', 'captured_images_disk']) as $resource) {
+            // They are of one community: its place is asked once
+            $new[$resource->community_id] ??= CommunityResourceFiles::places(null, $resource->community_id);
+            $articles[] = ['cuid' => $resource->cuid, 'places' => [$resource->captured_images_disk, ...$new[$resource->community_id]]];
         }
 
         return $articles;
