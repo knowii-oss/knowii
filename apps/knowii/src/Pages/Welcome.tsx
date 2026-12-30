@@ -1,6 +1,6 @@
 import { Head } from '@inertiajs/react';
 import { useRoute } from 'ziggy-js';
-import { DASHBOARD_URL, LOGIN_URL, REGISTER_URL, useTypedPage } from '@knowii/common';
+import { DASHBOARD_URL, EMAIL_VERIFICATION_NOTICE_URL, LOGIN_URL, REGISTER_URL, useTypedPage } from '@knowii/common';
 import PageHeader from '@/Components/PageHeader';
 import PageContentWrapper from '@/Components/PageContentWrapper';
 import Footer from '@/Components/Footer';
@@ -14,7 +14,9 @@ import {
   HOME_SIGN_UP,
   HOME_SIGN_UP_CLOSED,
   HOME_TITLE,
+  HOME_UNVERIFIED_LINK,
 } from '@/Components/Home/home-texts';
+import { opensMemberPages } from '@/member-account';
 
 interface Props {
   canLogin: boolean;
@@ -26,11 +28,12 @@ interface Props {
 
 /**
  * The home page (#1574): what Knowii is, what a person can do, and the way in. A visitor gets "Sign up" and "Sign in", a
- * signed-in person gets their start page.
+ * signed-in person gets their start page, or the check of their address.
  */
 export default function WelcomePage({ canLogin, canRegister }: Props) {
   const page = useTypedPage();
   const route = useRoute();
+  const isMember = opensMemberPages(page.props);
   const signedIn = page.props.auth.user !== null;
 
   return (
@@ -52,8 +55,8 @@ export default function WelcomePage({ canLogin, canRegister }: Props) {
             </div>
 
             {signedIn ? (
-              <LinkButton href={route(DASHBOARD_URL)} size="lg" className="mt-2">
-                {HOME_MEMBER_LINK}
+              <LinkButton href={route(isMember ? DASHBOARD_URL : EMAIL_VERIFICATION_NOTICE_URL)} size="lg" className="mt-2">
+                {isMember ? HOME_MEMBER_LINK : HOME_UNVERIFIED_LINK}
               </LinkButton>
             ) : (
               <div className="mt-2 flex flex-col items-center gap-4">

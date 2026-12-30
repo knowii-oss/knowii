@@ -19,6 +19,7 @@ import {
 } from '@knowii/common';
 import { useRoute } from 'ziggy-js';
 import { FIRST_STEPS_WORDS } from '@/Components/Communities/first-steps-words';
+import { TEAM_SECTION_ID } from '@/Components/Communities/membership-texts';
 import { SiteLink, siteLinkKey } from '@/Components/SiteLink';
 import { FormattingHelp, PageHeading } from '@/Components/ui';
 import SiteLayout from '@/Layouts/SiteLayout';
@@ -101,8 +102,8 @@ export default function HelpPage({ onlyCommunitySlug, runsCommunity }: Props) {
   const inCommunity = isMember && communityCount > 0;
   const community = inCommunity && onlyCommunitySlug ? { communitySlug: onlyCommunitySlug } : null;
 
-  // A person who is no member somewhere has no "Report" in the menu of a text: the way of the site is here
-  const groups = buildFooterLinkGroups(instance, legalPages, !isMember);
+  // A person who is no member of a community has no "Report" in the menu of a public text: the way of the site is here
+  const groups = buildFooterLinkGroups(instance, legalPages, !inCommunity);
   const linksOf = (title: string) => groups.find((group) => group.title === title)?.links ?? [];
   const legalLinks = linksOf('Legal');
   const siteLinks: FooterLink[] = [
@@ -120,15 +121,18 @@ export default function HelpPage({ onlyCommunitySlug, runsCommunity }: Props) {
       <div className="flex flex-col gap-6">
         {isVisitor && (
           <Part title="Take part in a community">
-            <p>Open the link that you got from the community: it shows how to join. If you have an account, sign in first.</p>
+            <p>
+              Open the link that you got from the community: it shows how to join. No link? Ask a person of that community for one. If you
+              have an account, sign in first.
+            </p>
             <Way href={route(LOGIN_URL)}>Sign in</Way>
           </Part>
         )}
 
         {!isVisitor && !isMember && (
           <Part title="Verify your email address">
-            <p>Your account opens when you open the link in the email that we sent you. We can send the email again.</p>
-            <Way href={route(EMAIL_VERIFICATION_NOTICE_URL)}>Send the email again</Way>
+            <p>Open the link in the email that we sent you. Then your account is ready. No email? The next page can send it again.</p>
+            <Way href={route(EMAIL_VERIFICATION_NOTICE_URL)}>Email verification</Way>
             <p>Is the address wrong? Change it in your account settings.</p>
             <Way href={route(USER_PROFILE_URL)}>{PAGE_NAMES.account}</Way>
           </Part>
@@ -138,11 +142,10 @@ export default function HelpPage({ onlyCommunitySlug, runsCommunity }: Props) {
           <Part title="A question about a community">
             <p>
               Its team knows its spaces, its events and what you can open there.
-              {!community && ' Open the community, then "About": the part "Team" shows who they are.'} If you cannot write to one of them,
-              ask your question in a space.
+              {!community && ' Open the community, then "See the team".'} If you cannot write to one of them, ask your question in a space.
             </p>
             {community ? (
-              <Way href={`${route(COMMUNITY_ABOUT_URL, community)}#team-title`}>See the team of your community</Way>
+              <Way href={`${route(COMMUNITY_ABOUT_URL, community)}#${TEAM_SECTION_ID}`}>See the team of your community</Way>
             ) : (
               <Way href={route(DASHBOARD_URL)}>Go to your communities</Way>
             )}
@@ -164,11 +167,13 @@ export default function HelpPage({ onlyCommunitySlug, runsCommunity }: Props) {
               {inCommunity && (
                 <>
                   <Place name="Events">
-                    The ones that you answered and the ones that you host, from all your communities.
+                    The ones that you answered with "Yes" or "Replay only", and the ones that you host, from all your communities.
                     <Way href={route(MY_EVENTS_URL)}>{PAGE_NAMES.events}</Way>
                   </Place>
                   <Place name="Report a text">
-                    {'Open the menu with three dots beside it, then "Report". You find the result here.'}
+                    {
+                      'Open the menu with three dots beside the text, then "Report this post" or "Report this comment". You find the result here.'
+                    }
                     <Way href={route(USER_REPORTS_URL)}>{PAGE_NAMES.reports}</Way>
                   </Place>
                 </>
@@ -179,7 +184,7 @@ export default function HelpPage({ onlyCommunitySlug, runsCommunity }: Props) {
                   {community ? (
                     <Way href={route(COMMUNITY_SETTINGS_URL, community)}>Settings of your community</Way>
                   ) : (
-                    ' Open the community, then "Settings".'
+                    ' Open the community, then "Settings". On a phone, press "Spaces" first.'
                   )}
                 </Place>
               )}
@@ -189,7 +194,8 @@ export default function HelpPage({ onlyCommunitySlug, runsCommunity }: Props) {
 
         {isMember && (
           <Part title="Bold words, lists and links in a text">
-            <FormattingHelp mentions={inCommunity} videos />
+            <p>The buttons above a text write these marks for you, and "Preview" shows the result.</p>
+            <FormattingHelp mentions={inCommunity} videos plain />
           </Part>
         )}
 
@@ -220,8 +226,10 @@ export default function HelpPage({ onlyCommunitySlug, runsCommunity }: Props) {
           </Part>
         )}
 
-        <Part title="The program behind this site">
-          <p>This site runs on Knowii, an open-source program: everybody can read its code, change it and host it.</p>
+        <Part title="The software behind this site">
+          <p>
+            This site runs on Knowii. Knowii is open source: everybody can read its code, change it and run it on a server of their own.
+          </p>
           <Links links={[{ label: 'What Knowii is', path: HOME_URL }, ...linksOf('Product'), ...linksOf('Open source')]} />
         </Part>
       </div>

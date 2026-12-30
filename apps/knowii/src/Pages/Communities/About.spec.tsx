@@ -6,6 +6,7 @@ import type { Community, CommunityMember, CommunityPermissions, CommunityRole, G
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { accessReason } from '@/test-utils/access-reasons';
 import { gettingStartedFixture } from '@/test-utils/getting-started';
+import { TEAM_SECTION_ID } from '@/Components/Communities/membership-texts';
 import CommunityAboutPage from './About';
 
 const shared = vi.hoisted(() => ({ features: ['programs'] }));
@@ -139,6 +140,8 @@ describe('CommunityAboutPage', () => {
       screen.getByText('Not shown in a list of communities. Each space says who can read it, and "Who can join" says how people join.'),
     ).toBeInTheDocument();
     const teamList = screen.getByRole('list', { name: 'Team' });
+    // The page Help leads to this part (#1580)
+    expect(document.getElementById(TEAM_SECTION_ID)).toHaveTextContent('Team');
     expect(within(teamList).getByRole('link', { name: 'Olivia' })).toHaveAttribute('href', '/members.show/tests/olivia');
     // A long name and a long username break, and the role keeps its place: jsdom has no layout, the class is what a test can see
     expect(within(teamList).getByRole('link', { name: 'Olivia' })).toHaveClass('wrap-anywhere');

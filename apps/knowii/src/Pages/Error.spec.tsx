@@ -67,6 +67,15 @@ describe('The error page (#1574)', () => {
       expect(container.textContent).not.toMatch(/\p{Extended_Pictographic}/u);
     });
 
+    it('a person who did not verify their address: the home page, because the page of their communities does not open (#1580)', () => {
+      page.props = { auth: { user: { cuid: 'u1', email_verified_at: null } }, jetstream: { hasEmailVerification: true } };
+      render(<ErrorPage {...props} status={status} />);
+
+      expect(screen.getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+        ['Go to the home page', '/'],
+      ]);
+    });
+
     it('a visitor: the layout of the public pages, the document title, and "Go to the home page"', () => {
       page.props = { auth: { user: null } };
       const { container } = render(<ErrorPage {...props} status={status} />);

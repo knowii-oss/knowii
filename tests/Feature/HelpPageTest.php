@@ -85,7 +85,7 @@ test('each link of Help opens for its reader: no refusal, no other page', functi
     }
 })->with(array_keys(helpLinks()));
 
-test('the list has every legal page of the instance, and the part of the page that a link names exists', function () {
+test('the list has every legal page of the instance, and the content policy has the part about reports', function () {
     $links = helpLinks()['visitor'];
 
     foreach (array_keys(LegalPages::PAGES) as $page) {

@@ -141,7 +141,9 @@ const OF_A_COMMUNITY: Record<string, Record<string, string>> = {
   'Members/Show': { '${member.name} - ${community.name}': '[member] - [community]' },
   'Messages/Index': { "${people ?? ''}Messages - ${community.name}": '[people] - Messages - [community]' },
   'Moderation/Index': { '${MODERATION_WORDS.queueTitle} - ${community.name}': 'Reports - [community]' },
-  'Moderation/Show': { '${title} - ${community.name}': '[report or decision, author] - [community]' },
+  'Moderation/Show': {
+    '${title}, ${date(moderationCase.created_at)} - ${community.name}': '[report or decision, author], [date] - [community]',
+  },
   'LessonComments/Index': { '${WORDS.title} - ${community.name}': 'Lesson comments - [community]' },
   'Programs/Index': { '${PROGRAM_WORDS.title} - ${community.name}': 'Programs - [community]' },
   'Programs/Show': { '${program.title} - ${community.name}': '[program] - [community]' },
@@ -157,10 +159,13 @@ const OF_A_SPACE: Record<string, Record<string, string>> = {
   'SpacePages/Show': { '${page.title} - ${space.name} - ${community.name}': '[page or lesson] - [space] - [community]' },
   // The same address, for a member who does not read the space
   'SpacePages/Preview': { '${page.title} - ${space.name} - ${community.name}': '[page or lesson] - [space] - [community]' },
-  'Events/Show': { '${event.title} - ${space.name} - ${community.name}': '[event] - [space] - [community]' },
+  'Events/Show': {
+    '${event.title}, ${formatEventDay(event.starts_at, user?.time_zone)} - ${space.name} - ${community.name}':
+      '[event], [day] - [space] - [community]',
+  },
   'Events/Form': {
-    '${event ? `${title}: ${event.title}` : title} - ${space.name} - ${community.name}':
-      'New event, or Edit the event: [event] - [space] - [community]',
+    '${event ? `${title}: ${event.title}, ${formatEventDay(event.starts_at, user?.time_zone)}` : title} - ${space.name} - ${community.name}':
+      'New event, or Edit the event: [event], [day] - [space] - [community]',
   },
 };
 // Two answers of one address share its title

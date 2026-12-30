@@ -91,16 +91,16 @@ describe('the page Help (#1580)', () => {
       'Take part in a community',
       'A question about this site',
       'Rules and privacy',
-      'The program behind this site',
+      'The software behind this site',
     ]);
-    expect(screen.getByText(/Open the link that you got from the community: it shows how to join/)).toBeInTheDocument();
+    expect(screen.getByText(/Open the link that you got from the community: it shows how to join\. No link\?/)).toBeInTheDocument();
   });
 
   it('tells a person who did not verify their address how to go on, also with a wrong address', () => {
     show('unverified');
 
     expect(titles()[0]).toBe('Verify your email address');
-    expect(screen.getByRole('link', { name: 'Send the email again' })).toHaveAttribute('href', 'verification.notice');
+    expect(screen.getByRole('link', { name: 'Email verification' })).toHaveAttribute('href', 'verification.notice');
     expect(screen.getByText('Is the address wrong? Change it in your account settings.')).toBeInTheDocument();
     expect(titles()).not.toContain('Where things are');
   });
@@ -114,7 +114,7 @@ describe('the page Help (#1580)', () => {
       'Bold words, lists and links in a text',
       'A question about this site',
       'Rules and privacy',
-      'The program behind this site',
+      'The software behind this site',
     ]);
     expect(screen.getByRole('link', { name: 'See the team of your community' })).toBeInTheDocument();
     expect(screen.getAllByRole('term').map((name) => name.textContent)).toEqual([
@@ -130,7 +130,7 @@ describe('the page Help (#1580)', () => {
   it('says where the team of each community is to a member of several', () => {
     show('member of two');
 
-    expect(screen.getByText(/Open the community, then "About": the part "Team" shows who they are/)).toBeInTheDocument();
+    expect(screen.getByText(/Open the community, then "See the team"\./)).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /See the team/ })).toBeNull();
   });
 
@@ -154,7 +154,7 @@ describe('the page Help (#1580)', () => {
 
     expect(screen.getAllByRole('term').map((name) => name.textContent)).toContain('Run your community');
     expect(screen.queryAllByRole('link', { name: 'Settings of your community' })).toHaveLength(links);
-    expect(screen.queryAllByText(/Open the community, then "Settings"\./)).toHaveLength(1 - links);
+    expect(screen.queryAllByText(/Open the community, then "Settings"\. On a phone, press "Spaces" first\./)).toHaveLength(1 - links);
   });
 
   it('says who runs the site and how to reach them, with their links as words', () => {
@@ -171,7 +171,7 @@ describe('the page Help (#1580)', () => {
     page.props = { jetstream: { hasEmailVerification: true }, legalPages: [] };
     show('visitor');
 
-    expect(titles()).toEqual(['Take part in a community', 'A question about this site', 'The program behind this site']);
+    expect(titles()).toEqual(['Take part in a community', 'A question about this site', 'The software behind this site']);
     expect(screen.getByText('The people who run this site answer it. There is no address to write to here.')).toBeInTheDocument();
     expect(addresses().filter(isOfThisSite)).toEqual(['login', '/']);
   });
@@ -179,7 +179,7 @@ describe('the page Help (#1580)', () => {
   it('has every link of the program that the small footer does not have', () => {
     show('member');
 
-    const program = within(screen.getByRole('region', { name: 'The program behind this site' }));
+    const program = within(screen.getByRole('region', { name: 'The software behind this site' }));
     const groups = buildFooterLinkGroups(INSTANCE).filter(({ title }) => title === 'Product' || title === 'Open source');
     expect(program.getAllByRole('link').map((link) => link.textContent)).toEqual([
       'What Knowii is',

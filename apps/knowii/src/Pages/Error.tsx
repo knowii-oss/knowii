@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react';
 import { usePage } from '@inertiajs/react';
-import type { Auth } from '@knowii/common';
+import type { InertiaSharedProps } from '@knowii/common';
 import { COMMUNITY_URL, DASHBOARD_URL, HOME_URL } from '@knowii/common';
 import { FaCompass, FaHourglassHalf, FaLock, FaScrewdriverWrench, FaTriangleExclamation } from 'react-icons/fa6';
 import { ERROR_MEMBER_LINK, ERROR_TRY_AGAIN, ERROR_VISITOR_LINK, errorTexts } from '@/Components/Errors/error-texts';
 import { buttonClasses, cn, LinkButton, NoAccessPanel, sentence } from '@/Components/ui';
 import SiteLayout from '@/Layouts/SiteLayout';
+import { opensMemberPages } from '@/member-account';
 
 interface Props {
   /**
@@ -42,15 +43,14 @@ const ICONS: Record<number, ReactNode> = {
 };
 
 /**
- * The error page (#1574): the case in words, one line, and the ways on. A signed-in person gets a link to their
- * communities, a visitor a link to the home page. The shared props are missing when the request never reached the web
+ * The error page (#1574): the case in words, one line, and the ways on. A member gets a link to their communities,
+ * a visitor and a person who did not verify their address a link to the home page. The shared props are missing when the request never reached the web
  * middleware (maintenance mode, an API address): the page then shows the visitor version. An error that can go away has
  * "Try again" first. A member of the community of the address goes back to it. Reference:
  * https://inertiajs.com/error-handling
  */
 export default function ErrorPage({ status, instanceName, tryAgain, communityOfReader }: Props) {
-  const auth = usePage<{ auth?: Auth }>().props.auth;
-  const signedIn = Boolean(auth?.user);
+  const isMember = opensMemberPages(usePage<Partial<InertiaSharedProps>>().props);
   const texts = errorTexts(status, instanceName);
   const hasFirst = tryAgain !== null || communityOfReader !== null;
 
@@ -76,11 +76,11 @@ export default function ErrorPage({ status, instanceName, tryAgain, communityOfR
             </LinkButton>
           )}
           <LinkButton
-            href={signedIn ? route(DASHBOARD_URL) : HOME_URL}
+            href={isMember ? route(DASHBOARD_URL) : HOME_URL}
             variant={hasFirst ? 'secondary' : 'primary'}
             className={wayOnClasses}
           >
-            {signedIn ? ERROR_MEMBER_LINK : ERROR_VISITOR_LINK}
+            {isMember ? ERROR_MEMBER_LINK : ERROR_VISITOR_LINK}
           </LinkButton>
         </div>
       </NoAccessPanel>
