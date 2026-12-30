@@ -10,11 +10,18 @@ export const NO_ACCESS_TITLE = 'You do not have access to this page';
 /**
  * The reason, when the person may see the public page of the community
  */
-export function noAccessReason(kind: Exclude<NoAccessKind, 'program'>, communityName: string): string {
+export function noAccessReason(kind: Exclude<NoAccessKind, 'open' | 'program'>, communityName: string): string {
   return kind === 'space'
     ? `This space is for the members of ${isolate(communityName)}.`
     : `This page is for the members of ${isolate(communityName)}.`;
 }
+
+/**
+ * The reason at the door of a public and open community (#1910), with the words of the setting "Who can join". It is the same for every
+ * address, also for one of nothing, so it speaks of a page and never of a space
+ */
+export const openCommunityReason = (communityName: string): string =>
+  `${noAccessReason('community', communityName)} ${COMMUNITY_OPEN_JOIN_DESCRIPTION}`;
 
 /**
  * The reason, when the page may name nothing of the community

@@ -137,15 +137,15 @@ export type Community = z.infer<typeof communitySchema>;
 
 /**
  * The kind of page that a signed-in person who is not a member may not read (#1561): a space (or a post, a page, a
- * resource of it), a page of the community itself (its home, its details, the page of a member), or the address of a program
- * of an open community (#1883).
+ * resource of it), a page of the community itself (its home, its details, the page of a member), any address of a public and
+ * open community (#1910), or the address of a program of an open community (#1883).
  * WARNING: aligned with KnowiiNoAccessKind (back-end)
  */
-export type NoAccessKind = 'space' | 'community' | 'program';
+export type NoAccessKind = 'space' | 'community' | 'open' | 'program';
 
 /**
- * What a person who is not a member reads of an open community on the way in of a link to a program (#1883): what "Join" needs,
- * and nothing else. No description: without a public page, the managers wrote it for the members.
+ * What a person who is not a member reads of an open community at its door (#1910, #1883): what "Join" needs, and nothing else.
+ * No description: without a public page, the managers wrote it for the members.
  * WARNING: aligned with NoAccessException::joinShape()
  */
 export type JoinableCommunity = Pick<Community, 'cuid' | 'name' | 'slug'> & { join_policy: 'open' };
@@ -156,14 +156,14 @@ export type JoinableCommunity = Pick<Community, 'cuid' | 'name' | 'slug'> & { jo
  */
 export type NoAccessPageProps =
   | {
-      kind: Exclude<NoAccessKind, 'program'>;
+      kind: Exclude<NoAccessKind, 'open' | 'program'>;
       /**
        * The public shape of the community, only when this person may see its public page. Null otherwise: the page then
        * names nothing of the community.
        */
       community: Community | null;
     }
-  | { kind: 'program'; community: JoinableCommunity };
+  | { kind: 'open' | 'program'; community: JoinableCommunity };
 
 /**
  * What the home of a community offers first to a person who can do it (#1575). WARNING: aligned with KnowiiCommunityNextStep

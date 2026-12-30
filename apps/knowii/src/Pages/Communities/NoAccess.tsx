@@ -14,6 +14,7 @@ import {
   NO_ACCESS_PUBLIC_PAGE_LINK,
   NO_ACCESS_TITLE,
   noAccessReason,
+  openCommunityReason,
   PROGRAM_LINK_REASON,
   programLinkTitle,
 } from '@/Components/Communities/no-access-texts';
@@ -30,10 +31,49 @@ const NEXT_STEP_TARGET = 'touch-target';
  * public page: then the page names it and offers the next step ("Join" for an open community, a link to its public page
  * for a community by invitation). Else it names nothing of the community, and leads to the communities of the person.
  *
- * A link to a program of an open community is a way in (#1883): the page says where the link leads and offers "Join".
+ * A public and open community has a door at each of its addresses (#1910): the page names it and offers "Join". A link to a program of
+ * an open community is a way in too (#1883): the page says where the link leads.
  */
 export default function NoAccessPage(props: NoAccessPageProps) {
-  return props.kind === 'program' ? <ProgramLink community={props.community} /> : <NoAccess {...props} />;
+  switch (props.kind) {
+    case 'program':
+      return <ProgramLink community={props.community} />;
+    case 'open':
+      return <OpenDoor community={props.community} />;
+    default:
+      return <NoAccess {...props} />;
+  }
+}
+
+/**
+ * The door of a public and open community (#1910). The server says only what "Join" needs, the same for every address. So the name at
+ * the top is not a link: the page does not know whether this person can read anything of the community yet.
+ */
+function OpenDoor({ community }: { community: JoinableCommunity }) {
+  return (
+    <AppLayout
+      browserPageTitle={NO_ACCESS_TITLE}
+      breadcrumbItems={[{ label: community.name }, { label: NO_ACCESS_TITLE }]}
+      breadcrumbHome={breadcrumbHome()}
+      titleInContent
+      contentWidth="form"
+    >
+      <NoAccessPanel
+        icon={<FaLock />}
+        title={NO_ACCESS_TITLE}
+        reason={openCommunityReason(community.name)}
+        className="mx-auto mt-6 max-w-3xl"
+      >
+        {/* The server chooses the page after the join: this one, when the new member reads it, else the first page of the community */}
+        <div className="max-w-full [&_button]:min-h-11 md:[&_button]:min-h-0">
+          <JoinCommunity community={community} />
+        </div>
+        <Link href={route(DASHBOARD_URL)} className="simple-link touch-target">
+          {NO_ACCESS_HOME_LINK}
+        </Link>
+      </NoAccessPanel>
+    </AppLayout>
+  );
 }
 
 /**
@@ -69,7 +109,7 @@ function ProgramLink({ community }: { community: JoinableCommunity }) {
   );
 }
 
-function NoAccess({ kind, community }: Exclude<NoAccessPageProps, { kind: 'program' }>) {
+function NoAccess({ kind, community }: Exclude<NoAccessPageProps, { kind: 'open' | 'program' }>) {
   const breadcrumbItems: BreadcrumbItem[] = community
     ? [
         {

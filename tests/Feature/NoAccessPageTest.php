@@ -14,6 +14,7 @@ use App\Models\Program;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
@@ -21,7 +22,8 @@ use Laravel\Sanctum\Sanctum;
 /*
  * The page without access (#1561): a signed-in person who is not a member opens a page of a community that is for its
  * members. The answer stays a 403, with the page `Communities/NoAccess`. It names the community (its public shape) only
- * when this person may see the public page of the community; else the props hold nothing of it. It never names the
+ * when this person may see the public page of the community; else the props hold nothing of it. A public and open community
+ * always gives its name and "Join" (#1910), the same for every address, also for one of nothing. The page never names the
  * space, the post, the page, the resource or an author. A visitor, a member and a request that expects JSON keep the
  * answer of before, and a page that does not exist still answers 404.
  */
@@ -338,6 +340,192 @@ test('after a join, the same address answers the content', function () {
         ->assertCreated();
 
     $this->actingAs($this->c['outsider'])->get($url)->assertOk()->assertInertia(fn ($inertia) => $inertia->component('Spaces/Show'));
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The door of a public and open community (#1910, ADR 0044, "Who can join", point 7)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * A public community that everybody with an account can join, without a public space (`none`) or with one (`open`), and with a published
+ * program
+ */
+function noAccessDoor(string $kind): void
+{
+    noAccessCommunity($kind);
+    test()->c['community']->forceFill(['visibility' => KnowiiCommunityVisibility::Public, 'join_policy' => KnowiiCommunityJoinPolicy::Open, 'description' => 'SECRET-DESCRIPTION'])->save();
+    test()->programs = ['published' => Program::factory()->published()->create(['community_id' => test()->c['community']->id, 'title' => 'SECRET-PROGRAM'])];
+}
+
+/**
+ * Every address of the community that a person outside may not read, but the one of a program, with addresses of nothing
+ *
+ * @return array<string, string>
+ */
+function noAccessDoorAddresses(): array
+{
+    $test = test();
+    $community = ['communitySlug' => $test->c['community']->slug];
+    $nothing = [...$community, 'spaceSlug' => 'no-such-space'];
+    $home = route('communities.show', $community);
+
+    return [
+        ...array_map(static fn (array $page): string => $page['url'], noAccessPages()),
+        ...$test->c['community']->spaces()->where('visibility', 'public')->where('type', '!=', 'chat')->exists() ? [] : ['home' => $home],
+        'a space of nothing' => route('spaces.show', $nothing),
+        'a post of nothing' => route('posts.show', [...$community, 'spaceSlug' => $test->space->slug, 'postSlug' => 'no-such-post']),
+        'a page in a space of nothing' => route('pages.show', [...$nothing, 'pageSlug' => $test->page->slug]),
+        'an event of nothing' => route('events.show', [...$nothing, 'eventSlug' => 'no-such-event']),
+        'the form of an event in a space of nothing' => route('events.create', $nothing),
+        'a member of nothing' => route('members.show', [...$community, 'username' => 'no-such-person']),
+        'the members' => route('members.index', $community),
+        'the programs' => route('programs.index', $community),
+        'the editor of a program' => route('programs.edit', [...$community, 'programSlug' => $test->programs['published']->slug]),
+        'the editor of nothing' => route('programs.edit', [...$community, 'programSlug' => 'no-such-program']),
+    ];
+}
+
+/**
+ * The people outside the community who are signed in, by what they are
+ *
+ * @return array<string, Closure(): User>
+ */
+function noAccessPeopleOutside(): array
+{
+    return [
+        'a person who is a member of nothing' => static fn (): User => test()->c['outsider'],
+        'a person with a personal community' => static fn (): User => User::factory()->withUserProfile()->withPersonalCommunity()->create(),
+        'a member of another community' => static fn (): User => communityWithMembers()['member'],
+        'a person whom a manager removed' => static function (): User {
+            $person = User::factory()->withUserProfile()->create();
+            test()->c['community']->joinBlocks()->create(['user_id' => $person->id]);
+
+            return $person;
+        },
+        'a person who has an invitation' => static function (): User {
+            $person = User::factory()->withUserProfile()->create();
+            test()->c['community']->communityInvitations()->create(['email' => $person->email, 'role' => 'member']);
+
+            return $person;
+        },
+    ];
+}
+
+test('each address of a public and open community gives a person outside the same door: the four fields that "Join" needs, and nothing else', function (string $kind, string $who) {
+    noAccessDoor($kind);
+    $reader = noAccessPeopleOutside()[$who]();
+    $community = $this->c['community'];
+    $answer = function (string $url) use ($reader): array {
+        newBrowser();
+        $response = $this->actingAs(User::query()->findOrFail($reader->id))->get($url);
+        $page = $response->inertiaPage();
+        unset($page['url'], $page['props']['ziggy']['location']);
+        $headers = array_diff_key($response->headers->all(), array_flip(['date', 'content-security-policy', 'set-cookie', 'x-ratelimit-limit', 'x-ratelimit-remaining']));
+        // Each answer has a nonce of its own
+        $headers['link'] = preg_replace('/nonce="[^"]+"/', 'nonce', $headers['link']);
+        noAccessAssertNoSecret($response);
+        expect((string) $response->getContent())->not->toContain('SECRET-PROGRAM')->not->toContain('SECRET-DESCRIPTION');
+
+        return ['status' => $response->status(), 'headers' => $headers, 'page' => $page];
+    };
+
+    $door = $answer(route('spaces.show', ['communitySlug' => $community->slug, 'spaceSlug' => 'no-such-space']));
+    expect($door['status'])->toBe(403)->and($door['page']['component'])->toBe(NO_ACCESS_COMPONENT)->and($door['headers']['x-robots-tag'])->toBe(['noindex, nofollow'])
+        ->and(array_diff_key(noAccessPageProps($door['page']['props']), ['kind' => true]))->toBe(['community' => ['cuid' => $community->cuid, 'name' => NO_ACCESS_COMMUNITY_NAME, 'slug' => $community->slug, 'join_policy' => 'open']])
+        ->and($door['page']['props']['kind'])->toBe('open');
+    foreach (noAccessDoorAddresses() as $name => $url) {
+        expect(Arr::dot($answer($url)))->toBe(Arr::dot($door), $name);
+    }
+    // A limit of requests belongs to the route, and not to what is at the address
+    $limit = fn (string $name): ?string => $this->get(noAccessDoorAddresses()[$name])->headers->get('x-ratelimit-limit');
+    expect($limit('the editor of a program'))->toBe($limit('the editor of nothing'))
+        ->and($limit('space'))->toBeNull()->and($limit('a space of nothing'))->toBeNull();
+})->with(['without a public space' => 'none', 'with a public space' => 'open'])->with(array_keys([
+    'a person who is a member of nothing' => 1, 'a person with a personal community' => 1, 'a member of another community' => 1, 'a person whom a manager removed' => 1, 'a person who has an invitation' => 1,
+]));
+
+test('the people of the door are all in the list of the test above', function () {
+    expect(array_keys(noAccessPeopleOutside()))->toBe(['a person who is a member of nothing', 'a person with a personal community', 'a member of another community', 'a person whom a manager removed', 'a person who has an invitation']);
+});
+
+test('a space that exists and one of nothing cost a person outside the same number of queries', function (string $kind) {
+    noAccessDoor($kind);
+    $community = $this->c['community']->slug;
+    noAccessProgramAnswer(route('communities.about', ['communitySlug' => $community]));
+
+    $missing = noAccessProgramAnswer(route('spaces.show', ['communitySlug' => $community, 'spaceSlug' => 'no-such-space']));
+    foreach (['space', 'pagesSpace', 'resourcesSpace'] as $space) {
+        expect(noAccessProgramAnswer(route('spaces.show', ['communitySlug' => $community, 'spaceSlug' => $this->{$space}->slug])))->toBe($missing, $space);
+    }
+})->with(['without a public space' => 'none', 'with a public space' => 'open']);
+
+test('a link to a program of a public and open community keeps its own words', function () {
+    noAccessDoor('none');
+
+    foreach ([$this->programs['published']->slug, 'no-such-program'] as $slug) {
+        $this->actingAs($this->c['outsider'])->get(noAccessProgramUrl($slug))->assertForbidden()->assertInertia(fn ($inertia) => $inertia->where('kind', 'program')->where('community.join_policy', 'open'));
+    }
+});
+
+test('only a public and open community has the door: every other one answers as before', function (array $values, bool $publicPage) {
+    noAccessDoor($publicPage ? 'open' : 'none');
+    $community = $this->c['community'];
+    $community->forceFill($values)->save();
+    $isNamed = $publicPage && $community->visibility !== KnowiiCommunityVisibility::Personal;
+
+    foreach (noAccessPages() as $name => $page) {
+        $props = $this->actingAs($this->c['outsider'])->get($page['url'])->assertForbidden()->viewData('page')['props'];
+        expect($props['kind'])->toBe($page['kind'], $name);
+        $isNamed ? expect($props['community'])->toHaveKeys(['cuid', 'name', 'slug', 'description', 'visibility', 'join_policy', 'is_member'], $name) : expect($props['community'])->toBeNull($name);
+    }
+})->with([
+    'private and open' => [['visibility' => KnowiiCommunityVisibility::Private]],
+    'public and by invitation' => [['join_policy' => KnowiiCommunityJoinPolicy::Invitation]],
+    'private and by invitation' => [['visibility' => KnowiiCommunityVisibility::Private, 'join_policy' => KnowiiCommunityJoinPolicy::Invitation]],
+    'personal, whatever its stored setting' => [['visibility' => KnowiiCommunityVisibility::Personal]],
+])->with(['without a public space' => false, 'with a public space' => true]);
+
+test('a visitor and a request for JSON learn nothing of a public and open community', function (string $kind) {
+    noAccessDoor($kind);
+
+    foreach ([...noAccessDoorAddresses(), 'a program' => noAccessProgramUrl($this->programs['published']->slug)] as $name => $url) {
+        app('auth')->forgetGuards();
+        $this->flushSession();
+        $visitor = $this->get($url)->assertRedirect(route('login'));
+        noAccessAssertNoSecret($visitor);
+        expect((string) $this->get(route('login'))->assertOk()->getContent())->not->toContain(NO_ACCESS_COMMUNITY_NAME)->not->toContain($this->c['community']->slug, $name);
+
+        $json = $this->actingAs($this->c['outsider'])->getJson($url);
+        expect($json->status())->toBeIn([403, 404], $name)->and((string) $json->getContent())->not->toContain(NO_ACCESS_COMMUNITY_NAME)->not->toContain(NO_ACCESS_COMPONENT);
+    }
+})->with(['without a public space' => 'none', 'with a public space' => 'open']);
+
+test('after a join at the door, the person reads the space of the link, and lands on the home when the link leads to nothing for them', function () {
+    noAccessDoor('none');
+    $community = $this->c['community'];
+    $home = route('communities.show', ['communitySlug' => $community->slug], false);
+    $groups = Space::factory()->inGroup($this->space->spaceGroup)->create(['visibility' => KnowiiSpaceVisibility::Groups, 'name' => 'SECRET-GROUPS-SPACE']);
+    $join = function (string $from) use ($community): string {
+        app('auth')->forgetGuards();
+
+        return (string) $this->actingAs(User::factory()->withUserProfile()->create())
+            ->postJson(ApiRoutes::path(ApiRoutes::COMMUNITY_MEMBERSHIP, [ApiRoutes::PARAM_COMMUNITY => $community->cuid]), ['from' => $from])->assertCreated()->json('metadata.landing');
+    };
+    $space = fn (string $slug): string => route('spaces.show', ['communitySlug' => $community->slug, 'spaceSlug' => $slug], false);
+
+    expect($join($space($this->space->slug)))->toBe($space($this->space->slug))
+        // A space of an access group and one of nothing: the same answer
+        ->and($join($space($groups->slug)))->toBe($home)
+        ->and($join($space('no-such-space')))->toBe($home)
+        ->and($join(route('communities.about', ['communitySlug' => $community->slug], false)))->toBe($home);
+});
+
+test('a person whom a manager removed sees the door as everybody else, and the join says why it stays closed', function () {
+    noAccessDoor('none');
+    $removed = noAccessPeopleOutside()['a person whom a manager removed']();
+
+    $this->actingAs($removed)->postJson(ApiRoutes::path(ApiRoutes::COMMUNITY_MEMBERSHIP, [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid]))
+        ->assertUnprocessable()->assertJsonPath('message', 'You cannot join this community by yourself. Ask the team for an invitation.');
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
