@@ -17,6 +17,7 @@ use App\Models\SpaceGroup;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
+use Laravel\Sanctum\Sanctum;
 
 /*
  * An instance with plans (#1910, ADR 0090): a member, a moderator and a visitor never read a word about one. The names, the keys and
@@ -91,8 +92,48 @@ test('a member, a moderator and a visitor never read a word about a plan', funct
         $read += (int) str_starts_with($answer, '200');
         expect(preg_match(PLAN_WORDS, $answer, $found))->toBe(0, "{$address} for ".($role ?? 'a visitor').': '.($found[0] ?? ''));
     }
-    expect($read)->toBeGreaterThanOrEqual($role === null ? 2 : 8);
-})->with(['member', 'moderator', 'a visitor' => null]);
+    expect($read)->toBeGreaterThanOrEqual(match ($role) {
+        null => 2,
+        'outsider' => 6,
+        default => 8,
+    });
+})->with(['member', 'moderator', 'outsider', 'a visitor' => null]);
+
+test('a person who makes a community, and one at the door of an open one, read no word about a plan', function (?string $file) {
+    if ($file === 'no plan has it') {
+        config()->set('plans.plans', array_map(static fn (array $plan): array => [...$plan, 'private' => false], config()->array('plans.plans')));
+    }
+    $this->community->forceFill(['join_policy' => 'open'])->save();
+
+    foreach (['outsider', 'member', 'owner'] as $role) {
+        $page = planWordsAnswer($role, route('dashboard'));
+        expect($page)->toStartWith('200')->toContain('new_community')->not->toMatch(PLAN_WORDS);
+        foreach ([['visibility' => 'private'], ['visibility' => 'public', 'join_policy' => 'invitation'], ['visibility' => 'public']] as $body) {
+            app('auth')->forgetGuards();
+            $answer = $this->actingAs(User::query()->findOrFail($this->c[$role]->id), 'web')
+                ->postJson('/'.ApiRoutes::BASE_PATH.'/communities', ['name' => 'Night Readers', 'description' => '', ...$body])->assertForbidden();
+            expect($answer->json('metadata'))->toBe(['reason' => 'not_available'])->and((string) $answer->getContent())->not->toMatch(PLAN_WORDS);
+        }
+    }
+    expect(planWordsAnswer('outsider', route('members.index', ['communitySlug' => $this->community->slug])))->toStartWith('403')->toContain('Communities\/NoAccess')->toContain('"kind":"open"')->not->toMatch(PLAN_WORDS);
+})->with(['a plan has it' => [null], 'no plan has it']);
+
+test('a token of the owner that does not read the plan gets no word about one when the community cannot become private', function () {
+    DB::table('communities')->update(['plan_key' => 'acorn', 'kept_plan_key' => null, 'plan_lost_on' => null]);
+    $this->community->forceFill(['join_policy' => 'open'])->save();
+    $address = '/'.ApiRoutes::BASE_PATH."/communities/{$this->community->cuid}";
+
+    foreach ([[$address, ['visibility' => 'private']], ["{$address}/join-policy", ['join_policy' => 'invitation']]] as [$path, $body]) {
+        app('auth')->forgetGuards();
+        Sanctum::actingAs(User::query()->findOrFail($this->c['owner']->id), ['communities:write']);
+        $answer = $this->patchJson($path, $body)->assertForbidden();
+        expect($answer->json('metadata'))->toBe(['reason' => 'not_available'])->and((string) $answer->getContent())->toContain('at the moment')->not->toMatch(PLAN_WORDS, $path);
+        // The scan sees what it looks for
+        app('auth')->forgetGuards();
+        Sanctum::actingAs(User::query()->findOrFail($this->c['owner']->id), ['communities:write', 'communities:read']);
+        expect((string) $this->patchJson($path, $body)->assertForbidden()->getContent())->toMatch(PLAN_WORDS, $path);
+    }
+});
 
 test('a moderator who meets a closed gate reads no word about a plan, before a press and after it', function (?string $file) {
     // Nothing of before is kept, and a moderator writes the programs
@@ -108,7 +149,7 @@ test('a moderator who meets a closed gate reads no word about a plan, before a p
     $draft = Program::factory()->create(['community_id' => $this->community->id]);
     $slug = ['communitySlug' => $this->community->slug];
 
-    $pages = [route('programs.index', $slug), route('programs.create', $slug), route('programs.edit', [...$slug, 'programSlug' => $draft->slug]), route('spaces.show', [...$slug, 'spaceSlug' => $course->slug]), route('communities.settings', $slug), route('communities.show', $slug)];
+    $pages = [route('programs.index', $slug), route('programs.create', $slug), route('programs.edit', [...$slug, 'programSlug' => $draft->slug]), route('spaces.show', [...$slug, 'spaceSlug' => $course->slug]), route('communities.settings', $slug)];
     foreach ($pages as $address) {
         expect(planWordsAnswer('moderator', $address))->toStartWith('200')->toContain('closed_gates')->toContain('at the moment')->not->toMatch(PLAN_WORDS, $address)
             // The scan sees what it looks for

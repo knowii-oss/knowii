@@ -84,7 +84,7 @@ describe('the page "Plan" (#1910)', () => {
     ]);
     const [acorn, oak, larger] = plans.getAllByRole('heading', { level: 3 }).map((heading) => heading.closest('li')?.textContent);
     expect(acorn).toBe(
-      'AcornIt costs nothing500 members3 admins and moderators10 spaces2 GB of storageEvery kind of spaceEverybody can find and join the community',
+      'AcornIt costs nothing500 members3 admins and moderators10 spaces2 GB of storageEvery kind of spaceEverybody with an account can join the community',
     );
     expect(oak).toBe(
       'OakYour planEUR 59 a monthor EUR 590 a year, without taxNo limit on members10 admins and moderators30 spaces200 GB of storageEverything in Acorn, and:A private community, or by invitation onlyProgramsLive rooms',
@@ -103,7 +103,7 @@ describe('the page "Plan" (#1910)', () => {
       .map((heading) => heading.closest('li')?.textContent);
 
     expect(acorn).toContain('It costs nothing');
-    expect(acorn).not.toContain('Everybody can find');
+    expect(acorn).not.toContain('Everybody with an account can join');
     expect(oak).toContain('The team of this site gives it');
     expect(oak).not.toContain('It costs nothing');
   });

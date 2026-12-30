@@ -106,8 +106,9 @@ final class PlansPreview
     }
 
     /**
-     * The numbers that are lower than today, that the community has reached, and that leave it a place today. A plan can have no place at all for something: who has
-     * none of it is not named, or the list would hold every community
+     * The numbers that are lower than today, that the community has reached, and that leave it a place today.
+     *
+     * A plan can have no place at all for something. Who has none of it is not named, or the list would hold every community.
      *
      * @param  array<string, int>  $use
      * @return list<string>

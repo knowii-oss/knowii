@@ -434,6 +434,21 @@ test('the home says that the plan has no space before a press, to the people who
     spacesOfThePlans(1, 3, 5, null);
     expect($home('owner')['closed_gates'])->toBeNull();
 
+    // A community that has a space reads the words where it adds one: its home says nothing, and does not count its spaces
+    $space = Space::factory()->create(['community_id' => $this->community->id]);
+    $counts = [];
+    DB::listen(static function (QueryExecuted $query) use (&$counts): void {
+        if (preg_match('/^select count\(\*\) as "aggregate" from "spaces"/', $query->sql) === 1) {
+            $counts[] = $query->sql;
+        }
+    });
+    foreach (['owner', 'moderator'] as $role) {
+        expect($home($role)['nextStep'])->not->toBe('first_space')->and($home($role)['closed_gates'])->toBeNull();
+    }
+    expect($counts)->toBe([]);
+    expect(value(PlanGate::closed($this->community->fresh(), $this->c['owner'], KnowiiPlanGate::Spaces)['closed_gates']))->toHaveKey('spaces')->and($counts)->toHaveCount(1);
+    $space->delete();
+
     // A member opens this page all the time, and a plan asks the database nothing more for them
     $queries = 0;
     DB::listen(static function () use (&$queries): void {

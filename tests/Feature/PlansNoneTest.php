@@ -190,6 +190,33 @@ test('no page has a prop about what is closed', function (Closure $noPlans) {
     foreach ([route('programs.index', $slug), route('programs.create', $slug), route('programs.edit', [...$slug, 'programSlug' => $program->slug]), route('spaces.show', [...$slug, 'spaceSlug' => $course->slug]), route('communities.settings', $slug), route('communities.show', $slug)] as $address) {
         expect(noPlanPage('owner', $address)['props'])->not->toHaveKey('closed_gates', message: $address);
     }
+    foreach (['owner', 'member', 'outsider'] as $role) {
+        expect(noPlanPage($role, route('dashboard'))['props'])->not->toHaveKey('new_community', message: $role);
+    }
+})->with('no plans');
+
+test('two things are new without plans too: a request can say who joins a new community, and a public and open one has a door', function (Closure $noPlans) {
+    $noPlans();
+    $create = function (array $body): TestResponse {
+        app('auth')->forgetGuards();
+
+        return $this->actingAs(User::query()->findOrFail($this->c['outsider']->id), 'web')->postJson('/'.ApiRoutes::BASE_PATH.'/communities', ['description' => '', ...$body]);
+    };
+    // Without a word, by invitation as before
+    foreach ([['Night Readers', 'private', []], ['Day Readers', 'public', []], ['Noon Readers', 'private', ['join_policy' => 'open']], ['Dawn Readers', 'public', ['join_policy' => 'open']], ['Dusk Readers', 'public', ['join_policy' => 'invitation']]] as [$name, $visibility, $more]) {
+        $made = $create(['name' => $name, 'visibility' => $visibility, ...$more])->assertCreated();
+        expect([$made->json('data.visibility'), $made->json('data.join_policy')])->toBe([$visibility, $more['join_policy'] ?? 'invitation'], $name);
+    }
+
+    $door = function (): array {
+        app('auth')->forgetGuards();
+
+        return $this->actingAs(User::query()->findOrFail($this->c['outsider']->id), 'web')->get(route('members.index', ['communitySlug' => $this->community->slug]))->assertForbidden()->viewData('page')['props'];
+    };
+    $this->community->forceFill(['visibility' => 'public', 'join_policy' => 'invitation'])->save();
+    expect($door()['kind'])->toBe('community');
+    $this->community->forceFill(['join_policy' => 'open'])->save();
+    expect($door()['kind'])->toBe('open')->and($door()['community']['name'])->toBe($this->community->name);
 })->with('no plans');
 
 test('an event and its live room have the keys of today, for each reader', function (Closure $noPlans) {
