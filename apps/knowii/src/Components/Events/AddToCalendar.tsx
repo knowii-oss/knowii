@@ -43,7 +43,7 @@ export function AddToCalendar({ communityCuid, spaceCuid, event, isMember, now, 
       // On a row the name holds the title after the visible words. Not a visually hidden span: a browser puts a space
       // before the text of an element out of the flow ("Add to calendar : Weekly review")
       {...(withTitle ? { 'aria-label': `${EVENT_WORDS.addToCalendar}${EVENT_WORDS.addToCalendarOfTitle(event.title)}` } : {})}
-      className={cn(buttonClasses({ variant: 'secondary' }), 'h-11 self-start')}
+      className={cn(buttonClasses({ variant: 'secondary', wraps: true }), 'min-h-11 self-start')}
     >
       <FaRegCalendarPlus aria-hidden="true" />
       {EVENT_WORDS.addToCalendar}

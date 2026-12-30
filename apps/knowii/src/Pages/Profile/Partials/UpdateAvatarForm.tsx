@@ -71,6 +71,7 @@ export default function UpdateAvatarForm({ name, avatarUrl }: Props) {
         />
         <Button
           variant="secondary"
+          wraps
           loading={busy}
           leftIcon={<FaCamera aria-hidden="true" />}
           aria-describedby={error ? 'avatar-error' : undefined}
@@ -79,7 +80,7 @@ export default function UpdateAvatarForm({ name, avatarUrl }: Props) {
           {avatarUrl ? 'Change the picture' : 'Choose a picture'}
         </Button>
         {avatarUrl && (
-          <Button variant="ghost" disabled={busy} leftIcon={<FaTrash aria-hidden="true" />} onClick={() => void remove()}>
+          <Button variant="ghost" wraps disabled={busy} leftIcon={<FaTrash aria-hidden="true" />} onClick={() => void remove()}>
             Remove
           </Button>
         )}

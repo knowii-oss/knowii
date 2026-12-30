@@ -213,7 +213,7 @@ export function SpaceTreeEditor({
         </div>
         {/* The first space brings its group (#1575): groups are for a community that has several spaces */}
         {spaceGroups.length > 0 && (
-          <Button onClick={() => setGroupDialog({ open: true })}>
+          <Button wraps onClick={() => setGroupDialog({ open: true })}>
             <FaPlus aria-hidden="true" />
             Add a space group
           </Button>
@@ -299,7 +299,7 @@ export function SpaceTreeEditor({
                     <FaTrash aria-hidden="true" />
                   </Button>
                   {closed === undefined && (
-                    <Button size="sm" variant="secondary" onClick={() => setSpaceDialog({ open: true, spaceGroupCuid: group.cuid })}>
+                    <Button size="sm" variant="secondary" wraps onClick={() => setSpaceDialog({ open: true, spaceGroupCuid: group.cuid })}>
                       <FaPlus aria-hidden="true" />
                       Add a space
                     </Button>
@@ -340,7 +340,7 @@ export function SpaceTreeEditor({
                           </span>
                         )}
                       </span>
-                      <span className="flex gap-1">
+                      <span className="flex flex-wrap gap-1">
                         <Button
                           size="sm"
                           variant="ghost"

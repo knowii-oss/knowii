@@ -772,7 +772,7 @@ export function NotificationsPanel({ onClose, focusHeading, catchUpCommunities =
 
       {/* "Following": level 2, the last 14 days. Never counted by the bell, never announced (design 5.1, 9.3) */}
       <section aria-labelledby="notifications-following" className="flex flex-col gap-2 border-t border-border pt-3">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <Heading
             id="notifications-following"
             ref={followingHeading}
@@ -785,6 +785,7 @@ export function NotificationsPanel({ onClose, focusHeading, catchUpCommunities =
             <Button
               variant="secondary"
               size="sm"
+              wraps
               aria-disabled={busy.has('caught-up') || undefined}
               aria-busy={busy.has('caught-up') || undefined}
               onClick={() => void caughtUp()}

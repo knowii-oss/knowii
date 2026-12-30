@@ -175,6 +175,7 @@ export function CatchUpCard({
               <Button
                 variant="secondary"
                 size="sm"
+                wraps
                 aria-disabled={busy || undefined}
                 aria-busy={busy || undefined}
                 onClick={() => void caughtUp()}

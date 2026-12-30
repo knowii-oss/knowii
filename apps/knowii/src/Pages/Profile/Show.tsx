@@ -110,7 +110,7 @@ export default function UserProfile(props: Props) {
         <>
           <Divider className="my-10" />
           <ActionSection title={PAGE_NAMES.apiTokens} description="For scripts and other tools that work with your account.">
-            <LinkButton href={route(API_TOKENS_URL)} variant="secondary" className="touch-target">
+            <LinkButton href={route(API_TOKENS_URL)} variant="secondary" wraps className="touch-target">
               See your API tokens
             </LinkButton>
           </ActionSection>

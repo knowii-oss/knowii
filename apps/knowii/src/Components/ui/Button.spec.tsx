@@ -28,6 +28,13 @@ describe('Button', () => {
     expect(button).not.toHaveClass('whitespace-nowrap');
   });
 
+  it('goes on in a second line on a phone with large text, and an icon alone keeps its square', () => {
+    expect(buttonClasses({ size: 'md' }).split(' ')).toEqual(
+      expect.arrayContaining(['large-text:max-w-full', 'large-text:whitespace-normal', 'large-text:h-auto', 'large-text:min-h-10']),
+    );
+    expect(buttonClasses({ iconOnly: true })).not.toContain('large-text');
+  });
+
   it('gives a link that looks like a button the same room', () => {
     render(
       <LinkButton href="/settings" wraps>

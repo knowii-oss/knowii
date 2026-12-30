@@ -17,7 +17,7 @@ export interface ButtonStyleOptions {
    */
   iconOnly?: boolean | undefined;
   /**
-   * A long text on a narrow place, for example with large text on a phone: the button is never wider than its place, and
+   * A long text in a narrow place: the button is never wider than its place, and
    * its text goes on in a second line. On one line, the button looks as without it.
    */
   wraps?: boolean | undefined;
@@ -51,6 +51,13 @@ const wrapSizeClasses: Record<ButtonSize, string> = {
   lg: 'h-auto min-h-12 py-2.5',
 };
 
+// The same on a phone with large text, where few buttons have room for one line: no button makes the page wider than the window
+const largeTextClasses: Record<ButtonSize, string> = {
+  sm: 'large-text:h-auto large-text:min-h-8 large-text:py-1.5',
+  md: 'large-text:h-auto large-text:min-h-10 large-text:py-2',
+  lg: 'large-text:h-auto large-text:min-h-12 large-text:py-2.5',
+};
+
 /**
  * Classes of a button. Use them to style an element that must stay a link (for example an Inertia <Link>).
  */
@@ -68,6 +75,10 @@ export function buttonClasses({
     variantClasses[variant],
     iconOnly ? [sizeClasses[size], iconOnlySizeClasses[size]] : sizeClasses[size],
     fullWidth && 'w-full',
+    !iconOnly && [
+      'large-text:max-w-full large-text:text-center large-text:wrap-break-word large-text:whitespace-normal',
+      largeTextClasses[size],
+    ],
     wraps && ['max-w-full text-center whitespace-normal wrap-anywhere', wrapSizeClasses[size]],
   );
 }
