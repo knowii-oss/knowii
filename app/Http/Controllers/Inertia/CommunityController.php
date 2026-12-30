@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Inertia;
 
 use App\Contracts\Communities\UpdatesGettingStarted;
+use App\Enums\KnowiiCommunityNextStep;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiFeature;
 use App\Enums\KnowiiNoAccessKind;
@@ -96,6 +97,21 @@ class CommunityController extends Controller
 
         $permissions = $this->getCommunityPermissions($community);
 
+        // Two props ask for the next step too
+        $step = null;
+        $nextStep = static function () use (&$step, $request, $community): ?string {
+            $user = $request->user();
+
+            // An empty text: it was read, and there is none
+            return ($step ??= ($user instanceof User ? CommunityNextStep::of($user, $community)?->value : null) ?? '') ?: null;
+        };
+        // A plan can have no space at all: its words then stand in the place of the first one (#1910). A community that has a space reads
+        // them where it adds one, so its home counts nothing
+        $gates = array_map(
+            static fn (Closure $closed): Closure => static fn (): ?array => $nextStep() === KnowiiCommunityNextStep::FirstSpace->value ? $closed() : null,
+            $permissions['canManageSpaces'] ? PlanGate::closed($community, $request->user(), KnowiiPlanGate::Spaces) : [],
+        );
+
         // WARNING: The props passed here must remain aligned with the props expected by the page
         return Jetstream::inertia()->render($request, 'Communities/Show', [
             // WARNING: The props passed here must remain aligned with the props expected by the page
@@ -106,9 +122,8 @@ class CommunityController extends Controller
             'nextEvents' => EventAnswers::forList($nextEvents, $request->user(), $community, static fn (): array => $nextEvents->toResourceCollection()->resolve($request)),
             'spaceGroups' => SpaceTree::forNavigation($community, $request->user(), $request),
             // What this person can do first here (#1575), or null
-            'nextStep' => static fn (): ?string => ($user = $request->user()) instanceof User ? CommunityNextStep::of($user, $community)?->value : null,
-            // A plan can have no space at all: its words then stand in the place of the first one (#1910)
-            ...($permissions['canManageSpaces'] ? PlanGate::closed($community, $request->user(), KnowiiPlanGate::Spaces) : []),
+            'nextStep' => $nextStep,
+            ...$gates,
             // The open "Getting started" card of the member, or null (#1398). A closure: a reload of other props neither
             // reads the steps nor finishes the card
             'gettingStarted' => static fn (): ?GettingStartedResource => self::gettingStarted($request, static fn (User $user): ?GettingStartedCard => app(UpdatesGettingStarted::class)->showOnPage($user, $community)),

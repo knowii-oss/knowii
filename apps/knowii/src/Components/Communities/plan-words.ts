@@ -98,23 +98,28 @@ const FULL: Record<PlanLimitName, string> = {
  * link to its files. Only the owner writes to the team of this site
  */
 export function limitHelp({ limit, used, most, of_the_plan: ofThePlan, state }: PlanLimit, plan: CommunityPlan, isOwner: boolean): string {
-  const sentences = [
-    state === 'full'
-      ? limit === 'spaces' && used === 1
-        ? 'It stays as it is.'
-        : FULL[limit]
-      : state === 'nearly_full'
-        ? NEARLY_FULL[limit]
-        : HELP[limit],
-  ];
-  if (state === 'full' && limit !== 'storage') {
-    // A plan that has no place for one more does not help. WARNING: aligned with PlanRefusals::spaces(), and the words with its whatHelps() (PlanGateFilesTest)
-    const isLarger = plan.plans.some(({ limits }) => limits[limit] === null || limits[limit] > used);
+  // A plan that has no place for one more does not help. WARNING: aligned with PlanRefusals::spaces(), and the words with its whatHelps() (PlanGateFilesTest)
+  const larger = plan.plans.find(({ limits }) => limits[limit] === null || limits[limit] > used);
+  const sentences: string[] = [];
+  if (limit === 'spaces' && most === 0) {
+    // Nothing to be in use: the words of a refusal
     sentences.push(
-      isLarger
-        ? 'For one more, you need a larger plan.'
-        : `For one more, ${isOwner ? '' : 'the owner can '}write to the team of this site.`,
+      larger
+        ? `New spaces are in the plan ${planName(larger)}.`
+        : `No plan of this site has a place for one more space. ${isOwner ? 'Write' : 'The owner can write'} to the team of this site.`,
+      ...(used === 0 ? [] : ['Every space that you have stays as it is.']),
     );
+  } else if (state === 'full') {
+    sentences.push(limit === 'spaces' && used === 1 ? 'It stays as it is.' : FULL[limit]);
+    if (limit !== 'storage') {
+      sentences.push(
+        larger
+          ? 'For one more, you need a larger plan.'
+          : `For one more, ${isOwner ? '' : 'the owner can '}write to the team of this site.`,
+      );
+    }
+  } else {
+    sentences.push(state === 'nearly_full' ? NEARLY_FULL[limit] : HELP[limit]);
   }
   // The community keeps the number of a larger plan
   if (plan.plan !== null && ofThePlan !== null && ofThePlan !== most) {
@@ -145,7 +150,7 @@ export const PLAN_WORDS = {
   lastDay: (date: string) => `Its last day is ${dayInWords(date)}.`,
   keepsTitle: 'You keep what you had before',
   everySpace: 'Every kind of space',
-  everybody: 'Everybody can find and join the community',
+  everybody: 'Everybody with an account can join the community',
   costsNothing: 'It costs nothing',
   noPrice: 'The team of this site gives it',
   change: 'To change your plan, write to the team of this site.',

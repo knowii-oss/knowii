@@ -39,6 +39,7 @@ class CreateSpace implements CreatesSpaces
         SpaceInputRules::refusePublicInPersonalCommunity($community, $validated['visibility']);
         SpaceInputRules::refuseCommentsOfOtherTypes(KnowiiSpaceType::from($validated['type']), $validated);
 
+        // Before the plan is asked, for the order of the answers only: a group of nothing is said first. The search under the lock counts
         $namedGroup = isset($validated['space_group_cuid']) ? self::findSpaceGroup($community, $validated['space_group_cuid']) : null;
 
         $space = DB::transaction(function () use ($user, $community, $namedGroup, $validated) {

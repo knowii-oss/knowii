@@ -118,6 +118,22 @@ describe('the words of the plan of a community (#1910)', () => {
     );
   });
 
+  it('says where new spaces are when the plan has none, as the settings do', () => {
+    const none = (used: number) => limitOf('spaces', used, 0, { state: 'full' });
+    const plans = PLANS.map((one) => ({ ...one, limits: { ...one.limits, spaces: one.key === 'acorn' ? 0 : one.limits.spaces } }));
+
+    expect(limitHelp(none(0), planOf({ plans }), true)).toBe('New spaces are in the plan Oak.');
+    expect(limitHelp(none(2), planOf({ plans }), false)).toBe('New spaces are in the plan Oak. Every space that you have stays as it is.');
+    // No plan has a place for one more
+    const nowhere = plans.map((one) => ({ ...one, limits: { ...one.limits, spaces: 0 } }));
+    expect(limitHelp(none(0), planOf({ plans: nowhere }), true)).toBe(
+      'No plan of this site has a place for one more space. Write to the team of this site.',
+    );
+    expect(limitHelp(none(2), planOf({ plans: nowhere }), false)).toBe(
+      'No plan of this site has a place for one more space. The owner can write to the team of this site. Every space that you have stays as it is.',
+    );
+  });
+
   it('names a larger plan only when it has a place for one more', () => {
     const plans = PLANS.map((one) => ({ ...one, limits: { ...one.limits, spaces: 12 } }));
     const over = (used: number) => limitHelp(limitOf('spaces', used, 10, { state: 'full' }), planOf({ plans }), true);
