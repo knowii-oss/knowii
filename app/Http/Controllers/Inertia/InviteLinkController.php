@@ -49,7 +49,7 @@ class InviteLinkController extends Controller
 
     /**
      * The page of the link of the session. A link that does not work (or no link) gives the state `unusable` with status
-     * 404 and no data of a community. The props hold the community and the state only: never the token, the name of the
+     * 404 and no data of a community. The props hold the community, the state and, when it is so, `is_full` only: never the token, the name of the
      * link, its groups, its tags, its counts or its end. A member reads the page one time: the session forgets the link.
      */
     public function show(Request $request): Response

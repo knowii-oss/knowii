@@ -8,7 +8,7 @@ use App\Models\User;
 
 /**
  * What an answer says where it asks a person to join a community (#1910, ADR 0044, "Who can join", point 4): `is_full`, when the plan of the
- * community has no free place. The key is there only when it is true, and only for a person who could join else: a visitor, or an account
+ * community has no free place. The key is there only when it is true, and only for a person who could join otherwise: a visitor, or an account
  * that is no member and that no manager removed. The caller knows whether there is a way to join at this place.
  *
  * It says no number, and it never decides what somebody reads.

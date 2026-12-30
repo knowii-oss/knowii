@@ -43,6 +43,8 @@ beforeEach(function () {
     $this->community->update(['name' => 'Writers Club', 'slug' => 'writers-club']);
     $this->url = route('communities.plan', ['communitySlug' => 'writers-club']);
     plansConfigured();
+    // The team of another community never counts
+    communityWithMembers()['community']->users()->attach(User::factory()->count(4)->create(), ['role' => KnowiiCommunityMemberRole::Admin]);
     DB::table('communities')->update(['plan_key' => 'acorn']);
 });
 
@@ -250,7 +252,19 @@ test('an admin who cannot replace the invitation of an admin reads that, and not
     teamInvite('admin', 'new@example.com', 'moderator')->assertForbidden()->assertJsonPath('message', 'This address has an invitation with a role that you cannot give')->assertJsonMissingPath('metadata.reason');
 });
 
-test('a person with an invitation for a role gets it when there is a place, and else joins as a member and reads why', function (int $most, string $role, string $gets) {
+test('the plan answers before a hold of the mail and before a daily cap: another day would not help', function () {
+    DB::table('mail_usage_months')->insert(['cuid' => 'teamplanmonth00000000001', 'month' => now()->utc()->startOfMonth()->toDateString(), 'sent_count' => 0, 'held_until' => now()->addDay(), 'created_at' => now(), 'updated_at' => now()]);
+    teamInvite('owner', 'new@example.com', 'member')->assertStatus(422)->assertJsonPath('category', 'business');
+    teamInvite('owner', 'new@example.com', 'moderator')->assertForbidden()->assertJsonPath('message', TEAM_FULL);
+
+    DB::table('mail_usage_months')->delete();
+    config(['mail.invitations.per_community_per_day' => 1]);
+    teamInvite('owner', 'first@example.com', 'member')->assertCreated();
+    teamInvite('owner', 'new@example.com', 'member')->assertStatus(422);
+    teamInvite('owner', 'new@example.com', 'moderator')->assertForbidden()->assertJsonPath('message', TEAM_FULL);
+});
+
+test('a person with an invitation for a role gets it when there is a place, and otherwise joins as a member and reads why', function (int $most, string $role, string $gets) {
     teamOfThePlans($most);
     $person = teamPerson();
     $address = (new CommunityInvitationMail($this->community->communityInvitations()->create(['email' => $person->email, 'role' => KnowiiCommunityMemberRole::from($role)]), $this->c['owner']))->build()->viewData['acceptUrl'];
@@ -306,7 +320,7 @@ test('the first rows of a file with a role take the free places, and the others 
     $import = teamFile("a@example.com,member\nb@example.com,moderator\nc@example.com,admin\nd@example.com,\ne@example.com,moderator\n");
 
     expect(teamRows($import))->toBe(['valid', 'valid', 'refused team_full', 'valid', 'refused team_full'])
-        ->and($import->rows()->where('reason', 'team_full')->first()?->reason?->text(null))->toBe('The team has no free place. Use the role member to invite this person.')
+        ->and($import->rows()->where('reason', 'team_full')->first()?->reason?->text(null))->toBe('The team has no free place for this row. Use the role member to invite this person.')
         ->and(CommunityInvitation::query()->count())->toBe(0);
 });
 
@@ -316,6 +330,26 @@ test('a row that another rule refuses takes no place, and keeps its own reason',
 
     expect(teamRows(teamFile("no address,moderator\n{$this->c['member']->email},moderator\nwaits@example.com,moderator\nb@example.com,moderator\nb@example.com,moderator\nc@example.com,moderator\n")))
         ->toBe(['refused invalid_email', 'refused already_member', 'refused pending_invitation', 'valid', 'refused duplicate_in_file', 'refused team_full']);
+});
+
+test('in a full team too, a row that another rule refuses keeps its own reason: another role would not help', function () {
+    $this->community->communityInvitations()->create(['email' => 'waits@example.com', 'role' => KnowiiCommunityMemberRole::Member]);
+    $removed = teamPerson('member', 'removed@example.com');
+    app(RemovesCommunityMembers::class)->remove($this->c['owner'], $this->community, $removed->cuid, []);
+
+    expect(teamRows(teamFile("no address,moderator\n{$this->c['member']->email},moderator\nremoved@example.com,moderator\nwaits@example.com,moderator\nb@example.com,moderator\nb@example.com,moderator\nc@example.com,chief\nd@example.com,member\n")))
+        ->toBe(['refused invalid_email', 'refused already_member', 'refused removed_by_manager', 'refused pending_invitation', 'refused team_full', 'refused duplicate_in_file', 'refused unknown_role', 'valid']);
+});
+
+test('a row without a place takes nothing of the daily cap', function () {
+    teamOfThePlans(4);
+    config(['mail.invitations.per_community_per_day' => 2]);
+    $import = teamFile("a@example.com,moderator\nb@example.com,moderator\nc@example.com,member\n");
+    expect(teamRows($import))->toBe(array_fill(0, 3, 'valid'));
+    teamOfThePlans(3);
+
+    app(ConfirmsInvitationImports::class)->confirm($this->c['owner'], $import->fresh());
+    expect(teamRows($import))->toBe(['sent', 'refused team_full', 'sent'])->and(DB::table('invitation_mails')->count())->toBe(2);
 });
 
 test('the role of the whole file counts as the one of a row, and the words help there too', function () {

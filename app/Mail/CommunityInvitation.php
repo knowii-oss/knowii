@@ -55,7 +55,7 @@ class CommunityInvitation extends Mailable implements ShouldBeEncrypted, ShouldQ
             ]),
             'communityName' => $this->invitation->community->name,
             'expiresAt' => $this->invitation->expiresAt(),
-            // Nobody new can join now (#1910): the person reads it before the button
+            // Nobody new can join now (#1910): the person reads it first, before they create an account
             'isFull' => PlanGate::isFull($this->invitation->community),
             'inviterName' => $this->inviter->name,
             'operator' => config('legal.operator'),

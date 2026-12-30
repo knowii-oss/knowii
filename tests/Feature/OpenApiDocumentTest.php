@@ -196,6 +196,19 @@ test('a new space documents the number of the plan and the most of the platform 
         ->and($responses['422']['description'] ?? '')->toContain('the most spaces that a community can have');
 });
 
+test('a role and an invitation document the answer of a full team, and a community documents its door (#1910)', function () {
+    $paths = openApiDocument()['paths'];
+    foreach ([['/v1/communities/{community}/members/{member}', 'patch'], ['/v1/communities/{community}/invitations', 'post']] as [$path, $method]) {
+        $answer = (string) json_encode($paths[$path][$method]['responses']['403'] ?? null);
+        foreach (['no free place in the team', '`limit_reached`', '`errors.role`', '`communities:read`', '"limit_reached"', '"team"', '"role"', '"used"', '"most"', '"plan_url"'] as $words) {
+            expect($answer)->toContain($words);
+        }
+    }
+    $text = static fn (string $path, string $method): string => ($paths[$path][$method]['summary'] ?? '').' '.($paths[$path][$method]['description'] ?? '');
+    expect($text('/v1/communities/{community}', 'get'))->toContain('`join_policy`')->toContain('`is_full: true`')
+        ->and($text('/v1/communities/{community}/membership', 'post'))->toContain('An address that is not verified is a 403')->not->toContain('Every other refusal');
+});
+
 test('each route that asks the plan for a live room documents it, with both reasons (#1910)', function () {
     $found = [];
     foreach (openApiDocument()['paths'] as $address => $operations) {

@@ -14,6 +14,7 @@ use App\Support\Pagination;
 use App\Traits\ApiResponses;
 use Dedoc\Scramble\Attributes\BodyParameter;
 use Dedoc\Scramble\Attributes\QueryParameter;
+use Dedoc\Scramble\Attributes\Response as OpenApiResponse;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -64,6 +65,7 @@ class CommunityInvitationApiController extends Controller
     #[BodyParameter('access_groups', description: 'Cuids of access groups of the community that the person gets at the join (at most 50, a duplicate counts once)', required: false, type: 'array<string>', example: ['clx8ag0000000paid000000'])]
     #[BodyParameter('access_days', description: 'For how many days the person gets the access groups after the join (1 to 365), until the end of the last day in their time zone. Null: no end. It needs an access group. A person gets one length for each group: a second one gives nothing', required: false, type: 'int|null', example: 30)]
     #[BodyParameter('member_tags', description: 'Cuids of member tags of the community that the person gets at the join (at most 20, a duplicate counts once)', required: false, type: 'array<string>', example: ['clx8mt0000000found00000'])]
+    #[OpenApiResponse(403, 'A person without the right to invite, or to give this role, these access groups or these tags, or a token without the abilities that they need. Or the plan of the community has no free place in the team, for an invitation of an admin or a moderator: `metadata.reason` is then `limit_reached`, `errors.role` has the same words, and no email goes out. The owner and the admins (a token needs `communities:read` too) also get `limit` (`team`), `used`, `most`, the smallest `plan` that has a place for one more, or null, and `plan_url` when there is one', type: 'array{message: string, errors?: array{role: list<string>}, metadata: array{reason: "limit_reached", limit?: "team", used?: int, most?: int, plan?: string|null, plan_url?: string}|null}')]
     final public function store(Request $request, Community $community): JsonResponse
     {
         $user = $request->user() ?? throw new AuthenticationException;
