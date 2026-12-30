@@ -40,8 +40,8 @@ const WITHOUT: Record<string, { reason: string; says?: RegExp }> = {
   'Components/Programs/ProgramWordsFields.tsx': { reason: 'a program has no space: the editor shows whether it is a draft' },
   'Components/Programs/StageText.tsx': { reason: 'a program has no space: the editor shows whether it is a draft' },
   'Components/SpacePages/QuizEditor.tsx': {
-    reason: 'the dialog says that members answer it after the lesson',
-    says: /Members answer after the lesson/,
+    reason: 'the dialog says who sees the questions and who answers them',
+    says: /People with an account who read the lesson see the questions\. Members answer them/,
   },
   'Pages/Profile/Partials/UpdateProfileInformationForm.tsx': { reason: 'each part of a profile has its own switch' },
 };

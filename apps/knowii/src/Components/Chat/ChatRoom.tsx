@@ -1053,6 +1053,7 @@ export function ChatRoom(props: ChatRoomProps) {
         onCancelEdit={(message) => stopEditing(message, false, texts.edit(message.cuid))}
         onFocusLost={onFocusLostInThread}
         onHold={onHold}
+        replyHolds={held.reply}
         typists={threadCuid !== null ? presence.typists(threadCuid) : []}
         onTypingChange={(typing) => threadCuid !== null && onTypingChange(threadCuid, typing)}
       />

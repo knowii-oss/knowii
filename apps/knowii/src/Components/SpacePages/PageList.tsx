@@ -295,13 +295,14 @@ export function PageList({
 
       {canMakeProgram && isCourse && items.length > 0 && <ProgramFromCourse community={community} course={space} />}
 
-      {canManagePages && (
+      {/* The right can go while the person writes: the form stays with the words until they close it */}
+      {(canManagePages || editor !== null) && (
         <PageEditor
           open={editor !== null}
           communityCuid={community.cuid}
           spaceCuid={space.cuid}
           spaceName={space.name}
-          readers={readersOf(community, space)}
+          readers={canManagePages ? readersOf(community, space) : null}
           mode={editor?.mode ?? itemMode}
           page={editor?.page}
           onClose={() => setEditor(null)}

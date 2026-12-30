@@ -393,6 +393,36 @@ describe('an image that waits in a thread or in an edit (#1581)', () => {
     },
   );
 
+  it('keeps the reply of a thread when its first message is deleted, until the image is in the words to copy', async () => {
+    vi.spyOn(knowiiApiClient.communities.uploads, 'image').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: { url: '/storage/uploads/a.webp' },
+    } as never);
+    render(room(withThread));
+    await openThread([reply('r1', 'First')]);
+    const field = screen.getByRole('textbox', { name: 'Reply in the thread' });
+    await userEvent.type(field, 'Hello');
+    await addImage(field);
+
+    await comes(message('m1', '', 'me', { deleted_at: new Date() }));
+
+    expect(screen.getByRole('textbox', { name: 'Reply in the thread' })).toBe(field);
+    expect(image()).toBeInTheDocument();
+    expect(
+      screen.getByText(/Nobody can reply in this thread\. Insert the image or the video in your words, then copy them\./),
+    ).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Copy the reply' })).toBeNull();
+    // Nothing sends it any more
+    expect(within(screen.getByRole('dialog', { name: 'Thread' })).queryByRole('button', { name: 'Send' })).toBeNull();
+
+    await userEvent.keyboard('A tree');
+    await userEvent.click(screen.getByRole('button', { name: /^Insert/ }));
+    const words = await screen.findByRole('textbox', { name: 'Your reply was not sent. You can copy it.' });
+    expect(words).toHaveDisplayValue(/Hello[\s\S]*!\[A tree\]\(\/storage\/uploads\/a\.webp\)/);
+    expect(screen.queryByRole('textbox', { name: 'Reply in the thread' })).toBeNull();
+  });
+
   it('says who reads the edit until its message is deleted: its words can only be copied then, and no key sends them', async () => {
     const update = vi.spyOn(chat, 'update');
     render(room({ readers: { who: 'accounts', community: 'Tests', anyoneCanJoin: false, free: null } }));

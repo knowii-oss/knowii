@@ -131,6 +131,8 @@ async function chooseSpam(dialog: HTMLElement) {
 
 // jsdom has no scrollIntoView: the saved comment and the permalinks scroll into view (#1205, #1624)
 beforeEach(() => {
+  // The page of a test comes from the server, also after a test with "Back"
+  startHistoryMoves();
   Element.prototype.scrollIntoView = vi.fn();
 });
 
@@ -1941,6 +1943,26 @@ describe('a comment that goes while a member writes about it', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: '2 comments' })).toHaveFocus());
   });
 
+  it('gives a place to the words of an edit that is refused while the person edits another comment', async () => {
+    const own = three.map((item) =>
+      item.cuid === 'c3' ? { ...item, author: three.find(({ cuid }) => cuid === 'c2')?.author ?? null } : item,
+    );
+    const left = own.filter(({ cuid }) => cuid !== 'c2');
+    let refuse: (value: never) => void = () => undefined;
+    vi.spyOn(comments, 'update').mockReturnValue(new Promise((resolve) => (refuse = resolve)));
+    vi.spyOn(comments, 'list').mockResolvedValue({ ok: true, message: '', data: onePage(left) });
+    renderSection({ initialComments: own });
+    await edit('c2', ', and more');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await edit('c3', ', too');
+
+    await act(async () => refuse({ ok: false, status: 404, message: REFUSAL_WORDS.gone, errors: {} } as never));
+
+    await waitFor(() => expect(newField()).toHaveValue('Mine, and more'));
+    expect(screen.getByText(MOVED)).toBeInTheDocument();
+    expect(screen.getByDisplayValue(/, too$/)).toBeInTheDocument();
+  });
+
   it.each([
     ['answer', 'create', 'c1', () => answer('c1', 'Half'), 'Reply', { status: 422, errors: { parent_cuid: ['Not here'] } }, 'Half'],
     ['edit', 'update', 'c2', () => edit('c2', ', and more'), 'Save', { status: 404, errors: {} }, 'Mine, and more'],
@@ -1976,6 +1998,21 @@ describe('a comment that goes while a member writes about it', () => {
 
     expect(newField()).toHaveValue('Half');
     expect(screen.getByText(MOVED)).toBeInTheDocument();
+  });
+
+  it('shows the comments of now after "Back": a comment that went meanwhile goes from the page', async () => {
+    const list = vi.spyOn(comments, 'list').mockResolvedValue({ ok: true, message: '', data: onePage(without('c1')) });
+    renderSection({ initialComments: three });
+    expect(document.getElementById('comment-c1')).not.toBeNull();
+    // The page came from the server
+    expect(list).not.toHaveBeenCalled();
+    view.unmount();
+    window.dispatchEvent(new PopStateEvent('popstate'));
+
+    renderSection({ initialComments: three });
+
+    await waitFor(() => expect(document.getElementById('comment-c1')).toBeNull());
+    expect(list).toHaveBeenCalledOnce();
   });
 
   it('says nothing of a deleted comment after "Back" when the comments of now do not come', async () => {
