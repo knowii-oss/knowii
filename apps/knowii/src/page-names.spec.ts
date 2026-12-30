@@ -195,7 +195,7 @@ const OF_A_COMMUNITY: Record<string, Record<string, string>> = {
     '${community.name} - ${INVITATION_WORDS.importTitle}, ${date(invitationImport.created_at)}': '[community] - Invite from a file, [date]',
   },
   'Members/Index': { '${MEMBER_DIRECTORY_WORDS.title} - ${community.name}': 'Members - [community]' },
-  'Members/Show': { '${member.name} - ${community.name}': '[member] - [community]' },
+  'Members/Show': { '${member.name} - Members - ${community.name}': '[member] - Members - [community]' },
   'Messages/Index': { "${people ?? ''}Messages - ${community.name}": '[people] - Messages - [community]' },
   'Moderation/Index': { '${MODERATION_WORDS.queueTitle} - ${community.name}': 'Reports - [community]' },
   'Moderation/Show': {
@@ -204,7 +204,7 @@ const OF_A_COMMUNITY: Record<string, Record<string, string>> = {
   },
   'LessonComments/Index': { '${WORDS.title} - ${community.name}': 'Lesson comments - [community]' },
   'Programs/Index': { '${PROGRAM_WORDS.title} - ${community.name}': 'Programs - [community]' },
-  'Programs/Show': { '${program.title} - ${community.name}': '[program] - [community]' },
+  'Programs/Show': { '${program.title} - ${PROGRAM_WORDS.title} - ${community.name}': '[program] - Programs - [community]' },
   'Programs/Edit': { '${title} - ${community.name}': 'New program, or Edit: [program] - [community]' },
 };
 const OF_A_SPACE: Record<string, Record<string, string>> = {
