@@ -8,6 +8,7 @@ use App\Models\Community;
 use App\Models\CommunityMember;
 use App\Models\CommunityResource;
 use App\Models\Event;
+use App\Models\Page;
 use App\Models\Post;
 use App\Models\User;
 use App\Models\UserProfile;
@@ -51,7 +52,7 @@ final class AuthorLinks
     /**
      * Read the authors of these items, with the replies of a comment that are loaded
      *
-     * @param  iterable<Post|Comment|ChatMessage|CommunityResource|Event>  $items
+     * @param  iterable<Post|Page|Comment|ChatMessage|CommunityResource|Event>  $items
      */
     public static function preload(Request $request, iterable $items): void
     {
@@ -89,7 +90,7 @@ final class AuthorLinks
     /**
      * @return list<int>
      */
-    private static function authorsOf(Post|Comment|ChatMessage|CommunityResource|Event $item): array
+    private static function authorsOf(Post|Page|Comment|ChatMessage|CommunityResource|Event $item): array
     {
         $ids = match (true) {
             $item instanceof Event => [$item->host_id, $item->relationLoaded('creator') ? $item->created_by : null],
