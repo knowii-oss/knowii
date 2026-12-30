@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import axe from 'axe-core';
 import { FaBan, FaCheck, FaLock } from 'react-icons/fa6';
+import type { BadgeProps } from './Badge';
 import { BADGE_COLORS, Badge } from './Badge';
 
 describe('Badge', () => {
@@ -39,6 +40,14 @@ describe('Badge', () => {
     const badge = screen.getByText('New').parentElement;
     expect(badge).toHaveClass('border', 'border-transparent', 'bg-secondary', 'text-white');
     expect(badge?.className).not.toMatch(/bg-overlay|text-primary/);
+  });
+
+  // The page is older than the server: the map of the states has no row for a new one
+  it('shows nothing for a state that it does not know, and not an empty box (#1602)', () => {
+    const rows: Readonly<Record<string, BadgeProps>> = { draft: { children: 'Draft' } };
+    const { container } = render(<Badge {...(rows['postponed'] as BadgeProps)} />);
+
+    expect(container).toBeEmptyDOMElement();
   });
 
   // On a phone with text at 200 %, room that grows with the text left place for two letters (measured, #1602)

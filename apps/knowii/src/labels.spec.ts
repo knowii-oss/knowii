@@ -1,5 +1,6 @@
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
+import type { BadgeProps } from './Components/ui';
 import { classTextsOf, linesOf } from './test-utils/source-texts';
 
 /**
@@ -61,12 +62,40 @@ const OTHER_SIGNS: Readonly<Record<string, string>> = {
 
 // A full fill, not a thin one (`bg-success/10`), which stands behind words
 const STATE_FILL = /^(\S+:)?bg-(success|warning|danger-text)$/;
-// The words of the maps of states: written into a label, they have no color and no icon
+const stateMaps = import.meta.glob<Readonly<Record<string, Readonly<Record<string, BadgeProps>>>>>('./**/*-state-badges.tsx', {
+  eager: true,
+});
+// The words with a color: written into a plain label, they have no color and no icon. A fact ("Full") looks the same in both
+const COLORED_WORDS = new Set(
+  Object.values(stateMaps)
+    .flatMap((file) => Object.values(file))
+    .flatMap((map) => Object.values(map))
+    .filter(({ variant }) => variant !== undefined && variant !== 'neutral')
+    .map(({ children }) => children),
+);
+// The same words, read from the list of the words of a thing
 const STATE_WORD =
-  /\.states\b|\.(draft|published|unpublished|archived|cancelled|failed|happeningNow)\b|^(Draft|Published|Not published|Archived|Cancelled|Failed|Happening now)$/;
+  /\.states\b|_WORDS\.(status|replayBadges|youSaid)\b|\.(draft|published|unpublished|archived|cancelled|failed|happeningNow)\b/;
 
 const isAttribute = (node: ts.Node, name: string): node is ts.JsxAttribute =>
   ts.isJsxAttribute(node) && node.name.getText() === name && node.parent.parent.tagName.getText() === 'Badge';
+
+/** `PROGRAM_STATE_BADGES.draft` or `PROGRAM_STATE_BADGES[state]`, or a choice between such rows */
+const isRowOfMap = (node: ts.Expression): boolean => {
+  if (ts.isParenthesizedExpression(node)) {
+    return isRowOfMap(node.expression);
+  }
+  if (ts.isConditionalExpression(node)) {
+    return isRowOfMap(node.whenTrue) && isRowOfMap(node.whenFalse);
+  }
+  return (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) && /^[A-Z_]+_BADGES$/.test(node.expression.getText());
+};
+
+/** A word with a color, in the text of a label or in a choice in it */
+const saysState = (node: ts.Node): boolean =>
+  ((ts.isJsxText(node) || ts.isStringLiteralLike(node)) && COLORED_WORDS.has(node.text.trim())) ||
+  (ts.isPropertyAccessExpression(node) && STATE_WORD.test(node.getText())) ||
+  (ts.forEachChild(node, saysState) ?? false);
 
 /** The lines of the labels that say a state in a way of their own */
 const wrongLabelsOf = (source: string) =>
@@ -75,19 +104,14 @@ const wrongLabelsOf = (source: string) =>
       return false;
     }
     const { properties } = node.attributes;
-    const words = ts.isJsxOpeningElement(node) ? node.parent.children.map((child) => child.getText().trim()).join('') : '';
+    const words = ts.isJsxOpeningElement(node) ? [...node.parent.children] : [];
+    const others = properties.filter((one) => !(ts.isJsxAttribute(one) && one.name.getText() === 'key'));
     const spread = properties.find(ts.isJsxSpreadAttribute);
     if (spread) {
-      // `{...PROGRAM_STATE_BADGES.draft}`, or one of two rows
-      const rows = spread.expression
-        .getText()
-        .replace(/^\((.*)\)$/, '$1')
-        .replace(/^.*? \? /, '')
-        .split(' : ');
-      return properties.length > 1 || words !== '' || !rows.every((row) => /^[A-Z_]+_BADGES(\.\w+|\[[^\]]+\])$/.test(row));
+      return others.length > 1 || words.some((child) => child.getText().trim() !== '') || !isRowOfMap(spread.expression);
     }
     return (
-      STATE_WORD.test(words.replace(/^\{(.*)\}$/, '$1')) ||
+      words.some(saysState) ||
       properties.some(
         (one) =>
           (isAttribute(one, 'variant') && one.initializer?.getText() !== '"accent"') ||
@@ -152,12 +176,23 @@ beside them. A fact has no variant. A color is the one that somebody gave to a t
       '<Badge {...{ children: "Draft" }} />',
       '<Badge {...PROGRAM_STATE_BADGES.draft}>Hidden</Badge>',
       '<Badge {...PROGRAM_STATE_BADGES.draft} icon={<></>} />',
+      '<Badge {...(isDraft ? PROGRAM_STATE_BADGES.draft : look)} />',
+      '<Badge>Almost full</Badge>',
+      '<Badge>{"Active"}</Badge>',
+      '<Badge>{isDraft ? "Draft" : "Late"}</Badge>',
+      '<Badge>{INVITE_LINK_WORDS.status[link.status]}</Badge>',
+      '<Badge>{EVENT_WORDS.youSaid("yes")}</Badge>',
     ]) {
       expect(label(wrong), wrong).toEqual([1]);
     }
     for (const right of [
       '<Badge {...PROGRAM_STATE_BADGES.draft} />',
       '<Badge {...(isRight ? QUIZ_RESULT_BADGES.correct : QUIZ_RESULT_BADGES.notCorrect)} />',
+      '<Badge key={state} {...PROGRAM_STATE_BADGES[state]} />',
+      '<Badge {...PROGRAM_STATE_BADGES[isDraft ? "draft" : "published"]} />',
+      '<Badge {...(isLive ? EVENT_STATE_BADGES.happeningNow : isOff ? EVENT_STATE_BADGES.cancelled : EVENT_STATE_BADGES.draft)} />',
+      '<Badge {...(\n  isRight\n    ? QUIZ_RESULT_BADGES.correct\n    : QUIZ_RESULT_BADGES.notCorrect\n)} />',
+      '<Badge>Full</Badge>',
       '<Badge>Free preview</Badge>',
       '<Badge icon={<FaThumbtack />}>Pinned</Badge>',
       '<Badge variant="accent">New</Badge>',

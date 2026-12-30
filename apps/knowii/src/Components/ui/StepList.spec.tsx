@@ -168,6 +168,15 @@ describe('StepList', () => {
     expect(rows.map((row) => row.id)).toEqual(['step-a', 'step-b', 'step-c']);
   });
 
+  it('says what is new in the next step in the place of "Next": the bar says that it is the next one (#1602)', () => {
+    show({ items: [{ ...open('a'), isNext: true, newLabel: '1 new lesson' }] });
+
+    const row = screen.getByRole('listitem');
+    expect(row).toHaveAttribute('aria-current', 'step');
+    expect(badgesWith('1 new lesson', row).length).toBeGreaterThan(0);
+    expect(badgesWith('Next', row)).toEqual([]);
+  });
+
   it('has the place of a hint before its words, so that a screen reader speaks them', () => {
     const { rerender } = render(<StepList items={[{ ...open('a'), onMark: () => undefined }]} aria-labelledby="heading" />);
     const place = screen.getByRole('status');
