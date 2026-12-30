@@ -208,6 +208,22 @@ test('the owner who becomes a member reads the community as a member, and the ne
     teamRole('owner', $owner, 'admin')->assertOk();
 });
 
+test('the owner who becomes a member gets the access groups of every new member, and an owner who becomes an admin gets none', function (string $to) {
+    $group = static fn (string $name, bool $isForAll): AccessGroup => AccessGroup::query()->create(['community_id' => test()->community->id, 'name' => $name, 'for_new_members' => $isForAll]);
+    [$free, $paid] = [$group('Everybody', true), $group('Paid', false)];
+    $owner = $this->c['owner'];
+
+    teamTransfer($this->c[$to], ['accept_member_role' => true])->assertOk();
+
+    $isMember = $to === 'member';
+    expect(teamRoleOf($owner))->toBe($isMember ? 'member' : 'admin')
+        ->and($free->members()->whereKey($owner->id)->exists())->toBe($isMember)
+        ->and($paid->members()->count())->toBe(0)
+        // The new owner reads every space without a group
+        ->and($free->members()->count())->toBe($isMember ? 1 : 0)
+        ->and(DB::table('access_group_grants')->where('user_id', $owner->id)->pluck('kind')->all())->toBe($isMember ? ['new_member'] : []);
+})->with(['member', 'admin']);
+
 test('a transfer that waits for the last place asks before the second factor, so a recovery code stays', function () {
     $this->c['owner']->forceFill(['two_factor_secret' => encrypt('JBSWY3DPEHPK3PXP'), 'two_factor_recovery_codes' => encrypt(json_encode(['recovery-one'])), 'two_factor_confirmed_at' => now()])->save();
 

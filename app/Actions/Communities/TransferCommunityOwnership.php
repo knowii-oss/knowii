@@ -13,7 +13,10 @@ use App\Mail\CommunityOwnershipTransferred;
 use App\Models\Community;
 use App\Models\CommunityMember;
 use App\Models\User;
+use App\Support\EntitlementReads;
+use App\Support\JoinGrants;
 use App\Support\LiveConnections;
+use App\Support\NewMemberGrants;
 use App\Support\OwnedCommunities;
 use App\Support\PasswordTries;
 use App\Support\PlanGate;
@@ -43,7 +46,11 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
 
     public const string NOT_A_MEMBER = 'This person is not a member of the community any more. Choose another new owner';
 
-    public const string ADDRESS_NOT_CONFIRMED = 'This member did not confirm their email address yet, so they cannot own a community';
+    /**
+     * The new owner did not confirm their email address, or owns the most communities that one account can own (ADR 0077). Only the person
+     * reads which one: both are facts about their account
+     */
+    public const string CANNOT_OWN = 'This member cannot own a community at the moment. Choose another new owner';
 
     public const string BECOMES_A_MEMBER = 'The team has no free place, so you would become a member. Send `accept_member_role: true` when you agree.';
 
@@ -92,13 +99,13 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
         }
         // An account needs a confirmed address to make a community, and to do anything as its owner
         if (! $newOwner->hasVerifiedEmail()) {
-            throw new BusinessException(self::ADDRESS_NOT_CONFIRMED);
+            throw new BusinessException(self::CANNOT_OWN);
         }
 
         // The new owner takes a place among the shared communities that one account owns (ADR 0077). Checked here, before
         // the second factor (a refused transfer uses no code), and again under the lock of the transaction
         if ($community->visibility !== KnowiiCommunityVisibility::Personal && OwnedCommunities::reached($newOwner)) {
-            throw new BusinessException(OwnedCommunities::transferMessage());
+            throw new BusinessException(self::CANNOT_OWN);
         }
 
         $formerRole = self::formerOwnerRole(PlanGate::keepsTeamPlaceNow($community, $role), $acceptsMemberRole);
@@ -122,7 +129,7 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
             if ($community->visibility !== KnowiiCommunityVisibility::Personal) {
                 User::query()->whereKey($newOwner->id)->lockForUpdate()->value('id');
                 if (OwnedCommunities::reached($newOwner)) {
-                    throw new BusinessException(OwnedCommunities::transferMessage());
+                    throw new BusinessException(self::CANNOT_OWN);
                 }
             }
             // The role again, with the row locked: a change of the role or a removal at the same moment comes before or after
@@ -135,13 +142,17 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
             $locked->users()->detach($newOwner);
             $locked->update(['owner_id' => $newOwner->id]);
             $locked->users()->attach($user, ['role' => $formerRole]);
+            // An admin reads every space. A member reads what every new member reads: the owner had no access group (ADR 0083)
+            if ($formerRole === KnowiiCommunityMemberRole::Member) {
+                JoinGrants::apply($locked, $user, NewMemberGrants::lockDefaults($locked), [], isNew: true);
+            }
 
             return [$locked, $formerRole];
         }, self::ATTEMPTS);
         // The model of the caller tells the new owner
         $community->setRawAttributes($transferred->getAttributes(), true);
         // The role of this request is the one of now: the answer of the API is for an admin or a member, no more for the owner
-        $user->unsetRelation('communities')->unsetRelation('ownedCommunities');
+        $user->unsetRelation('communities')->unsetRelation('ownedCommunities')->unsetRelation('accessGroups');
 
         Mail::to($newOwner->email)->queue((new CommunityOwnershipTransferred($community, $user, $formerRole))->recordDelivery($newOwner));
 
@@ -150,6 +161,8 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
         // An admin reads every space, as the owner. A member does not: their live connections end (ADR 0075)
         if ($formerRole === KnowiiCommunityMemberRole::Member) {
             LiveConnections::endFor($user);
+            // The groups that the rules of the community give, at once, as after a join (ADR 0047)
+            EntitlementReads::afterJoin($user, $community);
         }
 
         return $newOwner;

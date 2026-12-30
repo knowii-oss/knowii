@@ -116,7 +116,7 @@ class NotificationApiController extends Controller
     /**
      * The number that the bell shows: the "Needs you" notifications that the member did not see, 14 days old at most,
      * after the access check (with a token, the ones about a decision on a report count with `reports:read` only, and the
-     * ones about a new report with `moderation:read` only, the ones about a storage with `communities:read` only). The client shows 1 to 9, then "9+", and nothing at zero.
+     * ones about a new report with `moderation:read` only, the ones about the storage or the members of a community with `communities:read` only). The client shows 1 to 9, then "9+", and nothing at zero.
      * `messages` is the number of conversations with new messages for the member (the same cursor as the unread counts of the
      * direct messages), for the title of the browser tab (#1476).
      *

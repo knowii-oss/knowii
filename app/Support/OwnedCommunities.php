@@ -58,11 +58,6 @@ final class OwnedCommunities
     /**
      * The words of a refused transfer to a member who owns the most communities already
      */
-    public static function transferMessage(): string
-    {
-        return 'This member owns '.self::communities().', which is the most that one account can own here.';
-    }
-
     private static function communities(): string
     {
         $max = self::max();
