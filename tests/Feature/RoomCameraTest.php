@@ -362,11 +362,15 @@ test('a person who comes back with the camera that somebody else got meanwhile d
 })->with(['it sends' => [true], 'it does not send' => [false]]);
 
 test('a person who does not send a camera loses the right before one who does', function () {
-    $session = cameraRoom('host', 'member', 'other');
-    foreach (['host', 'member', 'other'] as $seconds => $person) {
-        $this->travel($seconds)->seconds();
-        cameraReturns($session, $person);
+    config()->set('rooms.max_cameras', 3);
+    $session = roomOpen();
+    foreach (['host', 'member', 'other'] as $person) {
+        $this->travel(1)->seconds();
+        roomEnter($person);
+        expect(cameraCall($person))->toBe(204);
     }
+    $this->travel(RoomSources::SECONDS_TO_START)->seconds();
+    config()->set('rooms.max_cameras', 2);
     cameraSends('member');
     cameraSends('other');
     RoomPlaces::check($session);
@@ -375,8 +379,6 @@ test('a person who does not send a camera loses the right before one who does', 
     // A right that was just given counts as a camera that sends
     cameraStops('member');
     expect(cameraCall('member', false))->toBe(204)->and(cameraCall('host'))->toBe(204);
-    $this->travel(1)->seconds();
-    cameraReturns($session, 'member');
     RoomPlaces::check($session);
     expect(cameraRights())->toBe(['host', 'other']);
 
@@ -437,7 +439,26 @@ test('without an answer of the media server, nobody gets a camera', function () 
     expect(cameraRights())->toBe([]);
 });
 
-test('no log line says who has a camera, and the memory of it goes after some seconds', function () {
+test('only a right that our server gave holds, whatever the place says', function () {
+    $session = cameraRoom('host', 'member', 'other');
+    expect(cameraStarts('member'))->toBeTrue()->and(cameraCall('member', false))->toBe(204);
+    // There is a free camera all the time
+    cameraReturns($session, 'member');
+    cameraReturns($session, 'host');
+    expect(cameraRights())->toBe(['host', 'member']);
+    RoomPlaces::check($session);
+    expect(cameraRights())->toBe([])
+        ->and($this->media->people($session->room_name)[0]->sources)->toBe(RoomPlaces::SOURCES)
+        ->and(cameraStarts('member'))->toBeTrue();
+    // The right that they asked for stays, long after it was given
+    foreach (range(1, 40) as $minute) {
+        $this->travel(1)->minutes();
+        RoomPlaces::check($session);
+    }
+    expect(cameraRights())->toBe(['member']);
+});
+
+test('no log line says who has a camera, and the memory of it goes with the person', function () {
     $lines = [];
     Log::listen(static function ($line) use (&$lines): void {
         $lines[] = $line->message.json_encode($line->context);
@@ -452,5 +473,14 @@ test('no log line says who has a camera, and the memory of it goes after some se
         ->and(Cache::get('rooms:sources:'.$session->cuid))->toBe(['camera' => [$this->c['host']->cuid => now()->getTimestamp()]]);
 
     $this->travel(RoomSources::SECONDS_TO_START + 1)->seconds();
+    RoomPlaces::check($session);
+    expect(Cache::get('rooms:sources:'.$session->cuid))->not->toBeNull();
+    $this->media->leave($session->room_name, $this->c['host']->cuid);
+    RoomPlaces::check($session);
+    expect(Cache::get('rooms:sources:'.$session->cuid))->toBeNull();
+
+    // And with the session
+    expect(cameraCall('other'))->toBe(204)->and(Cache::get('rooms:sources:'.$session->cuid))->not->toBeNull();
+    roomCall('POST', '/end', 'host')->assertNoContent();
     expect(Cache::get('rooms:sources:'.$session->cuid))->toBeNull();
 });

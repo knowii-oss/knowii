@@ -344,7 +344,12 @@ final class RoomSessions
     private static function endLater(array $sessions): void
     {
         if ($sessions !== []) {
-            DB::afterCommit(static fn () => array_map(RoomNote::forget(...), $sessions));
+            DB::afterCommit(static function () use ($sessions): void {
+                foreach ($sessions as $session) {
+                    RoomNote::forget($session);
+                    RoomSources::forgetAll($session);
+                }
+            });
             EndRooms::dispatch(array_values(array_map(static fn (RoomSession $session): string => $session->room_name, $sessions)));
         }
     }

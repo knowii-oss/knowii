@@ -10,7 +10,7 @@ use App\Exceptions\RoomRemovedException;
 use App\Models\RoomSession;
 use App\Models\RoomSessionRemoval;
 use App\Models\User;
-use App\Support\Rooms\MediaPlace;
+use App\Support\Rooms\RoomRights;
 use App\Support\Rooms\RoomSessions;
 use Illuminate\Support\Facades\Gate;
 
@@ -40,7 +40,9 @@ function roomSends(string $person): array
 test('the people who run the room and the moderators turn a microphone or a shared screen off, and nobody turns one on', function (string $reader) {
     $session = roomOpen();
     roomEnter('member');
-    $this->media->allow(new MediaPlace($session->room_name, $this->c['member']->cuid, KnowiiMediaSource::cases()));
+    foreach (['camera', 'screen'] as $what) {
+        roomCall('PATCH', '/place', 'member', [$what => true])->assertNoContent();
+    }
     foreach (KnowiiMediaSource::cases() as $source) {
         $this->media->publish($session->room_name, $this->c['member']->cuid, $source);
     }
@@ -207,8 +209,18 @@ test('a session whose host was removed ends like one without a person who runs i
     expect(RoomSession::query()->sole()->end_reason)->toBe(KnowiiRoomEndReason::NoHost);
 });
 
+test('nobody is in the list of the people whom they can remove', function (string $person) {
+    expect(RoomRights::removable($this->c[$person], $this->event, [$this->c[$person]->id]))->toBe([]);
+})->with(['owner', 'admin', 'host', 'moderator', 'member']);
+
 test('the policy itself gives a moderator no act on a room that they may not be in', function () {
-    $may = fn (): bool => Gate::forUser(User::query()->findOrFail($this->c['moderator']->id))->allows('moderateRoom', $this->event->refresh());
+    $may = function (): bool {
+        $gate = Gate::forUser(User::query()->findOrFail($this->c['moderator']->id));
+        $removes = $gate->allows('removeFromRoom', [$this->event->refresh(), $this->c['member']]);
+        expect($gate->allows('moderateRoom', $this->event))->toBe($removes);
+
+        return $removes;
+    };
     expect($may())->toBeTrue();
     $session = roomOpen();
     RoomSessionRemoval::query()->create(['room_session_id' => $session->id, 'user_id' => $this->c['moderator']->id, 'community_id' => $session->community_id]);

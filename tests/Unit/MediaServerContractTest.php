@@ -6,11 +6,14 @@ use App\Enums\KnowiiMediaSource;
 use App\Exceptions\MediaServerRefusedException;
 use App\Exceptions\MediaServerRejectedException;
 use App\Exceptions\MediaServerUnavailableException;
+use App\Models\RoomSession;
 use App\Support\Rooms\LiveKitMediaServer;
 use App\Support\Rooms\MediaPerson;
 use App\Support\Rooms\MediaPlace;
 use App\Support\Rooms\MediaRoom;
 use App\Support\Rooms\MediaServerCheck;
+use App\Support\Rooms\RoomPlaces;
+use App\Support\Rooms\RoomSources;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\Factory;
 use Tests\Fakes\FakeMediaServer;
@@ -342,6 +345,26 @@ test('a person may send what their place says, until our server says something e
     expect($server->people($room)[0]->attributes)->toBe(['hand' => 'up'])
         ->and(enterAs($server, $room, 'first'))->toBe(101)
         ->and(waitUntil(static fn (): bool => $sources() === [KnowiiMediaSource::Microphone]))->toBeTrue();
+
+    $server->endRoom($room);
+})->with('media servers');
+
+test('a shared screen that our server ended stays ended, also for a person who comes in with an earlier place (#1934)', function (MediaServer $server) {
+    app()->instance(MediaServer::class, $server);
+    $session = (new RoomSession)->forceFill(['cuid' => 'contract-session', 'room_name' => newRoomName()]);
+    $room = $session->room_name;
+    $server->makeRoom($room, 5);
+    $all = [KnowiiMediaSource::Microphone, KnowiiMediaSource::Screen, KnowiiMediaSource::ScreenSound];
+    $earlier = $server->signPlace(new MediaPlace($room, 'first', $all));
+    $sources = static fn (): array => ($server->people($room)[0] ?? null)->sources ?? [];
+    expect(enterRoom($server, $earlier))->toBe(101)->and(waitUntil(static fn (): bool => $sources() === $all))->toBeTrue();
+    RoomSources::endScreen($session, 'first');
+    expect($sources())->toBe(RoomPlaces::SOURCES);
+
+    // The place still opens the room: the person was not removed
+    expect(enterRoom($server, $earlier))->toBe(101)->and(waitUntil(static fn (): bool => $sources() === $all))->toBeTrue();
+    RoomSources::trim($session, $server->people($room));
+    expect($sources())->toBe(RoomPlaces::SOURCES);
 
     $server->endRoom($room);
 })->with('media servers');
