@@ -2550,9 +2550,15 @@ describe('who reads a comment (#1581)', () => {
     expect((reply as HTMLTextAreaElement).value).toContain('Me too');
   });
 
-  it('is at the edit of a comment in a public space', async () => {
-    render(props('public'), { wrapper: WithModerationRules });
-    await chooseInMenu('the comment by Ada', 'Edit');
-    expect(await screen.findByRole('textbox', { name: 'Edit your comment' })).toHaveAccessibleDescription(INTERNET);
+  it('is at the edit of a comment in a public space, and only there', async () => {
+    const edit = async (visibility: 'members' | 'public') => {
+      const { unmount } = render(props(visibility), { wrapper: WithModerationRules });
+      await chooseInMenu('the comment by Ada', 'Edit');
+      return { field: await screen.findByRole('textbox', { name: 'Edit your comment' }), unmount };
+    };
+    const inside = await edit('members');
+    expect(inside.field).not.toHaveAccessibleDescription();
+    inside.unmount();
+    expect((await edit('public')).field).toHaveAccessibleDescription(INTERNET);
   });
 });

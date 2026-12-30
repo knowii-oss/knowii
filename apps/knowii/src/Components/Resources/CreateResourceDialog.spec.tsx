@@ -25,7 +25,7 @@ async function fill(url: string, name: string) {
 }
 
 describe('CreateResourceDialog', () => {
-  it('says who reads the words of the person, at their field (#1581)', () => {
+  it('says who reads the words of the person, at their field, after the error of the field (#1581)', async () => {
     const community = { name: 'Balcony Garden', visibility: 'private', join_policy: 'invitation' } as Community;
     render(
       <AppDataProvider>
@@ -39,9 +39,14 @@ describe('CreateResourceDialog', () => {
         />
       </AppDataProvider>,
     );
-    expect(screen.getByRole('textbox', { name: 'Why it is useful (optional)' })).toHaveAccessibleDescription(
-      'Anyone on the internet can read this, with your name.',
-    );
+    const why = screen.getByRole('textbox', { name: 'Why it is useful (optional)' });
+    expect(why).toHaveAccessibleDescription('Anyone on the internet can read this, with your name.');
+    const refusal = { ok: false as const, status: 422, message: 'Refused', errors: { description: ['Write less.'] } };
+    const create = vi.spyOn(knowiiApiClient.resources, 'create').mockResolvedValue(refusal);
+    await fill('https://example.com', 'Tomatoes');
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(why).toHaveAccessibleDescription('Write less. Anyone on the internet can read this, with your name.'));
+    create.mockRestore();
   });
 
   it('starts on the link field and names the space', () => {

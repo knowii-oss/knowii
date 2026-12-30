@@ -15,6 +15,7 @@ interface Case {
   pass_mark?: number;
   answered?: boolean;
   state?: string;
+  show_locked?: boolean;
   community: [string, string];
   space: [string, string];
   says: string;
@@ -32,10 +33,10 @@ const PROMISES: Record<Exclude<Readers['who'], 'after_quiz'>, string[]> = {
   internet: EVERY_READER,
 };
 
-const askFor = ({ text, free, pass_mark = 0, community, space }: Case) =>
+const askFor = ({ text, free, pass_mark = 0, show_locked = false, community, space }: Case) =>
   readersOf(
     { name: 'Balcony Garden', visibility: community[0], join_policy: community[1] } as Community,
-    { type: space[0], visibility: space[1] } as Space,
+    { type: space[0], visibility: space[1], show_locked } as Space,
     // As the forms ask: the mark is about the text of the page, the quiz is about its comments
     { free: text === 'page' ? free : null, afterQuiz: text === 'comment of a lesson' && pass_mark > 0 },
   );

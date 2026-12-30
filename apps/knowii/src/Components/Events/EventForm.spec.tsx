@@ -2704,6 +2704,19 @@ describe('who reads the description (#1581)', () => {
     create.mockRestore();
   });
 
+  it('is a fact as soon as the server published a draft, before the page of the event comes', async () => {
+    const events = knowiiApiClient.communities.events;
+    const calls = [
+      vi.spyOn(events, 'update').mockResolvedValue(saved({ state: 'draft', host: ME })),
+      vi.spyOn(events, 'setState').mockResolvedValue(saved({ host: ME })),
+    ];
+    renderForm({ event: eventFixture('e1', 'Office hour', { state: 'draft', host: ME }) });
+    described().toHaveAccessibleDescription(/^Once published/);
+    await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    await waitFor(() => described().toHaveAccessibleDescription('Every member of Tests can read this.'));
+    calls.forEach((call) => call.mockRestore());
+  });
+
   it('follows the host that the person chooses', async () => {
     const search = vi.spyOn(knowiiApiClient.communities.members, 'search').mockResolvedValue({ ok: true, message: '', data: [GRACE] });
     renderForm({ space: open, permissions: OWNER });

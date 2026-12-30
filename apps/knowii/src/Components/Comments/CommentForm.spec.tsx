@@ -83,6 +83,25 @@ it('opens an edit with the caret after the text, and with its buttons in the win
 const field = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Write a comment' });
 const send = () => userEvent.click(screen.getByRole('button', { name: 'Comment' }));
 
+it('says why the server refused a comment, beside who reads it (#1581)', async () => {
+  render(
+    <AppDataProvider>
+      <CommentForm
+        readers={{ who: 'internet', community: 'Garden', anyoneCanJoin: false, free: null }}
+        communityCuid="c1"
+        label="Write a comment"
+        submitLabel="Comment"
+        onSubmit={() => Promise.resolve('Write less.')}
+      />
+    </AppDataProvider>,
+  );
+  await userEvent.type(field(), 'New words');
+  await send();
+  const both = 'Write less. Anyone on the internet can read this, with your name.';
+  await waitFor(() => expect(field()).toHaveAccessibleDescription(both));
+  expect(field()).toHaveValue('New words');
+});
+
 it('does not send a reply that is only the name of the person, with Ctrl+Enter either, and says why (#1581)', async () => {
   const onSubmit = vi.fn(() => Promise.resolve(null));
   render(

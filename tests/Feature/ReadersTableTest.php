@@ -26,7 +26,7 @@ use Illuminate\Support\Facades\Gate;
  */
 
 /**
- * @return array<string, array{text: string, community: array{0: string, 1: string}, space: array{0: string, 1: string}, says: string, reads: list<string>, free?: string, pass_mark?: int, answered?: bool, state?: string}>
+ * @return array<string, array{text: string, community: array{0: string, 1: string}, space: array{0: string, 1: string}, says: string, reads: list<string>, free?: string, pass_mark?: int, answered?: bool, state?: string, host?: string, show_locked?: bool, groups_of?: string}>
  */
 function rdtCases(): array
 {
@@ -82,6 +82,10 @@ function rdtItem(array $case, Space $space, array $people): Model
         return $page;
     };
 
+    $event = static fn (): Event => Event::factory()->inSpace($space)->hostedBy($people[$case['host'] ?? 'owner'])->create([
+        'state' => KnowiiEventState::from($case['state']),
+    ]);
+
     return match ($case['text']) {
         'post' => Post::factory()->inSpace($space)->create(),
         'resource' => CommunityResource::factory()->create(['space_id' => $space->id]),
@@ -89,8 +93,14 @@ function rdtItem(array $case, Space $space, array $people): Model
         'chat message' => ChatMessage::factory()->inSpace($space)->create()->space,
         'page' => $lesson(),
         'comment of a post' => Comment::factory()->onPost(Post::factory()->inSpace($space)->create())->create(),
-        'comment of a lesson' => Comment::factory()->onPage($lesson())->create(),
-        'event' => Event::factory()->inSpace($space)->hostedBy($people['owner'])->create(['state' => KnowiiEventState::from($case['state'])]),
+        'comment of a resource' => Comment::factory()->create([
+            'post_id' => null,
+            'community_id' => $space->spaceGroup->community_id,
+            'community_resource_id' => CommunityResource::factory()->create(['space_id' => $space->id])->id,
+        ]),
+        'comment of an event' => Comment::factory()->onEvent($event())->create(),
+        'comment of a lesson', 'comment of a page' => Comment::factory()->onPage($lesson())->create(),
+        'event' => $event(),
     };
 }
 
@@ -100,9 +110,10 @@ test('the people of the table read the text, and nobody else', function (array $
     $space = Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $community->id]))->create([
         'type' => KnowiiSpaceType::from($type),
         'visibility' => KnowiiSpaceVisibility::from($visibility),
+        'show_locked' => $case['show_locked'] ?? false,
     ]);
     if ($space->visibility === KnowiiSpaceVisibility::Groups) {
-        $space->accessGroups()->attach($group);
+        (($case['groups_of'] ?? 'space') === 'space' ? $space : $space->spaceGroup)->accessGroups()->attach($group);
     }
     $item = rdtItem($case, $space, $people);
 
