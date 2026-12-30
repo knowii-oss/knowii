@@ -14,6 +14,7 @@ use App\Contracts\Events\CreatesEvents;
 use App\Contracts\Events\SetsEventStates;
 use App\Contracts\Events\UpdatesEvents;
 use App\Contracts\InvitationImports\ConfirmsInvitationImports;
+use App\Contracts\InvitationImports\ResendsInvitationImports;
 use App\Contracts\InviteLinks\JoinsCommunitiesThroughInviteLinks;
 use App\Contracts\Programs\CreatesPrograms;
 use App\Contracts\Programs\PublishesPrograms;
@@ -339,6 +340,35 @@ test('a person who loses the role at the same moment invites nobody with the rig
     'an admin, for a moderator' => ['an admin', 'moderator', 'This action is unauthorized.'],
     // The owner is an admin now
     'the owner, for an admin' => ['the owner', 'admin', 'You cannot give this role'],
+]);
+
+test('a person who loses the role at the same moment sends no file again with the rights of before', function (string $by, string $role, string $words) {
+    planTeamRace(false, function (Community $community, User $owner, User $admin) use ($by, $role, $words): void {
+        $sender = $by === 'the owner' ? $owner : $admin;
+        $import = InvitationImport::factory()->create(['community_id' => $community->id, 'user_id' => $sender->id, 'state' => 'done', 'confirmed_at' => now()->subDays(4), 'finished_at' => now()->subDays(4)]);
+        $invitation = $community->communityInvitations()->create(['email' => 'a@example.com', 'role' => $role]);
+        InvitationImportRow::factory()->create(['invitation_import_id' => $import->id, 'email' => 'a@example.com', 'role' => $role, 'community_invitation_id' => $invitation->id, 'outcome' => 'sent', 'queued_at' => now()->subDays(4), 'sent_at' => now()->subDays(4), 'queued_count' => 1]);
+        $answer = changesAtTheSameMoment(
+            $by === 'the owner'
+                ? fn () => app(TransfersCommunityOwnership::class)->transfer(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id), ['member' => $admin->cuid, 'password' => 'password'])
+                : fn () => app(UpdatesCommunityMemberRoles::class)->update(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id), $admin->cuid, ['role' => 'member']),
+            static function () use ($sender, $import): string {
+                try {
+                    app(ResendsInvitationImports::class)->resend(User::query()->findOrFail($sender->id), InvitationImport::query()->findOrFail($import->id), ['rows' => 'not_joined']);
+                } catch (AuthorizationException $e) {
+                    return $e->getMessage();
+                }
+
+                return 'done';
+            },
+            PLAN_LOCK,
+        );
+        expect($answer)->toBe($words)->and($import->rows()->sole()->queued_count)->toBe(1);
+    });
+})->with([
+    'an admin' => ['an admin', 'member', 'This action is unauthorized.'],
+    // The owner is an admin now
+    'the owner, with a row for an admin' => ['the owner', 'admin', 'You cannot give the role of every row'],
 ]);
 
 test('a file that is sent and waits reads the plan, and the rank of the person, of after it', function (string $what, string $role, string $reason) {
