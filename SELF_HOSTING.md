@@ -189,6 +189,7 @@ Retention (ADR 0030): `config/retention.php` holds the retention periods of the 
 | `RETENTION_NOTIFICATIONS_READ_DAYS`                                                | Days a notification stays after the member read it (default `60`)                                                                                                                                                                               |
 | `RETENTION_NOTIFICATIONS_UNREAD_DAYS`                                              | Days a notification stays when the member never read it, counted from its creation (default `90`)                                                                                                                                               |
 | `RETENTION_EVENT_ANSWERS_DAYS`                                                     | Days the answer of a member to an event (Yes, Replay only or No) stays after the end of the event (default `90`)                                                                                                                                |
+| `RETENTION_RECORDING_PARTS_DAYS`                                                   | Days the raw files of the recording of a live room (the voices and the pictures of people) stay after its end (default `30`). The notice that people read before they say yes shows this number: another number asks them again                 |
 | `RETENTION_INVITE_LINK_USES_DAYS`                                                  | Days the record of a join through an invite link (the link, the member, the date) stays after the join (default `365`)                                                                                                                          |
 | `RETENTION_ENDED_GRANTS_DAYS`                                                      | Days a reason for an access group that ended (who had the group, why, who gave it and who took it away) stays after its end (default `365`)                                                                                                     |
 | `RETENTION_REPORTS_DAYS`                                                           | Days a closed report case (decided, or closed without a decision) stays with its reports after its close, for a contest or a legal claim (default `190`: the six months of a contest and a margin). A case that the operator holds stays longer |
@@ -1216,7 +1217,9 @@ Optional, and only with [live rooms](#live-rooms). A small program beside the me
 
 6. **Check it** with `docker compose -f compose.production.yaml exec -T app php artisan app:health --only=media`. `OK   media` says that the recorder answers, that both have the same secret and the same volume, and that 15 GB are free. Every other line names the cause.
 
-**Never put the volume `media-work` in a backup.** It holds the voices and the pictures of people for a short time only, and a copy would outlive their deletion.
+**Never put the volume `media-work` in a backup.** It holds the voices and the pictures of people for a short time only (`RETENTION_RECORDING_PARTS_DAYS`), and a copy would outlive their deletion.
+
+A recording holds the voices and the pictures of people. Before you set `RECORDER_URL`, read your privacy policy and your terms once more: the templates have the sentences.
 
 **Turn it off:** empty `RECORDER_URL` and `MEDIA_SECRET` in the `.env` of the application and start it again, then run `docker compose -f compose.media.yaml --profile recordings rm -sf recorder` in the media folder.
 
