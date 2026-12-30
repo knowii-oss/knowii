@@ -35,14 +35,16 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Tests\StorageFiles;
 
 /*
- * The row of an image names its disk (#1945): the setting is for the new images only. In these tests, the images of before are on
- * the disk `archive`, and the new ones go to the disk `public`. The address of a file never names its disk: StoredFilesTest
+ * The row of an image names its place (#1945): the place of new images is for the new ones only. In these tests, the images of before
+ * are at the place `archive`, and the new ones go to `public`. The address of a file never names its place: StoredFilesTest. Where a
+ * new file goes: PlacesOfACommunityTest
  */
 
 beforeEach(function () {
     Storage::fake('public');
     Storage::fake('archive');
     config()->set('filesystems.disks.archive', ['driver' => 'local', 'root' => Storage::disk('archive')->path('')]);
+    config()->set('filesystems.places.archive', ['images', 'pictures']);
     Storage::fake('local');
     Storage::fake('replays');
     $this->c = communityWithMembers();
@@ -50,7 +52,7 @@ beforeEach(function () {
 });
 
 /**
- * What happens while the setting names the other disk
+ * What happened when the images went to the other place
  *
  * @template TResult
  *
@@ -59,12 +61,7 @@ beforeEach(function () {
  */
 function placesBefore(Closure $act): mixed
 {
-    config()->set('filesystems.uploads_disk', 'archive');
-    try {
-        return $act();
-    } finally {
-        config()->set('filesystems.uploads_disk', 'public');
-    }
+    return StorageFiles::elsewhere('archive', $act);
 }
 
 function placesAvatar(User $user): User
@@ -91,17 +88,7 @@ function placesCount(): array
     return ['public' => count(Storage::disk('public')->allFiles()), 'archive' => count(Storage::disk('archive')->allFiles())];
 }
 
-test('a new image goes to the disk of the setting, and to the public one without a setting', function (?string $setting, string $disk) {
-    config()->set('filesystems.uploads_disk', $setting);
-
-    expect(FilePlaces::diskOfNewImages())->toBe($disk);
-})->with([
-    'a disk' => ['archive', 'archive'],
-    'an empty setting' => ['', 'public'],
-    'no setting' => [null, 'public'],
-]);
-
-test('the files of a row are on the disks that it names, and on the one of new images', function () {
+test('the files of a row are at the places that it names, and at the public one', function () {
     expect(FilePlaces::disksOf('archive', null))->toBe(['archive', 'public'])
         ->and(FilePlaces::disksOf('public', 'public'))->toBe(['public'])
         ->and(FilePlaces::disksOf())->toBe(['public']);
@@ -311,7 +298,9 @@ test('the migration gives the images of before the disk of the setting, and it c
     expect($checks())->not->toHaveKey('users_avatar_disk_check');
     DB::table('community_resources')->where('id', $unmeasured->id)->update(['captured_images_bytes' => null]);
 
-    placesBefore(fn () => $migration->up());
+    config()->set('filesystems.uploads_disk', 'archive');
+    $migration->up();
+    config()->set('filesystems.uploads_disk', 'public');
     $disks = static fn (): array => [
         DB::table('users')->where('id', $user->id)->value('avatar_disk'), DB::table('users')->where('id', test()->c['owner']->id)->value('avatar_disk'),
         DB::table('resources')->where('id', $article->resource_id)->value('cover_image_disk'), DB::table('resources')->where('id', $article->resource_id)->value('favicon_disk'),

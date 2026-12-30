@@ -22,7 +22,10 @@ use App\Models\User;
 use App\Support\ArticleImages;
 use App\Support\Films\MediaDisk;
 use App\Support\StorageUse;
+use Closure;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -56,6 +59,34 @@ final class StorageFiles
             'page' => $page?->cuid,
             'file' => self::pdf($kilobytes),
         ]);
+    }
+
+    /**
+     * What an act makes, with its images and its pictures at another place: the files that are new at the public place move there, and
+     * their rows name it. The rows of before are like this, and an act of today makes no such row
+     *
+     * @template TMade
+     *
+     * @param  Closure(): TMade  $act
+     * @return TMade
+     */
+    public static function elsewhere(string $place, Closure $act): mixed
+    {
+        $public = Storage::disk('public');
+        $before = $public->allFiles();
+        $made = $act();
+        $paths = array_values(array_diff($public->allFiles(), $before));
+        foreach ($paths as $path) {
+            Storage::disk($place)->put($path, (string) $public->get($path));
+            $public->delete($path);
+        }
+        foreach ([['uploads', 'path', 'disk'], ['users', 'avatar_path', 'avatar_disk'], ['resources', 'cover_image_path', 'cover_image_disk'], ['resources', 'favicon_path', 'favicon_disk']] as [$table, $path, $disk]) {
+            DB::table($table)->whereIn($path, $paths)->update([$disk => $place]);
+        }
+        $articles = array_map(static fn (string $path): string => explode('/', $path)[1], array_filter($paths, static fn (string $path): bool => str_starts_with($path, 'community-resources/')));
+        DB::table('community_resources')->whereIn('cuid', $articles)->update(['captured_images_disk' => $place]);
+
+        return $made instanceof Model ? $made->refresh() : $made;
     }
 
     /**

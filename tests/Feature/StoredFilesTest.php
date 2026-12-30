@@ -21,16 +21,32 @@ beforeEach(function () {
     Storage::fake('public');
     Storage::fake('archive');
     config()->set('filesystems.disks.archive', ['driver' => 'local', 'root' => Storage::disk('archive')->path('')]);
-    config()->set('filesystems.uploads_disk', 'archive');
+    config()->set('filesystems.places.archive', ['images', 'pictures']);
     $this->c = communityWithMembers();
 });
 
 /**
- * An address of each kind, and the path of its file
+ * An image of the member, at the place `archive`
+ */
+function storedImage(): Upload
+{
+    return StorageFiles::elsewhere('archive', static fn (): Upload => StorageFiles::image(test()->c['member'], test()->c['community']));
+}
+
+/**
+ * An address of each kind, and the path of its file at the place `archive`
  *
  * @return array{address: string, path: string}
  */
 function storedFileOf(string $kind): array
+{
+    return StorageFiles::elsewhere('archive', static fn (): array => storedFileOfToday($kind));
+}
+
+/**
+ * @return array{address: string, path: string}
+ */
+function storedFileOfToday(string $kind): array
 {
     $c = test()->c;
     if (in_array($kind, ['an upload', 'a smaller version'], true)) {
@@ -80,7 +96,7 @@ test('an address gives the file from the disk of its row', function (string $kin
 })->with('kinds of files');
 
 test('the type of an image follows its extension', function (string $extension, string $type) {
-    $image = StorageFiles::image($this->c['member'], $this->c['community']);
+    $image = storedImage();
     $path = (string) preg_replace('~webp$~', $extension, $image->path);
     Storage::disk('archive')->move($image->path, $path);
     $image->update(['path' => $path]);
@@ -113,7 +129,7 @@ test('an address that no row has gives nothing, also when a file is there', func
 })->with('kinds of files');
 
 test('a path that is not the one of a stored image gives nothing', function (string $address) {
-    $image = StorageFiles::image($this->c['member'], $this->c['community']);
+    $image = storedImage();
     Storage::disk('archive')->put('outside.webp', 'SECRET');
 
     $address = strtr($address, ['{path}' => $image->path, '{folder}' => dirname($image->path), '{name}' => pathinfo($image->path, PATHINFO_FILENAME)]);
@@ -136,7 +152,7 @@ test('a path that is not the one of a stored image gives nothing', function (str
 ]);
 
 test('a smaller version is there only when the row has it', function () {
-    $image = StorageFiles::image($this->c['member'], $this->c['community']);
+    $image = storedImage();
     $address = $image->sizeUrl(1280);
     $this->get($address)->assertOk();
 
@@ -223,7 +239,7 @@ test('who has the address gets the image, signed in or not, and the answer start
 });
 
 test('the address of a file never says where it is', function () {
-    $image = StorageFiles::image($this->c['member'], $this->c['community']);
+    $image = storedImage();
     $user = app(UpdatesAvatars::class)->update($this->c['member'], ['file' => UploadedFile::fake()->image('me.png', 300, 300)]);
     $addresses = static fn (): array => [Upload::query()->sole()->url(), Upload::query()->sole()->sizeUrl(640), User::query()->findOrFail($user->id)->avatar_url];
     $before = $addresses();

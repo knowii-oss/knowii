@@ -276,11 +276,10 @@ test('nobody downloads a file of a course that they cannot read (#1336)', functi
 
 test('a file on a storage service is downloaded through a temporary address (#1336)', function () {
     Storage::fake('s3');
-    config(['courses.materials_disk' => 's3', 'filesystems.disks.s3.driver' => 's3']);
+    config(['filesystems.disks.s3.driver' => 's3']);
     $this->actingAs($this->c['owner']);
     $material = CourseMaterial::query()->where('cuid', addMaterialFile($this->course)->json('data.cuid'))->firstOrFail();
-    expect($material->disk)->toBe('s3');
-    Storage::disk('s3')->assertExists($material->path);
+    $material->update(['disk' => 's3']);
     Storage::disk('s3')->buildTemporaryUrlsUsing(fn (string $path) => 'https://files.example.com/'.$path.'?signature=abc');
 
     $this->actingAs($this->c['member'])

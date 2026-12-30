@@ -4,6 +4,7 @@ namespace App\Actions\Uploads;
 
 use App\Constants;
 use App\Contracts\Uploads\UploadsImages;
+use App\Enums\KnowiiFileKind;
 use App\Enums\KnowiiStorageKind;
 use App\Exceptions\TechnicalException;
 use App\Models\Community;
@@ -18,7 +19,6 @@ use App\Support\UploadSizes;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Throwable;
 use Visus\Cuid2\Cuid2;
@@ -47,23 +47,22 @@ class UploadImage implements UploadsImages
         $image = ImageProcessor::process($validated['file']->getRealPath());
 
         $cuid = (new Cuid2)->toString();
-        $disk = FilePlaces::diskOfNewImages();
-        $path = sprintf('uploads/%s/%s/%s.%s', $community->cuid, now()->format('Y/m'), $cuid, $image['extension']);
+        $new = FilePlaces::forNew($community, KnowiiFileKind::Images, sprintf('uploads/%s/%s/%s.%s', $community->cuid, now()->format('Y/m'), $cuid, $image['extension']));
 
         try {
-            if (! Storage::disk($disk)->put($path, $image['contents'], ['visibility' => 'public'])) {
+            if (! $new->write($image['contents'])) {
                 throw new TechnicalException('We could not store the image');
             }
             // The smaller versions (#1207): a small image has none
-            $smaller = UploadSizes::store($disk, $path, $image['contents'], $image['width']);
+            $smaller = UploadSizes::store($new, $image['contents'], $image['width']);
             $bytes = strlen($image['contents']) + $smaller['bytes'];
 
             $upload = StorageUse::reserve($community, $user, KnowiiStorageKind::Images, $bytes, static fn (): Upload => Upload::create([
                 'cuid' => $cuid,
                 'community_id' => $community->id,
                 'user_id' => $user->id,
-                'disk' => $disk,
-                'path' => $path,
+                'disk' => $new->place,
+                'path' => $new->path,
                 'mime_type' => $image['mime_type'],
                 'width' => $image['width'],
                 'height' => $image['height'],
@@ -74,7 +73,7 @@ class UploadImage implements UploadsImages
             ]));
         } catch (Throwable $e) {
             // No row holds these files: without room, or after an error, they go
-            UploadFiles::delete($disk, $path, null);
+            UploadFiles::delete($new->place, $new->path, null);
 
             throw $e;
         }

@@ -3,7 +3,7 @@
 namespace App\Support;
 
 use App\Constants;
-use Illuminate\Support\Facades\Storage;
+use App\Support\Files\NewFile;
 
 /**
  * Builds and stores the smaller versions of an uploaded image (#1207, ADR 0040), next to the original.
@@ -21,23 +21,24 @@ final class UploadSizes
     }
 
     /**
-     * Write the versions of the image to the disk.
+     * Write the versions of the image beside it.
      *
+     * @param  NewFile  $image  The original: a new one, or the one of a row (FilePlaces::beside)
      * @param  string  $contents  The original file, already processed
      * @return array{widths: list<int>, bytes: int} The widths that exist now (none when the image is small), and what they take together
      */
-    public static function store(string $disk, string $path, string $contents, int $imageWidth): array
+    public static function store(NewFile $image, string $contents, int $imageWidth): array
     {
         $widths = self::widthsFor($imageWidth);
         if ($widths === []) {
             return ['widths' => [], 'bytes' => 0];
         }
 
-        $extension = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+        $extension = strtolower(pathinfo($image->path, PATHINFO_EXTENSION));
         $stored = [];
         $bytes = 0;
         foreach (ImageProcessor::smallerVersions($contents, $widths, $extension) as $width => $version) {
-            if (! Storage::disk($disk)->put(UploadFiles::sizePath($path, $width), $version, ['visibility' => 'public'])) {
+            if (! $image->also(UploadFiles::sizePath($image->path, $width))->write($version)) {
                 continue;
             }
             $stored[] = $width;

@@ -14,7 +14,7 @@ use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * The rules that the course material actions share (#1336, ADR 0037): where the files go, which files are accepted,
+ * The rules that the course material actions share (#1336, ADR 0037): which files are accepted,
  * and which lesson or section a material belongs to.
  */
 final class CourseMaterials
@@ -44,16 +44,6 @@ final class CourseMaterials
     ];
 
     public const array EXTENSIONS = ['pdf', 'zip', 'epub', 'json', 'txt', 'md', 'csv', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'png', 'jpg', 'jpeg', 'webp'];
-
-    /**
-     * The private disk of the material files
-     */
-    public static function disk(): string
-    {
-        $disk = config('courses.materials_disk');
-
-        return is_string($disk) && $disk !== '' ? $disk : 'local';
-    }
 
     public static function maxKilobytes(): int
     {

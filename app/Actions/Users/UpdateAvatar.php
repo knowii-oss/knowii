@@ -12,7 +12,6 @@ use App\Support\ImageProcessor;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Throwable;
@@ -37,16 +36,15 @@ class UpdateAvatar implements UpdatesAvatars
 
         $image = ImageProcessor::process($validated['file']->getRealPath(), Constants::AVATAR_SIZE, true);
 
-        $disk = FilePlaces::diskOfNewImages();
-        $path = sprintf('avatars/%s/%s.%s', $user->cuid, (new Cuid2)->toString(), $image['extension']);
+        $new = FilePlaces::forNewPicture(sprintf('avatars/%s/%s.%s', $user->cuid, (new Cuid2)->toString(), $image['extension']));
 
         try {
-            if (! Storage::disk($disk)->put($path, $image['contents'], ['visibility' => 'public'])) {
+            if (! $new->write($image['contents'])) {
                 throw new TechnicalException('We could not store the picture');
             }
-            $previous = $this->replace($user, $path, $disk);
+            $previous = $this->replace($user, $new->path, $new->place);
         } catch (Throwable $e) {
-            Storage::disk($disk)->delete($path);
+            $new->giveUp();
 
             throw $e;
         }

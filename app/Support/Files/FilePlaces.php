@@ -2,6 +2,8 @@
 
 namespace App\Support\Files;
 
+use App\Enums\KnowiiFileKind;
+use App\Models\Community;
 use Closure;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Facades\Log;
@@ -10,30 +12,96 @@ use InvalidArgumentException;
 use Throwable;
 
 /**
- * Where the files of the members are stored (#1945). The row of a file names its disk: every reader and every delete asks the row,
- * so a change of the setting is for new files only.
+ * The one door to the files of the members (#1943, ADR 0100). The row of a community says where its new files go: a writer asks
+ * `forNew`. The row of a file says where the file is (#1945): every reader and every delete asks the row.
+ *
+ * A place is a disk of the list `places` in config/filesystems.php.
  */
 final class FilePlaces
 {
     /**
-     * The disk of a new image: an upload, an avatar, the cover and the icon of a resource, an image of a captured article
+     * The place that the web server sends by itself: the images, and the pictures of the instance
      */
-    public static function diskOfNewImages(): string
-    {
-        $disk = config('filesystems.uploads_disk');
+    public const string PUBLIC = 'public';
 
-        return is_string($disk) && $disk !== '' ? $disk : 'public';
+    /**
+     * Where a new file of a community goes. Ask once, and keep the answer until the row of the file is written
+     *
+     * @throws InvalidArgumentException When this kind cannot have the path, or when the place of the community does not hold this kind
+     */
+    public static function forNew(Community $community, KnowiiFileKind $kind, string $path): NewFile
+    {
+        $column = $kind->column() ?? throw new InvalidArgumentException('A picture belongs to the instance: ask forNewPicture');
+        // Not the model of the caller: the place can be another one since it was read
+        $place = Community::query()->whereKey($community->id)->valueOrFail($column);
+
+        return self::newFile(is_string($place) ? $place : '', $kind, $path, $community->cuid);
     }
 
     /**
-     * The disks that can hold the images of a row that goes: the ones that the row names, and the one of new images, because an
-     * image is written before its row names it
+     * Where a new picture goes: of an account, or the cover or the icon of a web page. Communities share them
+     */
+    public static function forNewPicture(string $path): NewFile
+    {
+        return self::newFile(self::PUBLIC, KnowiiFileKind::Pictures, $path, null);
+    }
+
+    /**
+     * An image that has its row: its smaller versions go where the row says that it is (NewFile::also)
+     */
+    public static function beside(string $place, string $path): NewFile
+    {
+        return self::atPlace($place, KnowiiFileKind::Images, $path);
+    }
+
+    /**
+     * The places that hold this kind of file
+     *
+     * @return list<string>
+     */
+    public static function holding(KnowiiFileKind $kind): array
+    {
+        return array_keys(array_filter(self::places(), static fn (array $kinds): bool => in_array($kind->value, $kinds, true)));
+    }
+
+    private static function newFile(string $place, KnowiiFileKind $kind, string $path, ?string $community): NewFile
+    {
+        if (! $kind->takes($path, $community)) {
+            throw new InvalidArgumentException("A new file of the kind {$kind->value} cannot have the path {$path}");
+        }
+
+        return self::atPlace($place, $kind, $path);
+    }
+
+    private static function atPlace(string $place, KnowiiFileKind $kind, string $path): NewFile
+    {
+        if (! in_array($place, self::holding($kind), true)) {
+            throw new InvalidArgumentException("The place \"{$place}\" does not hold files of the kind {$kind->value}");
+        }
+
+        return new NewFile(Storage::disk($place), $place, $path, $kind);
+    }
+
+    /**
+     * @return array<string, list<string>>
+     */
+    private static function places(): array
+    {
+        /** @var array<string, list<string>> $places */
+        $places = config()->array('filesystems.places');
+
+        return $places;
+    }
+
+    /**
+     * The places that can hold the images of a row that goes: the ones that the caller names, and the public one, because an image is
+     * written before its row names it
      *
      * @return list<string>
      */
     public static function disksOf(?string ...$named): array
     {
-        $disks = array_filter([...array_values($named), self::diskOfNewImages()], static fn (?string $disk): bool => $disk !== null);
+        $disks = array_filter([...array_values($named), self::PUBLIC], static fn (?string $disk): bool => $disk !== null);
 
         return array_values(array_unique($disks));
     }

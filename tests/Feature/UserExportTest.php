@@ -51,7 +51,6 @@ use App\Models\StorageAlert;
 use App\Models\Upload;
 use App\Models\User;
 use App\Models\UserProfile;
-use App\Support\Files\FilePlaces;
 use App\Support\InvitationGrants;
 use App\Support\MemberTagAssignments;
 use Carbon\CarbonImmutable;
@@ -75,7 +74,6 @@ function userExportFixture(): array
 {
     Storage::fake('local');
     Storage::fake('public');
-    Storage::fake(FilePlaces::diskOfNewImages());
 
     $member = User::factory()->create(['email' => 'member@example.com', 'name' => 'Marie Member', 'email_verified_at' => now()]);
     $profile = UserProfile::factory()->create(['user_id' => $member->id, 'name' => 'Marie Member', 'headline' => 'Grows tomatoes on a balcony', 'bio' => 'I grow tomatoes', 'location' => 'Brussels', 'phone' => '+32 000 00 00']);
@@ -108,8 +106,8 @@ function userExportFixture(): array
     ]);
 
     $avatarPath = 'avatars/'.$member->cuid.'/face.png';
-    Storage::disk(FilePlaces::diskOfNewImages())->put($avatarPath, 'AVATAR-BYTES');
-    $member->forceFill(['avatar_path' => $avatarPath, 'avatar_disk' => FilePlaces::diskOfNewImages()])->save();
+    Storage::disk('public')->put($avatarPath, 'AVATAR-BYTES');
+    $member->forceFill(['avatar_path' => $avatarPath, 'avatar_disk' => 'public'])->save();
 
     $member->blockedUsers()->attach($other);
 
