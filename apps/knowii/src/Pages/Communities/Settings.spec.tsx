@@ -372,7 +372,7 @@ describe('the storage in the community settings (#1909)', () => {
   it('has the card for the people who see the storage, and nothing for the others', async () => {
     const read = vi.spyOn(knowiiApiClient.communities, 'storage').mockResolvedValue({ ok: true, message: '', data: storageOf() });
     const { unmount } = renderPage({ canViewStorage: true });
-    expect(await screen.findByRole('region', { name: 'Storage' })).toHaveTextContent('3.0 GB of 10 GB used');
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Storage' })).toHaveTextContent('3.0 GB of 10 GB used'));
     unmount();
     read.mockClear();
 
