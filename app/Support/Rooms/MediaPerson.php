@@ -27,8 +27,9 @@ final readonly class MediaPerson
      * @param  list<MediaTrack>  $tracks
      * @param  bool  $isHidden  A participant that the people do not see, for example a recorder. It is no person of the room
      * @param  list<KnowiiMediaSource>  $sources  What the person may send now
+     * @param  string  $place  The name of the place that they came in with (MediaPlace). "": it had none
      */
-    public function __construct(public string $identity, public string $session, public CarbonImmutable $joinedAt, public array $tracks, public bool $isHidden = false, public array $sources = []) {}
+    public function __construct(public string $identity, public string $session, public CarbonImmutable $joinedAt, public array $tracks, public bool $isHidden = false, public array $sources = [], public string $place = '') {}
 
     /**
      * The accounts of the people who count: never a hidden participant

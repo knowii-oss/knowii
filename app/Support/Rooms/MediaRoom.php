@@ -15,7 +15,10 @@ final readonly class MediaRoom
      */
     public const int NAME_MAX_LENGTH = 256;
 
-    public function __construct(public string $name, public CarbonImmutable $madeAt) {}
+    /**
+     * @param  string  $mark  What everybody in the room reads about it (MediaServer::markRoom)
+     */
+    public function __construct(public string $name, public CarbonImmutable $madeAt, public string $mark = '') {}
 
     /**
      * The media server would make a room without a name: both implementations of the contract refuse it here
