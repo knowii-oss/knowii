@@ -1,0 +1,19 @@
+meta {
+  name: Search - Comments
+  type: http
+  seq: 333
+}
+
+get {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/search/comments?query=weekly%20review
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Searches the comments on posts, lessons, pages, events and resources (#123), with the same question, limits and refusals as Search - Posts. Only the comments that you can open now: the comments of a lesson with a graded quiz come after your first attempt. slug, title and title_parts are null; item is what the comment is about (type post, lesson, page, event or resource, cuid, slug, title, is_deleted). A token needs the four abilities posts:read, pages:read, events:read and resources:read.
+}
