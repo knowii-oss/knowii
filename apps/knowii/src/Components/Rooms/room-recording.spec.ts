@@ -196,6 +196,19 @@ describe('"Stop recording me" (#1939)', () => {
     expect(session.getState().notice).toBe(ROOM_WORDS.notRecordedAnyMore);
   });
 
+  it('takes no yes before the no is confirmed', async () => {
+    const go = holdsAnswers();
+    session.recording.no();
+    await settle();
+    session.recording.yes();
+    await settle();
+    expect(recording()).toMatchObject({ step: 'no', isHeld: true });
+    go();
+    await settle();
+    expect(api.answers.map(({ recorded }) => recorded)).toEqual([false]);
+    expect(recording()).toMatchObject({ said: false, isHeld: false });
+  });
+
   it('holds what the person turns on meanwhile, also another device', async () => {
     const go = holdsAnswers();
     session.recording.no();
@@ -332,14 +345,21 @@ describe('a shared screen (#1939)', () => {
     await goIn(true, []);
     await isRecorded();
     let wasCovered: boolean | null = null;
+    const times: number[] = [];
+    session.recording.subscribe(() => recording().isCovered && times.push(Date.now()));
     const { connection } = api;
     const send = connection.send;
     vi.spyOn(connection, 'send').mockImplementation((source, track) => {
-      wasCovered ??= source === 'screen' && track !== null ? recording().isCovered : null;
+      if (source === 'screen' && track !== null && wasCovered === null) {
+        wasCovered = recording().isCovered;
+        times.push(Date.now());
+      }
       return send(source, track);
     });
     await shares();
     expect(wasCovered).toBe(true);
+    // The page was drawn without them, twice
+    expect((times[1] ?? 0) - (times[0] ?? 0)).toBeGreaterThan(16);
     expect(api.answers.at(-1)).toMatchObject({
       recorded: true,
       screen: { recording: 'r1', track: connection.trackId('screen'), sound: null },
