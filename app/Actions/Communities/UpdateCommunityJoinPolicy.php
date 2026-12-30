@@ -20,8 +20,8 @@ class UpdateCommunityJoinPolicy implements UpdatesCommunityJoinPolicy
 {
     /**
      * Change who can join a shared community (PATCH): by invitation (the default) or open (#1486, ADR 0044). The owner
-     * and the admins, like the rights of the moderators. Never for a personal community: nobody joins it. "By invitation" needs a plan
-     * that has it (#1910), and a community that is by invitation stays it.
+     * and the admins, like the rights of the moderators. Never for a personal community: nobody joins it. On an instance with plans,
+     * "by invitation" needs a plan that has it (#1910), and a community that is by invitation stays so on every plan.
      *
      * @throws AuthorizationException
      * @throws ValidationException
@@ -44,6 +44,8 @@ class UpdateCommunityJoinPolicy implements UpdatesCommunityJoinPolicy
         // The community of now: another person can have changed it since this request read it
         $community = DB::transaction(static function () use ($user, $community, $policy): Community {
             $gate = PlanGate::lockForPlan($community);
+            // Its owner and its admins of now too
+            Gate::forUser($user)->authorize('manageJoinPolicy', $gate->community);
             if ($policy === KnowiiCommunityJoinPolicy::Invitation) {
                 $gate->byInvitation($user);
             }

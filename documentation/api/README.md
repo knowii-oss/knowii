@@ -294,7 +294,7 @@ A link that does not work (an unknown token, a link that is off, ended, full or 
 
 ## Who can join
 
-A shared community is by invitation (`join_policy` `invitation`, the default) or open (`open`) ([ADR 0044](../adr/0044-public-spaces-for-visitors.md), #1486). Read `join_policy` on `GET /v1/communities/{community}`, for a member and for someone who is not one. `POST /v1/communities` can send it too, for a new shared community.
+A shared community is by invitation (`join_policy` `invitation`, the default) or open (`open`) ([ADR 0044](../adr/0044-public-spaces-for-visitors.md), #1486). Read `join_policy` on `GET /v1/communities/{community}`, for a member, and for someone who is not one when the community has a public page. `POST /v1/communities` can send it too, for a new shared community.
 
 | Route | What it does |
 | ----- | ------------ |
@@ -361,7 +361,7 @@ The first three also have the words in `errors.has_room`. An event that has a li
 
 The route that asks the plan for the number of `spaces`: `POST /v1/communities/{community}/spaces`. A community can have more spaces than its plan gives, from before: all of them stay, with everything in them. To change, move, order or delete a space never asks, and neither does a space group. At 200 spaces, the answer is the 422 of every community, whatever its plan is.
 
-The routes that ask the plan for `private`: `PATCH /v1/communities/{community}`, when a public community becomes private (the words are also in `errors.visibility`), and `PATCH /v1/communities/{community}/join-policy`, when an open community changes to `invitation` (`errors.join_policy`). A community that is private, or by invitation, stays it on every plan, and to open it never asks.
+The routes that ask the plan for `private`: `PATCH /v1/communities/{community}`, when a public community becomes private (the words are also in `errors.visibility`), and `PATCH /v1/communities/{community}/join-policy`, when an open community changes to `invitation` (`errors.join_policy`). A community that is private, or by invitation, stays so on every plan, and to open it never asks.
 
 `POST /v1/communities` asks the first plan of the instance, because a new community has no other one. Where this plan has no private community, everybody with an account can join a new shared one, and the request says so itself: `visibility: public` and `join_policy: open`. Any other value, and a request without `join_policy`, is a 403 with `not_available`, for every account, and nothing is created. A personal community is created as everywhere.
 

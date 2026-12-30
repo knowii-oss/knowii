@@ -21,9 +21,9 @@ use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
  * sends only the public shape of the community, as the public page does. Else the props hold nothing of the community.
  * Never the name of the space, the post, the page, the resource or a member.
  *
- * A community that is public and open has a door at each of its addresses (#1910, ADR 0044, "Who can join", point 7), also without a
- * public page: the page then gets the four fields that "Join" needs, and nothing else. It is the same page for every address, so it
- * does not say whether there is something at this one.
+ * A community that is public and open offers "Join" at each page that its members read (#1910, ADR 0044, "Who can join", point 7), also
+ * without a public page: the page then gets the four fields that "Join" needs, and nothing else. It is the same page for each of these
+ * addresses, so it does not say whether there is something at this one. The pages of the managers and the direct messages never come here.
  *
  * The address of a program (`programs.show`, #1883) is a way in to every open community, also to a private one, with the same four
  * fields and its own words. The caller reads no program before: a published program, a draft and an unknown one give the same page.
@@ -53,7 +53,7 @@ final class NoAccessException extends AccessDeniedHttpException
 
     /**
      * The way in that the page offers, or null. The form of the address decides, and never what is there: a link to a program of an open
-     * community, or any address of a community that is public too. A private community without a public page stays without a name
+     * community, or any page for the members of a community that is public too. A private community without a public page stays without a name
      */
     private function door(): ?KnowiiNoAccessKind
     {

@@ -62,7 +62,7 @@ const GATE_OF_THE_PLAN = '/^select \* from "communities" where .* for (update|no
 const GATED_ACTS = [
     'a new program', 'a new program with a path', 'a program from a course', 'a publication', 'a publication of a program that was a draft again', 'a publication of an archived program', 'one more step', 'one more step, with the words',
     'a program goes back to draft', 'a program goes to the archive', 'a transfer', 'a copy of an event',
-    'a space', 'a private community', 'a new community by invitation', 'a new community that is open', 'a personal community', 'a community that becomes private', 'a community that becomes by invitation', 'a private community that stays private', 'a community by invitation that stays it', 'a private community that becomes public', 'a community that opens', 'a person who joins', 'a person who accepts an invitation', 'a person who joins through a link',
+    'a space', 'a private community', 'a new community by invitation', 'a new community that is open', 'a personal community', 'a community that becomes private', 'a community that becomes by invitation', 'a private community that stays private', 'a community that stays by invitation', 'a private community that becomes public', 'a community that opens', 'a person who joins', 'a person who accepts an invitation', 'a person who joins through a link',
     'a member who becomes a moderator', 'an invitation with a role', 'a file of invitations that is sent', 'an event in a live room', 'an event that gets a room', 'a draft event that is published', 'an event that is over and gets a new day', 'an event that gets a new time', 'a cancelled event that comes back', 'a live room that opens',
 ];
 
@@ -141,7 +141,7 @@ function gatedActs(): array
         'a community that becomes private' => ['asks', fn () => app(UpdatesCommunities::class)->update($owner(), $community(), ['visibility' => 'private'])],
         'a community that becomes by invitation' => ['asks', fn () => app(UpdatesCommunityJoinPolicy::class)->update($owner(), $community(), ['join_policy' => 'invitation'])],
         'a private community that stays private' => ['never: it keeps what it has', fn () => app(UpdatesCommunities::class)->update($owner(), $with(['visibility' => 'private']), ['name' => 'Quiet Readers', 'visibility' => 'private'])],
-        'a community by invitation that stays it' => ['never: it keeps what it has', fn () => app(UpdatesCommunityJoinPolicy::class)->update($owner(), $with(['join_policy' => 'invitation']), ['join_policy' => 'invitation'])],
+        'a community that stays by invitation' => ['never: it keeps what it has', fn () => app(UpdatesCommunityJoinPolicy::class)->update($owner(), $with(['join_policy' => 'invitation']), ['join_policy' => 'invitation'])],
         'a private community that becomes public' => ['never: the way out', fn () => app(UpdatesCommunities::class)->update($owner(), $with(['visibility' => 'private']), ['visibility' => 'public'])],
         'a community that opens' => ['never: the way out', fn () => app(UpdatesCommunityJoinPolicy::class)->update($owner(), $with(['join_policy' => 'invitation']), ['join_policy' => 'open'])],
         'a person who joins' => ['later', fn () => app(JoinsCommunities::class)->join($c['outsider']->fresh(), $community())],

@@ -10,6 +10,8 @@ use App\Exceptions\PlanRefusalException;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\Community;
 use App\Models\User;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Exceptions;
@@ -19,7 +21,7 @@ use Laravel\Sanctum\Sanctum;
 /*
  * A private community, and one by invitation only (#1910, ADR 0090): the rule `private` of a plan. The plans are the ones of
  * plansConfigured(): Acorn is the first one and has nothing, Birch has programs, and Oak is the smallest one with the rule. A community
- * that is private, or by invitation, stays it on every plan.
+ * that is private, or by invitation, stays so on every plan.
  */
 
 const PRIVATE_OAK = "\u{2068}Oak\u{2069}";
@@ -109,13 +111,47 @@ test('without a plan that has it, the words say who can help, and no page can', 
 test('the right of the person comes first: who may not do it gets the answer of today', function () {
     $answers = fn (): array => array_map(static fn (string $role): array => array_map(static fn (array $change): array => [($answer = privateCall($role, ...$change))->status(), $answer->getContent()], [TO_PRIVATE, TO_INVITATION]), ['moderator', 'member', 'outsider']);
 
+    // The log says nothing of a change that this person may not do
+    $logged = [];
+    Event::listen(MessageLogged::class, static function (MessageLogged $entry) use (&$logged): void {
+        $logged[] = $entry->message;
+    });
     $refused = $answers();
+    expect(array_filter($logged, static fn (string $message): bool => str_starts_with($message, 'Community ')))->toBe([]);
     expect(privateCall('admin', ...TO_PRIVATE)->assertForbidden()->json('category'))->not->toBe('business');
     config()->set('plans', null);
     expect($refused)->toBe($answers())->and(array_unique(array_merge(...array_map(static fn (array $of): array => array_column($of, 0), $refused))))->toBe([403]);
 });
 
-test('a community that is private, or by invitation, stays it, and everything else can change', function () {
+test('a public and open community saves its settings on a plan that does not have it', function () {
+    // The form of the settings sends every field at once, also the values that stay
+    privateCall('owner', 'visibility', ['name' => 'Loud Readers', 'description' => 'We read', 'visibility' => 'public'])->assertOk()->assertJsonPath('data.name', 'Loud Readers');
+    privateCall('owner', 'visibility', ['name' => 'Louder Readers'])->assertOk();
+    privateCall('admin', 'join_policy', ['join_policy' => 'open'])->assertOk();
+    expect(privateValues())->toBe(['public', 'open']);
+});
+
+test('a public community that is by invitation asks before it becomes private, and a private one that is open before it is by invitation', function (array $values, array $change) {
+    $this->community->update($values);
+
+    privateCall('owner', ...$change)->assertForbidden()->assertJsonPath('metadata.reason', 'plan_required');
+    expect(privateValues())->toBe([$values['visibility']->value, $values['join_policy']->value]);
+})->with([
+    'public and by invitation' => [['visibility' => KnowiiCommunityVisibility::Public, 'join_policy' => KnowiiCommunityJoinPolicy::Invitation], TO_PRIVATE],
+    'private and open' => [['visibility' => KnowiiCommunityVisibility::Private, 'join_policy' => KnowiiCommunityJoinPolicy::Open], TO_INVITATION],
+]);
+
+test('a personal community reads its own rule, and never a word about a plan', function () {
+    $personal = User::factory()->withUserProfile()->withPersonalCommunity()->create();
+    $community = $personal->ownedCommunities()->sole();
+    DB::table('communities')->where('id', $community->id)->update(['plan_key' => 'birch']);
+
+    $this->actingAs($personal, 'web')->patchJson('/'.ApiRoutes::path(ApiRoutes::COMMUNITY, [ApiRoutes::PARAM_COMMUNITY => $community->cuid]), ['visibility' => 'private'])
+        ->assertBadRequest()->assertJsonPath('errors.visibility', ['A personal community stays personal, and a shared community cannot become personal']);
+    expect(privateValues($community))->toBe(['personal', 'invitation']);
+});
+
+test('a community that is private, or by invitation, stays so, and everything else can change', function () {
     $this->community->update(['visibility' => KnowiiCommunityVisibility::Private, 'join_policy' => KnowiiCommunityJoinPolicy::Invitation]);
 
     // The form of the settings sends every field at once
@@ -167,6 +203,20 @@ test('the community of now counts, and not the one that the request read before'
     expect($private($stale(['visibility' => 'public']))->visibility)->toBe(KnowiiCommunityVisibility::Private)
         ->and($invitation($stale(['join_policy' => 'open']))->join_policy)->toBe(KnowiiCommunityJoinPolicy::Invitation);
 });
+
+test('the right is the one of now, and not the one of the community that the request read before', function (Closure $change) {
+    $before = $this->community->fresh();
+    DB::table('communities')->where('id', $this->community->id)->update(['owner_id' => $this->c['outsider']->id]);
+
+    expect(fn () => $change($this->c['owner'], $before))->toThrow(AuthorizationException::class)
+        ->and($this->community->fresh()->name)->toBe($before->name)->and(privateValues())->toBe(['public', 'open']);
+})->with([
+    'the details' => [static fn (User $person, Community $community): Community => app(UpdatesCommunities::class)->update($person, $community, ['name' => 'Taken Over', 'visibility' => 'public'])],
+    // Before the plan answers
+    'private' => [static fn (User $person, Community $community): Community => app(UpdatesCommunities::class)->update($person, $community, ['visibility' => 'private'])],
+    'who can join' => [static fn (User $person, Community $community): Community => app(UpdatesCommunityJoinPolicy::class)->update($person, $community, ['join_policy' => 'open'])],
+    'by invitation' => [static fn (User $person, Community $community): Community => app(UpdatesCommunityJoinPolicy::class)->update($person, $community, ['join_policy' => 'invitation'])],
+]);
 
 test('a refusal leaves nothing behind, and the log has no error for it', function () {
     Event::fake([CommunityUpdated::class]);

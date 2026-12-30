@@ -1460,7 +1460,7 @@ function landingAssertOffersJoin(User $person, Community $community, string $url
     expect(landingIsMember($person, $community))->toBeFalse();
 }
 
-test('the pages that offer "Join" are a list of their own: signed-in pages of a community, each parameter a slug', function () {
+test('the pages that the link of an email keeps for a person outside are a list of their own: signed-in pages of a community, each parameter a slug', function () {
     expect(Landing::JOIN_ROUTES)->toBe(['programs.show'])
         ->and(array_intersect(Landing::JOIN_ROUTES, Landing::ROUTES))->toBe([]);
 

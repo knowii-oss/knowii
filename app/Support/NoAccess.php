@@ -45,7 +45,7 @@ final class NoAccess
 
     /**
      * `PublicCommunity::ensureExists()` for the community home: a signed-in person who is not a member of a community
-     * without a public page gets the page without access, which then names nothing of the community
+     * without a public page gets the page without access. It names nothing of the community, but a public and open one has "Join" (#1910)
      */
     public static function ensurePublicPage(Request $request, Community $community): void
     {

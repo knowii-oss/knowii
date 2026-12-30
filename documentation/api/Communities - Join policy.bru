@@ -22,5 +22,5 @@ body:json {
 }
 
 docs {
-  Changes who can join a shared community (#1486, ADR 0044): "invitation" (the default) or "open" (a signed-in person with a verified email address joins by themselves, as a member). Owner and admins only. A personal community answers 400. To change to "invitation" needs a plan that has it (#1910): else a 403 with `metadata.reason` `plan_required` and the words in `errors.join_policy`. A community that is by invitation stays it on every plan. Returns the community with its join_policy.
+  Changes who can join a shared community (#1486, ADR 0044): "invitation" (the default) or "open" (a signed-in person with a verified email address joins by themselves, as a member). Owner and admins only. A personal community answers 400. On an instance with plans, to change to "invitation" needs a plan that has it (#1910): else a 403 with `metadata.reason` `plan_required` and the words in `errors.join_policy`. A community that is by invitation stays so on every plan. Returns the community with its join_policy.
 }

@@ -38,11 +38,8 @@ class CreateCommunity implements CreatesCommunities
      */
     final public function create(User $user, array $input): Community
     {
-        Log::info('Processing request to create a new community');
-
-        Log::debug('Verifying authorizations');
         Gate::forUser($user)->authorize('create', new Community);
-        Log::debug('Authorizations verified');
+        Log::info('Processing request to create a new community');
 
         Log::debug('Validating the input');
 

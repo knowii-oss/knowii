@@ -112,7 +112,7 @@ final class PlanRefusals
 
     /**
      * A new shared community that is private, by invitation, or whose request does not say that everybody can join it. Every account can ask
-     * for one, so it names no plan. The form of the application asks for the right one, so these words are for a program
+     * for one, so it names no plan. The form of the application asks for the right one, so these words are for a client of the API
      *
      * @param  'visibility'|'join_policy'  $field
      */

@@ -111,7 +111,7 @@ final readonly class PlanGate
     }
 
     /**
-     * The community becomes private. One that is private stays it on every plan, so it asks nothing
+     * The community becomes private. One that is private stays private on every plan, so it asks nothing
      *
      * @throws PlanRefusalException
      */
@@ -257,7 +257,7 @@ final readonly class PlanGate
         if ($gate === KnowiiPlanGate::Rooms) {
             return self::isOnlyInALargerPlan($community, KnowiiFeature::Rooms) ? PlanRefusals::noticeOf(PlanRefusals::room($community, $reader)) : null;
         }
-        // Also for a community that is private, or by invitation, and stays it: the question before it opens says that there is no way back
+        // Also for a community that is private, or by invitation, already: the question before it opens says that there is no way back
         if ($gate === KnowiiPlanGate::Private || $gate === KnowiiPlanGate::Invitation) {
             return Features::canBePrivate($community) ? null
                 : PlanRefusals::noticeOf($gate === KnowiiPlanGate::Private ? PlanRefusals::private($community, $reader) : PlanRefusals::byInvitation($community, $reader));
