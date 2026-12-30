@@ -30,6 +30,11 @@ enum KnowiiPlanGate: string
     case Members = 'members';
 
     /**
+     * One more admin or moderator, when the number of the plan is reached
+     */
+    case Team = 'team';
+
+    /**
      * An event in a live room, in the form of an event
      */
     case Rooms = 'rooms';

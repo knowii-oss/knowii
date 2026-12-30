@@ -39,7 +39,8 @@ class InvitationImportApiController extends Controller
      * by `|`), at most 1000 rows and 1 MB. The server reads the file one time and does not keep it: the answer is the
      * import in `preview`, with one row per data row and its result. A new upload deletes the older preview of the caller
      * in the community. The defaults apply to every row: a row adds its own groups and tags, and its role replaces the
-     * default role.
+     * default role. On an instance with plans, the first rows with a role take the free places in the team, and the others are refused with
+     * `team_full` (#1910).
      *
      * @requestMediaType multipart/form-data
      *
@@ -119,7 +120,7 @@ class InvitationImportApiController extends Controller
 
     /**
      * Send a preview: only the person who uploaded it. Every valid row is checked again; a row that changed since the
-     * preview is refused with its reason. The import is refused as a whole (422), with nothing changed, when the instance
+     * preview is refused with its reason, also a row with a role for which the team has no free place any more (`team_full`). The import is refused as a whole (422), with nothing changed, when the instance
      * holds its mail, cannot send so many mails this month, or when the rows pass a daily cap of the invitation mails
      * (of the community, of the caller over all their communities, or of the instance). 202: the mails go out one by
      * one.

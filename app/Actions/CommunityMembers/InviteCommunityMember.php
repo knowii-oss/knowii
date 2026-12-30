@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Support\CommunityRoles;
 use App\Support\InvitationGrants;
 use App\Support\InvitationMailCaps;
+use App\Support\PlanGate;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -40,12 +41,15 @@ class InviteCommunityMember implements InvitesCommunityMembers
      *
      * The order of the refusals: the email and the role (400), the role hierarchy (403), a personal community (422), a
      * member (400), the groups and the tags (InvitationGrants: 400 or 403), the role of the invitation that the new one
-     * replaces (403), a hold of the mail budget (422, with its end), then the daily caps of the invitation mails of the
+     * replaces (403), the places in the team of the plan (403, only for an invitation with a role, #1910), a hold of the mail budget (422, with its end), then the daily caps of the invitation mails of the
      * community, of the account and of the instance (422, with the time from when it works again: InvitationMailCaps).
      * The mail goes out at once, never held (ADR 0054 point 1): a single invitation waits for the end of a hold of the
      * mail budget.
      *
-     * The transaction takes the locks of the daily caps of the community and of the account first (the community, then
+     * An invitation that waits takes no place in the team, and none is kept for it: the acceptance asks again.
+     *
+     * The transaction takes the community first, as every action that locks groups (with plans, the lock of the gate), and has 3 attempts:
+     * a deletion of an account takes some rows in another order. Then it takes the locks of the daily caps of the community and of the account first (the community, then
      * the account, as the confirm of an import), then reads and locks the invitations of the address: an import of the
      * same address that confirms now ends before that read. The lock of the instance comes last, after the hold, just
      * before the counts (InvitationMailCaps::assertRoom()).
@@ -83,14 +87,16 @@ class InviteCommunityMember implements InvitesCommunityMembers
 
         /** @var CommunityInvitation $invitation */
         [$invitation, $groups, $tags] = DB::transaction(static function () use ($user, $community, $email, $role, $groups, $tags, $days): array {
-            // The community before the groups, as every action that locks groups: the insert of the invitation takes it anyway
-            Community::query()->whereKey($community->id)->lock('for key share')->first(['id']);
+            $gate = PlanGate::lockForPlan($community);
             InvitationMailCaps::lock($user, $community);
             $previous = $community->communityInvitations()->whereRaw('lower(email) = ?', [$email])->lockForUpdate()->get();
             foreach ($previous as $old) {
                 if (! $old->isExpired() && ! CommunityRoles::canGrant($user, $community, $old->role)) {
                     throw new AuthorizationException(self::CANNOT_REPLACE);
                 }
+            }
+            if ($role !== KnowiiCommunityMemberRole::Member) {
+                $gate->team($user);
             }
             // A single invitation is never held: while the budget holds mail, and past a daily cap, it is refused
             $heldUntil = app(ChecksMailBudgets::class)->heldUntil();
@@ -116,7 +122,7 @@ class InviteCommunityMember implements InvitesCommunityMembers
             InvitationMailCaps::record($user, $community, 1);
 
             return [$invitation, $groups, $tags];
-        });
+        }, 3);
 
         Mail::to($email)->queue((new CommunityInvitationMail($invitation, $user))->recordDelivery(invitation: $invitation));
 

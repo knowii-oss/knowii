@@ -3,6 +3,7 @@
 namespace App\Actions\CommunityMembers;
 
 use App\Contracts\CommunityMembers\AcceptsCommunityInvitations;
+use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiGettingStartedState;
 use App\Events\CommunityMembers\CommunityMembersChanged;
@@ -47,7 +48,8 @@ class AcceptCommunityInvitation implements AcceptsCommunityInvitations
      * of an invitation that is gone (404); one that expired meanwhile gives the answer of an expired invitation.
      *
      * A person who becomes a member needs a free place in the plan of the community (#1910, ADR 0090). Without one, nothing changes and the
-     * invitation still works until its end. Nobody keeps a place for it: the first person who comes gets the next one.
+     * invitation still works until its end. Nobody keeps a place for it: the first person who comes gets the next one. An invitation with a
+     * role also needs a free place in the team. Without one, the person joins as a member, and the managers can give the role later.
      *
      * @throws BusinessException
      * @throws ModelNotFoundException<CommunityInvitation>
@@ -69,8 +71,8 @@ class AcceptCommunityInvitation implements AcceptsCommunityInvitations
         }
 
         // 3 attempts: a deadlock or a serialization failure runs the join again. The closure writes only rows; the
-        // events of the join wait for the commit. The closure answers whether the person became a member now, and the groups that
-        // gave nothing because the person had them for a time before
+        // events of the join wait for the commit. The closure answers whether the person became a member now, the groups that
+        // gave nothing because the person had them for a time before, and whether the person got no role
         $accept = static function () use ($user, $community, $invitation): array {
             // The community first, `for key share` as the insert of the membership takes it anyway (with plans, the lock of the
             // gate, so that two joins count one after the other), then the invitation.
@@ -94,8 +96,9 @@ class AcceptCommunityInvitation implements AcceptsCommunityInvitations
             // read stays until the commit
             if ($joins) {
                 $gate->invited($user, $locked->expiresAt());
+                $role = $locked->role !== KnowiiCommunityMemberRole::Member && $gate->freeTeam() === 0 ? KnowiiCommunityMemberRole::Member : $locked->role;
                 // The "Getting started" card of the new member is open (#1398, ADR 0083); a member already keeps their state
-                $community->users()->attach($user, ['role' => $locked->role, 'getting_started' => KnowiiGettingStartedState::Open]);
+                $community->users()->attach($user, ['role' => $role, 'getting_started' => KnowiiGettingStartedState::Open]);
                 // A person who becomes a member now also gets the access groups of every new member (#1398, ADR 0083),
                 // whatever the role; a group that the invitation gives too has both reasons (#1452)
                 $groups = NewMemberGrants::lockDefaults($community, $givenIds, givenByRuleToo: true);
@@ -114,10 +117,10 @@ class AcceptCommunityInvitation implements AcceptsCommunityInvitations
             CommunityJoinBlock::query()->where('community_id', $community->id)->where('user_id', $user->id)->delete();
             $locked->delete();
 
-            return [$joins, $hadBefore];
+            return [$joins, $hadBefore, $joins && $role !== $locked->role];
         };
         try {
-            [$joined, $hadBefore] = DB::transaction($accept, 3);
+            [$joined, $hadBefore, $withoutRole] = DB::transaction($accept, 3);
         } catch (UniqueConstraintViolationException) {
             // The same person joined at the same moment by another way in: a member now, who still has the invitation
             throw new BusinessException(InviteLinkTexts::ALREADY_MEMBER);
@@ -132,7 +135,7 @@ class AcceptCommunityInvitation implements AcceptsCommunityInvitations
         // A community with entitlement rules gives the person their groups at once (#1386, ADR 0047)
         EntitlementReads::afterJoin($user, $community);
 
-        return new AcceptedInvitation($community, $joined, AccessReasonFor::earlier($user, $community, $hadBefore));
+        return new AcceptedInvitation($community, $joined, AccessReasonFor::earlier($user, $community, $hadBefore), $withoutRole);
     }
 
     /**

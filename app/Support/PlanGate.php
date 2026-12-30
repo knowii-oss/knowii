@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Constants;
 use App\Enums\KnowiiCommunityJoinPolicy;
+use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiFeature;
 use App\Enums\KnowiiLimit;
@@ -161,6 +162,39 @@ final readonly class PlanGate
     }
 
     /**
+     * One more admin or moderator: a member who gets the role, or an invitation with it. Take the gate with lockToCount() to give the role:
+     * two of them come one after the other then. A person who has a role of the team never asks
+     *
+     * @throws PlanRefusalException
+     */
+    public function team(User $person): void
+    {
+        $full = self::fullTeam($this->community);
+        if ($full !== null) {
+            throw PlanRefusals::team($this->community, $person, $full['used'], $full['most']);
+        }
+    }
+
+    /**
+     * How many more admins and moderators the plan has a place for, or null: no limit. For an act that goes on without one: an invitation
+     * makes a member then, and a file refuses its other rows
+     */
+    public function freeTeam(): ?int
+    {
+        return self::freeTeamNow($this->community);
+    }
+
+    /**
+     * The same without a lock, for the preview of a file: "Send" asks again
+     */
+    public static function freeTeamNow(Community $community): ?int
+    {
+        $most = Features::limit($community, KnowiiLimit::Team);
+
+        return $most === null ? null : max(0, $most - CommunityUse::team($community));
+    }
+
+    /**
      * The community becomes private. One that is private stays private on every plan, so it asks nothing
      *
      * @throws PlanRefusalException
@@ -310,6 +344,11 @@ final readonly class PlanGate
 
             return $most === null || $used < $most ? null : PlanRefusals::noticeOf(PlanRefusals::members($community, $reader, $used, $most));
         }
+        if ($gate === KnowiiPlanGate::Team) {
+            $full = self::fullTeam($community);
+
+            return $full === null ? null : PlanRefusals::noticeOf(PlanRefusals::team($community, $reader, $full['used'], $full['most']));
+        }
         if ($gate === KnowiiPlanGate::Rooms) {
             return self::isOnlyInALargerPlan($community, KnowiiFeature::Rooms) ? PlanRefusals::noticeOf(PlanRefusals::room($community, $reader)) : null;
         }
@@ -340,6 +379,22 @@ final readonly class PlanGate
     }
 
     /**
+     * The numbers when the plan gives no more admins and moderators, or null
+     *
+     * @return array{used: int, most: int}|null
+     */
+    private static function fullTeam(Community $community): ?array
+    {
+        $most = Features::limit($community, KnowiiLimit::Team);
+        if ($most === null) {
+            return null;
+        }
+        $used = CommunityUse::team($community);
+
+        return $used >= $most ? ['used' => $used, 'most' => $most] : null;
+    }
+
+    /**
      * A feature that the instance does not have is no question of a plan: its routes do not exist (#1908)
      */
     private static function isOnlyInALargerPlan(Community $community, KnowiiFeature $feature): bool
@@ -358,6 +413,8 @@ final readonly class PlanGate
             KnowiiPlanGate::Spaces => $community->visibility !== KnowiiCommunityVisibility::Personal && Gate::forUser($reader)->allows('manageSpaces', $community),
             // The people who can invite somebody
             KnowiiPlanGate::Members => $community->visibility !== KnowiiCommunityVisibility::Personal && Gate::forUser($reader)->allows('addCommunityMember', $community),
+            // The people who can give a role of the team. A moderator can give none
+            KnowiiPlanGate::Team => $community->visibility !== KnowiiCommunityVisibility::Personal && CommunityRoles::canGrant($reader, $community, KnowiiCommunityMemberRole::Moderator),
             // A personal community stays personal, and nobody joins it
             KnowiiPlanGate::Private => $community->visibility !== KnowiiCommunityVisibility::Personal && Gate::forUser($reader)->allows('update', $community),
             KnowiiPlanGate::Invitation => $community->visibility !== KnowiiCommunityVisibility::Personal && Gate::forUser($reader)->allows('manageJoinPolicy', $community),

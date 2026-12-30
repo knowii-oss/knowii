@@ -88,8 +88,8 @@ class InvitationImportController extends Controller
                 : [],
             'memberTags' => $canGiveTags ? MemberTagsOfMembers::ofCommunity($community, $user)->toResourceCollection() : [],
             'userCuid' => $user->cuid,
-            // Nobody new can join (#1910): the person reads it before they send
-            ...PlanGate::closed($community, $user, KnowiiPlanGate::Members),
+            // Nobody new can join, or get a role (#1910): the person reads it before they send
+            ...PlanGate::closed($community, $user, KnowiiPlanGate::Members, KnowiiPlanGate::Team),
         ];
     }
 }
