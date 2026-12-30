@@ -36,7 +36,7 @@ export const communityVisibilityOptions: Array<{ name: string; visibility: Commu
 /**
  * What each visibility means, for the details page and the settings of a community (#1135, #1500). The visibility of a
  * space decides who reads it (ADR 0044) and the join policy decides who joins (#1486): the visibility of a shared community
- * only marks it for a list of public communities.
+ * marks it for a list of public communities, and a public and open one shows its name and "Join" at each of its addresses (#1910).
  */
 export const COMMUNITY_VISIBILITY_DESCRIPTIONS: Record<CommunityVisibility, string> = {
   personal: 'Only you. A place for your own notes and resources.',
