@@ -76,8 +76,8 @@ final class StoredFiles
     public static function onThisServer(array $place): ?string
     {
         ['disk' => $disk, 'path' => $path] = $place;
-        $file = FilePlaces::find($disk, $path) === null ? null : FilePlaces::pathOnThisServer($disk, $path);
-        if ($file !== null && is_file($file) && is_readable($file)) {
+        $file = FilePlaces::readablePath($disk, $path);
+        if ($file !== null) {
             return $file;
         }
         if (self::isExpected($path) && Cache::add('missing-file:'.hash('sha256', $disk.':'.$path), true, 3600)) {

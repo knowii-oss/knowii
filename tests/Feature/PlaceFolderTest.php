@@ -28,7 +28,10 @@ beforeEach(function () {
     file_put_contents($this->root.'/course-materials/c1/m1/a.pdf', 'of this place');
 });
 
-afterEach(fn () => OtherDisk::clean());
+afterEach(function () {
+    OtherDisk::clean();
+    File::deleteDirectory(storage_path('app/framework-test'));
+});
 
 test('a place is a disk of its own, and a folder on the disk of the server is not', function () {
     expect(PlaceFolder::of('disk2')->isADiskOfItsOwn())->toBeTrue();
@@ -118,7 +121,10 @@ test('a link in a place that leads out of it gives no file, takes none and loses
         // The folder of an item goes with the links that are in it, and never with what they lead to
         ->and(FilePlaces::deleteFolderOn('disk2', dirname($path)))->toBe(! is_link($this->root.'/course-materials/c2'))
         ->and(OtherDisk::everythingIn($this->outside))->toBe($before);
-    // The lists leave the link out, and they still give the rest
+    // No list of what is outside. The lists above it leave the link out, and they still give the rest
+    if (is_link($this->root.'/course-materials/c2')) {
+        expect(fn () => FilePlaces::folders('disk2', 'course-materials/c2'))->toThrow(StorageUnavailableException::class);
+    }
     $files = array_map(static fn ($file): string => $file->path(), iterator_to_array(FilePlaces::files('disk2', 'course-materials'), false));
     expect($files)->toBe(['course-materials/c1/m1/a.pdf']);
 })->with([
@@ -141,14 +147,29 @@ test('a folder that nobody can read, and a link to nothing, do not say that a fi
 
     symlink($this->outside.'/nothing', $this->root.'/course-materials/c1/m1/b.pdf');
     expect($folder->isWithout('course-materials/c1/m1/b.pdf'))->toBeFalse()
-        ->and(fn () => FilePlaces::find('disk2', 'course-materials/c1/m1/b.pdf'))->toThrow(StorageUnavailableException::class);
+        ->and(fn () => FilePlaces::find('disk2', 'course-materials/c1/m1/b.pdf'))->toThrow(StorageUnavailableException::class)
+        // A new file would go where the link leads
+        ->and(FilePlaces::whyNot('disk2', 'course-materials/c1/m1/b.pdf'))->toContain('leads out of the place');
 
     chmod($this->root.'/course-materials/c1', 0);
     expect($folder->isWithout('course-materials/c1/m1/a.pdf'))->toBeFalse()
         ->and(fn () => FilePlaces::find('disk2', 'course-materials/c1/m1/a.pdf'))->toThrow(StorageUnavailableException::class)
         ->and(FilePlaces::deleteFolderOn('disk2', 'course-materials/c1/m1'))->toBeFalse()
-        ->and(fn () => iterator_to_array(FilePlaces::files('disk2', 'course-materials')))->toThrow(StorageUnavailableException::class);
+        ->and(fn () => iterator_to_array(FilePlaces::files('disk2', 'course-materials')))->toThrow(StorageUnavailableException::class)
+        // The folder is there, or nobody knows it: no empty list
+        ->and(fn () => FilePlaces::folders('disk2', 'course-materials/c1'))->toThrow(StorageUnavailableException::class)
+        ->and(fn () => FilePlaces::folders('disk2', 'course-materials/c1/m1'))->toThrow(StorageUnavailableException::class)
+        ->and(FilePlaces::folders('disk2', 'films'))->toBe([]);
 })->skip(fn (): bool => posix_geteuid() === 0, 'The user root can read each folder');
+
+test('a file that another program deleted is missing at once', function () {
+    $file = $this->root.'/course-materials/c1/m1/a.pdf';
+    // PHP keeps its last answer about a file
+    expect(file_exists($file))->toBeTrue();
+    Process::run(['rm', $file])->throw();
+
+    expect(PlaceFolder::of('disk2')->isWithout('course-materials/c1/m1/a.pdf'))->toBeTrue();
+});
 
 test('opening a place makes no folder', function () {
     OtherDisk::goAway();
@@ -183,7 +204,11 @@ test('a container that sees another folder says it once an hour, and the health 
     foreach (range(1, 3) as $ignored) {
         FilePlaces::whyNot('disk2', 'films/c1/a.mp4');
     }
-    Log::shouldHaveReceived('error')->withArgs(static fn (string $message, array $context): bool => $message === 'A place of files is closed' && $context['from'] === gethostname())->once();
+    $line = static fn (string $message, array $context): bool => $message === 'A place of files is closed' && $context['from'] === gethostname();
+    Log::shouldHaveReceived('error')->withArgs($line)->once();
+    $this->travel(61)->minutes();
+    FilePlaces::whyNot('disk2', 'films/c1/a.mp4');
+    Log::shouldHaveReceived('error')->withArgs($line)->twice();
     $row = StoragePlace::query()->where('name', 'disk2')->sole();
     expect($row->problem)->toContain('its folder has no mark')->and($row->problem_from)->toBe(gethostname());
 

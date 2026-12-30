@@ -59,5 +59,5 @@ test('the health check names a place that left the settings while files are ther
     expect(StorageCheck::applies())->toBeFalse()->and(StorageCheck::problem())->toBeNull();
 
     DB::table('communities')->where('id', communityWithMembers()['community']->id)->update(['films_place' => 'disk2']);
-    expect(StorageCheck::applies())->toBeTrue()->and(StorageCheck::problem())->toBe('The place "disk2" is not in the settings, and 1 community names it. Write it in STORAGE_PLACES again.');
+    expect(StorageCheck::applies())->toBeTrue()->and(StorageCheck::problem())->toBe('The place "disk2" is not in the settings, and 1 community names it. Write it in STORAGE_PLACES again. Is it in .env already? With Docker, make the containers again (up -d --wait). Without Docker, run php artisan config:cache.');
 });

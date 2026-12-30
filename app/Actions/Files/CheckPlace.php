@@ -9,6 +9,7 @@ use App\Support\ByteSizes;
 use App\Support\Files\FilePlaces;
 use App\Support\Files\PlaceFolder;
 use App\Support\Files\PlaceMark;
+use App\Support\Files\PlaceSettings;
 use App\Support\Files\PlacesInUse;
 use App\Support\Files\PlaceState;
 use App\Support\Files\PlaceTrial;
@@ -92,7 +93,7 @@ final class CheckPlace implements ChecksPlaces
             // A typing mistake: no file is lost
             $names = array_keys(config()->array('filesystems.added_places', []));
 
-            return $refused("The place \"{$place}\" is not in the settings. ".($names === [] ? 'STORAGE_PLACES is empty.' : 'STORAGE_PLACES has: '.implode(', ', $names).'.').' After a change of .env, make the containers again, or run php artisan config:cache.');
+            return $refused("The place \"{$place}\" is not in the settings. ".($names === [] ? 'STORAGE_PLACES is empty.' : 'STORAGE_PLACES has: '.implode(', ', $names).'.').' '.PlaceSettings::READ_AGAIN);
         }
         $state = PlaceState::of($place);
         $folder = PlaceFolder::of($place);

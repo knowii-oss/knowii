@@ -24,11 +24,18 @@ class StorageCompareCommand extends Command
             ['Files without a row', $found['files_without_row']],
             ['Rows with another size', $found['other_sizes']],
         ]);
-        foreach ($found['at_added_places'] ?? [] as $place => $paths) {
-            $this->line("Files without a row at the place \"{$place}\":");
-            foreach ($paths as $path) {
-                $this->line("  {$path}");
+        foreach ($found['at_added_places'] ?? [] as $place => $lists) {
+            foreach (['missing_files' => 'Rows without a file', 'files_without_row' => 'Files without a row'] as $kind => $words) {
+                if (isset($lists[$kind])) {
+                    $this->line("{$words} at the place \"{$place}\":");
+                }
+                foreach ($lists[$kind] ?? [] as $path) {
+                    $this->line("  {$path}");
+                }
             }
+        }
+        foreach ($found['only_read'] ?? [] as $place => $problem) {
+            $this->warn("Files without a row at the place \"{$place}\" can be files of another instance, so they have no list. {$problem}");
         }
         foreach ($found['not_compared'] ?? [] as $place => $problem) {
             $this->error("Not compared: {$place}. {$problem}");

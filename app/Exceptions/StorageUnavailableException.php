@@ -2,14 +2,15 @@
 
 namespace App\Exceptions;
 
-use Illuminate\Contracts\Debug\ShouldntReport;
+use App\Support\Files\PlaceState;
+use Illuminate\Support\Facades\Log;
 
 /**
  * The place of a file does not answer, or it is not the right one (#1943, ADR 0100): nothing was stored, or nobody knows whether the file
  * is there. The answer is 503, and `metadata.reason` tells a program which one. The person reads the message, and the operator reads the
- * problem in the log and in `app:health` (PlaceState), so it is reported there and not here.
+ * problem in the log.
  */
-final class StorageUnavailableException extends BusinessException implements ShouldntReport
+final class StorageUnavailableException extends BusinessException
 {
     /**
      * WARNING: aligned with STORAGE_UNAVAILABLE_REASON (constants.ts)
@@ -36,6 +37,17 @@ final class StorageUnavailableException extends BusinessException implements Sho
     public static function toOpen(string $place, string $problem): self
     {
         return new self(self::CANNOT_OPEN, $place, $problem);
+    }
+
+    /**
+     * The line in the log, in place of the one with all its steps. A place that is closed said it already (PlaceState::tell), and one that
+     * is open says here what it did: its disk is full, or it dies
+     */
+    public function report(): void
+    {
+        if (PlaceState::isNew($this->place, $this->problem)) {
+            Log::error('A place did not take or give a file', ['place' => $this->place, 'problem' => $this->problem, 'from' => gethostname()]);
+        }
     }
 
     /**

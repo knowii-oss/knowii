@@ -86,7 +86,8 @@ final readonly class NewFile
      */
     private function takeBack(): void
     {
-        $isGone = rescue(fn (): bool => $this->disk->delete($this->path) && ! file_exists($this->disk->path($this->path)), false, false);
+        // The disk says "deleted" also when it gives no answer
+        $isGone = rescue(fn (): bool => $this->disk->delete($this->path), false, false) && PlaceFolder::of($this->place)?->isWithout($this->path) === true;
         for ($folder = dirname($this->path); $isGone && $folder !== '.' && @rmdir($this->disk->path($folder)); $folder = dirname($folder)) {
             // The next one above it
         }
