@@ -180,6 +180,26 @@ export default function SearchPage({ community, spaceGroups, search }: Props) {
     // Once, when the page opens: a page that comes from the history starts again
   }, []);
 
+  // "Show all" opens the results of one kind, and its link goes away: the focus goes to the line with the number, at the top of the new
+  // list. Not the focus of a person who went somewhere else meanwhile
+  const goesToNumber = useRef(false);
+  const showAllVisit = {
+    onStart: () => setIsFocused(true),
+    onSuccess: () => {
+      const active = document.activeElement;
+      goesToNumber.current = active === null || active === document.body || active.closest('[data-show-all]') !== null;
+      if (goesToNumber.current) {
+        focusAfterRender(() => statusRef.current);
+      }
+    },
+    onFinish: () => {
+      if (!goesToNumber.current) {
+        setIsFocused(false);
+      }
+      goesToNumber.current = false;
+    },
+  };
+
   // The number of the last search of the field: what an older one, or a "Load more" from before it, still answers does not count
   const lastSearch = useRef(0);
 
@@ -294,6 +314,8 @@ export default function SearchPage({ community, spaceGroups, search }: Props) {
   const all = results === null ? null : numberOfAll(results);
   const open = results === null || all === null ? null : kind === null ? all : results[kind];
   const isNone = open?.total === 0;
+  const found = (count: string) =>
+    kind === null ? SEARCH_WORDS.found(count, isolate(query)) : SEARCH_WORDS.foundOf(kind, count, isolate(query));
   const none = kind === null ? SEARCH_WORDS.none(isolate(query)) : SEARCH_WORDS.noneOf(kind, isolate(query));
 
   const listOf = (one: SearchKind, lists: SearchLists) => (
@@ -387,7 +409,7 @@ export default function SearchPage({ community, spaceGroups, search }: Props) {
             onBlur={() => setIsFocused(false)}
             className={open === null || isNone ? 'sr-only' : 'rounded text-sm wrap-anywhere text-muted'}
           >
-            {open !== null && (isNone ? none : SEARCH_WORDS.found(numberOf(open), isolate(query)))}
+            {open !== null && (isNone ? none : found(numberOf(open)))}
           </p>
           <p role="status" className="sr-only">
             {more?.of === address && more.loaded !== null && SEARCH_WORDS.loaded(more.loaded)}
@@ -435,6 +457,8 @@ export default function SearchPage({ community, spaceGroups, search }: Props) {
                       <Link
                         href={searchAddress(community.slug, { query, kind: one })}
                         preserveState={true}
+                        {...showAllVisit}
+                        data-show-all
                         className="touch-target w-fit rounded text-sm font-bold text-secondary-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-primary"
                       >
                         {SEARCH_WORDS.showAll(one, numberOf(results[one]))}

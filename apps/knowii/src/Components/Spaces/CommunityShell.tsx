@@ -203,7 +203,7 @@ export function CommunityShell({
       }
     },
     // A visitor opens no connection at all (#1387)
-    enabled: !!user,
+    enabled: isMember,
   });
   // The queue of the person changed in this community (#1394, design 8.3): the count of "Reports" loads again
   useSocket({
@@ -288,6 +288,7 @@ export function CommunityShell({
     currentUserCuid: user?.cuid ?? null,
   });
 
+  // The channel is for the members: the server refuses a person who only reads the public pages
   const channel = useMemo(() => ({ type: 'community' as const, communityCuid: community.cuid }), [community.cuid]);
   // The navigation changed, or the current space (renamed, moved, other visibility): load both again (#1180, #1128).
   // The steps of a program, and the numbers of its card, follow the spaces of their pages (#1862), and the lock page lists the
@@ -302,7 +303,7 @@ export function CommunityShell({
     channel,
     event: 'community.space_tree.changed',
     callback: reloadSpaceTree,
-    enabled: !!user,
+    enabled: isMember,
   });
 
   // The programs that the members see changed (#1862): the entry "Programs", the catalog and the page of a program follow
@@ -310,7 +311,7 @@ export function CommunityShell({
     channel,
     event: 'community.programs.changed',
     callback: () => reloadProps(['community', 'programs', 'program', 'canManage', 'closed_gates', 'rooms']),
-    enabled: !!user,
+    enabled: isMember,
   });
 
   // The access of the member may have changed while no event could come: the server ends the live connection of an
@@ -344,7 +345,7 @@ export function CommunityShell({
     channel,
     event: 'community.updated',
     callback: () => reloadProps(['community']),
-    enabled: !!user,
+    enabled: isMember,
   });
 
   const getSpaceHref = useCallback(

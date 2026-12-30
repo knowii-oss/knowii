@@ -32,8 +32,9 @@ const boxClasses: Record<EmptyStateSize, string> = {
 };
 
 const titleClasses: Record<EmptyStateSize, string> = {
-  box: 'text-lg font-bold text-primary',
-  inline: 'font-semibold text-primary',
+  // A title can hold what a person typed (the words of a search): a long word or an address breaks, and never widens the page
+  box: 'text-lg font-bold wrap-anywhere text-primary',
+  inline: 'font-semibold wrap-anywhere text-primary',
 };
 
 /**
@@ -49,7 +50,7 @@ export function EmptyState({ size = 'box', titleAs: Title = 'p', icon, title, de
         </div>
       )}
       <Title className={titleClasses[size]}>{title}</Title>
-      {description && <p className="max-w-prose text-sm text-muted">{description}</p>}
+      {description && <p className="max-w-prose text-sm wrap-anywhere text-muted">{description}</p>}
       {/* The action is 44 px high on a touch screen */}
       {action && <div className="mt-2 [&_:is(a,button)]:touch-target">{action}</div>}
     </div>

@@ -7,7 +7,7 @@ import userEvent from '@testing-library/user-event';
 import type { Community, NavigationSpaceGroup } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient, useSocket } from '@knowii/common';
 import { router } from '@inertiajs/react';
-import { emitChannelRefused, emitConnectionState, emitSocketEvent, fakeEcho, resetFakeEcho } from '@/test-utils/fake-echo';
+import { fakeJoin, emitChannelRefused, emitConnectionState, emitSocketEvent, fakeEcho, resetFakeEcho } from '@/test-utils/fake-echo';
 import { ContentMenu } from '@/Components/Content/ContentMenu';
 import { Toaster } from '@/Components/ui';
 import * as history from '@/history-moves';
@@ -242,7 +242,7 @@ describe('CommunityShell for a visitor (#1387)', () => {
         },
         join: (channel: string) => {
           channelOpened(channel);
-          return { here: () => undefined, joining: () => undefined, leaving: () => undefined };
+          return fakeJoin(channel);
         },
         leaveChannel: () => undefined,
         connector: fakeEcho.connector,
@@ -263,10 +263,21 @@ describe('CommunityShell for a visitor (#1387)', () => {
     expect(screen.queryByText('Messages')).toBeNull();
   });
 
-  it('opens its channels for a signed-in member', () => {
+  it('opens its channels for a signed-in member, and not the one of the community for a person outside', () => {
     signedIn.user = { cuid: 'u1', show_online_status: true };
-    renderShell();
+    const shellOf = (isMember: boolean) => (
+      <AppDataProvider>
+        <CommunityShell community={{ ...community, is_member: isMember }} spaceGroups={[]}>
+          <p>Content</p>
+        </CommunityShell>
+      </AppDataProvider>
+    );
+    const { rerender } = render(shellOf(false));
 
+    expect(channelOpened).not.toHaveBeenCalledWith('community.c1');
+
+    // The person joins
+    rerender(shellOf(true));
     expect(channelOpened).toHaveBeenCalledWith('community.c1');
     expect(channelOpened).toHaveBeenCalledWith('user.u1');
   });

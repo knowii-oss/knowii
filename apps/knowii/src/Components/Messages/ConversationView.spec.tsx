@@ -14,8 +14,10 @@ vi.mock('@inertiajs/react', () => ({
 
 // The chat room has its own tests: here only the header of the conversation counts
 vi.mock('@/Components/Chat/ChatRoom', () => ({
-  ChatRoom: ({ canWrite, readOnlyReason }: { canWrite: boolean; readOnlyReason: ReactNode }) => (
-    <div data-testid="chat-room">{!canWrite && <p>{readOnlyReason}</p>}</div>
+  ChatRoom: ({ canWrite, readOnlyReason, presence }: { canWrite: boolean; readOnlyReason: ReactNode; presence: { visible: boolean } }) => (
+    <div data-testid="chat-room" data-joins={presence.visible}>
+      {!canWrite && <p>{readOnlyReason}</p>}
+    </div>
   ),
 }));
 
@@ -72,6 +74,15 @@ it('hands the height of a small screen down to the chat (#1582)', () => {
 });
 
 // jsdom has no layout: the class is what a test can see
+it.each([
+  [true, true],
+  [false, false],
+])('shows who types only where the member can write: canSend %s', (canSend, joins) => {
+  renderView([me, ada], { canSend });
+
+  expect(screen.getByTestId('chat-room')).toHaveAttribute('data-joins', String(joins));
+});
+
 it('breaks a long name in the button "Block", which keeps its icon and the height of a touch target', () => {
   renderView([me, ada]);
 

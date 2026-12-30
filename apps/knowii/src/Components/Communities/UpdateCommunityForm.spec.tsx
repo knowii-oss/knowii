@@ -344,8 +344,9 @@ describe('UpdateCommunityForm', () => {
       expect(screen.queryByRole('alert')).toBeNull();
       await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-      expect(await screen.findByRole('alert')).toHaveTextContent(closed.message);
-      expect(screen.getAllByText(closed.message)).toHaveLength(1);
+      // The description is not saved either, and the refusal says it
+      expect(await screen.findByRole('alert')).toHaveTextContent(`Your changes are not saved. ${closed.message}`);
+      expect(screen.getAllByText(closed.message, { exact: false })).toHaveLength(1);
       expect(screen.getByLabelText('Description')).toHaveValue('Old description and more');
       expect(update).toHaveBeenCalledOnce();
 
@@ -353,7 +354,7 @@ describe('UpdateCommunityForm', () => {
       rerender(formOf({ ...closed }));
       expect(screen.getByRole('alert')).toBeInTheDocument();
       rerender(formOf());
-      expect(screen.queryByText(closed.message)).toBeNull();
+      expect(screen.queryByText(closed.message, { exact: false })).toBeNull();
       expect(choice(/Private/)).toBeChecked();
     });
 
@@ -417,12 +418,13 @@ describe('UpdateCommunityForm', () => {
       await userEvent.click(choice(/Private/));
       await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-      expect(await screen.findByRole('alert')).toHaveTextContent(closed.message);
-      expect(screen.getAllByText(closed.message)).toHaveLength(1);
+      // The description is not saved either, and the refusal says it
+      expect(await screen.findByRole('alert')).toHaveTextContent(`Your changes are not saved. ${closed.message}`);
+      expect(screen.getAllByText(closed.message, { exact: false })).toHaveLength(1);
       expect(screen.getByRole('link', { name: 'See the plans (in a new tab)' })).toHaveAttribute('href', '/tests/plan');
       expect(screen.getByLabelText('Description')).toHaveValue('Old description and more');
       expect(choice(/Private/)).toBeChecked();
-      expect(choice(/Private/)).toHaveAccessibleDescription(closed.message);
+      expect(choice(/Private/)).toHaveAccessibleDescription(`Your changes are not saved. ${closed.message}`);
       await waitFor(() => expect(choice(/Private/)).toHaveFocus());
       expect(readAgain).toHaveBeenCalledOnce();
       expect(await violations()).toEqual([]);

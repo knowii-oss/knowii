@@ -18,6 +18,10 @@ describe('conversationTitle (#1186)', () => {
     expect(conversationTitle(conversation(['Me']), 'me')).toBe('Only you');
   });
 
+  it('says that the other person of a one-to-one conversation deleted the account', () => {
+    expect(conversationTitle({ ...conversation(['Me']), is_direct: true }, 'me')).toBe('Deleted member');
+  });
+
   it('needs one to nine other members and a message', () => {
     expect(newConversationFormSchema.safeParse({ participant_cuids: [], body: 'Hi' }).success).toBe(false);
     expect(newConversationFormSchema.safeParse({ participant_cuids: ['a'], body: ' ' }).success).toBe(false);

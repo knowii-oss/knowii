@@ -25,7 +25,8 @@ export function ConversationList({ communitySlug, conversations, activeCuid, cur
         const active = conversation.cuid === activeCuid;
         const title = conversationTitle(conversation, currentUserCuid);
         const others = (conversation.participants ?? []).filter((participant) => participant.cuid !== currentUserCuid);
-        const first = others[0];
+        // A group that everybody else left has the disc of its last person ("Only you"), a deleted account has "?"
+        const first = others[0] ?? (conversation.is_direct ? undefined : conversation.participants?.[0]);
         // The open conversation is being read: no badge on it
         const unread = active ? 0 : (conversation.unread_count ?? 0);
         const last = conversation.last_message;
@@ -44,7 +45,7 @@ export function ConversationList({ communitySlug, conversations, activeCuid, cur
                 active && [currentItemClasses, 'before:inset-y-2'],
               )}
             >
-              <Avatar name={first?.name ?? title} imageUrl={first?.avatar_url ?? null} size="sm" />
+              <Avatar name={first?.name} imageUrl={first?.avatar_url ?? null} size="sm" />
               <span className="flex min-w-0 grow flex-col">
                 <span className="flex items-baseline gap-2">
                   <span dir="auto" className={cn('min-w-0 grow truncate text-sm', unread > 0 ? 'font-extrabold' : 'font-bold')}>

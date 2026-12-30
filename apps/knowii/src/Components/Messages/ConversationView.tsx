@@ -159,7 +159,8 @@ export function ConversationView(props: ConversationViewProps) {
         readOnlyReason={readOnlyReason}
         presence={{
           channel: conversationPresenceChannel(conversation.cuid),
-          visible: props.showsOnlineStatus,
+          // The channel is for the people who may write now: the server refuses the others
+          visible: props.showsOnlineStatus && props.canSend,
           fetchMembers: noMembers,
           showHereNow: false,
         }}
