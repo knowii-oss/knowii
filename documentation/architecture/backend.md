@@ -802,14 +802,18 @@ The calendar file and "Your events" (#1515, ADR 0053, "The calendar file and My 
 
 ### The search of the texts
 
-`GET /communities/{community}/search/posts`, `/search/pages` and `/search/comments` (`SearchApiController`) call one action, `App\Actions\Search\SearchTexts`, with one kind each. A page that shows several kinds calls it once with all of them, so it waits once. The parts are in `App\Support\Search`:
+`GET /communities/{community}/search/posts`, `/search/pages` and `/search/comments` (`SearchApiController`) call one action, `App\Actions\Search\SearchTexts`, with one kind each. The page (`SearchController`, point 7) calls it once with all of them, so it waits once. The parts are in `App\Support\Search`:
 
 1. `SearchReach` says what the reader opens now, before the search. It asks `ReadableSpaces`, `PreviewAccess` and `LessonCommentAccess::openIn()`, and holds no rule of its own. It names what is open. A new kind needs its line in `condition()`, and in `SearchReadsWhatThePageShowsTest`, which compares the results of each reader with the policy of each item.
-2. `SearchTime::keep()` runs the whole search in one transaction, with the reach and the extracts. The answer, also a refusal, leaves at the next step of 100 ms, and the wait comes after the transaction. After 2 seconds the search stops: 422 "This search takes too long. Add a word." A part that takes time calls `limitTheNext()` before its statement.
+2. `SearchTime::keep()` runs the whole search in one transaction, with the reach and the extracts. The answer, also a refusal of a search that started, leaves at the next step of 100 ms, and the wait comes after the transaction. After 2 seconds the search stops: 422 "This search takes too long. Add a word." A part that takes time calls `limitTheNext()` before its statement.
 3. `SearchLists::first()` gives the first 500 of a kind in the order of the design: every word in the title, the exact words, the newest. It asks for up to four lists, and chooses for each one between the index of the words and a walk from the newest text back. Every statement has the condition of the reach.
 4. `SearchSizes` holds how many texts a kind has, for this choice only. `search:build` counts them once a day, in the cache. A number that is missing or old changes no result.
-5. `SearchExtract` makes the parts of the title and of the text, `{text, match}`: plain text, never HTML, and a cut is never inside a sign.
-6. The limiter `searches` (`Constants::SEARCHES_PER_MINUTE`, 30 a minute for each account) is one budget for the three routes. The route of the comments names the middleware `ability` four times, once for each ability, because one `ability` with four names passes with any of them.
+5. `SearchExtract` makes the parts of the title and of the text, `{text, match}`: plain text, never HTML, and a cut is never inside a sign. The first match is at most 100 signs after the start, because the page shows two or three lines. In the last half second of the search (`SearchTime::isShort()`) a long text gets a simple extract, its start (`ofStart()`): a result with a simple extract is worth more than a refusal.
+6. The limiter `searches` (`Constants::SEARCHES_PER_MINUTE`, 30 a minute for each account) is one budget for the three routes and the page. The route of the comments names the middleware `ability` four times, once for each ability, because one `ability` with four names passes with any of them.
+7. The page (`search.index`, `/community/{communitySlug}/search`, `App\Http\Controllers\Inertia\SearchController`) reads `query`, `kind` (`App\Enums\KnowiiSearchTab`) and `shown` from its address. Its contract is `SearchesCommunity` (`App\Actions\Search\SearchCommunity`): the three kinds of texts and the members, the first three of each kind, or as many of the open kind as the page shows. All its results are one prop, `search`, so a reload for another prop makes no search and counts none.
+8. A refusal is a state of the page, with its status: 429 with `Retry-After` for too many searches, 422 for a question without a word and for a search that takes too long. The question comes back with it.
+9. `SearchBuilds::isComplete(SearchBuilds::TEXTS)` is `isComplete` of the page and `metadata.isComplete` of the routes: false while `search:build` still reads older texts.
+10. A question goes into no log and into no table of the application. It is in the address of the page, as on "Members". The session keeps the last address until the next one, and the statistics keep the path only.
 
 ### Direct messages
 
