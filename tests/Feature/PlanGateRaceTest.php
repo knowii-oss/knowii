@@ -176,7 +176,7 @@ function planPrivateRace(?string $plan, string $what, Closure $test): void
 
 const PLAN_LOCK = '/from "communities" .* for no key update$/';
 
-// A join by themselves and a removal: no other way in passes them, with and without plans
+// A join by themselves: nobody passes it, with and without plans
 const FULL_LOCK = '/from "communities" .* for update$/';
 
 dataset('the two ways to close a community', ['private', 'by invitation']);
@@ -549,6 +549,8 @@ test('a removal reads the right and the member of now, after a change of a role 
     planTeamRace(false, function (Community $community, User $owner, User $admin, User $member, Closure $role) use ($what, $input): void {
         $transfer = fn () => app(TransfersCommunityOwnership::class)->transfer(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id), ['member' => $admin->cuid, 'password' => 'password']);
         [$first, $by, $target] = match ($what) {
+            // Who may decide on a report does not always remove members
+            'the admin becomes a moderator' => [fn () => app(UpdatesCommunityMemberRoles::class)->update(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id), $admin->cuid, ['role' => 'moderator']), $admin, $member],
             'the admin loses the role' => [fn () => app(UpdatesCommunityMemberRoles::class)->update(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id), $admin->cuid, ['role' => 'member']), $admin, $member],
             'the member becomes an admin' => [$role($owner, 'admin'), $admin, $member],
             'the admin becomes the owner' => [$transfer, $owner, $admin],
@@ -569,7 +571,27 @@ test('a removal reads the right and the member of now, after a change of a role 
         expect($answer)->toBe('refused')->and(CommunityJoinBlock::query()->count())->toBe(0)
             ->and($target->fresh()->belongsToCommunity($community->fresh()))->toBeTrue();
     });
-})->with(['the admin loses the role', 'the member becomes an admin', 'the admin becomes the owner', 'the owner becomes an admin'])->with(['for another reason' => [[]], 'with a rule' => [['ground' => 'policy_spam', 'note' => 'Ten adverts.']]]);
+})->with(['the admin becomes a moderator', 'the admin loses the role', 'the member becomes an admin', 'the admin becomes the owner', 'the owner becomes an admin'])->with(['for another reason' => [[]], 'with a rule' => [['ground' => 'policy_spam', 'note' => 'Ten adverts.']]]);
+
+test('a removal finds no member when the person leaves, or the community goes, at the same moment', function (string $what, array $input) {
+    planTeamRace(false, function (Community $community, User $owner, User $admin, User $member) use ($what, $input): void {
+        [$first, $waitsAt] = $what === 'the person leaves'
+            ? [fn () => app(LeavesCommunities::class)->leave(User::query()->findOrFail($member->id), Community::query()->findOrFail($community->id)), '/from "community_members" .* for update$/']
+            : [fn () => app(DeletesCommunities::class)->delete(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id)), PLAN_LOCK];
+        $answer = changesAtTheSameMoment($first, static function () use ($admin, $member, $community, $input): string {
+            try {
+                app(RemovesCommunityMembers::class)->remove(User::query()->findOrFail($admin->id), $community, $member->cuid, $input);
+            } catch (ModelNotFoundException) {
+                return 'not found';
+            }
+
+            return 'done';
+        }, $waitsAt);
+
+        // A person who left can come back by themselves
+        expect($answer)->toBe('not found')->and(CommunityJoinBlock::query()->count())->toBe(0)->and(ModerationCase::query()->count())->toBe(0);
+    });
+})->with(['the person leaves', 'the community goes'])->with(['for another reason' => [[]], 'with a rule' => [['ground' => 'policy_spam', 'note' => 'Ten adverts.']]]);
 
 test('a removal that cannot write its block removes nobody', function () {
     $c = communityWithMembers();

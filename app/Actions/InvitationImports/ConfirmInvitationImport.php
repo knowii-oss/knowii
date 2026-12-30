@@ -39,10 +39,10 @@ class ConfirmInvitationImport implements ConfirmsInvitationImports
 
     /**
      * Send a preview (#1390, ADR 0061): only the person who uploaded it, who saw it. In one transaction, with the import
-     * row then the community row locked, `for no key update` (with plans, each join, each invitation and a change of a role
-     * wait for it; without plans, a join by oneself and a change of a role do), then the locks of the daily caps (InvitationMailCaps::lock(): the community, then the account; the
-     * lock of the instance comes after the checks of the rows, the hold and the month, in step 2), so two confirms never
-     * both pass:
+     * row then the community row locked, `for no key update` (each join, a removal and a change of a role wait for it, and with
+     * plans a single invitation too), then the locks of the daily caps (InvitationMailCaps::lock(): the community, then the
+     * account; the lock of the instance comes after the checks of the rows, the hold and the month, in step 2), so two
+     * confirms never both pass:
      *
      * 1. every valid row is checked again for the confirmer (InvitationImportChecks): a row that fails now is refused with
      *    the reason that applies now. The first rows with a role take the free places in the team of the plan, and the others are refused

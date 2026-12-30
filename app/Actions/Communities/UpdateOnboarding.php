@@ -68,9 +68,9 @@ class UpdateOnboarding implements UpdatesOnboarding
      * feeds (400 on its place, `access_groups.2`); a space that is not of the community or a link space (400 on
      * `landing_space`). The rights come first.
      *
-     * The locks, in this order, in one transaction: the community row `FOR UPDATE` (the first lock of every join: it waits
-     * for the `FOR KEY SHARE` of an invitation and of an invite link), then every access group of the community
-     * `FOR UPDATE`, then the chosen space `FOR KEY SHARE`. The checks of the groups and of the space run after the locks.
+     * The locks, in this order, in one transaction: the community row `FOR UPDATE` (it waits for the lock
+     * of each way in, and each way in waits for it), then every access group of the community `FOR UPDATE`, then the
+     * chosen space `FOR KEY SHARE`. The checks of the groups and of the space run after the locks.
      * SetAccessGroupRules takes the same lock on the row of a group first in its transaction, so the mark and the rules
      * of a group change under one lock: a rule that commits first is read here, and a rule that comes later clears the
      * mark that this transaction wrote.
