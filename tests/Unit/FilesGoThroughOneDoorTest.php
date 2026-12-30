@@ -21,6 +21,7 @@ const ONE_DOOR_FILES = [
     'app/Support/Files/NewFile.php' => ['a new file, with the disk that the door gave it'],
     'app/Support/Files/PlacedFile.php' => ['a file that is there, with the disk that the door gave it'],
     'app/Support/Files/PlaceMark.php' => ['the mark of an added place, which is no file of a member'],
+    'app/Support/Files/PlaceTrial.php' => ['the files of the check of an added place, which go at its end'],
 
     // A file that is at its place, for a reader whose right was asked
     'app/Http/Controllers/StoredFileController.php' => ['an image, with the path that the door gave'],

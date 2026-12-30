@@ -1,0 +1,213 @@
+<?php
+
+use App\Actions\Files\CheckPlace;
+use App\Contracts\Files\ChecksPlaces;
+use App\Contracts\Files\ListsPlaces;
+use App\Enums\KnowiiSpaceType;
+use App\Models\StoragePlace;
+use App\Support\Files\FilePlaces;
+use App\Support\Files\PlaceMark;
+use App\Support\Files\PlaceTrial;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Tests\OtherDisk;
+use Tests\StorageFiles;
+
+/*
+ * `storage:check` (#1943, ADR 0100) on a real second disk: a place opens when everything works, and a check that stops leaves nothing. The
+ * large file is a small one here
+ */
+
+beforeEach(function () {
+    app()->instance(ChecksPlaces::class, new CheckPlace(64 * 1024));
+    OtherDisk::settings();
+    $this->root = OtherDisk::root();
+    $this->check = fn (bool $take = false): ?string => app(ChecksPlaces::class)->check('disk2', $take)['problem'];
+});
+
+afterEach(fn () => OtherDisk::clean());
+
+test('the first check opens a place, and the next ones change nothing', function () {
+    $this->artisan('storage:check', ['place' => 'disk2'])->expectsOutputToContain('The place "disk2" is open: ')->expectsOutputToContain('Next: STORAGE_COURSE_FILES=disk2')->assertSuccessful();
+
+    $row = StoragePlace::query()->sole();
+    expect($row->only('name', 'holds', 'problem'))->toBe(['name' => 'disk2', 'holds' => 'private-files', 'problem' => null])
+        ->and(PlaceMark::read($this->root)->is($row->mark))->toBeTrue()->and(array_keys(OtherDisk::everythingIn($this->root)))->toBe([PlaceMark::FILE])
+        ->and(FilePlaces::whyNot('disk2', 'films/a/b.mp4'))->toBeNull();
+
+    $this->travel(1)->hours();
+    $row->update(['problem' => 'a problem of yesterday', 'problem_at' => now(), 'problem_from' => 'container-1']);
+    $this->artisan('storage:check', ['place' => 'disk2'])->doesntExpectOutputToContain('Next: ')->assertSuccessful();
+    expect($row->fresh()->only('mark', 'problem', 'problem_at', 'problem_from'))->toBe(['mark' => $row->mark, 'problem' => null, 'problem_at' => null, 'problem_from' => null])
+        ->and($row->fresh()->opened_at->equalTo($row->opened_at))->toBeTrue();
+});
+
+test('what is no place says why, and nothing is written', function (string $name, Closure $make, string $words) {
+    $make->call($this);
+
+    $this->artisan('storage:check', ['place' => $name])->expectsOutputToContain($words)->assertFailed();
+    expect(StoragePlace::query()->count())->toBe(0)->and(OtherDisk::everythingIn($this->root))->toBe([]);
+})->with([
+    'an unknown name' => ['disk9', fn () => null, 'The place "disk9" is not in the settings'],
+    'a place of today' => ['public', fn () => null, 'The place "public" is one of the places that each instance has'],
+    'a wrong setting' => ['disk2', fn () => OtherDisk::settings(['STORAGE_DISK2_TYPE' => 'nfs']), 'STORAGE_DISK2_TYPE is "nfs"'],
+    'no folder' => ['disk2', fn () => rmdir($this->root), 'is not there. Is its disk mounted'],
+]);
+
+test('a folder on the disk of the server is refused, also when the operator takes it', function (bool $take) {
+    $folder = OtherDisk::onTheServer();
+    config()->set('filesystems.disks.disk2.root', $folder);
+    if ($take) {
+        PlaceMark::make($folder, 'of a backup');
+    }
+    $before = OtherDisk::everythingIn($folder);
+
+    expect(($this->check)($take))->toContain('is not a disk of its own')->toContain("must be mounted at the folder of the place itself ({$folder}), not above it")
+        ->and(OtherDisk::everythingIn($folder))->toBe($before)->and(StoragePlace::query()->count())->toBe(0);
+})->with([false, true]);
+
+test('a server with one disk goes on with the files of a backup and their mark, and says it', function () {
+    ($this->check)();
+    $folder = OtherDisk::onTheServer();
+    File::copyDirectory($this->root, $folder);
+    config()->set('filesystems.disks.disk2.root', $folder);
+
+    $this->artisan('storage:check', ['place' => 'disk2'])->expectsOutputToContain('is open, and it is on the disk of the server')->assertSuccessful();
+});
+
+test('a user who cannot write reads the command for the server', function () {
+    chmod($this->root, 0555);
+
+    expect(($this->check)())->toContain('no folder can be made there (Permission denied)')->toContain('sudo chown '.posix_geteuid().':'.posix_getegid())
+        ->and(StoragePlace::query()->count())->toBe(0)->and(OtherDisk::everythingIn($this->root))->toBe([]);
+})->skip(fn (): bool => posix_geteuid() === 0, 'The user root can write in each folder');
+
+test('a disk that does not take the large file is not opened, and keeps no file of the check', function () {
+    pcntl_signal(SIGXFSZ, SIG_IGN);
+    $hard = posix_getrlimit()['hard filesize'];
+    $hard = is_int($hard) ? $hard : POSIX_RLIMIT_INFINITY;
+    // The file is never read back in the memory of this test, so it can have its real size of 2 MB
+    app()->instance(ChecksPlaces::class, new CheckPlace(2 * 1024 * 1024));
+    posix_setrlimit(POSIX_RLIMIT_FSIZE, 1536 * 1024, $hard);
+    try {
+        $problem = ($this->check)();
+    } finally {
+        posix_setrlimit(POSIX_RLIMIT_FSIZE, $hard, $hard);
+    }
+
+    expect($problem)->toContain('it did not take a file of 2 MB')->toContain(' free. Look at it with df and dmesg.')
+        ->and(OtherDisk::everythingIn($this->root))->toBe([])->and(StoragePlace::query()->count())->toBe(0);
+});
+
+test('a check takes away what an older one left, and never follows a link', function () {
+    mkdir($this->root.'/'.PlaceTrial::FOLDER);
+    file_put_contents($this->root.'/'.PlaceTrial::FOLDER.'/large', 'half');
+    expect(($this->check)())->toBeNull()->and(array_keys(OtherDisk::everythingIn($this->root)))->toBe([PlaceMark::FILE]);
+
+    $other = OtherDisk::folder().'/other';
+    mkdir($other);
+    file_put_contents($other.'/small', 'of somebody else');
+    symlink($other, $this->root.'/'.PlaceTrial::FOLDER);
+    expect(($this->check)())->toBeNull()->and($other.'/small')->toBeFile()->and(array_keys(OtherDisk::everythingIn($this->root)))->toBe([PlaceMark::FILE]);
+});
+
+test('a later check that fails keeps the place in the list, with its problem', function () {
+    ($this->check)();
+    $row = StoragePlace::query()->sole();
+    OtherDisk::goAway();
+
+    expect(($this->check)())->toContain('has no mark')->and($row->fresh()->problem)->toContain('has no mark')->and($row->fresh()->problem_from)->toBe(gethostname())
+        ->and($row->fresh()->mark)->toBe($row->mark)->and($row->fresh()->opened_at->equalTo($row->opened_at))->toBeTrue()->and(OtherDisk::everythingIn($this->root))->toBe([]);
+});
+
+test('an operator takes a folder after its number of files, and only with a yes', function (Closure $make) {
+    ($this->check)();
+    $c = communityWithMembers();
+    DB::table('communities')->update(['course_files_place' => 'disk2']);
+    $course = StorageFiles::space($c['community'], KnowiiSpaceType::Course);
+    [$there, $gone] = [StorageFiles::material($c['owner'], $course), StorageFiles::material($c['owner'], $course)];
+    unlink($this->root.'/'.$gone->path);
+    $make->call($this);
+    expect(FilePlaces::whyNot('disk2', (string) $there->path))->not->toBeNull()->and(($this->check)())->not->toBeNull();
+    $before = OtherDisk::everythingIn($this->root);
+
+    $question = 'Take this folder as the place "disk2"? The instance writes and deletes there from now on.';
+    $this->artisan('storage:check', ['place' => 'disk2', '--take' => true])->expectsOutputToContain('The folder has 1 of the 2 files')->expectsConfirmation($question, 'no')->assertFailed();
+    expect(OtherDisk::everythingIn($this->root))->toBe($before);
+
+    $this->artisan('storage:check', ['place' => 'disk2', '--take' => true])->expectsConfirmation($question, 'yes')->assertSuccessful();
+    expect(FilePlaces::whyNot('disk2', (string) $there->path))->toBeNull()->and(FilePlaces::find('disk2', (string) $there->path))->not->toBeNull()
+        ->and(PlaceMark::read($this->root)->isOfThisInstance())->toBeTrue()->and(StoragePlace::query()->sole()->problem)->toBeNull();
+})->with([
+    'the database is older than the first check' => fn () => StoragePlace::query()->delete(),
+    'the archive has no mark' => fn () => unlink($this->root.'/'.PlaceMark::FILE),
+    'the mark is half a file' => fn () => file_put_contents($this->root.'/'.PlaceMark::FILE, '{"mark'),
+    'the mark is another one' => fn () => PlaceMark::replace($this->root, 'another'),
+    'the instance has a new address' => fn () => config()->set('app.url', 'https://new.example.org'),
+]);
+
+test('nobody takes the disk of another place, or a place of another group', function () {
+    ($this->check)();
+    OtherDisk::settings([], 'disk2', 'disk3');
+    copy($this->root.'/'.PlaceMark::FILE, OtherDisk::root('disk3').'/'.PlaceMark::FILE);
+    expect(app(ChecksPlaces::class)->check('disk3')['problem'])->toContain('--take')
+        ->and(app(ChecksPlaces::class)->check('disk3', true)['problem'])->toContain('has the mark of the place "disk2"')->and(StoragePlace::query()->pluck('name')->all())->toBe(['disk2'])
+        ->and(FilePlaces::whyNot('disk2', 'films/a/b.mp4'))->toBeNull();
+
+    StoragePlace::query()->update(['holds' => 'images']);
+    expect(($this->check)(true))->toContain('A group never changes');
+});
+
+test('a check that stops in its middle leaves no mark, and an old mark stays', function () {
+    StoragePlace::creating(static fn () => throw new RuntimeException('the database is gone'));
+    expect(fn () => ($this->check)())->toThrow(RuntimeException::class, 'the database is gone')->and(OtherDisk::everythingIn($this->root))->toBe([]);
+    StoragePlace::flushEventListeners();
+
+    // The disk does not take the new mark
+    ($this->check)();
+    config()->set('app.url', 'https://new.example.org');
+    $before = OtherDisk::everythingIn($this->root);
+    symlink('/dev/full', $this->root.'/'.PlaceMark::FILE.'.new');
+    expect(($this->check)(true))->toContain('did not take the file with its mark')->and(OtherDisk::everythingIn($this->root))->toBe($before);
+});
+
+test('of two checks at the same time, one mark stays', function () {
+    DB::listen(function (QueryExecuted $query): void {
+        // The other check was faster: its mark is there when this one gets the lock
+        if (str_contains($query->sql, 'pg_advisory_xact_lock') && PlaceMark::read($this->root) === null) {
+            PlaceMark::make($this->root, 'faster');
+        }
+    });
+
+    expect(($this->check)())->toContain('Another check of the place "disk2" ran at the same time')->and(PlaceMark::read($this->root)->is('faster'))->toBeTrue()->and(StoragePlace::query()->count())->toBe(0);
+});
+
+test('the list says what is at each place, what names it, and when it can go', function () {
+    $this->artisan('storage:places')->expectsOutputToContain('is closed until its check: php artisan storage:check disk2')->assertSuccessful();
+    ($this->check)();
+    $this->artisan('storage:places')->expectsOutputToContain('Nothing names the place "disk2"')->assertSuccessful();
+
+    $c = communityWithMembers();
+    DB::table('communities')->where('id', $c['community']->id)->update(['course_files_place' => 'disk2']);
+    StorageFiles::material($c['owner'], StorageFiles::space($c['community'], KnowiiSpaceType::Course));
+    $line = static fn (string $name): array => array_find(app(ListsPlaces::class)->list(), static fn (array $place): bool => $place['name'] === $name) ?? [];
+    expect($line('disk2'))->toMatchArray(['isAdded' => true, 'isOpen' => true, 'files' => 1, 'bytes' => 20 * 1024 + 9, 'communities' => 1, 'settings' => [], 'canGo' => false])->and($line('disk2')['freeBytes'])->toBeGreaterThan(0)
+        ->and($line('local'))->toMatchArray(['isAdded' => false, 'isOpen' => true, 'canGo' => false]);
+    $this->artisan('storage:places')->expectsOutputToContain('1 community sends its new files of courses to another place than a new community does.')->assertSuccessful();
+
+    // Each thing that names it keeps it: a row of a file, a community, a setting
+    DB::table('communities')->update(['course_files_place' => 'local']);
+    expect($line('disk2'))->toMatchArray(['files' => 1, 'communities' => 0, 'canGo' => false]);
+    DB::table('course_materials')->delete();
+    expect($line('disk2')['canGo'])->toBeTrue();
+    DB::table('communities')->where('id', $c['community']->id)->update(['films_place' => 'disk2']);
+    expect($line('disk2'))->toMatchArray(['files' => 0, 'communities' => 1, 'canGo' => false]);
+    DB::table('communities')->update(['films_place' => 'replays']);
+    config()->set('filesystems.places_of_new_communities', ['films' => 'disk2']);
+    expect($line('disk2'))->toMatchArray(['settings' => ['STORAGE_FILMS'], 'canGo' => false]);
+
+    // A place that left the settings while a community names it
+    DB::table('communities')->where('id', $c['community']->id)->update(['films_place' => 'disk9']);
+    expect($line('disk9'))->toMatchArray(['isAdded' => true, 'isOpen' => false, 'communities' => 1, 'canGo' => false]);
+});

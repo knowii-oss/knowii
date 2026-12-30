@@ -33,6 +33,11 @@ final class AdvisoryLocks
     public const int ARTICLE_CAPTURE = 1945_01;
 
     /**
+     * One check of an added place for files at a time (CheckPlace)
+     */
+    public const int PLACE_CHECK = 1943_01;
+
+    /**
      * One run of the build of the search at a time (BuildSearch)
      */
     public const int SEARCH_BUILD = 123_01;

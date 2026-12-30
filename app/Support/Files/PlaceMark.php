@@ -41,6 +41,14 @@ final readonly class PlaceMark
     }
 
     /**
+     * Whether two looks at a folder found the same file, or none both times
+     */
+    public static function same(?self $one, ?self $other): bool
+    {
+        return $one?->mark === $other?->mark && $one?->address === $other?->address && ($one === null) === ($other === null);
+    }
+
+    /**
      * Whether the file names this instance. A copy of the instance has the same words in its database, and another address
      */
     public function isOfThisInstance(): bool
