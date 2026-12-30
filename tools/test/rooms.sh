@@ -28,9 +28,10 @@ cache=()
 read -r -a pest <<<"${ROOMS_TEST_PEST:-php vendor/bin/pest}"
 port="${ROOMS_TEST_PORT:-13402}"
 recorder_port="${ROOMS_TEST_RECORDER_PORT:-13490}"
+tcp_port=17881
+udp_port=17882
 
 folder="$(mktemp -d)"
-guests=()
 # Where PHP finds a copy of the recordings: Git ignores this folder, and the development container sees it
 files="storage/framework/testing/$project"
 built=''
@@ -38,11 +39,7 @@ app=(docker compose --project-directory "$folder/app" --file "$folder/app/compos
 media=(docker compose --project-directory "$folder/media" --file "$folder/media/compose.media.yaml" --profile rooms --profile recordings)
 
 clean_up() {
-  for guest in "${guests[@]}"; do
-    kill "$guest" 2>/dev/null || true
-    wait "$guest" 2>/dev/null || true
-  done
-  docker rm --force "$project-guest" "$project-yes" "$project-no" >/dev/null 2>&1 || true
+  docker rm --force "$project-guest" "$project-yes" "$project-no" "$project-routes" >/dev/null 2>&1 || true
   "${media[@]}" down --volumes >/dev/null 2>&1 || true
   "${app[@]}" down --volumes >/dev/null 2>&1 || true
   [ -z "$built" ] || docker image rm "$built" >/dev/null 2>&1 || true
@@ -110,8 +107,8 @@ KNOWII_ROOMS_PORT=$port
 ROOMS_API_KEY=rooms-test
 ROOMS_API_SECRET=$secret
 ROOMS_NODE_IP=127.0.0.1
-ROOMS_TCP_PORT=17881
-ROOMS_UDP_PORT=17882
+ROOMS_TCP_PORT=$tcp_port
+ROOMS_UDP_PORT=$udp_port
 ROOMS_RELAY_PORT=13478
 MEDIA_SECRET=$recorder_secret
 ENV
@@ -124,6 +121,8 @@ echo '== The start, beside the application'
 container="$("${media[@]}" ps --quiet livekit)"
 recorder="$("${media[@]}" ps --quiet recorder)"
 
+# It changes the routes of the media server. One container that stays: a new one for each command is a load for Docker
+docker run --detach --init --name "$project-routes" --network "container:$container" --user 0 --cap-add NET_ADMIN --entrypoint sleep "$image" infinity >/dev/null
 # What Docker says about the gateway of a network without a way out is no address: nothing, and "invalid IP" since version 29
 an_address='[0-9]+([.][0-9]+){3}'
 # What a browser meets on a bad day: no packet of the media server comes back to it, or the media server starts again
@@ -133,7 +132,7 @@ fail() {
   echo "network.sh: \$1" >&2
   exit 1
 }
-route() { docker run --rm --network "container:$container" --user 0 --cap-add NET_ADMIN --entrypoint ip "$image" route "\$@"; }
+route() { docker exec "$project-routes" ip route "\$@"; }
 # The host has an address in each network of the media server, also in the one without a way out: a browser on Linux uses them all
 addresses() {
   docker inspect --format '{{range .NetworkSettings.Networks}}{{println .NetworkID}}{{end}}' "$container" | grep . \\
@@ -159,6 +158,8 @@ case "\$1" in
   back) back || fail 'the network did not come back' ;;
   restart)
     docker restart "$container" >/dev/null
+    # The network of before is gone
+    docker restart "$project-routes" >/dev/null
     for try in \$(seq 1 60); do
       if curl --silent --fail --max-time 2 http://127.0.0.1:$port/ >/dev/null; then exit 0; fi
       sleep 0.5
@@ -174,17 +175,23 @@ echo '== The application reaches the media server by its name'
 echo '== The contract, in memory and for real'
 docker pull --quiet "$guest_image" >/dev/null
 docker pull --quiet "$ffmpeg_image" >/dev/null
-# The guest tries until the test makes its room
-while true; do
-  docker run --rm --name "$project-guest" --network host \
+# A guest tries until the test makes its room, and comes back. Its image has no shell, so its program runs in the image of Go: one container
+# for each guest, which stays
+mkdir "$folder/guest"
+docker create --name "$project-guest" "$guest_image" >/dev/null
+docker cp --quiet "$project-guest:/lk" "$folder/guest/lk"
+docker rm "$project-guest" >/dev/null
+guest() {
+  local name="$1"
+  shift
+  docker run --detach --init --name "$project-$name" --network host --volume "$folder/guest:/guest:ro" \
     --env LIVEKIT_URL="ws://127.0.0.1:$port" --env LIVEKIT_API_KEY=rooms-test --env LIVEKIT_API_SECRET="$secret" --env LIVEKIT_LEGACY_AUTH=1 \
-    "$guest_image" room join --identity rooms-test-guest --publish-demo contract-guest || true
-  sleep 1
-done >"$folder/guest.log" 2>&1 &
-guests+=($!)
+    --entrypoint sh "$go_image" -c 'while true; do /guest/lk room join --publish-demo "$@"; sleep 1; done' sh --identity "rooms-test-$name" "$@" >/dev/null
+}
+guest guest contract-guest
 export ROOMS_TEST_API_URL="http://$host:$port" ROOMS_TEST_API_KEY=rooms-test ROOMS_TEST_API_SECRET="$secret"
 "${pest[@]}" --fail-on-skipped tests/Unit/MediaServerContractTest.php </dev/null || {
-  tail --lines 20 "$folder/guest.log" >&2
+  docker logs --tail 20 "$project-guest" >&2
   fail 'the contract test failed'
 }
 
@@ -203,28 +210,23 @@ ROOMS_TEST_MESSAGES="$("${app[@]}" exec -T app find /tmp -name 'message.*' -size
 export ROOMS_TEST_MESSAGES
 "${pest[@]}" --fail-on-skipped tests/Unit/RoomWebhookSignatureTest.php </dev/null || fail 'the test of the messages failed'
 
+docker rm --force "$project-guest" >/dev/null
+
 echo '== The page of a live room, in a browser (#1933)'
 # After the test of the messages: the many people of this one would make them too long for one variable
 unset ROOMS_TEST_MESSAGES
 # The browser runs here, never on the host of PHP. The places come from our own class: the command of Pest without "vendor/bin/pest"
-ROOMS_TEST_PAGE_URL="ws://127.0.0.1:$port" ROOMS_TEST_NETWORK="bash $folder/network.sh" ROOMS_TEST_PHP="${pest[*]:0:${#pest[@]}-1}" node tools/test/room-browser.mjs </dev/null || fail 'the contract of the page failed'
+ROOMS_TEST_PAGE_URL="ws://127.0.0.1:$port" ROOMS_TEST_TCP_PORT="$tcp_port" ROOMS_TEST_UDP_PORT="$udp_port" \
+  ROOMS_TEST_NETWORK="bash $folder/network.sh" ROOMS_TEST_PHP="${pest[*]:0:${#pest[@]}-1}" node tools/test/room-browser.mjs </dev/null || fail 'the contract of the page failed'
 
 echo '== The recorder stores who said yes, for real'
-mkdir "$folder/voice"
-docker run --rm --network none --user "$(id -u):$(id -g)" --volume "$folder/voice:/voice" "$ffmpeg_image" \
-  -loglevel error -f lavfi -i 'sine=frequency=440:duration=900' -ac 1 -ar 48000 -c:a libopus -b:a 24k -page_duration 20000 /voice/voice.ogg
-for name in yes no; do
-  while true; do
-    docker run --rm --name "$project-$name" --network host --volume "$folder/voice:/voice:ro" \
-      --env LIVEKIT_URL="ws://127.0.0.1:$port" --env LIVEKIT_API_KEY=rooms-test --env LIVEKIT_API_SECRET="$secret" --env LIVEKIT_LEGACY_AUTH=1 \
-      "$guest_image" room join --identity "rooms-test-$name" --publish-demo --publish /voice/voice.ogg contract-recorded || true
-    sleep 1
-  done >"$folder/$name.log" 2>&1 &
-  guests+=($!)
-done
+docker run --rm --network none --user "$(id -u):$(id -g)" --volume "$folder/guest:/guest" "$ffmpeg_image" \
+  -loglevel error -f lavfi -i 'sine=frequency=440:duration=900' -ac 1 -ar 48000 -c:a libopus -b:a 24k -page_duration 20000 /guest/voice.ogg
+guest yes --publish /guest/voice.ogg contract-recorded
+guest no --publish /guest/voice.ogg contract-recorded
 export ROOMS_TEST_RECORDER_URL="http://$host:$recorder_port" ROOMS_TEST_RECORDER_SECRET="$recorder_secret"
 "${pest[@]}" --fail-on-skipped tests/Unit/RecorderContractTest.php </dev/null || {
-  tail --lines 20 "$folder/yes.log" >&2
+  docker logs --tail 20 "$project-yes" >&2
   docker logs --tail 20 "$recorder" >&2
   fail 'the contract test of the recorder failed'
 }
@@ -235,7 +237,7 @@ echo '== A stop by force leaves files that play'
 echo '== While the media server is silent, nobody is stored'
 # No packet of the media server comes to the recorder, and no connection is closed
 recorder_address="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$recorder")"
-route() { docker run --rm --network "container:$container" --user 0 --cap-add NET_ADMIN --entrypoint ip "$image" route "$1" blackhole "$recorder_address/32"; }
+route() { docker exec "$project-routes" ip route "$1" blackhole "$recorder_address/32"; }
 state_becomes() {
   local state try
   for try in $(seq 1 "$2"); do

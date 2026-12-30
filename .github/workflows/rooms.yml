@@ -18,7 +18,8 @@ jobs:
   rooms:
     name: The media server
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # The cases that cut the line of a person last some minutes
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -57,6 +58,8 @@ jobs:
             apps/knowii/src/Components/Rooms
             apps/knowii/src/test-utils/room-contract-page.ts
             apps/knowii/src/test-utils/room-contract.ts
+            apps/knowii/src/test-utils/room-cuts.ts
+            apps/knowii/src/test-utils/room-person-page.ts
             package-lock.json
             tests/Fakes/FakeMediaServer.php
             tests/Fakes/FakeRecorder.php
@@ -65,6 +68,7 @@ jobs:
             tests/Unit/RecordingByForceTest.php
             tests/Unit/RoomWebhookSignatureTest.php
             tools/test/room-browser.mjs
+            tools/test/room-line.mjs
             tools/test/room-server.php
             tools/test/rooms.sh
             .github/workflows/rooms.yml
