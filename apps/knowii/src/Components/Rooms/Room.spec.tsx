@@ -105,23 +105,18 @@ describe('a live room (#1933)', () => {
     expect(screen.queryByText('12 cameras are on, and that is the most.')).toBeNull();
   });
 
-  it('says that the person is alone, that the browser holds the sound, and that it connects again', async () => {
+  it('says that the person is alone, and that the browser holds the sound', async () => {
     world.api.room = { can_run: true };
     await goIn([]);
     expect(screen.getByText('Nobody else is here yet.')).toBeVisible();
     expect(screen.getByText('The members who open the event read "The room is open".')).toBeVisible();
     world.api.connection.holdSound();
-    world.api.connection.breaks(true);
     await passes();
-    expect(screen.getByText('Connecting again')).toBeVisible();
     screen.getByRole('button', { name: 'Hear the others' }).focus();
     await press('Hear the others');
     // The button goes with its banner
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Review of the week' })).toHaveFocus());
     expect(screen.queryByText('Your browser holds the sound back.')).toBeNull();
-    world.api.connection.breaks(false);
-    await passes();
-    expect(screen.queryByText('Connecting again')).toBeNull();
   });
 
   it('keeps everybody on the screen while it connects again, and shares nothing meanwhile (#1934)', async () => {

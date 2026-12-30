@@ -11,11 +11,8 @@ interface FalsePlace {
 
 const ASKED = ['camera', 'screen', 'screen-sound'] as const;
 
-// What the real one was measured with (#1934): the browser notices a cut after about 15 seconds, the media server lets the person go
-// after about 21, and the client gives up a little later
+// What the real one was measured with (#1934): the browser notices a silent line after 14 to 15 seconds, and closes the connection
 const NOTICED_MS = 15_000;
-const LET_GO_MS = 21_000;
-const GIVEN_UP_MS = 25_000;
 
 const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
@@ -85,21 +82,10 @@ export class FalseMediaServer {
    */
   async cut(ms: number): Promise<void> {
     const all = [...this.#people.values()];
-    const goesOn = async (until: number, then: (one: FalseConnection) => void) => {
-      await wait(until);
-      all.filter((one) => one.getState().status !== 'closed').forEach(then);
-    };
-    if (ms < NOTICED_MS) {
-      await wait(ms);
-      return;
-    }
-    await goesOn(NOTICED_MS, (one) => one.breaks(true));
-    if (ms >= LET_GO_MS) {
-      await goesOn(LET_GO_MS - NOTICED_MS, (one) => one.isLetGo());
-      await goesOn(GIVEN_UP_MS - LET_GO_MS, (one) => one.end('lost'));
-      await wait(Math.max(0, ms - GIVEN_UP_MS));
-    } else {
-      await goesOn(ms - NOTICED_MS, (one) => one.breaks(false));
+    await wait(Math.min(ms, NOTICED_MS));
+    if (ms >= NOTICED_MS) {
+      all.filter((one) => one.getState().status !== 'closed').forEach((one) => one.end('lost'));
+      await wait(ms - NOTICED_MS);
     }
   }
 
@@ -256,23 +242,6 @@ export class FalseConnection extends WatchedConnection implements RoomConnection
     this.set({ soundWaits: true });
   }
 
-  /**
-   * The connection breaks, or the same one goes on
-   */
-  breaks(isBroken: boolean): void {
-    this.set({ status: isBroken ? 'again' : 'open' });
-    this.look();
-  }
-
-  /**
-   * The media server let this person go, and their browser does not know it
-   */
-  isLetGo(): void {
-    if (this.#here !== null) {
-      this.#server.goOut(this.#here.room, this.#here.cuid, this);
-    }
-  }
-
   end(closed: ClosedBecause): void {
     const here = this.#here;
     this.#here = null;
@@ -287,7 +256,7 @@ export class FalseConnection extends WatchedConnection implements RoomConnection
 
   look(): void {
     const here = this.#here;
-    if (here === null || this.getState().status === 'again') {
+    if (here === null) {
       return;
     }
     const people = this.#server.inRoom(here.room).map((one) => one.asPerson(one === this));

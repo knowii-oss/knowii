@@ -4,8 +4,8 @@ import type { ClosedBecause, MakesConnection, RoomConnection } from './connectio
 import type { RoomIds } from './room-session';
 
 /*
- * The time between "Connecting again" and the end of it (#1934, rooms design 6.11). A connection that broke can go on by itself; a new one
- * needs a new place of our server, so a person who left, who was removed or who went on with another device does not come back by itself.
+ * The time between "Connecting again" and the end of it (#1934, rooms design 6.11). A connection that broke is closed. A new one needs a new
+ * place of our server, so a person who left, who was removed or who went on with another device does not come back by itself.
  *
  * The clock of the wall counts, from the moment at which the page says "Connecting again": up to 15 seconds everything that was on comes
  * back, up to a minute the person and the camera, and after it nothing. Somebody can set that clock back meanwhile, so the time that the page
@@ -15,13 +15,44 @@ import type { RoomIds } from './room-session';
 const SECOND = 1000;
 export const EVERYTHING_MS = 15 * SECOND;
 export const COMES_BACK_MS = 60 * SECOND;
-// One of them comes just before the 15 seconds are over. Our server gives 10 places a minute at most
+// One of them comes just before the 15 seconds are over
 const WAITS_MS = [0, 1, 2, 4, 6, 10, 15].map((seconds) => seconds * SECOND);
+// Our server gives 10 places a minute at most (ROOM_PLACES_PER_MINUTE), for all the devices of a person. A network that comes and goes takes
+// one each time, and this page stays below: a refusal would keep the person out
+const MOST_PLACES = 7;
+const MINUTE = 60 * SECOND;
 const TRY_MS = 8 * SECOND;
 // A page that stood still (a laptop that slept, a phone in a pocket) counts from its last sign of life
 const STOOD_STILL_MS = 5 * SECOND;
 // How long after that it can need to notice that its connection is gone
 const NOTICES_WITHIN_MS = 20 * SECOND;
+
+/**
+ * A cut between "Join" and the room: how long ago the browser lost its network, by the two clocks. Null: it had one all the time
+ */
+export class CutAtDoor {
+  /**
+   * The microphone went off by the 15 seconds
+   */
+  tookMicrophone = false;
+  #from: Pick<Away, 'since' | 'begunAt'> | null = null;
+
+  readonly #begins = (): void => {
+    this.#from ??= { since: Date.now(), begunAt: performance.now() };
+  };
+
+  constructor() {
+    window.addEventListener('offline', this.#begins);
+  }
+
+  get ms(): number | null {
+    return this.#from === null ? null : msSince(this.#from);
+  }
+
+  stops(): void {
+    window.removeEventListener('offline', this.#begins);
+  }
+}
 
 export interface ReturnWorld {
   ids: RoomIds;
@@ -47,6 +78,8 @@ interface Away {
   isLong: boolean;
 }
 
+const msSince = ({ since, begunAt }: Pick<Away, 'since' | 'begunAt'>): number => Math.max(Date.now() - since, performance.now() - begunAt);
+
 export class RoomReturn {
   readonly #world: ReturnWorld;
   #beat: ReturnType<typeof setInterval> | undefined;
@@ -57,6 +90,8 @@ export class RoomReturn {
   #coming: RoomConnection | null = null;
   #wake: (() => void) | null = null;
   #isWoken = false;
+  // When our server gave a place, by the clock of the page
+  #given: number[] = [];
 
   constructor(world: ReturnWorld) {
     this.#world = world;
@@ -112,7 +147,7 @@ export class RoomReturn {
     if (away === null) {
       return;
     }
-    const ms = Math.max(Date.now() - away.since, performance.now() - away.begunAt);
+    const ms = msSince(away);
     if (ms > COMES_BACK_MS) {
       this.#world.isOver('lost');
     } else if (ms > EVERYTHING_MS && !away.isLong) {
@@ -138,6 +173,9 @@ export class RoomReturn {
     for (let count = 0; away !== null && this.#away === away; count += 1) {
       // What wakes it brings the next try forward, and the ones after it wait as long as before
       await this.#waits(WAITS_MS[Math.min(count, WAITS_MS.length - 1)] ?? 0);
+      if (this.#away === away) {
+        await this.#waitsForPlaces(away);
+      }
       this.looksAtClock();
       if (this.#away !== away) {
         return;
@@ -168,6 +206,18 @@ export class RoomReturn {
     });
   }
 
+  /**
+   * Nothing brings this one forward, only the end of the time
+   */
+  async #waitsForPlaces(away: Away): Promise<void> {
+    this.#given = this.#given.filter((at) => performance.now() - at < MINUTE);
+    const oldest = this.#given.at(-MOST_PLACES);
+    const until = oldest === undefined ? 0 : oldest + MINUTE;
+    while (this.#away === away && performance.now() < until) {
+      await this.#waits(until - performance.now());
+    }
+  }
+
   async #try(away: Away): Promise<RoomConnection | null> {
     const limit = { isOver: false };
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -192,6 +242,7 @@ export class RoomReturn {
     const goesOn = () => this.#away === away && !limit.isOver;
     const place = await knowiiApiClient.communities.events.room.join(...this.#world.ids, { device: this.#world.device, again: true });
     if (place.ok) {
+      this.#given.push(performance.now());
       this.#gets(place.data, away);
     } else if (goesOn()) {
       this.#isRefused(place);

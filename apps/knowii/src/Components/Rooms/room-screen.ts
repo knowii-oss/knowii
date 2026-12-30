@@ -75,7 +75,7 @@ export class RoomScreen extends Watched<RoomScreenState> {
   // Each end begins a new turn: what is still on its way belongs to the turn of before
   #turn = 0;
   #hasRight = false;
-  // It ended while nothing could go out: the connection that goes on hears it first
+  // It ended while the connection was lost: our server hears it after the return
   #owesEnd = false;
   // It is there and goes nowhere, until the person is connected again
   #waits = false;
@@ -187,7 +187,7 @@ export class RoomScreen extends Watched<RoomScreenState> {
   };
 
   /**
-   * The person is connected again, in the same connection or in a new one. A screen that is still there asks our server for its right again.
+   * The person is connected again, in a new connection. A screen that is still there asks our server for its right again.
    * Returns what the person reads when it does not go on
    */
   readonly comesBack = async (): Promise<string | null> => {
@@ -196,7 +196,7 @@ export class RoomScreen extends Watched<RoomScreenState> {
   };
 
   /**
-   * The same connection goes on, and can still hold the screen that ended meanwhile: it goes at once, and its right is free
+   * The screen ended while the connection was lost. Our server can still hold its right for this person: it is free at once
    */
   readonly endsWhatEnded = (): void => {
     if (this.#owesEnd) {
