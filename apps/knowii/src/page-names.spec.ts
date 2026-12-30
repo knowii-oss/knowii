@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { buildFooterLinkGroups } from '@knowii/common';
-import { attributesOf, textsOf } from '@/test-utils/source-texts';
+import { attributesOf, linksOf, textsOf } from '@/test-utils/source-texts';
 import { PAGE_NAMES } from './page-names';
 import type { PageName } from './page-names';
 
@@ -38,6 +38,32 @@ const OTHER_THINGS: Record<string, { text: string; reason: string }> = {
 
 const names = Object.keys(PAGES) as PageName[];
 
+/**
+ * The route of each name. Not the start page: a link to it says what the person goes to ("Go to your communities")
+ */
+const ROUTES: Record<string, PageName> = {
+  USER_PROFILE_URL: 'account',
+  USER_NOTIFICATIONS_URL: 'notificationSettings',
+  NOTIFICATIONS_URL: 'notifications',
+  API_TOKENS_URL: 'apiTokens',
+  MY_EVENTS_URL: 'events',
+  MY_PROGRAMS_URL: 'programs',
+  USER_REPORTS_URL: 'reports',
+  HELP_URL: 'help',
+};
+
+// A link that says what the person does there, not another name of the page
+const LINKS_IN_WORDS: Record<string, string[]> = {
+  'Components/Notifications/CatchUpCard.tsx': ['Show all'],
+  'Components/Notifications/EmailStatusBox.tsx': ['{EMAIL_STATUS_WORDS.changeAddress}'],
+  'Components/Notifications/NotificationsPanel.tsx': ['Open the Notifications page'],
+  'Components/Notifications/ThreadFollowControl.tsx': ['{sentence`Notification settings for ${space.name}`}'],
+  'Components/Presence/OnlineMembers.tsx': ['Change it in your account settings'],
+  'Pages/Dashboard.tsx': ['{PROGRAM_WORDS.allYourPrograms}'],
+  'Pages/Members/Index.tsx': ['{MEMBER_DIRECTORY_WORDS.changeHiddenFromList}'],
+  'Pages/Profile/Show.tsx': ['See your API tokens'],
+};
+
 describe('the name of a page (#1580)', () => {
   it.each(names)('"%s": its tab, its path and its title say it', (name) => {
     const { file, path } = PAGES[name];
@@ -65,6 +91,23 @@ describe('the name of a page (#1580)', () => {
       PAGE_NAMES.help,
       PAGE_NAMES.contact,
     ]);
+  });
+
+  it('is what each link to the page says, or the link says what the person does there', () => {
+    const inWords: Record<string, string[]> = {};
+    FILES.filter((file) => file.endsWith('.tsx')).forEach((file) => {
+      const source = read(file);
+      if (Object.keys(ROUTES).some((route) => source.includes(`route(${route}`))) {
+        const others = linksOf(source, Object.keys(ROUTES))
+          .filter(({ route, said }) => said !== `{PAGE_NAMES.${ROUTES[route]}}`)
+          .map(({ said }) => said);
+        if (others.length > 0) {
+          inWords[file] = others;
+        }
+      }
+    });
+
+    expect(inWords).toEqual(LINKS_IN_WORDS);
   });
 
   it('is written in one place: every menu, link and page reads it there', () => {
