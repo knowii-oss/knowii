@@ -20,7 +20,7 @@ export interface ProgramCardProps {
 export function ProgramCard({ community, program, level = 2 }: ProgramCardProps) {
   const Title = level === 2 ? 'h2' : 'h3';
   return (
-    <li className="relative flex gap-4 rounded-xl border border-border bg-surface p-5 transition-colors hover:bg-surface-elevated">
+    <li className="relative flex gap-4 rounded-xl border border-border hover-layer bg-surface p-5 transition-colors">
       {program.emoji !== '' && (
         <span aria-hidden="true" className="w-9 shrink-0 text-center text-3xl leading-none">
           {program.emoji}

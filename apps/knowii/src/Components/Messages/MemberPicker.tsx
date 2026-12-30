@@ -4,7 +4,7 @@ import { Combobox, ComboboxInput, ComboboxOption, ComboboxOptions, Label } from 
 import type { Author } from '@knowii/common';
 import { knowiiApiClient } from '@knowii/common';
 import { FaXmark } from 'react-icons/fa6';
-import { Avatar, cn, InputError, useFocusAfterRender } from '@/Components/ui';
+import { activeEntryClasses, Avatar, cn, InputError, useFocusAfterRender } from '@/Components/ui';
 
 export interface MemberPickerProps {
   communityCuid: string;
@@ -180,7 +180,7 @@ export function MemberPicker({
           <ComboboxOption
             key={member.cuid}
             value={member}
-            className={({ focus }) => cn('flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm', focus && 'bg-overlay/10')}
+            className={cn('flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm', activeEntryClasses)}
           >
             <Avatar name={member.name} imageUrl={member.avatar_url} size="sm" />
             <span dir="auto" className="min-w-0 font-bold wrap-anywhere">

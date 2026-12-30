@@ -302,6 +302,10 @@ describe('Footer', () => {
 
       expect(screen.getByRole('link', { name: 'Email Knowii' })).toHaveAttribute('href', 'mailto:contact@example.com');
       expect(screen.getByRole('link', { name: 'Knowii on GitHub' })).toHaveAttribute('href', 'https://github.com/knowii-oss/knowii');
+      // A mail to the team is not the main action of the page (#1602)
+      expect(screen.getByRole('link', { name: 'Email Knowii' }).className).toBe(
+        screen.getByRole('link', { name: 'Knowii on GitHub' }).className,
+      );
     });
 
     it('shows one icon link per social link, named after its service', () => {

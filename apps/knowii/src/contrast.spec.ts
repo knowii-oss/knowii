@@ -195,6 +195,13 @@ describe.each<Theme>(['dark', 'light'])('the contrast of the %s theme', (theme) 
     );
   });
 
+  // The active entry of a list (activeEntryClasses): its fill alone is too weak for a state, its outline is not
+  it(`gives the outline of the active entry ${GRAPHIC}:1 on its own fill and on surface-elevated`, () => {
+    [0, 10].forEach((percent) =>
+      expect(contrast(token(theme, 'primary'), rowOn(theme, 'surface-elevated', percent))).toBeGreaterThanOrEqual(GRAPHIC),
+    );
+  });
+
   // A white card in the bell, a row in a menu: the two levels are not the same color
   it('has another color for what floats over the page than for a card', () => {
     expect(token(theme, 'surface-elevated').rgb).not.toEqual(token(theme, 'surface').rgb);
@@ -210,9 +217,10 @@ describe.each<Theme>(['dark', 'light'])('the contrast of the %s theme', (theme) 
     );
   });
 
-  // A card under the pointer: the overlay at 5 % on it. Its links and its states keep their contrast
+  // A card under the pointer (`hover-layer`): its links and its states keep their contrast
   it.each(['primary', 'muted', 'secondary-text', 'success', 'warning'])(`gives %s ${TEXT}:1 on a card under the pointer`, (name) => {
-    expect(contrast(token(theme, name), rowOn(theme, 'surface', 5))).toBeGreaterThanOrEqual(TEXT);
+    const percent = Number(/var\(--color-overlay\) (\d+)%/.exec(block('@utility hover-layer {'))?.[1]);
+    expect(contrast(token(theme, name), rowOn(theme, 'surface', percent))).toBeGreaterThanOrEqual(TEXT);
   });
 
   // A row of a raised panel under the pointer or with the focus (the lines of the bell panel, the entries of a menu):
@@ -225,8 +233,7 @@ describe.each<Theme>(['dark', 'light'])('the contrast of the %s theme', (theme) 
   // conversation, and the options with a description
   it.each([
     ['Components/ui/MarkdownEditor.tsx', /index === activeSuggestion\s*\? 'bg-overlay\/(\d+)/],
-    ['Components/Messages/MemberPicker.tsx', /focus && 'bg-overlay\/(\d+)/],
-    ['Components/ui/Combobox.tsx', /data-focus:bg-overlay\/(\d+)/],
+    ['Components/ui/active-entry.ts', /data-focus:bg-overlay\/(\d+)/],
   ])(`gives muted text ${TEXT}:1 on the active line of %s`, (file, fillOf) => {
     const percent = Number(fillOf.exec(readFileSync(`${import.meta.dirname}/${file}`, 'utf8'))?.[1]);
     expect(contrast(token(theme, 'muted'), rowOn(theme, 'surface-elevated', percent))).toBeGreaterThanOrEqual(TEXT);

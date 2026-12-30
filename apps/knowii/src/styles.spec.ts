@@ -40,6 +40,7 @@ describe('the styles of a page that fills a small screen (#1582)', () => {
         'md:hidden',
         'low-chat:inline-flex',
         'chat-end:min-h-64',
+        'hover-layer',
       ]),
     );
   });
@@ -49,6 +50,14 @@ describe('the styles of a page that fills a small screen (#1582)', () => {
     const ring = css.indexOf(':focus-visible{outline-style:');
     expect(ring).toBeGreaterThan(-1);
     expect(css.indexOf('h1:focus-visible{outline:none;}')).toBeGreaterThan(ring);
+  });
+
+  it('puts a layer over a card under the pointer, and keeps the color of the card (#1602)', () => {
+    const rules = [...css.matchAll(/\.hover-layer:hover\{([^}]*)\}/g)].map(([, rule = '']) => rule).join('');
+    const layer = 'color-mix(in oklab, var(--color-overlay) 5%, transparent)';
+    expect(rules).toContain(compact(`background-image: linear-gradient(${layer}, ${layer});`));
+    expect(rules).toContain(compact('border-color: var(--color-border-strong);'));
+    expect(rules).not.toMatch(/background(-color)?:/);
   });
 
   it('puts the messages of the application above the message field, on a small screen only', () => {

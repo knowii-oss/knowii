@@ -89,8 +89,8 @@ export function ContentMenu({ label = REPORT_WORDS.menuLabel, actions = [], repo
         {onDelete && (shown.length > 0 || reported) && <DropdownMenuSeparator />}
         {onDelete && (
           <DropdownMenuItem>
-            <button type="button" className={cn(dropdownMenuItemClasses, 'text-danger-text')} onClick={onDelete}>
-              <FaTrash aria-hidden="true" />
+            <button type="button" className={dropdownMenuItemClasses} onClick={onDelete}>
+              <FaTrash aria-hidden="true" className="text-danger-text" />
               Delete
             </button>
           </DropdownMenuItem>

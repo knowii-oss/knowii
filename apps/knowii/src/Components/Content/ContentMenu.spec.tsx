@@ -43,6 +43,11 @@ describe('the one menu of an item (#1584)', () => {
 
     await userEvent.click(menuButton(item));
     const line = await screen.findByRole('separator');
+    // Only its icon is red: on the active entry, the word would be too weak in that color (#1602)
+    const last = screen.getByRole('menuitem', { name: 'Delete' });
+    expect(last).toHaveClass('text-primary');
+    expect(last).not.toHaveClass('text-danger-text');
+    expect(last.querySelector('svg')).toHaveClass('text-danger-text');
     expect(line.compareDocumentPosition(screen.getByRole('menuitem', { name: 'Delete' }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(line.compareDocumentPosition(screen.getByRole('menuitem', { name: 'Report this comment' }))).toBe(
       Node.DOCUMENT_POSITION_PRECEDING,

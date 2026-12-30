@@ -178,7 +178,7 @@ function NoneStarted({ communities }: { communities: CommunityWithPrograms[] }) 
               <li key={cuid} className="border-b border-border last:border-b-0">
                 <Link
                   href={route(PROGRAMS_URL, { communitySlug: slug })}
-                  className="flex min-h-14 items-center gap-4 px-4 py-3 hover:bg-surface-elevated focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+                  className="flex min-h-14 items-center gap-4 px-4 py-3 hover:bg-overlay/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
                 >
                   <span dir="auto" className="min-w-0 grow font-bold wrap-break-word">
                     {name}

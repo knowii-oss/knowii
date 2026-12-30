@@ -90,7 +90,11 @@ export default function Footer({ variant = 'full' }: Props) {
             <p className="text-sm text-muted">A place for your community&apos;s knowledge, ideas and inspiration.</p>
             <div className="flex flex-row gap-3">
               {contactEmail !== '' && (
-                <a href={`mailto:${contactEmail}`} aria-label="Email Knowii" className={buttonClasses({ iconOnly: true })}>
+                <a
+                  href={`mailto:${contactEmail}`}
+                  aria-label="Email Knowii"
+                  className={buttonClasses({ variant: 'secondary', iconOnly: true })}
+                >
                   <FaEnvelope aria-hidden="true" />
                 </a>
               )}
