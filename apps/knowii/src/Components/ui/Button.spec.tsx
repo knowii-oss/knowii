@@ -2,7 +2,7 @@ import type { FormEvent } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Button, buttonClasses } from './Button';
+import { Button, buttonClasses, LinkButton } from './Button';
 import { cn } from './cn';
 
 describe('Button', () => {
@@ -26,6 +26,15 @@ describe('Button', () => {
     expect(button).toHaveClass('max-w-full', 'whitespace-normal', 'wrap-anywhere', 'h-auto', atLeast);
     expect(button).not.toHaveClass(fixed);
     expect(button).not.toHaveClass('whitespace-nowrap');
+  });
+
+  it('gives a link that looks like a button the same room', () => {
+    render(
+      <LinkButton href="/settings" wraps>
+        Open the settings
+      </LinkButton>,
+    );
+    expect(screen.getByRole('link', { name: 'Open the settings' })).toHaveClass('max-w-full', 'whitespace-normal', 'h-auto');
   });
 
   it('submits the form when type is submit', async () => {

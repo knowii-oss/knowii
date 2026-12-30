@@ -34,6 +34,8 @@ describe('Online lists in a side panel (#1299)', () => {
 
     const panel = await screen.findByRole('dialog', { name: 'Here now (25)' });
     expect(within(panel).getAllByRole('link')).toHaveLength(25);
+    // A row under the pointer, as a row of a page (#1602)
+    expect(within(panel).getAllByRole('link')[0]).toHaveClass('hover:bg-overlay/5');
 
     await userEvent.type(within(panel).getByLabelText('Find a member'), 'member 07');
     expect(

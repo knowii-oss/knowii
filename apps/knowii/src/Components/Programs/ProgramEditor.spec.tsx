@@ -24,6 +24,7 @@ import {
   MAX_STAGES_PER_PROGRAM,
 } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
+import { badgeWith } from '@/test-utils/badges';
 import { closedStepOf, nextProgramOf, programOf, PROGRAM_COMMUNITY, programStageOf, programStepOf, stagedOf } from '@/test-utils/programs';
 import { ProgramEditor } from './ProgramEditor';
 import * as samePage from '@/same-page';
@@ -1223,6 +1224,16 @@ describe('an archived program (#1868)', () => {
 });
 
 describe('the life of a program', () => {
+  it.each([
+    ['draft', 'Draft', 'border-warning'],
+    ['published', 'Published', 'border-success'],
+    ['archived', 'Archived', 'border-border-strong'],
+  ] as const)('has the label of its state beside the title of the page: %s (#1602)', (state, word, border) => {
+    open(stored([managed('a')], { state }));
+    const head = screen.getByRole('heading', { level: 1, name: 'Edit the program' }).parentElement as HTMLElement;
+    expect(badgeWith(word, head)).toHaveClass(border);
+  });
+
   it('asks before it goes back to draft, with the same words for each program, and says why it did not work', async () => {
     const { user } = open(stored([managed('a')], { state: 'published' }));
     calls.unpublish.mockResolvedValueOnce(refusal(0, ''));

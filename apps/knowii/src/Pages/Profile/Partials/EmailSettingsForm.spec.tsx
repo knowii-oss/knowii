@@ -540,6 +540,7 @@ describe('the email settings of a member (#1393)', () => {
       const end = vi.spyOn(api, 'endEmailPause').mockResolvedValue(accepts());
       await renderForm({ paused_until: until });
 
+      expect(button('End the pause')).toHaveClass('max-w-full', 'whitespace-normal', 'max-md:min-h-11');
       await userEvent.click(button('End the pause'));
 
       expect(end).toHaveBeenCalledOnce();
