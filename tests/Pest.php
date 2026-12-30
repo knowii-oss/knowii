@@ -9,6 +9,7 @@ use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiCourseMaterialKind;
 use App\Enums\KnowiiNotificationKind;
 use App\Enums\KnowiiPageKind;
+use App\Enums\KnowiiSearchKind;
 use App\Enums\KnowiiSpacePostingPolicy;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
@@ -1410,4 +1411,55 @@ function lessonCommentsPath(Page $page, ?Comment $comment = null, string $rest =
 function lessonComment(User $author, Page $page, string $body = 'A question', ?Comment $parent = null): Comment
 {
     return app(CreatesComments::class)->create(User::query()->findOrFail($author->id), Page::query()->findOrFail($page->id), ['body' => $body, 'parent_cuid' => $parent?->cuid]);
+}
+
+/*
+|--------------------------------------------------------------------------
+| The search of a community (#123, ADR 0099)
+|--------------------------------------------------------------------------
+*/
+
+/**
+ * One question to the API, by an account as the database holds it now. No answer waits for its step of 100 ms in a test that fakes Sleep
+ *
+ * @param  array<string, mixed>  $more  Other parameters of the address
+ */
+function searchAsk(?User $reader, KnowiiSearchKind $kind, string $question, array $more = [], ?Community $in = null): TestResponse
+{
+    $route = match ($kind) {
+        KnowiiSearchKind::Post => ApiRoutes::COMMUNITY_SEARCH_POSTS,
+        KnowiiSearchKind::Page => ApiRoutes::COMMUNITY_SEARCH_PAGES,
+        KnowiiSearchKind::Comment => ApiRoutes::COMMUNITY_SEARCH_COMMENTS,
+    };
+
+    return previewAsk($reader, 'GET', ApiRoutes::path($route, [ApiRoutes::PARAM_COMMUNITY => ($in ?? test()->c['community'])->cuid]).'?'.http_build_query(['query' => $question, ...$more]));
+}
+
+/**
+ * The cuids of every result of a question, page by page, with the check that the number of the answer is the one of the list
+ *
+ * @return list<string>
+ */
+function searchFindsAll(User $reader, KnowiiSearchKind $kind, string $question, ?Community $in = null): array
+{
+    $found = [];
+    $offset = 0;
+    do {
+        $answer = searchAsk($reader, $kind, $question, ['limit' => 50, 'offset' => $offset], $in)->assertOk();
+        array_push($found, ...array_column($answer->json('data'), 'cuid'));
+        $offset = $answer->json('metadata.pagination.nextOffset');
+    } while ($offset !== null);
+    expect($answer->json('metadata.pagination.totalCount'))->toBe(count($found));
+
+    return $found;
+}
+
+/**
+ * The words of an extract or of a title, with [ ] around the ones that match
+ *
+ * @param  list<array{text: string, match: bool}>  $parts
+ */
+function searchWords(array $parts): string
+{
+    return implode('', array_map(static fn (array $part): string => $part['match'] ? '['.$part['text'].']' : $part['text'], $parts));
 }
