@@ -342,6 +342,8 @@ export default function CommunitySettingsPage(props: Props) {
               // go away, because only the owner changes them
               onTransferred={() => router.reload({ only: EVERY_PROP })}
               twoFactor={secondFactorIsOn(page.props.auth.user)}
+              isTeamFull={props.closed_gates?.team !== undefined}
+              onTeamFull={readPlacesAgain}
             />
           </>
         )}

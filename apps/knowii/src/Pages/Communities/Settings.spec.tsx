@@ -314,8 +314,8 @@ describe('the section "New members" of the community settings (#1398, design 6.1
 
     await userEvent.click(screen.getByRole('button', { name: 'Transfer the ownership' }));
     const dialog = await screen.findByRole('dialog', { name: /^Transfer the ownership of/ });
-    await userEvent.click(await within(dialog).findByLabelText('New owner (an admin of the community)'));
-    await userEvent.click(await screen.findByRole('option', { name: 'Grace (@grace)' }));
+    await userEvent.click(await within(dialog).findByRole('combobox', { name: 'New owner (a member of the community)' }));
+    await userEvent.click(await screen.findByRole('option', { name: /^Grace/ }));
     await userEvent.type(within(dialog).getByLabelText('Your password, to confirm'), 'secret');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Transfer' }));
 
