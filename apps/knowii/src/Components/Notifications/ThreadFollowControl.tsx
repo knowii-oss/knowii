@@ -4,7 +4,16 @@ import { Link } from '@inertiajs/react';
 import { FaBell, FaBellSlash, FaCheck, FaChevronDown, FaRegBell, FaRotateLeft } from 'react-icons/fa6';
 import type { ApiResult, ThreadFollow } from '@knowii/common';
 import { knowiiApiClient, USER_NOTIFICATIONS_URL } from '@knowii/common';
-import { buttonClasses, cn, DropdownMenu, DropdownMenuItem, dropdownMenuItemClasses, sentence, useFocusAfterRender } from '@/Components/ui';
+import {
+  buttonClasses,
+  cn,
+  DropdownMenu,
+  DropdownMenuItem,
+  dropdownMenuItemClasses,
+  sentence,
+  textLinkClasses,
+  useFocusAfterRender,
+} from '@/Components/ui';
 import type { ThreadRef } from './notification-thread';
 import type { FollowSpace } from './thread-follow-words';
 import { threadFollowState, threadFollowWords } from './thread-follow-words';
@@ -86,10 +95,7 @@ export function ThreadFollowControl({
       <div role="group" aria-label={words.group} className={cn('flex min-h-11 items-center md:min-h-8', className)}>
         <p className="text-xs text-muted">
           You muted this space, so you get nothing from it.{' '}
-          <Link
-            href={`${route(USER_NOTIFICATIONS_URL, {})}#notifications-space-${space.cuid}`}
-            className="touch-target rounded text-secondary-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          >
+          <Link href={`${route(USER_NOTIFICATIONS_URL, {})}#notifications-space-${space.cuid}`} className={textLinkClasses}>
             {sentence`Notification settings for ${space.name}`}
           </Link>
         </p>

@@ -4,16 +4,13 @@ import { Link, router } from '@inertiajs/react';
 import type { ProgramStep } from '@knowii/common';
 import { PROGRAM_URL } from '@knowii/common';
 import { FaArrowLeft, FaCheck, FaCircleCheck, FaTriangleExclamation } from 'react-icons/fa6';
-import { Button, cn, useAccountTimeZone, useFocusAfterRender } from '@/Components/ui';
+import { Button, cn, textLinkClasses, useAccountTimeZone, useFocusAfterRender } from '@/Components/ui';
 import { NextButton, quietLink, spaceNameOf } from './NextButton';
 import { aboutOf, isFreeText, numberOf, pathOf, stepHref, stepNumber, tryWay } from './program-steps';
 import { PROGRAM_WORDS } from './program-words';
 import type { StepEndProps } from './StepEnd';
 import { useMarks } from './use-marks';
 import { GetAccess, Under } from './WayIn';
-
-const textLink =
-  'touch-target rounded text-secondary-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 
 /**
  * How many steps one line of the end names. The page of the program has them all
@@ -75,7 +72,7 @@ export function TryEnd({ community, spaceGroups, beside, quiz = null }: StepEndP
     steps.slice(0, MOST_NAMED).map((one, index, named) => (
       <Fragment key={one.cuid}>
         {index > 0 && (index === named.length - 1 && steps.length <= MOST_NAMED ? ' and ' : ', ')}
-        <Link href={hrefOf(one)} className={textLink}>
+        <Link href={hrefOf(one)} className={textLinkClasses}>
           {PROGRAM_WORDS.stepInText(stepNumber(program, one))}
         </Link>
       </Fragment>
@@ -90,7 +87,7 @@ export function TryEnd({ community, spaceGroups, beside, quiz = null }: StepEndP
   const passedLine = openToo && (
     <p className="text-sm text-muted">
       {openToo}{' '}
-      <Link href={programHref} className={textLink}>
+      <Link href={programHref} className={textLinkClasses}>
         {PROGRAM_WORDS.openProgram}
       </Link>
     </p>
@@ -224,7 +221,7 @@ export function TryEnd({ community, spaceGroups, beside, quiz = null }: StepEndP
           <ul aria-labelledby={laterId} className="flex flex-col items-start">
             {later.slice(0, MOST_NAMED).map((one) => (
               <li key={one.cuid} className="max-w-full">
-                <Link href={hrefOf(one)} className={cn(textLink, 'max-w-full')}>
+                <Link href={hrefOf(one)} className={cn(textLinkClasses, 'max-w-full')}>
                   <span className="min-w-0 wrap-break-word">
                     {PROGRAM_WORDS.aStep(one.required ? stepNumber(program, one) : null)}: <span dir="auto">{one.title}</span>
                   </span>

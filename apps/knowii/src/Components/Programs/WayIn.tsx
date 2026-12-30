@@ -3,7 +3,7 @@ import { Link } from '@inertiajs/react';
 import type { Community, Program, ProgramWayIn } from '@knowii/common';
 import { COMMUNITY_ABOUT_URL, safeHttpUrl } from '@knowii/common';
 import { FaArrowUpRightFromSquare } from 'react-icons/fa6';
-import { buttonClasses, cn, LinkButton } from '@/Components/ui';
+import { buttonClasses, cn, LinkButton, textLinkClasses } from '@/Components/ui';
 import { firstOpenStep, firstWayIn, isCounted, lockedSpaceHref, pathOf, stepHref } from './program-steps';
 import { PROGRAM_WORDS, timeText } from './program-words';
 
@@ -38,8 +38,7 @@ type Look = 'primary' | 'secondary' | 'link';
 const wraps = 'h-auto min-h-12 shrink py-2.5 whitespace-normal wrap-anywhere text-center';
 
 // Beside another action that is the main one
-const quietLook =
-  'touch-target max-w-full gap-2 self-start rounded text-secondary-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
+const quietLook = cn(textLinkClasses, 'max-w-full gap-2 self-start');
 
 /**
  * The way to get access that the server gives (#1867): the link of the managers, a space that shows locked, or the team

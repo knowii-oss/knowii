@@ -52,21 +52,6 @@ const TEXTS: Places = {
   './Components/ui/Select.tsx': [1, 'the check mark of what is chosen'],
 };
 
-// These say something else, and get another color, an underline or a label with the next parts of #1602. No new row here
-const FILLS_THAT_GO: Places = {
-  './Components/Comments/CommentSection.tsx': [1, 'the line of a thread under the pointer'],
-  './Components/Communities/PlanLimits.tsx': [1, 'a quantity'],
-  './Components/Communities/StorageMeter.tsx': [1, 'a kind of file'],
-};
-const TEXTS_THAT_GO: Places = {
-  './Components/Chat/ChatMessageItem.tsx': [1, 'a link without a line'],
-  './Components/LessonComments/LessonQuestionLine.tsx': [1, 'a link without a line'],
-  './Components/Moderation/ModerationCaseList.tsx': [1, 'a link without a line'],
-  './Components/Programs/PathEditor.tsx': [1, 'a button that is not the main action'],
-  './Components/Programs/ProgramCard.tsx': [1, 'an advice'],
-  './Components/Programs/StepPicker.tsx': [1, 'a button that is not the main action'],
-};
-
 // The value itself: a token cannot reach a picture that has its own colors, or the bar of a page that loads
 const RAW_VALUE = /#(e5007d|d10070|cc006f|b3005f)|229[ ,]+0[ ,]+125/i;
 const RAW_PLACES = ['./Components/ApplicationMark.tsx', './Components/ApplicationName.tsx', './main.tsx'];
@@ -101,8 +86,8 @@ function countsOf(all: ReturnType<typeof elementsOf>, countOf: CountOf): Record<
   return counts;
 }
 
-function expectOnly(all: ReturnType<typeof elementsOf>, countOf: CountOf, ...lists: Places[]) {
-  const wanted = Object.fromEntries(lists.flatMap((list) => Object.entries(list).map(([path, [count]]) => [path, count])));
+function expectOnly(all: ReturnType<typeof elementsOf>, countOf: CountOf, places: Places) {
+  const wanted = Object.fromEntries(Object.entries(places).map(([path, [count]]) => [path, count]));
   const counts = countsOf(all, countOf);
   const others = all.filter(({ path, classes }) => countOf(classes) > 0 && counts[path] !== wanted[path]);
   const help = `The accent color says one of five things (the first comment of this file). Does this place say one of them? Then it gets a row, or
@@ -154,11 +139,11 @@ describe('the accent color', () => {
   });
 
   it('is a fill, a border or a shadow only where it says one of its five things', () => {
-    expectOnly(elements, fillsOf, FILLS, FILLS_THAT_GO);
+    expectOnly(elements, fillsOf, FILLS);
   });
 
   it('is a text only for a link with a line under it, for what is new and for what is chosen', () => {
-    expectOnly(elements, textsOf, TEXTS, TEXTS_THAT_GO);
+    expectOnly(elements, textsOf, TEXTS);
   });
 
   it('is a raw value only in the logo, in the name and in the bar of a page that loads', () => {

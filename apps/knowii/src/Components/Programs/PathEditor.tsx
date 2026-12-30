@@ -126,7 +126,7 @@ export function PathEditor(props: PathEditorProps) {
           <Button
             id={addStepsId(id, stage.key)}
             variant="ghost"
-            className="h-11 w-full justify-start px-3 text-secondary-text"
+            className="h-11 w-full justify-start px-3"
             leftIcon={<FaPlus aria-hidden="true" className="mr-1 ml-1 size-3.5" />}
             onClick={() => props.onAdd(stage.key)}
           >

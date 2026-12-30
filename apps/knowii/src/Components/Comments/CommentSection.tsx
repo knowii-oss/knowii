@@ -1112,7 +1112,7 @@ export function CommentSection(props: CommentSectionProps) {
                           className="group absolute start-0 top-0 bottom-0 w-4 cursor-pointer md:start-2"
                           onClick={() => toggleThread(comment.cuid)}
                         >
-                          <span className="absolute start-0 top-0 bottom-0 w-0.5 bg-border group-hover:bg-secondary md:start-1.5" />
+                          <span className="absolute start-0 top-0 bottom-0 w-0.5 bg-border group-hover:bg-overlay/60 md:start-1.5" />
                         </button>
                         <ol
                           className={cn('flex flex-col gap-1 ps-4', UNDER_NAME)}

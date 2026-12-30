@@ -3,7 +3,7 @@ import { Link } from '@inertiajs/react';
 import type { Community, NavigationSpaceGroup } from '@knowii/common';
 import { isolate, PROGRAM_URL } from '@knowii/common';
 import { FaArrowRight, FaArrowUpRightFromSquare, FaCheck, FaChevronDown, FaCircleCheck } from 'react-icons/fa6';
-import { Button, buttonClasses, cn, Spinner, useAccountTimeZone } from '@/Components/ui';
+import { Button, buttonClasses, cn, Spinner, textLinkClasses, useAccountTimeZone } from '@/Components/ui';
 import { aboutOf, endOfStage, stepHref, wayOut } from './program-steps';
 import { PROGRAM_WORDS } from './program-words';
 import { OutlineRows, placeOf } from './ProgramOutline';
@@ -221,7 +221,7 @@ export function StepBar({ spaceName, community, spaceGroups, beside }: StepBarPr
             <div className="flex flex-col gap-2 px-4 py-3">
               <Link
                 href={route(PROGRAM_URL, { communitySlug: community.slug, programSlug: program.slug })}
-                className="touch-target max-w-full gap-2 self-start rounded text-secondary-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                className={cn(textLinkClasses, 'max-w-full gap-2 self-start')}
               >
                 {program.emoji !== '' && <span aria-hidden="true">{program.emoji}</span>}
                 <span dir="auto" className="min-w-0 wrap-break-word">

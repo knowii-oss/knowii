@@ -3,11 +3,13 @@ import { bytesInWords, limitInWords } from '@knowii/common';
 import { cn } from '@/Components/ui';
 import { countInWords, KIND_NAMES } from './storage-words';
 
+// Colors of the tags (ADR 0060), as far from each other as four of them can be, also for a person who sees red and green as one
+// color. The list below the bar has the same order
 const KIND_CLASSES: Record<StorageKind, string> = {
   replays: 'bg-tag-purple',
-  images: 'bg-secondary-text',
-  course_files: 'bg-tag-blue',
-  article_images: 'bg-tag-teal',
+  images: 'bg-tag-orange',
+  course_files: 'bg-tag-gray',
+  article_images: 'bg-tag-green',
 };
 
 export interface StorageMeterProps {

@@ -41,6 +41,8 @@ import {
   Select,
   Textarea,
   TextInput,
+  textLinkClasses,
+  cn,
   useToolkit,
   sentence,
   useFocusOnRefusal,
@@ -604,10 +606,7 @@ export function SpaceDialog({
                   {space?.visibility === 'groups' && lockScreenHref && (
                     <>
                       {' '}
-                      <ToolkitLink
-                        href={lockScreenHref(space)}
-                        className="touch-target font-bold text-secondary-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                      >
+                      <ToolkitLink href={lockScreenHref(space)} className={cn(textLinkClasses, 'font-bold')}>
                         {LOCK_LINE_WORDS.edit}
                       </ToolkitLink>
                     </>

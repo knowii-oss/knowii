@@ -1,7 +1,7 @@
 import { Link } from '@inertiajs/react';
 import type { Community, CourseForProgram } from '@knowii/common';
 import { SPACE_URL } from '@knowii/common';
-import { cn } from '@/Components/ui';
+import { cn, textLinkClasses } from '@/Components/ui';
 import { PROGRAM_WORDS } from './program-words';
 
 export interface HaveCourseProps {
@@ -24,7 +24,7 @@ export function HaveCourse({ community, course, className }: HaveCourseProps) {
         {PROGRAM_WORDS.haveCourse(course.count)}{' '}
         <Link
           href={route(SPACE_URL, { communitySlug: community.slug, spaceSlug: course.slug })}
-          className="touch-target rounded font-bold text-secondary-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          className={cn(textLinkClasses, 'font-bold')}
         >
           <span dir="auto">{course.name}</span>
         </Link>

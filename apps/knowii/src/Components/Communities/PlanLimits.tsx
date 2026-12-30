@@ -29,10 +29,7 @@ export function PlanLimits({ plan, communitySlug, isOwner }: { plan: CommunityPl
               >
                 {used > 0 && (
                   <span
-                    className={cn(
-                      'min-w-0.5 rounded-full forced-colors:bg-[Highlight]',
-                      state === 'room' ? 'bg-secondary-text' : 'bg-warning',
-                    )}
+                    className={cn('min-w-0.5 rounded-full forced-colors:bg-[Highlight]', state === 'room' ? 'bg-primary' : 'bg-warning')}
                     style={{ width: `${Math.min(100, (100 * used) / most)}%` }}
                   />
                 )}
