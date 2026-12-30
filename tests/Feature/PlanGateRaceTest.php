@@ -392,7 +392,7 @@ test('a member who leaves at the same moment gets no role, and the answer says s
     planTeamRace(false, function (Community $community, User $owner, User $admin, User $member, Closure $role): void {
         $leave = fn () => app(LeavesCommunities::class)->leave(User::query()->findOrFail($member->id), Community::query()->findOrFail($community->id));
 
-        expect(changesAtTheSameMoment($leave, $role($owner, 'moderator'), '/^select .* from "community_members" .* for update$/'))->toBe('no member any more')->and($community->users()->count())->toBe(1);
+        expect(changesAtTheSameMoment($leave, $role($owner, 'moderator'), PLAN_LOCK))->toBe('no member any more')->and($community->users()->count())->toBe(1);
     });
 });
 
@@ -575,9 +575,9 @@ test('a removal reads the right and the member of now, after a change of a role 
 
 test('a removal finds no member when the person leaves, or the community goes, at the same moment', function (string $what, array $input) {
     planTeamRace(false, function (Community $community, User $owner, User $admin, User $member) use ($what, $input): void {
-        [$first, $waitsAt] = $what === 'the person leaves'
-            ? [fn () => app(LeavesCommunities::class)->leave(User::query()->findOrFail($member->id), Community::query()->findOrFail($community->id)), '/from "community_members" .* for update$/']
-            : [fn () => app(DeletesCommunities::class)->delete(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id)), PLAN_LOCK];
+        $first = $what === 'the person leaves'
+            ? fn () => app(LeavesCommunities::class)->leave(User::query()->findOrFail($member->id), Community::query()->findOrFail($community->id))
+            : fn () => app(DeletesCommunities::class)->delete(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id));
         $answer = changesAtTheSameMoment($first, static function () use ($admin, $member, $community, $input): string {
             try {
                 app(RemovesCommunityMembers::class)->remove(User::query()->findOrFail($admin->id), $community, $member->cuid, $input);
@@ -586,7 +586,7 @@ test('a removal finds no member when the person leaves, or the community goes, a
             }
 
             return 'done';
-        }, $waitsAt);
+        }, PLAN_LOCK);
 
         // A person who left can come back by themselves
         expect($answer)->toBe('not found')->and(CommunityJoinBlock::query()->count())->toBe(0)->and(ModerationCase::query()->count())->toBe(0);

@@ -10,6 +10,7 @@ use App\Contracts\Posts\CreatesPosts;
 use App\Contracts\Realtime\ReadsPresenceChannels;
 use App\Contracts\Users\BlocksMembers;
 use App\Contracts\Users\ExportsUsers;
+use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Events\CommunityMembers\CommunityMembersChanged;
@@ -402,7 +403,7 @@ test('the emails that name B to another person do not hold the address of B', fu
 
     $mails = [
         'invitation sent by B' => new CommunityInvitationMail($invitation, $this->b),
-        'ownership given by B' => new CommunityOwnershipTransferred($ownCommunity, $this->b),
+        'ownership given by B' => new CommunityOwnershipTransferred($ownCommunity, $this->b, KnowiiCommunityMemberRole::Admin),
     ];
     foreach ($mails as $where => $mail) {
         $html = $mail->render();

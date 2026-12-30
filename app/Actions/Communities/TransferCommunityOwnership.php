@@ -13,8 +13,10 @@ use App\Mail\CommunityOwnershipTransferred;
 use App\Models\Community;
 use App\Models\CommunityMember;
 use App\Models\User;
+use App\Support\LiveConnections;
 use App\Support\OwnedCommunities;
 use App\Support\PasswordTries;
+use App\Support\PlanGate;
 use App\Support\SecondFactorTries;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
@@ -37,15 +39,24 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
      */
     public const int ATTEMPTS = 3;
 
-    public const string NOT_AN_ADMIN = 'Only an admin can become the owner. Make this member an admin first';
+    public const string OWNS_IT = 'You own this community already. Choose another member';
+
+    public const string NOT_A_MEMBER = 'This person is not a member of the community any more. Choose another new owner';
+
+    public const string ADDRESS_NOT_CONFIRMED = 'This member did not confirm their email address yet, so they cannot own a community';
+
+    public const string BECOMES_A_MEMBER = 'The team has no free place, so you would become a member. Send `accept_member_role: true` when you agree.';
 
     public const string OTHER_OWNER = 'This community has another owner now. Nothing was changed';
 
     /**
-     * The owner gives the community to one of its admins (#1339, ADR 0035). The new owner leaves the member table
-     * (the owner is not a row of it), and the former owner becomes an admin, in one transaction. The owner confirms
-     * with their password, and with the code of two-factor authentication when it is on: they cannot undo the change by
-     * themselves. Each attempt of the transaction reads the owner and the role of the new owner again under its locks.
+     * The owner gives the community to one of its members (#1339, #1910, ADR 0035): a person who can own one more. The new owner leaves
+     * the member table (the owner is not a row of it), in one transaction. The owner confirms with their password, and with the code of
+     * two-factor authentication when it is on: they cannot undo the change by themselves. Each attempt of the transaction reads the owner,
+     * the new owner and the free places of the team again under its locks.
+     *
+     * The former owner becomes an admin when the team of the plan has a place for them (PlanGate::keepsTeamPlace()), else a member. The
+     * second one only with `accept_member_role`: the owner read it before. Without a place and without this field, nothing changes.
      *
      * @throws AuthenticationException When the session made too many wrong tries of the password: it is ended
      * @throws AuthorizationException
@@ -58,12 +69,14 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
     {
         Gate::forUser($user)->authorize('transferOwnership', $community);
 
-        /** @var array{member: string, password: string, code?: string|null} $validated */
+        /** @var array{member: string, password: string, code?: string|null, accept_member_role?: bool|int|string} $validated */
         $validated = Validator::make($input, [
             'member' => ['required', 'string'],
             'password' => ['required', 'string'],
             'code' => ['nullable', 'string', 'max:64'],
+            'accept_member_role' => ['sometimes', 'boolean'],
         ])->validate();
+        $acceptsMemberRole = filter_var($validated['accept_member_role'] ?? false, FILTER_VALIDATE_BOOLEAN);
 
         // The password is checked with the tries of what signed the request in (App\Support\PasswordTries): a wrong one
         // counts. An account without a password (created by a sign-in provider) sets one first: Forgot your password?
@@ -74,8 +87,12 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
 
         [$newOwner, $role] = $this->findMember($community, $validated['member']);
 
-        if ($role !== KnowiiCommunityMemberRole::Admin) {
-            throw new BusinessException(self::NOT_AN_ADMIN);
+        if ($role === null) {
+            throw new BusinessException(self::OWNS_IT);
+        }
+        // An account needs a confirmed address to make a community, and to do anything as its owner
+        if (! $newOwner->hasVerifiedEmail()) {
+            throw new BusinessException(self::ADDRESS_NOT_CONFIRMED);
         }
 
         // The new owner takes a place among the shared communities that one account owns (ADR 0077). Checked here, before
@@ -84,16 +101,19 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
             throw new BusinessException(OwnedCommunities::transferMessage());
         }
 
+        $formerRole = self::formerOwnerRole(PlanGate::keepsTeamPlaceNow($community, $role), $acceptsMemberRole);
+
         // Two-factor authentication is never skipped, as for the deletion of the account: the wrong codes count per account
         // with every other place that checks a code. The code is the last check, so a transfer that is refused for another
         // reason never uses a recovery code and never counts a try
         $code = $input['code'] ?? null;
         SecondFactorTries::validate($user, is_string($code) ? $code : null);
 
-        $transferred = DB::transaction(static function () use ($community, $user, $newOwner): Community {
+        [$transferred, $formerRole] = DB::transaction(static function () use ($community, $user, $newOwner, $acceptsMemberRole): array {
             // The community before the memberships; `for no key update`, as the change of its owner takes it. Each attempt
             // changes the row that it read under the lock: a model that an undone attempt changed would hide its change
-            $locked = Community::query()->whereKey($community->id)->lock('for no key update')->firstOrFail();
+            $gate = PlanGate::lockToChange($community);
+            $locked = $gate->community;
             if ($locked->owner_id !== $user->id) {
                 throw new ConflictException(self::OTHER_OWNER);
             }
@@ -107,23 +127,45 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
             }
             // The role again, with the row locked: a change of the role or a removal at the same moment comes before or after
             $role = CommunityMember::query()->where('community_id', $locked->id)->where('user_id', $newOwner->id)->lockForUpdate()->first()?->role;
-            if ($role !== KnowiiCommunityMemberRole::Admin) {
-                throw new BusinessException(self::NOT_AN_ADMIN);
+            if ($role === null) {
+                throw new BusinessException(self::NOT_A_MEMBER);
             }
+            // The places of the team of now: another person can have taken the last one, or left one, since the owner read the page
+            $formerRole = self::formerOwnerRole($gate->keepsTeamPlace($role), $acceptsMemberRole);
             $locked->users()->detach($newOwner);
             $locked->update(['owner_id' => $newOwner->id]);
-            $locked->users()->attach($user, ['role' => KnowiiCommunityMemberRole::Admin]);
+            $locked->users()->attach($user, ['role' => $formerRole]);
 
-            return $locked;
+            return [$locked, $formerRole];
         }, self::ATTEMPTS);
         // The model of the caller tells the new owner
         $community->setRawAttributes($transferred->getAttributes(), true);
+        // The role of this request is the one of now: the answer of the API is for an admin or a member, no more for the owner
+        $user->unsetRelation('communities')->unsetRelation('ownedCommunities');
 
-        Mail::to($newOwner->email)->queue((new CommunityOwnershipTransferred($community, $user))->recordDelivery($newOwner));
+        Mail::to($newOwner->email)->queue((new CommunityOwnershipTransferred($community, $user, $formerRole))->recordDelivery($newOwner));
 
-        Log::info('Community ownership transferred', ['community' => $community->cuid, 'from' => $user->cuid, 'to' => $newOwner->cuid]);
+        Log::info('Community ownership transferred', ['community' => $community->cuid, 'from' => $user->cuid, 'to' => $newOwner->cuid, 'former_owner_role' => $formerRole->value]);
         CommunityMembersChanged::dispatch($community->cuid);
+        // An admin reads every space, as the owner. A member does not: their live connections end (ADR 0075)
+        if ($formerRole === KnowiiCommunityMemberRole::Member) {
+            LiveConnections::endFor($user);
+        }
 
         return $newOwner;
+    }
+
+    /**
+     * What the former owner becomes. Nobody loses a role of the team without knowing it
+     *
+     * @throws ValidationException
+     */
+    private static function formerOwnerRole(bool $keepsPlace, bool $acceptsMemberRole): KnowiiCommunityMemberRole
+    {
+        if (! $keepsPlace && ! $acceptsMemberRole) {
+            throw ValidationException::withMessages(['accept_member_role' => [self::BECOMES_A_MEMBER]]);
+        }
+
+        return $keepsPlace ? KnowiiCommunityMemberRole::Admin : KnowiiCommunityMemberRole::Member;
     }
 }
