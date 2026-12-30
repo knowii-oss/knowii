@@ -188,6 +188,14 @@ describe('the page "Plan" (#1910)', () => {
     expect(bar('nearly_full')).not.toBe(bar('room'));
   });
 
+  it('keeps the bar and its place visible in a contrast theme, which takes the fills away (#1602)', () => {
+    renderPage(planOf({ limits: [limitOf('spaces', 9, 10, { state: 'nearly_full' })] }));
+
+    const bar = screen.getByTestId('spaces-bar');
+    expect(bar).toHaveClass('forced-colors:border');
+    expect(bar.firstElementChild).toHaveClass('forced-colors:bg-[Highlight]');
+  });
+
   it('says in a word that a limit is nearly used up, because a color alone does not (#1602)', () => {
     const limits = [
       limitOf('members', 460, 500, { state: 'nearly_full' }),

@@ -111,10 +111,15 @@ export type BadgeProps = BadgeText & (FactBadge | StateBadge | NewBadge | NamedB
  * A label that people name (a member tag) takes a `color` of the palette instead: the border and a small mark before
  * the text. The color never carries a meaning: the text says it all.
  *
+ * Without a word it shows nothing: a page that is older than the server gets a state that its map does not have.
+ *
  * Not a button and not a link (it is a `span`: for an action use a `Button`), not a count (`CountBadge`), and not the status of
  * a save (`SaveStatus`). Never show a meaning by the variant alone.
  */
 export function Badge({ variant = 'neutral', color, icon, children }: BadgeProps) {
+  if (children === undefined || children === null) {
+    return null;
+  }
   return (
     // The icon is in the line of the text, and the room at the sides does not grow with the text: on a phone with text at 200 % the
     // words stay whole

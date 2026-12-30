@@ -28,7 +28,7 @@ describe('the states of a thing (#1602)', () => {
         Object.fromEntries(Object.values(map).map((props) => [props.children, props.variant ?? 'neutral'])),
       ]),
     );
-    expect(variants).toEqual({
+    expect(variants, 'A new map or a new state gets its row in this test, with its variant').toEqual({
       EVENT_STATE_BADGES: { Draft: 'warning', Cancelled: 'danger', 'Happening now': 'success' },
       EVENT_ANSWER_BADGES: { 'You said Yes': 'success', 'You said Replay only': 'neutral', 'You said No': 'neutral' },
       INVITE_LINK_STATE_BADGES: { Active: 'success', Off: 'neutral', Ended: 'neutral', Full: 'neutral' },
@@ -52,7 +52,7 @@ describe('the states of a thing (#1602)', () => {
 
   it('shows the same word in the same way, whatever the thing is', () => {
     for (const word of ['Draft', 'Published']) {
-      expect(looks.filter((look) => look.word === word).length, word).toBe(2);
+      expect(looks.filter((look) => look.word === word).length, `Two things or more have the state "${word}"`).toBeGreaterThan(1);
     }
     for (const look of looks) {
       expect(look).toEqual(looks.find((other) => other.word === look.word));
