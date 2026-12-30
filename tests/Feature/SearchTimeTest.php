@@ -99,6 +99,19 @@ test('the server stops a search that takes too long, with the same words for eac
         ->and(DB::scalar("select current_setting('statement_timeout')"))->toBe('0');
 });
 
+test('a search that is stopped leaves no word of its question in the log (#123)', function () {
+    Sleep::fake();
+    [, $error] = searchTimeOf(function (): void {
+        DB::statement('set local statement_timeout = 20');
+        DB::select('select pg_sleep(1), ?::text', ['kumquat']);
+    });
+
+    expect($error)->toBeInstanceOf(BusinessException::class)->and($error->getMessage())->toBe(SearchTime::TOO_SLOW);
+    for ($one = $error; $one !== null; $one = $one->getPrevious()) {
+        expect($one->getMessage())->not->toContain('kumquat')->not->toContain('select');
+    }
+});
+
 test('another error of the database stays what it is (#123)', function () {
     Sleep::fake();
     [, $error] = searchTimeOf(fn () => DB::select('select 1/0'));

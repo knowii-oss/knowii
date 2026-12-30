@@ -404,6 +404,8 @@ test('the longest text that a member writes is read to its end (#123)', function
         ->and(searchFinds('kumquat', $html))->toBeTrue()
         // And past the limit, a word is not read
         ->and(mb_strlen(SearchText::fold(str_repeat('㌖', 50_000))))->toBe(SearchText::MAX_SIGNS)
+        // The accents that go count too: the limit holds before the change
+        ->and(SearchText::fold(str_repeat("\u{0301}", SearchText::MAX_SIGNS).'kumquat'))->toBe('')
         ->and(searchFinds('kumquat', '<p>'.str_repeat('a ', SearchText::MAX_SIGNS).'kumquat</p>'))->toBeFalse();
 });
 

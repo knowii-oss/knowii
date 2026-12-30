@@ -205,6 +205,33 @@ test('a frequent word is read from the newest text back, and a rare one through 
         ->and($ways('the', 1000))->toBe(['walk' => 0, 'index' => 4, 'sample' => 0]);
 });
 
+test('the way to search does not depend on texts that the reader cannot open (#123)', function () {
+    // The newest 1,000 texts hold the word, and they are closed to the member
+    searchListsPosts([['Open', 'the walnut'], ...array_fill(0, 1100, ['Closed', 'the walnut', $this->closed])]);
+    $ways = fn (string $who): array => searchListsWays(fn () => searchListsFirst($this->c[$who], 'walnut', 1101));
+
+    expect($ways('member'))->toBe(['walk' => 0, 'index' => 1, 'sample' => 1])
+        ->and($ways('owner')['walk'])->toBeGreaterThan(0);
+});
+
+test('each list gets the time that is left, and not the whole time again (#123)', function () {
+    searchListsPosts(array_fill(0, 510, ['A walnut', 'the walnut']));
+    $limits = [];
+    DB::listen(static function (QueryExecuted $query) use (&$limits): void {
+        if (str_contains($query->sql, 'from search_entries') && str_contains($query->sql, 'as in_title')) {
+            $limits[] = (int) DB::scalar("select setting from pg_settings where name = 'statement_timeout'");
+            usleep(300_000);
+        }
+    });
+
+    searchListsFirst($this->c['member'], 'waln', null);
+
+    expect(count($limits))->toBeGreaterThan(1);
+    foreach (array_slice($limits, 1) as $number => $limit) {
+        expect($limit)->toBeLessThanOrEqual($limits[$number] - 300);
+    }
+});
+
 test('the build counts the texts of the large kinds once a day (#123)', function () {
     $community = $this->c['community']->id;
     searchListsPosts(array_fill(0, 1001, ['One', 'the note']));

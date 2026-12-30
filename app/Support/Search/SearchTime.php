@@ -55,7 +55,8 @@ final class SearchTime
                 return $found;
             });
         } catch (QueryException $e) {
-            throw $e->getCode() === self::CANCELED ? self::tooSlow($e) : $e;
+            // Without the query: its values are the words of the question, and the log would keep them (design, section 9)
+            throw $e->getCode() === self::CANCELED ? self::tooSlow() : $e;
         } finally {
             $time->waitForTheStep();
         }
@@ -83,9 +84,9 @@ final class SearchTime
         return $left < 1 ? throw self::tooSlow() : $left;
     }
 
-    private static function tooSlow(?QueryException $previous = null): BusinessException
+    private static function tooSlow(): BusinessException
     {
-        return new BusinessException(self::TOO_SLOW, 0, $previous, ['query' => [self::TOO_SLOW]]);
+        return new BusinessException(self::TOO_SLOW, 0, null, ['query' => [self::TOO_SLOW]]);
     }
 
     private function waitForTheStep(): void

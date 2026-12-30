@@ -38,6 +38,8 @@ test('the parts that match are the words that the question finds (#123)', functi
     'a plural' => ['notes', '<p>One note, two notes</p>', 'One [note], two [notes]'],
     'one word with a hyphen' => ['email', '<p>An e-mail, an email</p>', 'An [e-mail], an [email]'],
     'only a word with a hyphen' => ['email', '<p>My e-mail here</p>', 'My [e-mail] here'],
+    'a word with a hyphen after a short word' => ['email', '<p>Écris-moi, l’e-mail suffit</p>', 'Écris-moi, l’[e-mail] suffit'],
+    'a short word between two parts' => ['jeanarc', '<p>À Jean-d’Arc</p>', 'À [Jean-d’Arc]'],
     'only a word with an apostrophe' => ['obrien', '<p>Ask O’Brien</p>', 'Ask [O’Brien]'],
     'a name of code' => ['SpacePolicy::view', '<pre><code>SpacePolicy::view($user)</code></pre>', '[SpacePolicy::view]($user)'],
     'pairs of signs' => ['知識管理', '<p>個人の知識管理を始める</p>', '個人の[知識管理]を始める'],

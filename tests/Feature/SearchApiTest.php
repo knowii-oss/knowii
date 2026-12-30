@@ -21,6 +21,7 @@ use App\Models\Page;
 use App\Models\Post;
 use App\Models\Space;
 use App\Models\User;
+use App\Support\Search\SearchTime;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -253,6 +254,18 @@ test('the number of queries does not grow with the results, the spaces and the l
     $one = $count();
     $add(5);
     expect($count())->toBe($one);
+});
+
+test('the search also stops while it makes the extracts (#123)', function () {
+    searchApiPost('A walnut', 'text');
+    // The items come, and no time is left for their extracts
+    DB::listen(static function (QueryExecuted $query): void {
+        if (str_contains($query->sql, 'from "posts" where "deleted_at" is null')) {
+            usleep(2_050_000);
+        }
+    });
+
+    searchAsk($this->c['member'], KnowiiSearchKind::Post, 'walnut')->assertStatus(422)->assertJsonPath('message', SearchTime::TOO_SLOW);
 });
 
 test('several kinds of one question are one search (#123)', function () {
