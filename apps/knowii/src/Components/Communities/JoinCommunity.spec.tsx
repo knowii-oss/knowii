@@ -137,7 +137,11 @@ describe('JoinCommunity (#1486)', () => {
     // The page loads again without a word when that fails: another way in, and the text around, then know it too
     expect(router.reload).toHaveBeenCalledTimes(1);
     const { onHttpException, onNetworkError } = router.reload.mock.calls[0]![0];
-    expect([onHttpException(), onNetworkError()]).toEqual([false, false]);
+    expect(onNetworkError()).toBe(false);
+    expect(onHttpException({ status: 503, data: null })).toBe(false);
+    expect(onHttpException({ status: 404, data: { component: 'Error' } })).toBe(false);
+    // The page without access is a 403 too, and it is the page: the router takes it
+    expect(onHttpException({ status: 403, data: { component: 'Communities/NoAccess' } })).toBeUndefined();
     rerender(pageOf({ community: community({ is_full: true }) }));
     expect(screen.getAllByText(FULL)).toHaveLength(1);
     expect(screen.getByText(FULL)).toHaveFocus();

@@ -3,6 +3,7 @@ import { router } from '@inertiajs/react';
 import type { Community, JoinableCommunity, ToastMessage } from '@knowii/common';
 import { knowiiApiClient, LOGIN_URL, REGISTER_URL, USER_PROFILE_URL, useAppData, useTypedPage } from '@knowii/common';
 import { FaDoorOpen } from 'react-icons/fa6';
+import { isPlainRefusal, isServerFailure } from '@/Components/Spaces/refused-reload';
 import { Button, cn, focusInView, LinkButton, Spinner } from '@/Components/ui';
 import { pageTitle } from '@/page-title';
 import {
@@ -206,7 +207,11 @@ export function JoinCommunity({ community, label, focusAfterJoin, fromProgramLin
 
   const showAsFull = (words: string) => {
     setRefusal(words);
-    router.reload({ onHttpException: () => false, onNetworkError: () => false });
+    router.reload({
+      // The page without access is a 403 answer too: the router takes it, and only a plain error changes nothing
+      onHttpException: (response) => (isPlainRefusal(response) || isServerFailure(response) ? false : undefined),
+      onNetworkError: () => false,
+    });
   };
 
   return (
