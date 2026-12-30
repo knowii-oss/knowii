@@ -570,5 +570,176 @@
       "admin",
       "owner"
     ]
+  },
+  "a comment of a lesson with a graded quiz in a personal community": {
+    "text": "comment of a lesson",
+    "pass_mark": 80,
+    "community": [
+      "personal",
+      "invitation"
+    ],
+    "space": [
+      "course",
+      "members"
+    ],
+    "says": "only_you",
+    "reads": [
+      "owner"
+    ]
+  },
+  "a private community that anyone can join": {
+    "text": "post",
+    "community": [
+      "private",
+      "open"
+    ],
+    "space": [
+      "discussion",
+      "members"
+    ],
+    "says": "members_and_open",
+    "reads": [
+      "member",
+      "member with access",
+      "moderator without access",
+      "admin",
+      "owner"
+    ]
+  },
+  "a space with access groups that shows locked": {
+    "text": "post",
+    "show_locked": true,
+    "community": [
+      "private",
+      "invitation"
+    ],
+    "space": [
+      "discussion",
+      "groups"
+    ],
+    "says": "access",
+    "reads": [
+      "member with access",
+      "admin",
+      "owner"
+    ]
+  },
+  "a space whose access groups are the ones of its group of spaces": {
+    "text": "post",
+    "groups_of": "space group",
+    "community": [
+      "private",
+      "invitation"
+    ],
+    "space": [
+      "discussion",
+      "groups"
+    ],
+    "says": "access",
+    "reads": [
+      "member with access",
+      "admin",
+      "owner"
+    ]
+  },
+  "a comment of a resource": {
+    "text": "comment of a resource",
+    "community": [
+      "private",
+      "invitation"
+    ],
+    "space": [
+      "resources",
+      "groups"
+    ],
+    "says": "access",
+    "reads": [
+      "member with access",
+      "admin",
+      "owner"
+    ]
+  },
+  "a comment of an event of a public space": {
+    "text": "comment of an event",
+    "state": "published",
+    "community": [
+      "private",
+      "invitation"
+    ],
+    "space": [
+      "events",
+      "public"
+    ],
+    "says": "internet",
+    "reads": [
+      "visitor",
+      "account",
+      "member",
+      "member with access",
+      "moderator without access",
+      "admin",
+      "owner"
+    ]
+  },
+  "a comment of a page of a public space": {
+    "text": "comment of a page",
+    "community": [
+      "public",
+      "invitation"
+    ],
+    "space": [
+      "pages",
+      "public"
+    ],
+    "says": "internet",
+    "reads": [
+      "visitor",
+      "account",
+      "member",
+      "member with access",
+      "moderator without access",
+      "admin",
+      "owner"
+    ]
+  },
+  "a comment of a lesson without a quiz in a public course": {
+    "text": "comment of a lesson",
+    "community": [
+      "public",
+      "invitation"
+    ],
+    "space": [
+      "course",
+      "public"
+    ],
+    "says": "internet",
+    "reads": [
+      "visitor",
+      "account",
+      "member",
+      "member with access",
+      "moderator without access",
+      "admin",
+      "owner"
+    ]
+  },
+  "a draft of an event whose host is a member": {
+    "text": "event",
+    "state": "draft",
+    "host": "member",
+    "community": [
+      "private",
+      "invitation"
+    ],
+    "space": [
+      "events",
+      "members"
+    ],
+    "says": "members",
+    "reads": [
+      "member",
+      "admin",
+      "owner"
+    ]
   }
 }

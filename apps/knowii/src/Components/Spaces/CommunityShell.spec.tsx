@@ -729,6 +729,12 @@ describe('the shell loads its props again when the access of the member may have
     back.mockRestore();
   });
 
+  it('loads the community when it changes: who can join is in the sentence on who reads (#1581)', () => {
+    renderSpace();
+    emitSocketEvent('community.c1', 'community.updated', {});
+    expect(reload.mock.calls.map(([options]) => options?.only)).toEqual([['community']]);
+  });
+
   it('loads the count of the lesson comments when a comment of a lesson comes or goes in the open space (#1440)', () => {
     const course = { cuid: 's1', name: 'Course', slug: 'course', emoji: '', type: 'course' };
     const comes = () =>
