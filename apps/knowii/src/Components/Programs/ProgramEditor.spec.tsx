@@ -505,7 +505,7 @@ describe('the steps', () => {
     expect(status()).toHaveTextContent('Now step 2 of 3, after: Step b');
 
     await user.click(row('Step a'));
-    await user.click(button('Place of: Step a'));
+    await user.click(button(/^Place of .?Step a.?: /));
     // Each step has the number that the members see
     expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual([
       'First',
@@ -525,7 +525,7 @@ describe('the steps', () => {
   it('gives no number to an optional step in "Place"', async () => {
     const { user } = open(stored([managed('a'), managed('b', { required: false }), managed('c')]));
     await user.click(row('Step a'));
-    await user.click(button('Place of: Step a'));
+    await user.click(button(/^Place of .?Step a.?: /));
     expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual([
       'First',
       'After: Step b',
@@ -2130,7 +2130,7 @@ describe('the stages (#1865)', () => {
     expect(screen.queryByText(/Stage 1/)).toBeNull();
     expect(screen.queryByRole('textbox', { name: RESULT })).toBeNull();
     await user.click(step('Step a'));
-    expect(screen.queryByRole('button', { name: 'Stage of: Step a' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Stage of/ })).toBeNull();
     expect(button('Add a second stage')).toBeInTheDocument();
     expect(screen.getByText('A long program is easier in stages. Each stage ends with a result.')).toBeInTheDocument();
   });
@@ -2199,13 +2199,13 @@ describe('the stages (#1865)', () => {
     expect(button('Move down: Step b')).toHaveFocus();
 
     await user.click(step('Step a'));
-    await user.click(button('Stage of: Step a'));
+    await user.click(button(/^Stage of .?Step a.?: \d\. /));
     expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual(['1. Collect', '2. Connect']);
     await user.click(screen.getByRole('option', { name: '2. Connect' }));
     expect(titlesIn(2)).toEqual(['Step b', 'Step c', 'Step a']);
     // "Place" is beside it, and has the places of that stage
-    await waitFor(() => expect(button('Stage of: Step a')).toHaveFocus());
-    await user.click(button('Place of: Step a'));
+    await waitFor(() => expect(button(/^Stage of .?Step a.?: \d\. /)).toHaveFocus());
+    await user.click(button(/^Place of .?Step a.?: /));
     expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual([
       'First',
       'After: 1. Step b',

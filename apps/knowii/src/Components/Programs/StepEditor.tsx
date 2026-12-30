@@ -413,7 +413,7 @@ function StepFields({
             <div className="mt-1">
               <Select
                 id={stepStageId(step)}
-                aria-label={`Stage of: ${nameOf(step)}`}
+                aria-label={`Stage of ${nameOf(step)}`}
                 options={stages.map((stage, at) => ({ value: stage.key, label: `${at + 1}. ${stage.title.trim() || 'No title yet'}` }))}
                 value={step.stage}
                 // At the end of the other stage: "Place" is beside, for another place in it
@@ -426,7 +426,7 @@ function StepFields({
           <InputLabel>Place</InputLabel>
           <div className="mt-1">
             <Select
-              aria-label={`Place of: ${nameOf(step)}`}
+              aria-label={`Place of ${nameOf(step)}`}
               options={places}
               value={String(place)}
               onChange={(value) => onPlace(step.stage, Number(value), 'place')}
