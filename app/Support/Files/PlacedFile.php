@@ -97,11 +97,11 @@ final readonly class PlacedFile
      * @template T
      *
      * @param  Closure(): T  $question
-     * @return T
+     * @return T A resource has no type that PHP can write here
      *
      * @throws StorageUnavailableException
      */
-    private function ask(Closure $question): mixed
+    private function ask(Closure $question)
     {
         if (! FilePlaces::isAdded($this->place)) {
             return $question();

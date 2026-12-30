@@ -121,7 +121,9 @@ final readonly class PlaceSettings
         $names = static fn (string $folder): array => array_diff(@scandir($folder) ?: [], ['.', '..']);
         $below = static fn (string $folder, string $without): array => array_values(array_map(static fn (string $name): string => $folder.'/'.$name, array_diff($names($folder), [$without])));
 
-        return $names($root.'/storage/'.self::FOLDER) === [] || $names($root) === [] ? [$root] : [...$below($root, 'storage'), ...$below($root.'/storage', self::FOLDER)];
+        $storage = $root.'/storage';
+
+        return $names($storage.'/'.self::FOLDER) === [] || $names($root) === [] ? [$root] : [...$below($root, 'storage'), ...$below($storage, self::FOLDER)];
     }
 
     private static function problem(string $name, string $type, string $holds): ?string
