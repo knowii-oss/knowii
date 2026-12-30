@@ -99,6 +99,13 @@ describe('the notification settings page (#1497)', () => {
     vi.restoreAllMocks();
   });
 
+  it('is one of the two pages of the settings of an account, with a tab for each (#1580)', () => {
+    renderPage();
+
+    const tabs = within(screen.getByRole('navigation', { name: 'Settings of your account' })).getAllByRole('link');
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Account settings', 'Notification settings']);
+  });
+
   it('shows "Your spaces": one fieldset with a legend per space group and one labelled choice per space', async () => {
     renderPage();
 

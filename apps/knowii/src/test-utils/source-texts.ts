@@ -52,3 +52,25 @@ export function attributesOf(source: string, wanted: (tag: string, name: string)
   visit(file);
   return values;
 }
+
+/**
+ * The links of a source file to one of `routes` (names of constants), in their order: the constant in the call of `route()`, and what
+ * stands between the two tags as the code writes it
+ */
+export function linksOf(source: string, routes: readonly string[]): Array<{ route: string; said: string }> {
+  const file = ts.createSourceFile('source.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const links: Array<{ route: string; said: string }> = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isJsxElement(node)) {
+      const href = node.openingElement.attributes.properties.find((one) => ts.isJsxAttribute(one) && one.name.getText() === 'href');
+      const route = /\broute\((\w+)/.exec(href?.getText() ?? '')?.[1];
+      if (route !== undefined && routes.includes(route)) {
+        const said = node.children.map((child) => child.getText()).join('');
+        links.push({ route, said: said.replace(/\s+/g, ' ').trim() });
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return links;
+}

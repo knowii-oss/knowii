@@ -8,6 +8,7 @@ import axe from 'axe-core';
 import { AppDataProvider, keepFilmPlace, knowiiApiClient, readFilmPlace, readKeptText, writeKeptText } from '@knowii/common';
 import { Toaster, useAskBeforeReload } from '@/Components/ui';
 import { ApplicationToolkitProvider } from '@/Components/ApplicationToolkit';
+import { resetTimeZoneAsk } from '@/Components/TimeZone/TimeZoneAsk';
 import AppLayout from './AppLayout';
 import { TitleBarEndContext } from './title-bar-end';
 
@@ -25,6 +26,7 @@ const page = vi.hoisted(() => ({
   url: '/community/tests',
   hasPrograms: undefined as boolean | undefined,
   hasApiFeatures: true,
+  tab: '',
   flash: {} as {
     banner?: string;
     bannerStyle?: 'success' | 'danger' | 'info';
@@ -54,7 +56,10 @@ vi.mock('@inertiajs/react', () => ({
       {children}
     </a>
   ),
-  Head: () => null,
+  Head: ({ title }: { title: string }) => {
+    page.tab = title;
+    return null;
+  },
   router: {
     reload: vi.fn(),
     visit: vi.fn(),
@@ -346,6 +351,24 @@ describe('the controls of the header of a member (#1580)', () => {
   });
 });
 
+describe('the tab of the browser (#1580)', () => {
+  it.each([
+    ['a visitor', null],
+    ['a member', ada],
+  ])('has the title that the page gives, not its last step in the path, for %s', (_who, user) => {
+    page.user = user;
+    render(
+      <AppDataProvider>
+        <AppLayout browserPageTitle="Weekly review - Office hours - Garden" breadcrumbItems={[{ label: 'Weekly review' }]}>
+          <p>Content</p>
+        </AppLayout>
+      </AppDataProvider>,
+    );
+
+    expect(page.tab).toBe('Weekly review - Office hours - Garden');
+  });
+});
+
 describe('the header of a person who did not verify their address (#1580)', () => {
   const eve = { cuid: 'u9', name: 'Eve', email: 'eve@example.com', avatar_url: null, time_zone: null, email_verified_at: null };
   const renderSettings = () =>
@@ -371,6 +394,19 @@ describe('the header of a person who did not verify their address (#1580)', () =
     vi.restoreAllMocks();
   });
 
+  it('asks nothing about the time zone and saves none: the API of the account does not open for them', () => {
+    const setTimeZone = vi.spyOn(knowiiApiClient.users, 'setTimeZone').mockResolvedValue({ ok: true, message: '', data: null } as never);
+    resetTimeZoneAsk();
+    renderSettings();
+    expect(setTimeZone).not.toHaveBeenCalled();
+
+    cleanup();
+    // An account with a zone, in a browser with another one
+    page.user = { ...eve, time_zone: 'Pacific/Auckland' };
+    renderSettings();
+    expect(screen.queryByText(/Show times in/)).toBeNull();
+  });
+
   it('leads only to pages that open for them: the start page and the pages of a member send them to the check of the address', async () => {
     const count = vi.spyOn(knowiiApiClient.notifications, 'count');
     renderSettings();
@@ -380,9 +416,8 @@ describe('the header of a person who did not verify their address (#1580)', () =
     // The path leads to the same page as the logo, also on a phone: "Home" is not in the header
     const home = within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getByRole('link', { name: 'Home' });
     expect(home).toHaveAttribute('href', '/');
-    // No bell, no request for its number, no question about the time zone
+    // No bell, and no request for its number
     expect(screen.queryByRole('button', { name: /^Notifications/ })).toBeNull();
-    expect(screen.queryByText(/Show times in/)).toBeNull();
     expect(count).not.toHaveBeenCalled();
 
     const menu = await openUserMenu();
