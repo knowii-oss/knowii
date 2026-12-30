@@ -333,9 +333,10 @@ func TestANumberBelongsToOneList(t *testing.T) {
 	}
 }
 
-// The recorder says nothing about a person who is not stored: not in its state, and not in its list of files.
+// The recorder says nothing about a person who is not stored: not in its state, not in its list of files, and not
+// in its log.
 func TestNothingIsSaidAboutWhoIsNotStored(t *testing.T) {
-	said := func(people ...Person) (state, list string) {
+	said := func(people ...Person) (state, list, log string) {
 		play(t, func(s *stage) {
 			s.room.people = append([]Person{{"s1", "ann", []Offer{microphone(false)}}}, people...)
 			_ = s.allow(1, map[string]Allow{"s1": {"ann", true, false, nil}})
@@ -348,13 +349,13 @@ func TestNothingIsSaidAboutWhoIsNotStored(t *testing.T) {
 			for _, l := range s.list() {
 				types = append(types, l["type"].(string))
 			}
-			list = fmt.Sprint(types)
+			list, log = fmt.Sprint(types), fmt.Sprint(s.log)
 		})
-		return state, list
+		return state, list, log
 	}
-	state, list := said()
-	if other, otherList := said(Person{"s2", "bob", []Offer{{"mic2", track.Microphone, false}, {"cam2", track.Camera, false}}}); other != state || otherList != list {
-		t.Errorf("alone:    %s %s\nwith bob: %s %s", state, list, other, otherList)
+	state, list, log := said()
+	if other, otherList, otherLog := said(Person{"s2", "bob", []Offer{{"mic2", track.Microphone, false}, {"cam2", track.Camera, false}}}); other != state || otherList != list || otherLog != log {
+		t.Errorf("alone:    %s %s %s\nwith bob: %s %s %s", state, list, log, other, otherList, otherLog)
 	}
 }
 
@@ -472,6 +473,87 @@ func TestNoListIsLostWhenAStartFails(t *testing.T) {
 			t.Fatalf("the last list is %+v", last)
 		}
 	}
+}
+
+// A call found the recording, and its start fails before the call is done: the next start begins with the list of this call.
+func TestAListAtTheMomentWhenAStartFails(t *testing.T) {
+	s := &Set{}
+	r := &Recording{Options: Options{ID: "a"}, allowed: Allowed{5, nil}}
+	s.all, s.lists = map[string]*entry{"a": {Recording: r}}, map[string]*Allowed{}
+	r.mu.Lock()
+	answer := make(chan error)
+	go func() { answer <- s.Allow("a", Allowed{6, nil}) }()
+	time.Sleep(100 * time.Millisecond) // it has found the recording, and waits for it
+	s.mu.Lock()                        // what drop does
+	r.failed = true
+	delete(s.all, "a")
+	s.keep("a", r.allowed)
+	s.mu.Unlock()
+	r.mu.Unlock()
+	if err := <-answer; !errors.Is(err, ErrUnknown) || s.lists["a"].Number != 6 {
+		t.Errorf("%v, the next start begins with the list %d", err, s.lists["a"].Number)
+	}
+}
+
+// What is kept after a start that failed follows the rules of every list, for ten minutes.
+func TestWhatTheNextStartBeginsWith(t *testing.T) {
+	ann := map[string]Allow{"s1": {"ann", true, true, nil}}
+	for name, c := range map[string]struct {
+		later  Allowed // a list after the failure
+		wait   time.Duration
+		number int64
+	}{
+		"nothing comes":                   {Allowed{1, ann}, 0, 6},
+		"another list with this number":   {Allowed{6, ann}, 0, 6},
+		"a moment before the ten minutes": {Allowed{1, ann}, 10*time.Minute - time.Second, 6},
+		"after the ten minutes":           {Allowed{1, ann}, 10*time.Minute + time.Second, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			playSet(t, func(t *testing.T, s *setStage) {
+				if err := s.Allow("a", Allowed{4, ann}); !errors.Is(err, ErrUnknown) || len(s.lists) != 0 {
+					t.Errorf("before any start: %v, %v", err, s.lists)
+				}
+				s.fail, s.during = ErrRefused, func(Events) { _ = s.Allow("a", Allowed{6, nil}) }
+				_, _, _ = s.start(t, "a")
+				if err := s.Allow("never", Allowed{4, ann}); !errors.Is(err, ErrUnknown) || len(s.lists) != 1 {
+					t.Errorf("a recording that never began: %v, %v", err, s.lists)
+				}
+				_ = s.Allow("a", c.later)
+				time.Sleep(c.wait)
+				synctest.Wait()
+				s.fail, s.during = nil, nil
+				if _, _, err := s.start(t, "a"); err != nil {
+					t.Fatal(err)
+				}
+				r, _ := s.Get("a")
+				if r.allowed.Number != c.number || len(r.allowed.People) != 0 {
+					t.Errorf("it begins with %+v", r.allowed)
+				}
+				if len(s.lists) != 0 {
+					t.Errorf("still kept: %v", s.lists)
+				}
+			})
+		})
+	}
+}
+
+// The room ends while the recorder comes in: the last list is kept whole, and an older one that comes then changes nothing.
+func TestTheLastListIsKeptWhole(t *testing.T) {
+	ann := map[string]Allow{"s1": {"ann", true, false, nil}}
+	playSet(t, func(t *testing.T, s *setStage) {
+		s.during = func(e Events) {
+			_ = s.Allow("a", Allowed{6, ann})
+			e.Ended(RoomEnded)
+			synctest.Wait()
+			if err := s.Allow("a", Allowed{4, nil}); !errors.Is(err, ErrEnded) {
+				t.Errorf("an older list: %v", err)
+			}
+		}
+		_, _, _ = s.start(t, "a")
+		if last := s.lists["a"]; last == nil || last.Number != 6 || !last.same(Allowed{6, ann}) {
+			t.Errorf("kept: %+v", last)
+		}
+	})
 }
 
 // The recorder keeps the people of a list only as long as it can need them.
