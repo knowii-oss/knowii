@@ -21,7 +21,7 @@ export interface SpaceNavigationProps {
    */
   onNavigate?: () => void;
   /**
-   * The surface under the navigation: the page (the sidebar) or a raised surface (the drawer). The ring of the new
+   * The surface under the navigation: the page (the sidebar) or a card (the drawer). The ring of the new
    * content dot takes its color
    */
   surface?: NewDotSurface | undefined;

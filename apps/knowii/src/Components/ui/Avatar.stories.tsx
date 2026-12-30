@@ -15,7 +15,7 @@ const BROKEN_PICTURE = 'data:image/png;base64,AAAA';
 
 /**
  * The round picture of a person, with the initials of the name when there is no picture or when the picture cannot
- * load. Use it next to the name of the person (a post, a member list, the account menu), never alone.
+ * load. Without a picture, everybody has the same neutral color (#1602). Use it next to the name of the person (a post, a member list, the account menu), never alone.
  *
  * Accessibility: decorative (`aria-hidden`, the picture has an empty `alt`). The name must be in the text next to it, or
  * in the accessible name of the control that holds it.

@@ -16,10 +16,11 @@ import {
 
 /**
  * The icon of each main thing of the product (#1602). A new screen takes it from here, so that a person learns one sign for one
- * thing. Beside a text, it has the color of a muted text (`text-muted`) and `aria-hidden`: the words say what it is.
+ * thing. It has `aria-hidden`: the words beside it say what it is. It is muted (`text-muted`), and in the title of a dialog it has
+ * the color of the title.
  */
 export const PRODUCT_ICONS = {
-  /** On its card, and in the title of the dialog that creates one. Never in a path or in a list of choices */
+  /** On its card and where a person creates one. Never in a path or in a list of choices */
   community: FaPeopleRoof,
   /** The members, and any list of people */
   members: FaUsers,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classTextsOf } from './test-utils/source-texts';
+import { attributesOf, classTextsOf } from './test-utils/source-texts';
 
 /**
  * The levels of the page (#1602). What stands on the page is a `surface`. What floats over it without a dark layer behind it is
@@ -88,10 +88,33 @@ describe('the levels of the page', () => {
     expect(broken.filter(({ path }) => path in except).map(({ path }) => path)).toEqual(Object.keys(except).sort());
   });
 
-  it('writes the word of an entry of a menu in the text color: on the active entry, the danger color is too weak for a text', () => {
-    const red = Object.entries(sources)
-      .filter(([, source]) => /dropdownMenuItemClasses,[^)]*text-danger-text/.test(source))
-      .map(([path]) => path);
-    expect(red).toEqual([]);
+  it('gives each list of choices the one look of its active entry', () => {
+    const OPTION = /^(Headless)?(Listbox|Combobox)Option$/;
+    const options = Object.entries(sources).flatMap(([path, source]) =>
+      // An option without a `className` has an empty look: the tags are counted, not the attributes
+      Array.from(source.matchAll(/<(?:Headless)?(?:Listbox|Combobox)Option\b(?!s)/g), (_, index) => ({
+        path,
+        look: attributesOf(source, (tag, name) => OPTION.test(tag) && name === 'className')[index] ?? '',
+      })),
+    );
+    expect(options.length).toBeGreaterThan(3);
+    expect(options.filter(({ look }) => !look.includes('activeEntryClasses')).map(({ path }) => path)).toEqual([]);
+  });
+
+  it('gives an entry of a menu that removes something a red icon, and its word the text color', () => {
+    // On the active entry, the danger color is too weak for a text: 3.69 in the dark theme, and a text needs 4.5
+    const entries = Object.entries(sources).flatMap(([path, source]) =>
+      Array.from(source.matchAll(/<DropdownMenuItem\b[^]*?<\/DropdownMenuItem>/g), ([entry]) => ({ path, entry })),
+    );
+    const icons = entries.flatMap(({ path, entry }) =>
+      (entry.match(/<Fa(Trash|UserMinus)\b[^>]*>/g) ?? []).map((icon) => ({ path, icon })),
+    );
+    expect(icons.length).toBeGreaterThan(2);
+    expect(icons.filter(({ icon }) => !icon.includes('text-danger-text')).map(({ path }) => path)).toEqual([]);
+
+    const redWords = entries.filter(({ entry }) => entry.replace(/<Fa\w+\b[^>]*>/g, '').includes('text-danger-text'));
+    expect(redWords.map(({ path }) => path)).toEqual([]);
+    const redClasses = Object.entries(sources).filter(([, source]) => /dropdownMenuItemClasses,[^)]*text-danger-text/.test(source));
+    expect(redClasses.map(([path]) => path)).toEqual([]);
   });
 });

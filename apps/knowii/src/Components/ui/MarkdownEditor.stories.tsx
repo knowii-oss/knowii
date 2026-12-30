@@ -625,9 +625,9 @@ export const Mention: Story = {
       const rose = within(listbox).getByRole('option', { name: /@rose Rose Gardener/ });
       await expect(rose).toHaveAttribute('aria-selected', 'true');
       await expect(field).toHaveAttribute('aria-activedescendant', rose.id);
-      // The active member has an outline in forced colors, which show no fill
-      await expect(rose.className).toMatch(/forced-colors:outline-\d/);
-      await expect(within(listbox).getByRole('option', { name: /@rosemary/ }).className).not.toMatch(/forced-colors:outline/);
+      // The active member has an outline: the fill alone is too weak, and forced colors do not show it
+      await expect(rose).toHaveClass('outline-2');
+      await expect(within(listbox).getByRole('option', { name: /@rosemary/ })).not.toHaveClass('outline-2');
     });
 
     await step('The arrows move, and Enter inserts the active member', async () => {

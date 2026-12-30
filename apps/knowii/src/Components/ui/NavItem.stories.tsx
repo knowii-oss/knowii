@@ -196,8 +196,8 @@ export const InAMenu: Story = {
     const body = within(canvasElement.ownerDocument.body);
     const profile = await body.findByRole('menuitem', { name: 'Account settings' });
     await expect(profile).toHaveAttribute('aria-current', 'page');
-    // Under the cursor of the menu, the open entry has a stronger fill, and an outline in forced colors, which show no fill
-    await expect(profile).toHaveClass('bg-overlay/15', 'font-bold', 'data-focus:bg-overlay/20', 'forced-colors:data-focus:outline-2');
+    // Under the cursor of the menu, the open entry has a stronger fill, and the outline of each active entry
+    await expect(profile).toHaveClass('bg-overlay/15', 'font-bold', 'data-focus:bg-overlay/20', 'data-focus:outline-2');
     await expect(profile).toHaveAttribute('data-focus');
     await userEvent.keyboard('{ArrowDown}');
     const logOut = body.getByRole('menuitem', { name: 'Log out' });

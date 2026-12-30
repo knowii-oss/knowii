@@ -7,7 +7,7 @@ import { NEW_DOT_FILL_TOKEN, NewDot } from './NewDot';
  * their last visit. Put it in a flex row (`className="shrink-0"`).
  *
  * The look: 8 px, solid accent (`secondary-text`: 3:1 or more against every surface of both themes), with a ring in
- * the color of the surface under it (`surface`: the page by default, or a raised surface such as a drawer). In forced colors the fill and the ring go: a border that fills the shape keeps the dot, in the
+ * the color of the surface under it (`surface`: the page by default, or a card such as a drawer). In forced colors the fill and the ring go: a border that fills the shape keeps the dot, in the
  * color of the text. The tooltip says "New since your last visit".
  *
  * Never a control, and never the only sign of a state: a color and a shape do not reach every person. Not a count
@@ -98,7 +98,7 @@ export const InTheCurrentRow: Story = {
 };
 
 /**
- * On a raised surface, such as the drawer of the navigation on a phone: the ring takes the color of that surface, in
+ * On a card, such as the drawer of the navigation on a phone: the ring takes the color of that surface, in
  * both themes, so that the dot does not get a frame of another color
  */
 export const InTheDrawer: Story = {
