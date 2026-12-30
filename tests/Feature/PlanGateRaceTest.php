@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Communities\TransferCommunityOwnership;
 use App\Contracts\Communities\DeletesCommunities;
 use App\Contracts\Communities\TransfersCommunityOwnership;
 use App\Contracts\Communities\UpdatesCommunities;
@@ -26,6 +27,7 @@ use App\Enums\KnowiiCommunityJoinPolicy;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiEventState;
+use App\Enums\KnowiiMailDeliveryStatus;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Exceptions\BusinessException;
@@ -39,8 +41,11 @@ use App\Models\Event;
 use App\Models\InvitationImport;
 use App\Models\InvitationImportRow;
 use App\Models\InviteLink;
+use App\Models\MailDelivery;
+use App\Models\MemberAlert;
 use App\Models\MemberTag;
 use App\Models\ModerationCase;
+use App\Models\Notification;
 use App\Models\Program;
 use App\Models\ProgramStage;
 use App\Models\ProgramStep;
@@ -51,6 +56,7 @@ use App\Models\User;
 use App\Support\AccessGroupMemberships;
 use App\Support\AccessReason;
 use App\Support\CommunityPlan;
+use App\Support\MemberAlerts;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
@@ -305,6 +311,85 @@ test('an admin who loses the role at the same moment gives none any more, with a
     });
 })->with(['with plans' => true, 'without plans' => false]);
 
+/**
+ * The owner gives the community to the member while this change is under way. Birch has two places in the team here, and the admin has one.
+ * The answer: what the owner is now, or the words of the refusal
+ *
+ * @param  Closure(Community, User, User): mixed  $change  With the community, the member who is the new owner, and the owner of before
+ */
+function transferThatWaits(Closure $change, bool $agrees, string $waitsAt = PLAN_LOCK): string
+{
+    $answer = '';
+    planTeamRace(true, function (Community $community, User $owner, User $admin, User $member) use ($change, $agrees, $waitsAt, &$answer): void {
+        config()->set('plans.plans.1.limits.team', 2);
+        $transfer = static function () use ($community, $owner, $member, $agrees): string {
+            try {
+                app(TransfersCommunityOwnership::class)->transfer(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id), ['member' => $member->cuid, 'password' => 'password', 'accept_member_role' => $agrees]);
+            } catch (BusinessException|ValidationException $e) {
+                return $e->getMessage();
+            }
+
+            return 'done';
+        };
+        $answer = changesAtTheSameMoment(fn () => $change($community, $member, $owner), $transfer, $waitsAt);
+        $isDone = $answer === 'done';
+        expect($community->fresh()->owner_id)->toBe($isDone ? $member->id : $owner->id)
+            ->and($community->getMemberById($owner->id) !== null)->toBe($isDone);
+        $answer = $isDone ? (string) $community->getMemberById($owner->id)?->role->value : $answer;
+    });
+
+    return $answer;
+}
+
+/**
+ * The owner gives a role in the team to this person, which is the last place
+ */
+function lastPlaceInTheTeam(Community $community, User $owner, User $person): void
+{
+    app(UpdatesCommunityMemberRoles::class)->update(User::query()->findOrFail($owner->id), Community::query()->findOrFail($community->id), $person->cuid, ['role' => 'moderator']);
+}
+
+test('a transfer that waits reads the team, the new owner and their communities of now', function (Closure $change, bool $agrees, string $answer, string $waitsAt = PLAN_LOCK) {
+    expect(transferThatWaits($change, $agrees, $waitsAt))->toBe($answer);
+})->with([
+    // The new owner leaves this place, and the owner before takes it
+    'the new owner gets the last place in the team' => [fn (Community $community, User $member, User $owner) => lastPlaceInTheTeam($community, $owner, $member), false, 'admin'],
+    'somebody else gets it, and the owner agreed to nothing' => [function (Community $community, User $member, User $owner): void {
+        $community->users()->attach($other = User::factory()->withUserProfile()->create(), ['role' => KnowiiCommunityMemberRole::Member]);
+        lastPlaceInTheTeam($community, $owner, $other);
+    }, false, TransferCommunityOwnership::BECOMES_A_MEMBER],
+    'somebody else gets it, and the owner agreed to become a member' => [function (Community $community, User $member, User $owner): void {
+        $community->users()->attach($other = User::factory()->withUserProfile()->create(), ['role' => KnowiiCommunityMemberRole::Member]);
+        lastPlaceInTheTeam($community, $owner, $other);
+    }, true, 'member'],
+    'the new owner leaves' => [fn (Community $community, User $member) => app(LeavesCommunities::class)->leave(User::query()->findOrFail($member->id), Community::query()->findOrFail($community->id)), false, TransferCommunityOwnership::NOT_A_MEMBER],
+    // A create locks the row of its account too
+    'the new owner makes the last community that one account can own' => [function (Community $community, User $member): void {
+        config()->set('communities.max_owned', 1);
+        User::query()->whereKey($member->id)->lockForUpdate()->value('id');
+        Community::factory()->create(['owner_id' => $member->id, 'visibility' => KnowiiCommunityVisibility::Private]);
+    }, false, TransferCommunityOwnership::CANNOT_OWN, '/from "users" .* for update$/'],
+]);
+
+test('two runs of the job of a message, or of its email, at the same moment write one line and one email for each manager', function (bool $isAboutTheEmail) {
+    planRace('birch', function (Community $community, User $owner, User $admin) use ($isAboutTheEmail): void {
+        // The owner and the admin fill it
+        config()->set('plans.plans.1.limits.members', 2);
+        $alert = MemberAlert::query()->create(['community_id' => $community->id, 'percent' => MemberAlert::FULL, 'used' => 2, 'most' => 2]);
+        $run = static fn () => MemberAlerts::tell(MemberAlert::query()->findOrFail($alert->id));
+        if ($isAboutTheEmail) {
+            $run();
+            MailDelivery::query()->update(['status' => KnowiiMailDeliveryStatus::Skipped]);
+            $run = static fn () => MemberAlerts::mailAgain($owner, MemberAlert::query()->findOrFail($alert->id));
+        }
+        changesAtTheSameMoment($run, $run, '/from "users" .* for no key update$/');
+
+        $waits = MailDelivery::query()->where('status', '<>', KnowiiMailDeliveryStatus::Skipped)->pluck('user_id')->all();
+        expect(Notification::query()->where('member_alert_id', $alert->id)->pluck('user_id')->all())->toEqualCanonicalizing([$owner->id, $admin->id])
+            ->and($waits)->toEqualCanonicalizing($isAboutTheEmail ? [$owner->id] : [$owner->id, $admin->id]);
+    });
+})->with(['the job' => false, 'an email that is moved' => true]);
+
 test('an owner who gives the community away changes the role of no admin any more', function () {
     planTeamRace(false, function (Community $community, User $owner, User $admin, User $member, Closure $role): void {
         $community->users()->updateExistingPivot($member->id, ['role' => KnowiiCommunityMemberRole::Admin]);
@@ -402,6 +487,10 @@ test('after a deadlock each act that takes or gives a place runs again, one time
             $run(static fn (): string => planRaceAnswer(static fn () => app(RemovesCommunityMembers::class)->remove($owner->fresh(), $community->fresh(), $member->cuid)));
             expect($community->users()->whereKey($member->id)->exists())->toBeFalse()->and(CommunityJoinBlock::query()->count())->toBe(1);
         }),
+        'a leave' => planTeamRace(true, function (Community $community, User $owner, User $admin, User $member) use ($run): void {
+            $run(static fn (): string => planRaceAnswer(static fn () => app(LeavesCommunities::class)->leave($member->fresh(), $community->fresh())));
+            expect($community->users()->whereKey($member->id)->exists())->toBeFalse();
+        }),
         'an invitation' => planTeamRace(true, function (Community $community, User $owner) use ($run): void {
             $run(static fn (): string => planRaceAnswer(static fn () => app(InvitesCommunityMembers::class)->invite($owner->fresh(), $community->fresh(), ['email' => 'new@example.com', 'role' => 'moderator'])));
             expect(CommunityInvitation::query()->count())->toBe(1)->and(DB::table('invitation_mails')->count())->toBe(1);
@@ -414,6 +503,7 @@ test('after a deadlock each act that takes or gives a place runs again, one time
 })->with([
     'a role' => ['a role', 'update "community_members"'],
     'a removal' => ['a removal', 'insert into "community_join_blocks"'],
+    'a leave' => ['a leave', 'delete from "community_members"'],
     'an invitation' => ['an invitation', 'insert into "community_invitations"'],
     'a join by themselves' => ['by themselves', 'insert into "community_members"'],
     'a join with an invitation' => ['with an invitation', 'delete from "community_invitations"'],
