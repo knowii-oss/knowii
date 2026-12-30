@@ -106,8 +106,12 @@ describe('who reads a space', () => {
 
   it('says who posts in a shared community only', () => {
     const words = 'Only the team can post (owner, admins, moderators)';
-    const { unmount } = renderIn('private', 'members', 'moderators');
+    const { container, unmount } = renderIn('private', 'members', 'moderators');
     expect(screen.getByText(words)).toBeInTheDocument();
+    // Three facts on one line, without a box
+    const line = container.querySelector('[data-slot="meta-line"]');
+    expect(line).toHaveTextContent(`Members only · ${words}`);
+    expect(line?.querySelector('[class*="border"]')).toBeNull();
     unmount();
 
     renderIn('personal', 'members', 'moderators');

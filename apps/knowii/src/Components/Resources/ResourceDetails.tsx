@@ -7,7 +7,6 @@ import { Button, buttonClasses, cn, MetaLine, RelativeTime } from '@/Components/
 import { ContentMenu } from '@/Components/Content/ContentMenu';
 import { MemberIdentity } from '@/Components/Members/MemberIdentity';
 import { CaptureStatus } from './CaptureStatus';
-import { ResourceTypeIcon } from './ResourceTypeIcon';
 
 export interface ResourceDetailsProps {
   communitySlug: string;
@@ -25,8 +24,6 @@ export interface ResourceDetailsProps {
    */
   program?: ReactNode;
 }
-
-const chipClasses = 'rounded-full border border-border px-2 py-0.5';
 
 function hostOf(url: string | null): string | null {
   try {
@@ -90,20 +87,13 @@ export function ResourceDetails({
             </MetaLine>
           </p>
         )}
-        <p className="flex flex-wrap gap-2 text-xs text-muted">
-          {level && (
-            <span className={chipClasses}>
-              <span aria-hidden="true">{level.icon} </span>
-              {level.name}
-            </span>
-          )}
-          {type && (
-            <span className={`${chipClasses} inline-flex items-center gap-1`}>
-              <ResourceTypeIcon type={type.type} />
-              <span aria-hidden="true">{type.name}</span>
-            </span>
-          )}
-          {readingTime !== null && readingTime > 0 && <span className={chipClasses}>{readingTime} min read</span>}
+        {/* The facts of a resource, in words, as on its card (#1602) */}
+        <p>
+          <MetaLine>
+            {level?.name}
+            {type?.name}
+            {readingTime !== null && readingTime > 0 && `${readingTime} min read`}
+          </MetaLine>
         </p>
       </header>
       {program && <div className="max-md:order-first">{program}</div>}
@@ -161,10 +151,11 @@ export function ResourceDetails({
       )}
 
       {page.keywords.length > 0 && (
-        <ul aria-label="Keywords" className="flex flex-wrap gap-2 text-xs">
-          {page.keywords.map((keyword) => (
-            <li key={keyword} className={chipClasses}>
+        <ul aria-label="Keywords" className="flex flex-wrap gap-x-1 text-xs text-muted">
+          {page.keywords.map((keyword, index) => (
+            <li key={keyword} className="min-w-0 wrap-anywhere">
               {keyword}
+              {index < page.keywords.length - 1 && <span aria-hidden="true"> ·</span>}
             </li>
           ))}
         </ul>

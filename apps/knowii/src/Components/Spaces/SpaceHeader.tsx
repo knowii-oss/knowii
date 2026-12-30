@@ -6,7 +6,7 @@ import { PERSONAL_SPACE_READERS, SPACE_POSTING_POLICY_LABELS, SPACE_TYPE_LABELS 
 import Footer from '@/Components/Footer';
 import { JoinCommunity } from '@/Components/Communities/JoinCommunity';
 import { SpaceLevelControl } from '@/Components/Notifications/SpaceLevelControl';
-import { Button, cn, PageHeading } from '@/Components/ui';
+import { Button, cn, MetaLine, PageHeading } from '@/Components/ui';
 
 export interface SpaceHeaderProps {
   community: Community;
@@ -87,9 +87,10 @@ export function SpaceHeader({ community, space, folds = false }: SpaceHeaderProp
             onChanged={() => router.reload({ only: ['spaceGroups'] })}
           />
         )}
-        <p className="flex flex-wrap gap-2 text-xs text-muted">
-          <span className="rounded-full border border-border px-2 py-0.5">{typeLabel.name}</span>
-          <span className="rounded-full border border-border px-2 py-0.5">
+        {/* Facts that each space has: words on one line, as in the list of the spaces (#1602) */}
+        <p>
+          <MetaLine>
+            {typeLabel.name}
             {community.visibility === 'personal'
               ? PERSONAL_SPACE_READERS
               : space.visibility === 'public'
@@ -97,10 +98,8 @@ export function SpaceHeader({ community, space, folds = false }: SpaceHeaderProp
                 : space.visibility === 'groups'
                   ? 'Access groups only'
                   : 'Members only'}
-          </span>
-          {space.posting_policy === 'moderators' && community.visibility !== 'personal' && (
-            <span className="rounded-full border border-border px-2 py-0.5">{SPACE_POSTING_POLICY_LABELS.moderators}</span>
-          )}
+            {space.posting_policy === 'moderators' && community.visibility !== 'personal' && SPACE_POSTING_POLICY_LABELS.moderators}
+          </MetaLine>
         </p>
         {folds && open && (
           <div className="md:hidden">

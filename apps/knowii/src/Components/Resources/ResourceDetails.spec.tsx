@@ -74,7 +74,10 @@ describe('ResourceDetails', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Smart notes' })).toHaveClass('min-w-0', 'wrap-anywhere');
     expect(screen.getByText('How to Take Smart Notes - Example')).toBeInTheDocument();
     expect(screen.getByText('example.com')).toBeInTheDocument();
-    expect(screen.getByText('6 min read')).toBeInTheDocument();
+    // The facts on one line, in words, without a box and without an icon (#1602)
+    const facts = screen.getByText('6 min read').closest('[data-slot="meta-line"]');
+    expect(facts).toHaveTextContent(/^Beginner · Article · 6 min read$/);
+    expect(facts?.querySelector('svg, [class*="border"]')).toBeNull();
     expect(screen.getByRole('img', { name: 'A notebook' })).toHaveAttribute('src', '/storage/resources/r/cover.webp');
     expect(screen.getByRole('list', { name: 'Keywords' })).toHaveTextContent('zettelkasten');
     expect(screen.getByRole('link', { name: 'Ada' })).toHaveAttribute('href', '/community/tests/member/ada');
@@ -163,7 +166,7 @@ describe('ResourceDetails', () => {
           <ResourceDetails communitySlug="tests" resource={{ ...resource(), type } as CommunityResource} shareUrl="https://knowii.test/r" />
         </AppDataProvider>,
       );
-      expect(screen.getByTitle(name)).toBeInTheDocument();
+      expect(screen.getByText('6 min read').parentElement).toHaveTextContent(`Beginner · ${name} · 6 min read`);
       unmount();
     }
   });
