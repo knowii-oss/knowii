@@ -413,7 +413,7 @@ test('a person who is a member already gets the groups and the tags, and keeps t
         ->and($this->founder->members()->whereKey($grace->id)->exists())->toBeTrue();
 });
 
-test('the join locks the community `for key share` first, then the invitation `for update`, as a deletion of the community takes them (#1390)', function () {
+test('the join locks the community `for no key update` first, then the invitation `for update`, as a deletion of the community takes them (#1390)', function () {
     $grace = User::factory()->withUserProfile()->create(['email' => 'qx-grace@example.com']);
     $invitation = grantsInvitation($this->community, 'qx-grace@example.com', [$this->paid], [$this->founder]);
     $statements = [];
@@ -423,7 +423,7 @@ test('the join locks the community `for key share` first, then the invitation `f
 
     app(AcceptsCommunityInvitations::class)->accept($grace, $invitation);
 
-    $communityLock = array_key_first(array_filter($statements, static fn (string $sql): bool => str_contains($sql, 'from "communities"') && str_contains($sql, 'for key share')));
+    $communityLock = array_key_first(array_filter($statements, static fn (string $sql): bool => str_contains($sql, 'from "communities"') && str_contains($sql, 'for no key update')));
     $invitationLock = array_key_first(array_filter($statements, static fn (string $sql): bool => str_contains($sql, 'from "community_invitations"') && str_contains($sql, 'for update')));
     expect($communityLock)->toBeInt()
         ->and($invitationLock)->toBe($communityLock + 1)

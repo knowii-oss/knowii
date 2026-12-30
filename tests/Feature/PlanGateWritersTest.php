@@ -254,8 +254,8 @@ test('without plans, no act waits for the end of a plan', function (array $setti
         // that makes or archives a program has it for another reason
         str_contains($name, 'program') || expect(in_array('update', $strengths, true))->toBe($name === 'a person who joins', $name);
         // These change the row of the community, so they always held it. A new space counts the spaces of the community, and a change of a
-        // role has the rights of now. A file held this lock before the plans
-        expect(in_array('no key update', $strengths, true))->toBe(in_array($name, ['a transfer', 'a space', 'a member who becomes a moderator', 'a moderator who becomes an admin', 'a moderator who becomes a member', 'a file of invitations that is sent', 'a community that becomes private', 'a community that becomes by invitation',
+        // role has the rights of now. A file held this lock before the plans. An invitation and an invite link wait for a removal of the person
+        expect(in_array('no key update', $strengths, true))->toBe(in_array($name, ['a transfer', 'a space', 'a person who accepts an invitation', 'a person who accepts an invitation with a role', 'a person who joins through a link', 'a member who becomes a moderator', 'a moderator who becomes an admin', 'a moderator who becomes a member', 'a file of invitations that is sent', 'a community that becomes private', 'a community that becomes by invitation',
             'a private community that stays private', 'a community that stays by invitation', 'a private community that becomes public', 'a community that opens'], true), $name);
     }
 })->with(['no file' => [['plans' => null]], 'a file, and the plans switched off' => [['features.off' => ['plans']]]]);

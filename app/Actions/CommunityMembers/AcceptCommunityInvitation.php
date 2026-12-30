@@ -22,7 +22,6 @@ use App\Support\JoinGrants;
 use App\Support\NewMemberGrants;
 use App\Support\PlanGate;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -72,12 +71,14 @@ class AcceptCommunityInvitation implements AcceptsCommunityInvitations
         // 3 attempts: a deadlock or a serialization failure runs the join again. The closure writes only rows; the
         // events of the join wait for the commit. The closure answers whether the person became a member now, the groups that
         // gave nothing because the person had them for a time before, and whether the person got no role
-        $accept = static function () use ($user, $community, $invitation): array {
-            // The community first, `for key share` as the insert of the membership takes it anyway (with plans, the lock of the
-            // gate, so that two joins count one after the other), then the invitation.
+        [$joined, $hadBefore, $withoutRole] = DB::transaction(static function () use ($user, $community, $invitation): array {
+            // The community first, then the invitation. With and without plans, the lock is the one of each way in and of a removal: two joins
+            // count one after the other, and a person who joins by two ways at once is a member for the second one.
             // A deletion of the community or of an account can still take some rows in another order; the attempts of
             // this transaction cover it
-            $gate = PlanGate::lockForPlan($community);
+            $gate = PlanGate::lockToCount($community);
+            // The community of now: a transfer at the same moment can have made this person the owner
+            $community = $gate->community;
             // The invitation as it is stored now, locked until the commit
             $locked = CommunityInvitation::query()->whereKey($invitation->id)->lockForUpdate()->first();
             if ($locked === null) {
@@ -89,8 +90,7 @@ class AcceptCommunityInvitation implements AcceptsCommunityInvitations
 
             // The memberships as they are stored now (a join that committed meanwhile, or a new attempt)
             $user->unsetRelation('communities');
-            // With the community of now: a transfer at the same moment can have made this person the owner
-            $joins = ! $user->belongsToCommunity($gate->community);
+            $joins = ! $user->belongsToCommunity($community);
             $givenIds = array_values($locked->accessGroups->map(static fn (AccessGroup $group): int => $group->id)->all());
             // Read in the transaction with a shared lock: a group or a tag deleted meanwhile is skipped, and one that is
             // read stays until the commit
@@ -118,13 +118,7 @@ class AcceptCommunityInvitation implements AcceptsCommunityInvitations
             $locked->delete();
 
             return [$joins, $hadBefore, $joins && $role !== $locked->role];
-        };
-        try {
-            [$joined, $hadBefore, $withoutRole] = DB::transaction($accept, 3);
-        } catch (UniqueConstraintViolationException) {
-            // The same person joined at the same moment through an invite link. Once more: a member gets what the invitation gives
-            [$joined, $hadBefore, $withoutRole] = DB::transaction($accept, 3);
-        }
+        }, 3);
 
         // The memberships and the access groups of this request are loaded again: the person is a member from now on, with
         // the groups that the invitation gave (#1398, design 3.11.1)
