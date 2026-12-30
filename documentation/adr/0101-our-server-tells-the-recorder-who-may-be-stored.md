@@ -30,7 +30,7 @@ Two things are wanted: a person who says no gets a confirmation from the recorde
 2. After a new connection a person is not stored until our server has sent the next list. About a second is missing in the film.
 3. Our server sends a list when an answer, a connection or a shared screen changes. The proof of a yes has the numbers of the first and the last list that held it. A yes that was taken back never comes again, so the person had said yes for every list between the two.
 4. The team reads "The people who said yes are in the recording." and no number: a number that changes when a person comes in would say what that person answered. Consequence 1 of ADR 0095 changes with it: the team sees who is in the replay before it is published.
-5. The application needs the recorder 0.2.0 or newer, and `app:health` says so. The line `track` of the list of files has the number of the list that allowed it, so each stored track can be compared with the proof of its yes. That comparison needs the person, the kind and this number, and nothing about anybody else.
+5. The application needs the recorder 0.2.1 or newer, and `app:health` says so. The line `track` of the list of files has the number of the list that allowed it, so each stored track can be compared with the proof of its yes. That comparison needs the person, the kind and this number, and nothing about anybody else.
 6. The hour with twelve people (#1955) is measured again with this recorder before the hosted instance records.
 
 ## Alternatives considered
