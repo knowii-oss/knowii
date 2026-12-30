@@ -10,6 +10,7 @@ use App\Enums\KnowiiInviteLinkStatus;
 use App\Events\CommunityMembers\CommunityMembersChanged;
 use App\Exceptions\BusinessException;
 use App\Exceptions\InviteLinkUnusableException;
+use App\Exceptions\JoinPausedException;
 use App\Exceptions\PlanRefusalException;
 use App\Models\AccessGroup;
 use App\Models\Community;
@@ -39,13 +40,13 @@ class JoinCommunityThroughInviteLink implements JoinsCommunitiesThroughInviteLin
      * the community (the lock of an accepted invitation and of a removal, PlanGate::lockToCount(), with and without plans)
      * and then the link, always in this order as the accept of an invitation: a link that works (on, before its end, below its maximum) of a community that
      * is not personal; a person who is not a member (the owner counts); a person whom no manager removed (a link does not
-     * lift the block); a free place in the plan of the community (#1910, ADR 0090). Then the person becomes a member, the count of the link goes up by one, the join is recorded, and
+     * lift the block); no pause of the joins (#1910); a free place in the plan of the community (#1910, ADR 0090). Then the person becomes a member, the count of the link goes up by one, the join is recorded, and
      * the groups and the tags of the link are given (JoinGrants), with the access groups that the managers marked for
      * every new member (#1398, ADR 0083, NewMemberGrants). A group that a rule on an entitlement feeds at that moment is
      * not given. A length of the link counts from the join, and gives nothing to a person who had one for the group before.
      *
-     * A link that does not work, whatever the reason, gives InviteLinkUnusableException. A member, a removed person and a
-     * full community give a BusinessException, and nothing changes: no group, no tag, no count, no row.
+     * A link that does not work, whatever the reason, gives InviteLinkUnusableException. A member, a removed person, a
+     * pause and a full community give a BusinessException, and nothing changes: no group, no tag, no count, no row.
      *
      * @throws BusinessException
      * @throws InviteLinkUnusableException
@@ -109,6 +110,10 @@ class JoinCommunityThroughInviteLink implements JoinsCommunitiesThroughInviteLin
                 }
                 if ($community->joinBlocks()->where('user_id', $user->id)->exists()) {
                     throw new BusinessException(InviteLinkTexts::BLOCKED);
+                }
+                $paused = $community->joinsPausedUntil();
+                if ($paused !== null) {
+                    throw new JoinPausedException($community, $user, $paused);
                 }
                 $refusal = $gate->member(hasLink: true);
                 if ($refusal !== null) {

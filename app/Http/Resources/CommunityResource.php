@@ -47,7 +47,7 @@ class CommunityResource extends AbstractKnowiiJsonResource
                 // Who can join (#1486): the page and the API clients know whether to offer "Join"
                 'join_policy' => $community->joinPolicy(),
                 'is_member' => false,
-                // The plan has no free place (#1910): the pages then say it in the place of "Join"
+                // Nobody new can join for some days, or the plan has no free place (#1910): the pages then say it in the place of "Join"
                 ...$community->isOpen() ? JoinDoor::places($community, $user) : [],
             ];
         }
@@ -63,6 +63,8 @@ class CommunityResource extends AbstractKnowiiJsonResource
                 InvitationGrants::tokenAllows($user, 'pages:read') ? LessonQuestions::waitingCount($user, $community) : null,
             ])
             : [false, null, null];
+        // One look at the clock: at its last moment, a pause is there or not
+        $pausedUntil = $this->serializeLargeFields ? $community->joinsPausedUntil() : null;
 
         return [
             'cuid' => $this->cuid,
@@ -72,6 +74,11 @@ class CommunityResource extends AbstractKnowiiJsonResource
             'visibility' => $this->visibility,
             // Who can join: by invitation or open (#1486)
             'join_policy' => $community->joinPolicy(),
+            // Until when nobody new can join (#1910), only during a pause: for the people who can end it, with the large fields
+            'joins_paused_until' => $this->when(
+                $pausedUntil !== null && Gate::forUser($user)->allows('manageJoinPolicy', $community),
+                fn () => $pausedUntil?->toIso8601ZuluString(),
+            ),
             // Every right with its value, also the defaults (#1240, ADR 0017)
             'moderator_permissions' => $this->moderatorPermissions(),
             // Only when the users are counted (loadCount('users')): the owner is not in the pivot, so + 1 (#1135)

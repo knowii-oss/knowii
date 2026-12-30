@@ -14,6 +14,7 @@ use App\Rules\AvailableCommunityName;
 use App\Support\CommunityPlan;
 use App\Support\LegalPages;
 use App\Support\OwnedCommunities;
+use App\Support\PersonalCommunities;
 use App\Support\PlainText;
 use App\Support\PlanGate;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -80,7 +81,7 @@ class CreateCommunity implements CreatesCommunities
         if ($shared) {
             PlanGate::forNewCommunity($input['visibility'], $input['join_policy'] ?? null);
         } elseif (isset($input['join_policy'])) {
-            throw ValidationException::withMessages(['join_policy' => 'Nobody joins a personal community']);
+            throw ValidationException::withMessages(['join_policy' => PersonalCommunities::NO_JOINS]);
         }
 
         return DB::transaction(static function () use ($user, $input, $communityName, $shared, $acceptsDpa): Community {

@@ -7,6 +7,7 @@ use App\Enums\KnowiiCommunityJoinPolicy;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Models\Community;
 use App\Models\User;
+use App\Support\PersonalCommunities;
 use App\Support\PlanGate;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -38,7 +39,7 @@ class UpdateCommunityJoinPolicy implements UpdatesCommunityJoinPolicy
         $policy = KnowiiCommunityJoinPolicy::from($validated['join_policy']);
 
         if ($community->visibility === KnowiiCommunityVisibility::Personal) {
-            throw ValidationException::withMessages(['join_policy' => 'Nobody joins a personal community']);
+            throw ValidationException::withMessages(['join_policy' => PersonalCommunities::NO_JOINS]);
         }
 
         // The community of now: another person can have changed it since this request read it

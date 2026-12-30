@@ -529,6 +529,9 @@ class Constants
     // Joins of an open community (#1486) per minute and per user
     public const int JOINS_PER_MINUTE = 10;
 
+    // How long nobody new can join a community, after an owner or an admin asks for it (#1910). WARNING: aligned with constants.ts
+    public const int JOIN_PAUSE_DAYS = 7;
+
     // Ownership transfers (#1339) per minute, per session or per API token: each one checks the password of the owner
     public const int OWNERSHIP_TRANSFERS_PER_MINUTE = 5;
 

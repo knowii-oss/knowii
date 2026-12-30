@@ -109,7 +109,8 @@ class MemberApiController extends Controller
      * your email address verified. You must not be a member yet, and no manager must have removed you: ask the team for an
      * invitation then. Joining gives the access groups that the managers marked for every new member (#1398), and no
      * other group by itself. On an instance with plans, the plan of the community needs a free place (#1910): without one, the answer is a
-     * 403 with `metadata.reason` `limit_reached`, and `is_full` of the community says it before. An address that is not verified is a 403 too. A community that is not open, or a manager who removed you, is a 422 with a message. When you are a member already, the 422 has
+     * 403 with `metadata.reason` `limit_reached`, and `is_full` of the community says it before. During a pause of the joins, it is a 422 with `metadata.reason` `joins_paused` and
+     * `metadata.until`, and `joins_paused_until` of the community says it before. An address that is not verified is a 403 too. A community that is not open, or a manager who removed you, is a 422 with a message. When you are a member already, the 422 has
      * `metadata.landing` too (#1883). Returns the community as a
      * member sees it, `metadata.hidden_from_member_list`: whether the join hid you from the member lists, because an
      * invitation of your address carried that choice (#1396), and `metadata.landing`: the path of the page to open after
@@ -121,6 +122,7 @@ class MemberApiController extends Controller
      */
     #[BodyParameter('from', description: 'The path of the page where you pressed "Join" (optional, at most 2048 characters). When it is a page in a space of this community (not a link space) that you read after the join, or the page of a program of this community that you see after the join (/community/my-community/program/first-steps), metadata.landing is that page. For any other program, also one that does not exist, metadata.landing is the landing space or the community home', required: false, example: '/community/my-community/space/general/post/hello')]
     #[OpenApiResponse(403, 'An email address that is not verified, or a token without the ability `communities:write`. Or the plan of the community has no free place: `metadata.reason` is then `limit_reached`. The answer gives no number', type: 'array{message: string, metadata: array{reason: "limit_reached"}|null}')]
+    #[OpenApiResponse(422, 'You are a member already (`metadata.landing` is then the page to open), the community is not open, or a manager removed you. Or nobody new can join until `metadata.until`: `metadata.reason` is then `joins_paused`', type: 'array{message: string, metadata: array{reason: "joins_paused", until: string}|array{landing: string}|null}')]
     final public function join(Request $request, Community $community): JsonResponse
     {
         $user = $request->user() ?? throw new AuthenticationException;

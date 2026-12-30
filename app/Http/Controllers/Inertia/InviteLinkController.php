@@ -6,6 +6,7 @@ use App\Contracts\InviteLinks\JoinsCommunitiesThroughInviteLinks;
 use App\Enums\KnowiiInviteLinkJoinState;
 use App\Exceptions\BusinessException;
 use App\Exceptions\InviteLinkUnusableException;
+use App\Exceptions\JoinPausedException;
 use App\Exceptions\PlanRefusalException;
 use App\Models\InviteLink;
 use App\Models\User;
@@ -42,10 +43,10 @@ class InviteLinkController extends Controller
     public const string ERROR_KEY = 'join';
 
     /**
-     * The key of the error of a join when the community has no free place (#1910): the page says it in the place of "Join", and not a
-     * second time as an error. WARNING: aligned with InviteLinkPage (Pages/InviteLinks/Show.tsx)
+     * The key of the error of a join when the community has no free place, or a pause (#1910): the page says it in the place of "Join", and
+     * not a second time as an error. WARNING: aligned with InviteLinkPage (Pages/InviteLinks/Show.tsx)
      */
-    public const string FULL_KEY = 'full';
+    public const string CLOSED_KEY = 'closed';
 
     public function open(Request $request, string $inviteLinkToken): RedirectResponse
     {
@@ -56,7 +57,7 @@ class InviteLinkController extends Controller
 
     /**
      * The page of the link of the session. A link that does not work (or no link) gives the state `unusable` with status
-     * 404 and no data of a community. The props hold the community, the state and, when it is so, `is_full` only: never the token, the name of the
+     * 404 and no data of a community. The props hold the community, the state and, when it is so, `is_full` or `joins_paused_until` only: never the token, the name of the
      * link, its groups, its tags, its counts or its end. A member reads the page one time: the session forgets the link.
      */
     public function show(Request $request): Response
@@ -83,7 +84,7 @@ class InviteLinkController extends Controller
         return Inertia::render('InviteLinks/Show', [
             'community' => $link->community->toResource(),
             'state' => $state->value,
-            // The plan of the community has no free place (#1910), also in a community that people join by invitation only
+            // A pause, or no free place in the plan of the community (#1910), also in a community that people join by invitation only
             ...JoinDoor::places($link->community, $user instanceof User ? $user : null),
         ])->toResponse($request);
     }
@@ -116,8 +117,8 @@ class InviteLinkController extends Controller
             $joined = app(JoinsCommunitiesThroughInviteLinks::class)->joinWithTokenHash($user, $tokenHash);
         } catch (InviteLinkUnusableException) {
             return self::refused(InviteLinkTexts::UNUSABLE);
-        } catch (PlanRefusalException $e) {
-            return self::refused($e->getMessage(), self::FULL_KEY);
+        } catch (JoinPausedException|PlanRefusalException $e) {
+            return self::refused($e->getMessage(), self::CLOSED_KEY);
         } catch (BusinessException $e) {
             return self::refused($e->getMessage());
         }

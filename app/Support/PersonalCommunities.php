@@ -22,6 +22,8 @@ final class PersonalCommunities
 
     public const string NO_MEMBER_TAGS = 'A personal community has no member tags';
 
+    public const string NO_JOINS = 'Nobody joins a personal community';
+
     /**
      * A validation error on `community`, after the check of the right of the person and before the first write
      *

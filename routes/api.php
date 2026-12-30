@@ -31,6 +31,7 @@ use App\Http\Controllers\API\InstancePlanGrantApiController;
 use App\Http\Controllers\API\InvitationImportApiController;
 use App\Http\Controllers\API\InviteLinkApiController;
 use App\Http\Controllers\API\InviteLinkJoinApiController;
+use App\Http\Controllers\API\JoinPauseApiController;
 use App\Http\Controllers\API\JoinPolicyApiController;
 use App\Http\Controllers\API\LessonProgressApiController;
 use App\Http\Controllers\API\LessonQuestionApiController;
@@ -179,6 +180,9 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
         Route::patch(ApiRoutes::COMMUNITY_MODERATOR_PERMISSIONS, [ModeratorPermissionApiController::class, 'update'])->middleware('ability:communities:write');
         // Who can join the community (#1486)
         Route::patch(ApiRoutes::COMMUNITY_JOIN_POLICY, [JoinPolicyApiController::class, 'update'])->middleware('ability:communities:write');
+        // Nobody new for some days (#1910)
+        Route::put(ApiRoutes::COMMUNITY_JOIN_PAUSE, [JoinPauseApiController::class, 'update'])->middleware('ability:communities:write');
+        Route::delete(ApiRoutes::COMMUNITY_JOIN_PAUSE, [JoinPauseApiController::class, 'destroy'])->middleware('ability:communities:write');
         // How much the files take (#1909)
         Route::get(ApiRoutes::COMMUNITY_STORAGE, [CommunityStorageApiController::class, 'show'])->middleware('ability:communities:read');
         // The plan of the community (#1910)

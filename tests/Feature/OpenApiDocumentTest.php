@@ -134,6 +134,8 @@ test('every write operation documents its request body', function () {
         'POST /v1/invite-links/{inviteLinkToken}/membership',
         // Stop the notification email about a community (#1393): the community is in the path
         'PUT /v1/communities/{community}/email-stop',
+        // Let nobody new join for 7 days (#1910): the length is fixed, the community is in the path
+        'PUT /v1/communities/{community}/join-pause',
     ];
     $withoutBody = [];
     foreach (openApiDocument()['paths'] as $path => $operations) {
@@ -247,7 +249,12 @@ test('the join routes are documented (#1486)', function () {
 
     expect($paths['/v1/communities/{community}/membership'])->toHaveKeys(['post', 'delete'])
         ->and($paths['/v1/communities/{community}/join-blocks'])->toHaveKey('get')
-        ->and($paths['/v1/communities/{community}/join-blocks/{member}'])->toHaveKey('delete');
+        ->and($paths['/v1/communities/{community}/join-blocks/{member}'])->toHaveKey('delete')
+        // The pause (#1910), and its answer at the two ways in
+        ->and($paths['/v1/communities/{community}/join-pause'])->toHaveKeys(['put', 'delete']);
+    foreach (['/v1/communities/{community}/membership', '/v1/invite-links/{inviteLinkToken}/membership'] as $path) {
+        expect((string) json_encode($paths[$path]['post']['responses']['422'] ?? null))->toContain('"joins_paused"')->toContain('"until"');
+    }
 });
 
 test('the setting of new members is documented, with both fields required (#1398)', function () {

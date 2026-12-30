@@ -179,7 +179,7 @@ test('the page of a link says it after a press too, and the browser keeps the li
     $this->actingAs($this->c['outsider'])->get(route('invite-links.open', ['inviteLinkToken' => $link->token]))->assertRedirect();
 
     $this->post(route('invite-links.join'), ['community' => $this->community->cuid])->assertRedirect(route('invite-links.show'))
-        ->assertSessionHasErrors(['full' => FULL_BY_THEMSELVES.' Ask the person who sent you this link.'])
+        ->assertSessionHasErrors([InviteLinkController::CLOSED_KEY => FULL_BY_THEMSELVES.' Ask the person who sent you this link.'])
         ->assertSessionDoesntHaveErrors([InviteLinkController::ERROR_KEY]);
     $this->get(route('invite-links.show'))->assertOk()->assertInertia(fn ($page) => $page->where('state', 'join')->where('is_full', true));
 });
@@ -377,7 +377,7 @@ test('a person who can leave an open community reads whether they find a place w
     // The page loads this part of itself again: a key that is gone would change nothing there
     expect($props)->toHaveKey('is_full', $isSaid)->and($props['community'])->not->toHaveKey('is_full')
         // Nobody who has no account can leave
-        ->and(JoinDoor::placesAfterALeave($this->community->fresh(), null))->toBe(['is_full' => false]);
+        ->and(JoinDoor::placesAfterALeave($this->community->fresh(), null))->toBe(['joins_paused_until' => null, 'is_full' => false]);
 
     // By invitation, they need an invitation, whatever the places are
     $this->community->update(['join_policy' => KnowiiCommunityJoinPolicy::Invitation]);

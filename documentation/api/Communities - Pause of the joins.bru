@@ -1,0 +1,19 @@
+meta {
+  name: Communities - Pause of the joins
+  type: http
+  seq: 335
+}
+
+put {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/join-pause
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Nobody new can join the community by themselves for 7 days, from now (#1910, ADR 0044). Owner and admins only, on every plan. The request has no body. "Members - Join" and "Invite links - Join" then answer a 422 with metadata.reason joins_paused and metadata.until. An invitation by email still works, and everybody who is a member stays. During a pause it starts again from now. A personal community answers 400. Returns the community with the end in joins_paused_until.
+}

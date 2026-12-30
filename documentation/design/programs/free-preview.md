@@ -456,7 +456,7 @@ A community with a public page gets the same page for this address, in the place
 | --- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | 1   | A published, a draft, an archived and an unknown program answer the same before the join | `NoAccessPageTest`, the page and the API: status, props without the address, number of queries |
 | 2   | Only an open shared community gives its name                                             | By invitation, personal and unknown: the answers of today                                      |
-| 3   | The page has four fields of the community, and `is_full` when it has no free place       | The whole props equal the list                                                                 |
+| 3   | The page has four fields of the community, and `is_full` or `joins_paused_until` (#1910) | The whole props equal the list                                                                 |
 | 4   | A visitor gets no name of a community                                                    | The sign-in page for an open, a closed and an unknown community: the same                      |
 | 5   | The person comes back to the program                                                     | `LandingTest` and `LandingAfterJoinTest`: the rows of 13.2, one by one                         |
 | 6   | A removed person does not join                                                           | `CommunityJoinTest`: the page is the same, the press gives the 422, no row                     |

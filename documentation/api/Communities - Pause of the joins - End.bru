@@ -1,0 +1,19 @@
+meta {
+  name: Communities - Pause of the joins - End
+  type: http
+  seq: 336
+}
+
+delete {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/join-pause
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  End the pause of the joins (#1910, ADR 0044). Owner and admins only. People can join again, as join_policy and the invite links say. Without a pause nothing changes, and the answer is the same. Returns the community, without joins_paused_until.
+}
