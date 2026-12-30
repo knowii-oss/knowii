@@ -3,6 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { HttpNetworkError, HttpResponseError } from '@inertiajs/core';
 import { http, router } from '@inertiajs/react';
+import type * as ReactDOMClient from 'react-dom/client';
 import type { ChatMessage, Post, ProgramStep } from '@knowii/common';
 import { knowiiApiClient } from '@knowii/common';
 import { LOST_CONNECTION } from '@/Components/LostConnection';
@@ -22,6 +23,17 @@ import { chooseInMenu } from '@/test-utils/content-menu';
  */
 
 vi.mock('./bootstrap', () => ({}));
+// main.tsx keeps the root for itself, and the end of this file needs it
+const roots = vi.hoisted((): { unmount: () => void }[] => []);
+vi.mock('react-dom/client', async (original) => {
+  const client = await original<typeof ReactDOMClient>();
+  const createRoot: typeof client.createRoot = (...args) => {
+    const root = client.createRoot(...args);
+    roots.push(root);
+    return root;
+  };
+  return { ...client, createRoot };
+});
 // The addresses of the global `route()` of this file
 vi.mock('ziggy-js', () => ({ useRoute: () => (globalThis as unknown as { route: unknown }).route }));
 vi.mock('@/Layouts/AppLayout', () => ({ default: ({ children }: { children: React.ReactNode }) => <main>{children}</main> }));
@@ -339,8 +351,11 @@ beforeAll(async () => {
   listen.mockRestore();
 }, 30_000);
 
-// The spies above stay for the whole file: the application starts once
+// The spies above stay for the whole file: the application starts once. It ends here with its timers: one that a toast started would
+// run after the document of this file is gone
 afterAll(() => {
+  act(() => roots.forEach((root) => root.unmount()));
+  expect(document.querySelector('section[aria-label="Status messages"]')).toBeNull();
   vi.restoreAllMocks();
 });
 
