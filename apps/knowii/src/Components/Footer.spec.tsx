@@ -141,7 +141,11 @@ describe('Footer', () => {
     expect(screen.getByRole('link', { name: 'Report content' })).toHaveAttribute('href', '/content-policy.show#how-to-report-content');
   });
 
-  it('always has Help and the source code in the compact variant, also when the instance sets nothing', () => {
+  it.each([
+    ['a visitor', null],
+    ['a signed-in person', { email: 'ada@example.com' }],
+  ])('always has Help and the source code in the compact variant for %s, also when the instance sets nothing', (_reader, user) => {
+    pageProps.auth.user = user;
     delete pageProps.instance;
     delete pageProps.legalPages;
     render(<Footer variant="compact" />);
