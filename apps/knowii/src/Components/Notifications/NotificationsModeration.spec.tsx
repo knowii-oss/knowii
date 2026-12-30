@@ -211,6 +211,41 @@ describe('the line about a full storage, for the people who manage the community
   });
 });
 
+describe('the line about a full community, for the people who manage it (#1910)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('shows the words of the server with a link to the page "Plan", names nobody, and leads to the setting of its email', async () => {
+    const text = 'Knowii has 400 of 500 members. Nothing changes until the last place is taken.';
+    spyOnNotificationApi().list.mockResolvedValue(
+      page([
+        decisionLine('a', {
+          kind: 'member_places',
+          level: 1,
+          reason: 'manages_community',
+          message: text,
+          target: { ...decisionLine('a', {}).target, decision_cuid: null, member_alert_cuid: 'p1' },
+        }),
+      ]),
+    );
+    const user = userEvent.setup();
+    renderBell();
+    await user.click(screen.getByRole('button', { name: /^Notifications/ }));
+
+    expect(await within(panel()).findByRole('link', { name: new RegExp(text) })).toHaveAttribute(
+      'href',
+      '/communities.plan?communitySlug=knowii',
+    );
+    expect(lineOf(text).querySelector('[data-line-icon="members"]')).toHaveAttribute('aria-hidden', 'true');
+    expect(lineOf(text)).not.toHaveTextContent('Deleted member');
+    await user.click(within(lineOf(text)).getByRole('button', { name: `More for: ${text}` }));
+    await user.click(screen.getByRole('menuitem', { name: 'Why did I get this?' }));
+    expect(lineOf(text)).toHaveTextContent('You are the owner or an admin of Knowii.');
+    expect(within(lineOf(text)).getByRole('link', { name: 'Notification settings for Knowii' })).toBeInTheDocument();
+  });
+});
+
 describe('the line about the end of an access (#1452)', () => {
   beforeEach(() => {
     spyOnNotificationApi().list.mockResolvedValue(

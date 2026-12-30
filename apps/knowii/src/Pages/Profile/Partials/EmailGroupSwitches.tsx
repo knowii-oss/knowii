@@ -6,8 +6,9 @@ import type { EmailSettingsPartProps } from './EmailSettingsForm';
 
 type Group = keyof NotificationEmailSettings['groups'];
 
-// The groups that have an email: the slice that builds the email of another group adds it
-const GROUPS: readonly Group[] = ['replies_and_mentions', 'direct_messages'];
+// The groups that have an email: the slice that builds the email of another group adds it. The settings hold `member_places` only for
+// a person who can get its email (#1910)
+const GROUPS: readonly Group[] = ['replies_and_mentions', 'direct_messages', 'member_places'];
 
 /**
  * What the emails are about (#1393): one switch for each group, saved at once
@@ -16,7 +17,7 @@ export function EmailGroupSwitches(props: EmailSettingsPartProps) {
   return (
     <fieldset className="flex min-w-0 flex-col gap-5">
       <legend className="mb-3 text-base font-extrabold">{EMAIL_SETTINGS_WORDS.groupsLegend}</legend>
-      {GROUPS.map((group) => (
+      {GROUPS.filter((group) => props.settings.groups[group] !== undefined).map((group) => (
         <GroupSwitch key={group} group={group} {...props} />
       ))}
       <p className="text-sm">{EMAIL_SETTINGS_WORDS.reports}</p>
@@ -26,12 +27,12 @@ export function EmailGroupSwitches(props: EmailSettingsPartProps) {
 }
 
 function GroupSwitch({ group, settings, onChange, onStatus, reasonId }: EmailSettingsPartProps & { group: Group }) {
-  const setting = useInstantSave(settings.groups[group]);
+  const setting = useInstantSave(settings.groups[group] ?? true);
 
   const change = async (on: boolean) => {
     const result = await setting.save(on, () => knowiiApiClient.notifications.updateEmailSettings({ groups: { [group]: on } }));
     if (result?.ok) {
-      onChange({ groups: { [group]: result.data.groups[group] } });
+      onChange({ groups: { [group]: result.data.groups[group] ?? on } });
       onStatus(EMAIL_SETTINGS_WORDS.saved);
     }
   };
