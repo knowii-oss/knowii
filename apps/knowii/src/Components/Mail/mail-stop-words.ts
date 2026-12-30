@@ -14,6 +14,8 @@ const EMAIL_GROUP_PARTS = {
   important_news: ['important news'],
   weekly_summary: ['the weekly summary'],
   events: ['events'],
+  // The managers of a community that is nearly full or full (#1910)
+  member_places: ['places for members'],
 } as const satisfies Record<NotificationEmailGroup, readonly string[]>;
 
 /**

@@ -35,6 +35,8 @@ export const EMAIL_SETTINGS_WORDS = {
       description: 'A member answers you or names you, and you did not see it in Knowii.',
     },
     direct_messages: { name: 'Direct messages', description: 'A member writes to you, and you did not read it in Knowii.' },
+    // Only for a person who manages a community, on an instance with plans (#1910)
+    member_places: { name: 'Places for members', description: 'A community that you manage has few places left for new members, or none.' },
   } satisfies Record<keyof NotificationEmailSettings['groups'], { name: string; description: string }>,
   // It has no switch: the pause, the quiet hours and the stop of a community apply to it (ADR 0081, point 39)
   reports: 'If you decide on reports in a community, you also get an email about new reports.',

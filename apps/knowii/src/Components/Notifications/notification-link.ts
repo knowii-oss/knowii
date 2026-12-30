@@ -1,6 +1,7 @@
 import type { Notification } from '@knowii/common';
 import {
   COMMUNITY_ABOUT_URL,
+  COMMUNITY_PLAN_URL,
   COMMUNITY_STORAGE_URL,
   EVENT_URL,
   MODERATION_CASE_URL,
@@ -73,7 +74,8 @@ export const messageInAddress = (): string | null => itemInAddress(messageAnchor
  * 8. a new report (#1480): the page of its case, which needs no space
  * 9. a full storage (#1909): the page "Storage" of the community, which needs no space
  * 10. the end of an access (#1452): "Your access" on the page about the community, which needs no space
- * 11. a comment of a lesson or a page (#1440): its page with `#comment-{cuid}`
+ * 11. a community that is nearly full or full (#1910): its page "Plan", which needs no space
+ * 12. a comment of a lesson or a page (#1440): its page with `#comment-{cuid}`
  *
  * A new lesson (#1475) opens its page. A line that bundles several new lessons opens the course.
  *
@@ -99,6 +101,9 @@ export function notificationHref(
   }
   if (target.storage_alert_cuid) {
     return route(COMMUNITY_STORAGE_URL, { communitySlug: community.slug });
+  }
+  if (target.member_alert_cuid) {
+    return route(COMMUNITY_PLAN_URL, { communitySlug: community.slug });
   }
   if (target.access_group_cuid) {
     return `${route(COMMUNITY_ABOUT_URL, { communitySlug: community.slug })}#${YOUR_ACCESS_ANCHOR}`;

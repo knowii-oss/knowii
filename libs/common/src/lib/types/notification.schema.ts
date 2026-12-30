@@ -45,6 +45,8 @@ export const notificationKindSchema = z.enum([
   // The access of the person to a group ends in some days, or ended (#1452, level 1)
   'access_ends_soon',
   'access_ended',
+  // A community that the person manages is nearly full or full: the members of its plan (#1910, level 1)
+  'member_places',
 ]);
 export type NotificationKind = z.infer<typeof notificationKindSchema>;
 
@@ -72,7 +74,7 @@ export const notificationReasonSchema = z.enum([
   'sent_report',
   // The person may decide on the reports of the community (#1480)
   'moderates_community',
-  // The person is the owner or an admin of the community (#1909)
+  // The person is the owner or an admin of the community (#1909, #1910)
   'manages_community',
   // The person has an access with an end, or had it (#1452)
   'has_access',
@@ -120,6 +122,8 @@ export const notificationTargetSchema = z.object({
   storage_alert_cuid: z.string().nullable().optional(),
   // A line about the end of an access (#1452): the group, which "Your access" names
   access_group_cuid: z.string().nullable().optional(),
+  // A line about the members of the community (#1910): its page "Plan" opens it. Only such a line has the key
+  member_alert_cuid: z.string().optional(),
 });
 export type NotificationTarget = z.infer<typeof notificationTargetSchema>;
 
@@ -147,8 +151,8 @@ export const notificationSchema = z.object({
   others_count: z.coerce.number().int(),
   // The live posts, comments, replies or lessons that a bundled row holds
   items_count: z.coerce.number().int(),
-  // The whole line in the words of the server, for a line about a report or a decision on it (#1480) or about a full
-  // storage (#1909); null for the other kinds
+  // The whole line in the words of the server, for a line about a report or a decision on it (#1480), a full storage (#1909) or
+  // a full community (#1910); null for the other kinds
   message: z.string().nullable().optional(),
   title: z.string().nullable(),
   excerpt: z.string(),
@@ -327,6 +331,8 @@ export function notificationSentence(notification: Notification, zone?: string |
       return notification.message ?? 'A new report';
     case 'storage':
       return notification.message ?? 'The storage of a community is nearly full';
+    case 'member_places':
+      return notification.message ?? 'A community is nearly full';
     case 'access_ends_soon':
     case 'access_ended':
       return accessEndSentence(notification, zone);
@@ -512,7 +518,7 @@ export type CatchUpLineKind = z.infer<typeof catchUpLineKindSchema>;
  */
 export const catchUpLineSchema = z.object({
   kind: catchUpLineKindSchema,
-  // The whole line, for a line about a report or a decision on it (#1480); null for the other lines
+  // The whole line in the words of the server, as `message` of a notification; null for the other lines
   message: z.string().nullable().optional(),
   title: z.string().nullable(),
   excerpt: z.string(),
