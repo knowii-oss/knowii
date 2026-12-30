@@ -15,12 +15,16 @@ function mediaImageFile(string $path): string
     return (string) file_get_contents(dirname(__DIR__, 2).'/'.$path);
 }
 
-test('the image holds one program, is built from a fixed base, and has the user of the image of the application (#1938)', function () {
+test('the image holds the media programs, is built from fixed sources, and has the user of the image of the application (#1938)', function () {
     $dockerfile = mediaImageFile('media/Dockerfile');
     preg_match_all('/^FROM (.+)$/m', $dockerfile, $bases);
 
     expect($dockerfile)->toMatch('/^ARG GO_IMAGE=golang:\d+\.\d+-\w+@sha256:[0-9a-f]{64}$/m')
-        ->and($bases[1])->toBe(['${GO_IMAGE} AS build', 'scratch'])
+        ->and($bases[1])->toBe(['${GO_IMAGE} AS ffmpeg', 'scratch AS fonts', '${GO_IMAGE} AS tools', '${GO_IMAGE} AS build', 'scratch'])
+        // Whatever comes from outside has a sum
+        ->and(preg_match_all('/^ADD .+$/m', $dockerfile, $sources))->toBeGreaterThan(10)
+        ->and(array_filter($sources[0], static fn (string $line): bool => ! preg_match('/^ADD --checksum=sha256:[0-9a-f]{64} /', $line)))->toBe([])
+        ->and(mediaImageFile('media/ffmpeg/build.sh'))->toContain('--disable-everything', '--disable-network', "--enable-protocol=file \\\n")
         ->and($dockerfile)->toContain("\nUSER 1000:1000\n")
         ->and(mediaImageFile('Dockerfile'))->toContain("ARG APP_UID=1000\nARG APP_GID=1000\n")
         ->and(mediaImageFile('.dockerignore'))->toMatch('/^media$/m');
@@ -68,11 +72,11 @@ test('a version goes out only when the registry says that it is not there, and "
     expect(str_contains($run->output(), 'docker push'))->toBe($goesOut)
         ->and($run->successful())->toBe($goesOut || $status === 0);
 })->with([
-    'the first one, without a package' => ['0.2.1', 1, 'denied: requested access to the resource is denied', true],
-    'the first one, with an answer that is not clear' => ['0.2.1', 1, 'unauthorized: authentication required', false],
-    'the first one, when the registry is away' => ['0.2.1', 1, 'received unexpected HTTP status: 503', false],
-    'the first one again' => ['0.2.1', 0, '{"schemaVersion":2}', false],
-    'a later one' => ['0.2.2', 1, 'manifest unknown', true],
-    'a later one that is refused' => ['0.2.2', 1, 'denied: requested access to the resource is denied', false],
-    'one that begins as the first one' => ['0.2.10', 1, 'denied', false],
+    'the first one, without a package' => ['0.2.2', 1, 'denied: requested access to the resource is denied', true],
+    'the first one, with an answer that is not clear' => ['0.2.2', 1, 'unauthorized: authentication required', false],
+    'the first one, when the registry is away' => ['0.2.2', 1, 'received unexpected HTTP status: 503', false],
+    'the first one again' => ['0.2.2', 0, '{"schemaVersion":2}', false],
+    'a later one' => ['0.2.3', 1, 'manifest unknown', true],
+    'a later one that is refused' => ['0.2.3', 1, 'denied: requested access to the resource is denied', false],
+    'one that begins as the first one' => ['0.2.20', 1, 'denied', false],
 ]);

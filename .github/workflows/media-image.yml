@@ -26,7 +26,8 @@ jobs:
     name: Publish
     if: github.ref == 'refs/heads/main' && vars.PUBLISH_IMAGE == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # The build of FFmpeg takes some minutes
+    timeout-minutes: 30
     permissions:
       contents: read
       # Needed to push to the container registry of this repository
@@ -54,7 +55,7 @@ jobs:
           # Only a clear "it is not there" lets a version go out. Before the first publication the package itself is not there, and then
           # the registry says "denied". Later the same word is a real refusal, so it counts for the first version only
           absent='manifest unknown|no such manifest|not found'
-          [ "$version" != 0.2.1 ] || absent="$absent|denied"
+          [ "$version" != 0.2.2 ] || absent="$absent|denied"
           [[ "$answer" =~ $absent ]] || { echo "The registry gave no clear answer: $answer"; exit 1; }
           docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" --label "org.opencontainers.image.version=$version" --tag "$IMAGE:$version" media
           docker push "$IMAGE:$version"

@@ -1,6 +1,6 @@
 # Publish the image of the recorder
 
-`.github/workflows/media-image.yml` publishes the image of the media programs (`media/`, [the recorder](../architecture/recorder.md)) as `ghcr.io/knowii-oss/knowii-media:<version>`, after each merge into `main` that brings a new version in `media/VERSION`. A version is published once. The first publication needs two steps by hand. You need the rights of an administrator of the repository and of the organization.
+`.github/workflows/media-image.yml` publishes the image of the media programs (`media/`, [the recorder](../architecture/recorder.md) and [the film maker](../architecture/film-maker.md)) as `ghcr.io/knowii-oss/knowii-media:<version>`, after each merge into `main` that brings a new version in `media/VERSION`. A version is published once. The first publication needs two steps by hand. You need the rights of an administrator of the repository and of the organization.
 
 ## The first time
 
@@ -12,13 +12,13 @@
    gh run list --workflow media-image.yml --limit 1
    ```
 
-   The job "Publish" must run, and not be skipped. The registry answers `denied` while the package is not there. The workflow takes this word as "not there" for the version 0.2.1 only.
+   The job "Publish" must run, and not be skipped. The registry answers `denied` while the package is not there. The workflow takes this word as "not there" for the version 0.2.2 only.
 
 3. **Make the package public, once.** A new package is private, and a server pulls the image without an account. On the page of the organization: "Packages", `knowii-media`, "Package settings", "Change visibility", "Public". GitHub does not let you make it private again.
 4. **Check it without an account**, on any machine with Docker:
 
    ```bash
-   DOCKER_CONFIG="$(mktemp -d)" docker manifest inspect ghcr.io/knowii-oss/knowii-media:0.2.1
+   DOCKER_CONFIG="$(mktemp -d)" docker manifest inspect ghcr.io/knowii-oss/knowii-media:0.2.2
    ```
 
    It prints the manifest. `denied` or `unauthorized` means that step 3 is not done.
