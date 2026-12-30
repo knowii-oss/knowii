@@ -7,6 +7,7 @@ use App\Enums\KnowiiSearchKind;
 use App\Support\AdvisoryLocks;
 use App\Support\Search\SearchBuilds;
 use App\Support\Search\SearchIndex;
+use App\Support\Search\SearchSizes;
 use App\Support\Search\SearchText;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -45,6 +46,7 @@ final class BuildSearch implements BuildsSearch
             if ($left === 0) {
                 self::complete(SearchBuilds::TEXTS, 'search_entries');
             }
+            SearchSizes::refresh();
         } finally {
             DB::select('select pg_advisory_unlock(?, ?)', [AdvisoryLocks::SEARCH_BUILD, 0]);
         }

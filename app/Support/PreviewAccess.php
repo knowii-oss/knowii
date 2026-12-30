@@ -76,16 +76,31 @@ final class PreviewAccess
      */
     public static function toList(User $reader, Community $community, Collection $pages): array
     {
-        return CommunityRoles::withKnownAdmins($community, [$reader->id], static function () use ($reader, $community, $pages): array {
-            /** @var array<int, PreviewSpace> $spaces */
-            $spaces = [];
-            $items = [];
-            foreach ($pages as $page) {
-                $space = $spaces[$page->space_id] ??= self::spaceFor($reader, $page->space->setRelation('community', $community));
-                $items[] = ['cuid' => $page->cuid, 'slug' => $page->slug, 'title' => $page->title, 'type' => self::typeOf($page->space), 'space' => $space];
+        $spaces = self::spacesFor($reader, $community, $pages->map(static fn (Page $page): Space => $page->space));
+
+        $items = [];
+        foreach ($pages as $page) {
+            $items[] = ['cuid' => $page->cuid, 'slug' => $page->slug, 'title' => $page->title, 'type' => self::typeOf($page->space), 'space' => $spaces[$page->space_id]];
+        }
+
+        return $items;
+    }
+
+    /**
+     * `spaceFor()` of several spaces of a community, by id, with a fixed number of queries
+     *
+     * @param  iterable<Space>  $spaces  With their access groups and the ones of their space group
+     * @return array<int, PreviewSpace>
+     */
+    public static function spacesFor(User $reader, Community $community, iterable $spaces): array
+    {
+        return CommunityRoles::withKnownAdmins($community, [$reader->id], static function () use ($reader, $community, $spaces): array {
+            $known = [];
+            foreach ($spaces as $space) {
+                $known[$space->id] ??= self::spaceFor($reader, $space->setRelation('community', $community));
             }
 
-            return $items;
+            return $known;
         });
     }
 
@@ -177,6 +192,8 @@ final class PreviewAccess
 
     /**
      * The word of a page of this space
+     *
+     * @return 'lesson'|'page'
      */
     public static function typeOf(Space $space): string
     {

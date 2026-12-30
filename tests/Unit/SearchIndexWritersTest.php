@@ -42,10 +42,12 @@ const SEARCH_NO_WRITERS = [
     'app/Actions/Quizzes/SaveQuiz.php' => 'the quiz of a lesson',
     'app/Actions/Reactions/ToggleReaction.php' => 'the reactions',
     'app/Actions/Reports/TeamRemovals.php' => 'the moderation cases',
+    'app/Actions/Search/SearchTexts.php' => 'reads only',
     'app/Actions/Users/DeleteMemberContent.php' => 'its markers come from LeaveMarkers, and it marks the chat messages only',
     'app/Actions/Users/ExportUser.php' => 'reads only',
     'app/Http/Controllers/API/QuizApiController.php' => 'calls the action',
     'app/Mail/NeedsYou.php' => 'reads only',
+    'app/Support/LessonCommentAccess.php' => 'reads only',
     'app/Support/PreviewAccess.php' => 'reads only',
     'app/Support/ProgramTargets.php' => 'reads only',
 ];
@@ -136,9 +138,14 @@ test('an event, a resource and a space stay where they were made (#123)', functi
 });
 
 test('the index has one writer (#123)', function () {
-    $files = array_keys(array_filter(searchWriterCode(), static fn (string $code): bool => preg_match('/\bsearch_entries\b/', $code) === 1));
+    $files = array_filter(searchWriterCode(), static fn (string $code): bool => preg_match('/\bsearch_entries\b/', $code) === 1);
+    // The lists of a search and the numbers of the texts read it
+    $readers = ['app/Support/Search/SearchLists.php', 'app/Support/Search/SearchSizes.php'];
 
-    expect($files)->toBe(['app/Actions/Files/ChangeFileAddresses.php', 'app/Actions/Search/BuildSearch.php', 'app/Support/Search/SearchIndex.php']);
+    expect(array_values(array_diff(array_keys($files), $readers)))->toBe(['app/Actions/Files/ChangeFileAddresses.php', 'app/Actions/Search/BuildSearch.php', 'app/Support/Search/SearchIndex.php']);
+    foreach ($readers as $reader) {
+        expect($files[$reader])->not->toMatch('/\b(insert|update|delete|merge|truncate)\b/i');
+    }
 });
 
 test('the test finds a writer, in each of these ways to write (#123)', function (string $code) {

@@ -383,6 +383,14 @@ class Constants
 
     public const int UPLOADS_PER_MINUTE = 20;
 
+    // The search of a community (#123, ADR 0099): one budget for each account, for the page and the API together
+    public const int SEARCHES_PER_MINUTE = 30;
+
+    // The results of one answer of the search
+    public const int SEARCH_PAGE_SIZE = 20;
+
+    public const int SEARCH_MAX_PAGE_SIZE = 50;
+
     public const int INVITATIONS_PER_MINUTE = 10;
 
     // Adds and removals of a member of an access group per minute and per user, together: the numbers of the invitations
