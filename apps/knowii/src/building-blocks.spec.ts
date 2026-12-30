@@ -19,12 +19,23 @@ const LOOKS = [
   },
   {
     block: 'Avatar',
-    says: 'Each person without a picture has the same neutral disc. A size of the letters is fine',
-    isWrong: /(^|[\s'"`:])(bg-|text-(?!(xs|sm|base|lg|xl|\dxl|\[\d[^\]]*\])(?![\w-])))/,
+    says: 'Each person without a picture has the same neutral disc. A size and a side of the letters are fine',
+    isWrong: /(^|[\s'"`:])(bg-|text-(?!(xs|sm|base|lg|xl|\dxl|left|center|right|start|end|\[\d[^\]]*\])(?![\w-])))/,
   },
 ];
 
 describe('the building blocks', () => {
+  it.each([
+    ['Avatar', 'size-8 text-center text-xs', false],
+    ['Avatar', 'md:text-start text-[0.7rem]', false],
+    ['Avatar', 'text-primary', true],
+    ['Avatar', 'size-8 bg-surface', true],
+    ['Card', 'hover:bg-overlay/5', true],
+    ['Card', 'mt-4 bg-surface', false],
+  ])('judges the classes of a %s: %s', (block, classes, isWrong) => {
+    expect(LOOKS.find((look) => look.block === block)?.isWrong.test(classes)).toBe(isWrong);
+  });
+
   it.each(LOOKS)('keep their own look: $block', ({ block, says, isWrong }) => {
     const given = Object.entries(sources)
       .filter(([, source]) => source.includes(`<${block}`))

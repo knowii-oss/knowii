@@ -86,7 +86,9 @@ const RULES: Record<string, Rule> = {
     except: {},
   },
   floats: {
-    says: 'What floats over the page (`z-30` or more) is raised: `bg-surface-elevated`, a border and a shadow',
+    says:
+      'What floats over the page (`z-30` or more) is raised: `bg-surface-elevated`, a border and a shadow. ' +
+      'A cover over one part of the page is not: give it a lower `z-`, or a row in `except` with its reason',
     // A view that fills the window hides the page: it is a page itself
     isBroken: (classes) =>
       has(classes, /(^|:)z-([3-9]\d|\d{3,})$/) &&

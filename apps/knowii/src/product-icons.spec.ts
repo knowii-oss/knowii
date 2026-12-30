@@ -40,9 +40,10 @@ describe('the icons of the things of the product', () => {
 
   it('gives the step of a community in a path no icon, whatever its name', () => {
     const partOf = (node: ts.ObjectLiteralExpression, name: string) => node.properties.find((one) => one.name?.getText() === name);
+    // The community can be absent on a page: `community?.name`, also with other words in its place
     const isStep = (node: ts.Node): node is ts.ObjectLiteralExpression =>
-      ts.isObjectLiteralExpression(node) && /\bcommunity\.name$/.test(partOf(node, 'label')?.getText() ?? '');
-    const files = Object.entries(sources).filter(([, source]) => /\bcommunity\.name\b/.test(source));
+      ts.isObjectLiteralExpression(node) && /\bcommunity\??\.name( \?\? .*)?$/.test(partOf(node, 'label')?.getText() ?? '');
+    const files = Object.entries(sources).filter(([, source]) => /\bcommunity\??\.name\b/.test(source));
     const placesOf = (isWanted: (node: ts.Node) => boolean) =>
       files.flatMap(([path, source]) => linesOf(source, isWanted).map((line) => `${path}:${line}`));
 
