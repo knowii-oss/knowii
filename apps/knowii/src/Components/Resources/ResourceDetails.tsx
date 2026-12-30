@@ -111,7 +111,7 @@ export function ResourceDetails({
           </h2>
           {resource.capture_failure_reason && <p className="text-sm text-muted">{resource.capture_failure_reason}</p>}
           {onCaptureAgain && (
-            <Button variant="secondary" size="sm" onClick={onCaptureAgain} loading={captureStarting}>
+            <Button variant="secondary" size="sm" wraps onClick={onCaptureAgain} loading={captureStarting}>
               <FaRotateRight aria-hidden="true" />
               Save a copy of the page
             </Button>

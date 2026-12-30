@@ -58,7 +58,7 @@ describe('the states of a thing (#1602)', () => {
     for (const look of looks) {
       expect(look).toEqual(looks.find((other) => other.word === look.word));
     }
-    // One sign for each kind of answer: a check says yes
+    // A color never stands alone: each label with a color has an icon
     expect(looks.filter((look) => look.variant !== 'neutral' && !look.icon)).toEqual([]);
   });
 });

@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { CommunityResource } from '@knowii/common';
 import { AppDataProvider } from '@knowii/common';
@@ -86,15 +86,19 @@ describe('ResourceDetails', () => {
   });
 
   it('keeps its buttons inside the page with large text on a phone', () => {
-    const { unmount } = renderDetails({ ...resource(), capture_status: 'captured' } as CommunityResource, vi.fn());
+    renderDetails({ ...resource(), capture_status: 'captured' } as CommunityResource, vi.fn());
     const buttons = [
       screen.getByRole('link', { name: 'Open the article' }),
       screen.getByRole('button', { name: 'Copy the link' }),
       screen.getByRole('button', { name: 'Save a new copy of the page' }),
     ];
-    unmount();
+    cleanup();
     renderDetails({ ...resource(), capture_status: 'skipped', capture: null } as CommunityResource, vi.fn());
     buttons.push(screen.getByRole('button', { name: 'Save a copy of the page' }));
+    cleanup();
+    renderDetails({ ...resource(), capture_status: 'failed', capture: null } as CommunityResource, vi.fn());
+    buttons.push(screen.getByRole('button', { name: 'Save a copy of the page' }));
+    expect(buttons).toHaveLength(5);
     for (const button of buttons) {
       expect(button).toHaveClass('max-w-full', 'whitespace-normal');
     }

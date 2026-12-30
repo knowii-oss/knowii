@@ -121,14 +121,7 @@ export default function CommunityPlanPage({ community, plan, isOwner }: Communit
 
         {plan.acts.length > 0 && (
           <Card aria-labelledby="acts-title">
-            {/* On a narrow screen, this title needs two lines */}
-            <CardHeader
-              title={
-                <span id="acts-title" className="whitespace-normal">
-                  What the team of this site did
-                </span>
-              }
-            />
+            <CardHeader title={<span id="acts-title">What the team of this site did</span>} />
             <CardBody>
               <ul className="flex flex-col gap-4">
                 {plan.acts.map((act, index) => (

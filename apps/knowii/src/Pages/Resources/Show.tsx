@@ -197,7 +197,7 @@ export default function ResourcePage(props: Props) {
 
               {props.permissions.canDelete && (
                 <div className="mt-4 flex justify-end">
-                  <Button variant="ghost" size="sm" onClick={() => setConfirmingDeletion(true)}>
+                  <Button variant="ghost" size="sm" wraps onClick={() => setConfirmingDeletion(true)}>
                     <FaTrash aria-hidden="true" />
                     Delete the resource
                   </Button>
