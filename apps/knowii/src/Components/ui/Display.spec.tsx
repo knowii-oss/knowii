@@ -147,6 +147,21 @@ describe('Avatar', () => {
     expect(getInitials(null)).toBe('?');
   });
 
+  // In a live room and beside "Here now", the letters are all that says who it is (#1602)
+  it.each([
+    ['an emoji', '😀 Bob', '😀B'],
+    ['an emoji of several parts', '👩‍👩‍👧 Family', '👩‍👩‍👧F'],
+    ['a flag', '🇧🇪 Belgian', '🇧🇪B'],
+    ['a letter with a separate accent', 'E\u0301mile Zola', 'E\u0301Z'],
+    ['a letter outside the first plane', '𝒜da Love', '𝒜L'],
+    ['a sign before the name', '(Ada) "Lovelace"', 'AL'],
+    ['only signs', '!!! ...', '!.'],
+    ['Arabic', 'محمد علي', 'مع'],
+    ['one word in Chinese', '李小龍', '李'],
+  ])('computes whole initials for %s', (_, name, initials) => {
+    expect(getInitials(name)).toBe(initials);
+  });
+
   it('is decorative', () => {
     const { container } = render(<Avatar name="Ada Lovelace" />);
     expect(container.firstChild).toHaveAttribute('aria-hidden', 'true');

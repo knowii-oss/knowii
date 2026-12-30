@@ -10,6 +10,16 @@ const sizeClasses: Record<AvatarSize, string> = {
   xl: 'size-20 text-2xl',
 };
 
+const SIGNS = new Intl.Segmenter();
+
+/**
+ * The first letter or digit of a word, or its first sign when it has none. Always whole: an emoji or a flag has several parts
+ */
+function initialOf(word: string): string {
+  const signs = Array.from(SIGNS.segment(word), ({ segment }) => segment);
+  return signs.find((sign) => /^[\p{L}\p{N}]/u.test(sign)) ?? signs[0] ?? '';
+}
+
 /**
  * Up to two initials: "Ada Lovelace" gives "AL", "ada" gives "A"
  */
@@ -18,8 +28,8 @@ export function getInitials(name: string | null | undefined): string {
   if (words.length === 0) {
     return '?';
   }
-  const first = words[0]?.charAt(0) ?? '';
-  const last = words.length > 1 ? (words[words.length - 1]?.charAt(0) ?? '') : '';
+  const first = initialOf(words[0] ?? '');
+  const last = words.length > 1 ? initialOf(words[words.length - 1] ?? '') : '';
   return `${first}${last}`.toUpperCase();
 }
 
