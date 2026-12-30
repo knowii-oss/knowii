@@ -39,8 +39,9 @@ export const eventRoomSchema = z.object({
   can_join: z.boolean(),
   can_run: z.boolean(),
   can_moderate: z.boolean(),
-  // What the team turned off for the reader in the last minute: a page that comes back after a lost connection leaves it off
-  turned_off: z.array(z.enum(['microphone', 'screen'])),
+  // What the team turned off for the reader in the last minute: a page that comes back after a lost connection leaves it off, unless
+  // the reader turned it on again after the page read this moment
+  turned_off: z.array(z.object({ what: z.enum(['microphone', 'screen']), at: z.coerce.date() })),
   // When the reader cannot read the space any more. Null while one of their ways to it has no end
   access_ends_at: z.coerce.date().nullable(),
   // Null: the rooms do not answer at the moment

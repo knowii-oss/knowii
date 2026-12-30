@@ -71,13 +71,21 @@ test('a person reads for a minute what the team turned off, and nobody else read
     foreach (['member', 'other'] as $person) {
         roomEnter($person);
     }
-    $reads = static fn (string $reader): array => roomCall('GET', '', $reader)->assertOk()->json('data.turned_off');
+    $reads = static fn (string $reader): array => roomCall('GET', '', $reader)->assertOk()->json('data.turned_off.*.what');
     $path = '/people/'.$this->c['member']->cuid;
     expect($reads('member'))->toBe([]);
 
     // Also when nothing comes from them at this moment: their connection can have broken off
     roomCall('PATCH', $path, 'host', ['microphone' => false])->assertOk()->assertJsonPath('data.turned_off', []);
     expect($reads('member'))->toBe(['microphone'])->and($reads('other'))->toBe([])->and($reads('host'))->toBe([]);
+    // With the moment, and the last one counts
+    $at = static fn (): string => roomCall('GET', '', 'member')->assertOk()->json('data.turned_off.0.at');
+    $first = $at();
+    expect($first)->toBe(now()->toJSON());
+    $this->travel(10)->seconds();
+    expect($at())->toBe($first);
+    roomCall('PATCH', $path, 'host', ['microphone' => false])->assertOk();
+    expect($at())->toBe(now()->toJSON())->not->toBe($first);
     $this->travel(30)->seconds();
     roomCall('PATCH', $path, 'host', ['screen' => false])->assertOk();
     expect($reads('member'))->toBe(['microphone', 'screen']);

@@ -298,7 +298,7 @@ describe('the calls of events (#1514, ADR 0053)', () => {
         can_join: true,
         can_run: true,
         can_moderate: false,
-        turned_off: ['microphone', 'screen'],
+        turned_off: [{ what: 'microphone', at: '2026-11-18T16:20:00.123456Z' }],
         access_ends_at: null,
         people: [],
       };
@@ -657,7 +657,7 @@ describe('the live rooms (#1933)', () => {
       can_join: true,
       can_run: false,
       can_moderate: false,
-      turned_off: ['microphone', 'screen'],
+      turned_off: [{ what: 'microphone', at: '2026-11-18T16:20:00.123456Z' }],
       access_ends_at: null,
       people: [],
     };

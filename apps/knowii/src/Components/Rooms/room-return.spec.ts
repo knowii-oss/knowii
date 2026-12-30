@@ -25,6 +25,7 @@ const seenByBen = () =>
     .people.find((one) => one.cuid === 'u1');
 const heardTrack = () => api.connection.sent('microphone');
 const isHeard = () => heardTrack()?.enabled === true;
+const turnedOff = (what: 'microphone' | 'screen') => ({ what, at: new Date() });
 const BACK_ON = ROOM_WORDS.isBack(true, false);
 const BACK_OFF = ROOM_WORDS.isBack(false, false);
 
@@ -422,13 +423,61 @@ describe('what holds while the connection is lost (#1934)', () => {
 
   it('what the team turned off: it stays off', async () => {
     await goIn();
-    api.room = { ...api.room, turned_off: ['microphone', 'screen'] };
+    api.room = { ...api.room, turned_off: [turnedOff('microphone'), turnedOff('screen')] };
     api.connection.end('lost');
     await settle(2000);
     expect(state().notice).toBe('You are connected again. Your microphone is off. Your screen is not shared any more.');
     expect(session.devices.getState()).toMatchObject({ microphone: { on: false }, camera: { on: true } });
     expect(seenByBen()).toMatchObject({ microphone: false, screen: false, camera: true });
     expect(browser.screens[0]?.readyState).toBe('ended');
+  });
+
+  describe('a mute by the team that this person answered', () => {
+    const mutes = async () => {
+      api.room = { ...api.room, turned_off: [turnedOff('microphone')] };
+      api.media.mute(api.name, 'u1');
+      await settle(3000);
+      expect(state().notice).toBe(ROOM_WORDS.microphoneTurnedOff);
+    };
+
+    it('does not count: they turned the microphone on again', async () => {
+      await goIn(['microphone']);
+      await mutes();
+      await session.devices.turnOn('microphone');
+      await settle(1000);
+      expect(isHeard()).toBe(true);
+      api.connection.end('lost');
+      await settle(3000);
+      expect(state()).toMatchObject({ isAway: false, notice: BACK_ON });
+      expect(seenByBen()?.microphone).toBe(true);
+      // Nor after a second cut in the same minute
+      api.connection.end('lost');
+      await settle(3000);
+      expect(state().notice).toBe(BACK_ON);
+    });
+
+    it('counts again when the team did it once more during the cut', async () => {
+      await goIn(['microphone']);
+      await mutes();
+      await session.devices.turnOn('microphone');
+      await settle(1000);
+      api.connection.end('lost');
+      api.room = { ...api.room, turned_off: [turnedOff('microphone')] };
+      await settle(3000);
+      expect(state().notice).toBe(BACK_OFF);
+      expect(isHeard()).toBe(false);
+    });
+
+    it('counts when they turned the microphone on before the page had read of it', async () => {
+      await goIn(['microphone']);
+      vi.mocked(calls.get).mockImplementationOnce(() => new Promise<never>(() => undefined));
+      await mutes();
+      await session.devices.turnOn('microphone');
+      await settle(1000);
+      api.connection.end('lost');
+      await settle(3000);
+      expect(state().notice).toBe(BACK_OFF);
+    });
   });
 
   it('a silent server: without its word the microphone stays off', async () => {
