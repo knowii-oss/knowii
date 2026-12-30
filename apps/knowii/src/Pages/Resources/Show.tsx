@@ -196,7 +196,7 @@ export default function ResourcePage(props: Props) {
               )}
 
               {props.permissions.canDelete && (
-                <div className="flex justify-end">
+                <div className="mt-4 flex justify-end">
                   <Button variant="ghost" size="sm" onClick={() => setConfirmingDeletion(true)}>
                     <FaTrash aria-hidden="true" />
                     Delete the resource
@@ -208,16 +208,19 @@ export default function ResourcePage(props: Props) {
 
               {beside && <StepEnd community={community} spaceGroups={props.spaceGroups} beside={beside} />}
 
-              <CommentSection
-                community={community}
-                subject={{ communityCuid: community.cuid, spaceCuid: space.cuid, resourceCuid: resource.cuid }}
-                initialComments={props.comments}
-                initialPagination={props.commentsPagination}
-                currentUserCuid={page.props.auth.user?.cuid ?? null}
-                canComment={props.permissions.canComment}
-                readers={readersOf(community, space)}
-                canModerate={props.permissions.canModerate}
-              />
+              {/* The comments start with a line: the buttons above keep their room */}
+              <div className="mt-6">
+                <CommentSection
+                  community={community}
+                  subject={{ communityCuid: community.cuid, spaceCuid: space.cuid, resourceCuid: resource.cuid }}
+                  initialComments={props.comments}
+                  initialPagination={props.commentsPagination}
+                  currentUserCuid={page.props.auth.user?.cuid ?? null}
+                  canComment={props.permissions.canComment}
+                  readers={readersOf(community, space)}
+                  canModerate={props.permissions.canModerate}
+                />
+              </div>
             </>
           )}
         </WithProgram>

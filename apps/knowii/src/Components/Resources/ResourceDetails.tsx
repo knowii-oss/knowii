@@ -169,25 +169,25 @@ export function ResourceDetails({
 
       <div className="flex flex-wrap gap-2">
         {articleUrl && (
-          <a href={articleUrl} target="_blank" rel="noreferrer" className={buttonClasses({ variant: 'primary' })}>
+          <a href={articleUrl} target="_blank" rel="noreferrer" className={buttonClasses({ variant: 'primary', wraps: true })}>
             <FaArrowUpRightFromSquare aria-hidden="true" />
             Open the article
           </a>
         )}
-        <Button variant="secondary" onClick={() => void copyToClipboard(shareUrl)}>
+        <Button variant="secondary" wraps onClick={() => void copyToClipboard(shareUrl)}>
           <FaLink aria-hidden="true" />
           Copy the link
         </Button>
         {onCaptureAgain && resource.capture_status === 'captured' && (
           // A new copy of the page, for example after the site changed it (#1247)
-          <Button variant="ghost" onClick={onCaptureAgain} loading={captureStarting}>
+          <Button variant="ghost" wraps onClick={onCaptureAgain} loading={captureStarting}>
             <FaRotateRight aria-hidden="true" />
             Save a new copy of the page
           </Button>
         )}
         {onCaptureAgain && resource.capture_status === 'skipped' && (
           // A link kept without capture (#1294): the member who added it can ask for the copy later
-          <Button variant="ghost" onClick={onCaptureAgain} loading={captureStarting}>
+          <Button variant="ghost" wraps onClick={onCaptureAgain} loading={captureStarting}>
             <FaRotateRight aria-hidden="true" />
             Save a copy of the page
           </Button>

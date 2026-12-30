@@ -16,6 +16,11 @@ export interface ButtonStyleOptions {
    * Square button that only holds an icon. Give it an aria-label.
    */
   iconOnly?: boolean | undefined;
+  /**
+   * A long text on a narrow place, for example with large text on a phone: the button is never wider than its place, and
+   * its text goes on in a second line. On one line, the button looks as without it.
+   */
+  wraps?: boolean | undefined;
 }
 
 // Forced colors take the fill away: a filled button then gets a border, so that it does not look like text
@@ -40,10 +45,22 @@ const iconOnlySizeClasses: Record<ButtonSize, string> = {
   lg: 'w-12 px-0 text-xl',
 };
 
+const wrapSizeClasses: Record<ButtonSize, string> = {
+  sm: 'h-auto min-h-8 py-1.5',
+  md: 'h-auto min-h-10 py-2',
+  lg: 'h-auto min-h-12 py-2.5',
+};
+
 /**
  * Classes of a button. Use them to style an element that must stay a link (for example an Inertia <Link>).
  */
-export function buttonClasses({ variant = 'primary', size = 'md', fullWidth = false, iconOnly = false }: ButtonStyleOptions = {}): string {
+export function buttonClasses({
+  variant = 'primary',
+  size = 'md',
+  fullWidth = false,
+  iconOnly = false,
+  wraps = false,
+}: ButtonStyleOptions = {}): string {
   return cn(
     'inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg font-bold whitespace-nowrap select-none',
     'transition-[background-color,box-shadow,transform] duration-150 motion-safe:active:translate-y-px',
@@ -51,6 +68,7 @@ export function buttonClasses({ variant = 'primary', size = 'md', fullWidth = fa
     variantClasses[variant],
     iconOnly ? [sizeClasses[size], iconOnlySizeClasses[size]] : sizeClasses[size],
     fullWidth && 'w-full',
+    wraps && ['max-w-full text-center whitespace-normal wrap-anywhere', wrapSizeClasses[size]],
   );
 }
 
@@ -76,6 +94,7 @@ export function Button({
   size,
   fullWidth,
   iconOnly,
+  wraps,
   loading = false,
   leftIcon,
   rightIcon,
@@ -132,7 +151,7 @@ export function Button({
       disabled={disabled && !focused}
       aria-disabled={inactive || ariaDisabled}
       aria-busy={loading || ariaBusy}
-      className={cn(buttonClasses({ variant, size, fullWidth, iconOnly }), className)}
+      className={cn(buttonClasses({ variant, size, fullWidth, iconOnly, wraps }), className)}
       {...props}
       onClick={handleClick}
       onFocus={handleFocus}
@@ -159,9 +178,11 @@ export type LinkButtonProps = Omit<ToolkitLinkProps, keyof ButtonStyleOptions> &
  * ToolkitProvider). Use it for navigation instead of a <Button> inside a link (a button inside a link is invalid HTML
  * and confuses screen readers). With method="post" (or another non-GET method), it renders a <button> element.
  */
-export function LinkButton({ variant, size, fullWidth, iconOnly, className, linkComponent, ...props }: LinkButtonProps) {
+export function LinkButton({ variant, size, fullWidth, iconOnly, wraps, className, linkComponent, ...props }: LinkButtonProps) {
   const toolkit = useToolkit();
   const Link = linkComponent ?? toolkit.linkComponent;
   const isGet = props.method === undefined || props.method === 'get';
-  return <Link as={isGet ? 'a' : 'button'} {...props} className={cn(buttonClasses({ variant, size, fullWidth, iconOnly }), className)} />;
+  return (
+    <Link as={isGet ? 'a' : 'button'} {...props} className={cn(buttonClasses({ variant, size, fullWidth, iconOnly, wraps }), className)} />
+  );
 }

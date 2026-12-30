@@ -92,6 +92,11 @@ describe('the headline on the member page (#1688)', () => {
     expect(headline.className).not.toMatch(/line-clamp|text-muted|overflow-hidden/);
   });
 
+  it('keeps "Send a message" inside the card with large text on a phone', () => {
+    renderPage({});
+    expect(screen.getByRole('link', { name: 'Send a message' })).toHaveClass('max-w-full', 'whitespace-normal');
+  });
+
   it('shows no paragraph without a headline: the header is the name and the username', () => {
     renderPage({ headline: '' });
 

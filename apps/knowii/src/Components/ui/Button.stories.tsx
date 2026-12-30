@@ -98,6 +98,20 @@ export const LongText: Story = {
 };
 
 /**
+ * `wraps`: a place for one long button, for example on a phone with large text. The text goes on in a second line.
+ */
+export const LongTextInANarrowPlace: Story = {
+  args: { wraps: true, children: 'Save the changes of the community and tell every member about them' },
+  decorators: [
+    (Story) => (
+      <div className="w-48">
+        <Story />
+      </div>
+    ),
+  ],
+};
+
+/**
  * `disabled` takes the button out of the tab order. A pointer click gives it no focus.
  */
 export const Disabled: Story = {

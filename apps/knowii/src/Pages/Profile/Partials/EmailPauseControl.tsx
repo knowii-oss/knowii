@@ -88,8 +88,9 @@ export function EmailPauseControl({ settings, onChange, onStatus, reasonId, zone
             <Button
               key={duration}
               variant="secondary"
+              wraps
               loading={busy === duration}
-              className="touch-target"
+              className="max-md:min-h-11"
               onClick={() =>
                 void run(
                   duration,
@@ -106,8 +107,9 @@ export function EmailPauseControl({ settings, onChange, onStatus, reasonId, zone
           <Button
             key="end"
             variant="secondary"
+            wraps
             loading={busy === 'end'}
-            className="touch-target"
+            className="max-md:min-h-11"
             onClick={() =>
               void run(
                 'end',

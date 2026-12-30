@@ -11,6 +11,23 @@ describe('Button', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toHaveAttribute('type', 'button');
   });
 
+  it.each([
+    ['sm', 'min-h-8', 'h-8'],
+    ['md', 'min-h-10', 'h-10'],
+    ['lg', 'min-h-12', 'h-12'],
+  ] as const)('with `wraps`, a long text of a button "%s" goes on in a second line inside its place', (size, atLeast, fixed) => {
+    render(
+      <Button size={size} wraps>
+        Save a copy of the page
+      </Button>,
+    );
+    // jsdom has no layout: the classes are what a test can see
+    const button = screen.getByRole('button', { name: 'Save a copy of the page' });
+    expect(button).toHaveClass('max-w-full', 'whitespace-normal', 'wrap-anywhere', 'h-auto', atLeast);
+    expect(button).not.toHaveClass(fixed);
+    expect(button).not.toHaveClass('whitespace-nowrap');
+  });
+
   it('submits the form when type is submit', async () => {
     const onSubmit = vi.fn((event: FormEvent) => event.preventDefault());
     render(

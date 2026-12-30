@@ -52,7 +52,8 @@ export function CardHeader({ title, icon, actions, titleAs: Title = 'h2', classN
               {icon}
             </span>
           )}
-          <span className="truncate">{title}</span>
+          {/* A long title goes on in a second line, also with large text on a phone: a cut title says too little */}
+          <span className="min-w-0 wrap-anywhere">{title}</span>
         </Title>
       </div>
       {/* The actions move under the title when the card is too narrow, instead of overflowing it */}

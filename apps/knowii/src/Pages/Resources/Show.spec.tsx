@@ -60,6 +60,12 @@ function renderPage(curator: CommunityResource['curator'], visibility: Space['vi
   );
 }
 
+it('leaves room between the buttons and the line where the comments start', () => {
+  renderPage(null, 'public');
+  expect(screen.getByText('Anyone on the internet can read this, with your name.').parentElement).toHaveClass('mt-6');
+  expect(screen.getByRole('button', { name: 'Delete the resource' }).parentElement).toHaveClass('mt-4');
+});
+
 async function openDialog() {
   await userEvent.click(screen.getByRole('button', { name: 'Delete the resource' }));
   return screen.findByRole('dialog', { name: 'Delete this resource?' });

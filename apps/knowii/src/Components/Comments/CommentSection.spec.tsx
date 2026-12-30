@@ -1140,6 +1140,8 @@ describe('CommentSection permalinks and collapsed threads (#1205)', () => {
     renderSection();
 
     const collapseAll = screen.getByRole('button', { name: 'Collapse all' });
+    // With large text on a phone, the two buttons stand under each other
+    expect(collapseAll.parentElement).toHaveClass('flex-wrap');
     await userEvent.click(collapseAll);
     expect(screen.queryByText('First')).not.toBeInTheDocument();
     // A comment without replies has nothing to close (#1584)

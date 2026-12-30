@@ -177,6 +177,14 @@ describe('the home of a community and the "Catch up" card (#1476)', () => {
     );
   });
 
+  it('sets the card "Members" beside the others only where both have room: with large text it stands under them', () => {
+    renderHome();
+    const column = screen.getByRole('region', { name: 'Members' }).parentElement;
+    expect(column).toHaveClass('lg:@xl:w-1/5');
+    expect(column?.parentElement).toHaveClass('flex-col', 'lg:@xl:flex-row');
+    expect(column?.parentElement).not.toHaveClass('lg:flex-row');
+  });
+
   it('gives "See the team" 44 px on a touch screen', () => {
     renderHome();
     expect(screen.getByRole('link', { name: 'See the team' })).toHaveClass('touch-target');

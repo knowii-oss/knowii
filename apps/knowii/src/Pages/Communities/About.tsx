@@ -182,7 +182,7 @@ export default function CommunityAboutPage(props: Props) {
 
           <YourAccess access={props.access} role={currentRole} />
 
-          <div className={cn('grid gap-6', !isPersonal && '@3xl:grid-cols-2')}>
+          <div className={cn('grid grid-cols-1 gap-6', !isPersonal && '@3xl:grid-cols-2')}>
             {!isPersonal && (
               <Card as="section" aria-labelledby={TEAM_SECTION_ID}>
                 <CardHeader
@@ -196,9 +196,10 @@ export default function CommunityAboutPage(props: Props) {
                 <CardBody>
                   <ul className="flex flex-col divide-y divide-border" aria-labelledby={TEAM_SECTION_ID}>
                     {team.map((member) => (
-                      <li key={member.cuid} className="flex items-center gap-3 py-3">
+                      // With large text on a phone, the role goes under the name
+                      <li key={member.cuid} className="flex flex-wrap items-center gap-3 py-3">
                         <Avatar name={member.name} imageUrl={member.avatar_url} size="sm" />
-                        <div className="flex min-w-0 flex-1 flex-col">
+                        <div className="flex min-w-0 grow basis-16 flex-col">
                           <Link
                             dir="auto"
                             href={route(MEMBER_URL, { communitySlug: community.slug, username: member.username })}
@@ -255,7 +256,7 @@ export default function CommunityAboutPage(props: Props) {
                   {canOpenSettings && (
                     <Link
                       href={route(COMMUNITY_SETTINGS_URL, { communitySlug: community.slug })}
-                      className={buttonClasses({ variant: 'secondary', size: 'sm' }) + ' mt-4'}
+                      className={buttonClasses({ variant: 'secondary', size: 'sm', wraps: true }) + ' mt-4'}
                     >
                       <FaGear aria-hidden="true" />
                       Open the settings
