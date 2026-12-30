@@ -73,6 +73,8 @@ describe('the door of a session that is recorded (#1939)', () => {
     );
     const [yes, no] = [button(ROOM_WORDS.joinRecorded), button(ROOM_WORDS.joinNotRecorded)];
     expect(yes?.className).toBe(no?.className);
+    // On a phone the person passes the notice on the way to them: they do not stand over it at the foot of the screen
+    expect(yes?.closest('[class*="sticky"]')).toBeNull();
     expect(button(ROOM_WORDS.join)).toBeNull();
     expect(screen.getByText(RECORDING_NOTICE.no)).toBeInTheDocument();
     expect(screen.queryByText(new RegExp(ROOM_WORDS.notRecorded))).toBeNull();
@@ -90,6 +92,7 @@ describe('the door of a session that is recorded (#1939)', () => {
   it('says that nothing is recorded, and that the person is asked first', async () => {
     await openDoor();
     expect(screen.getByText(new RegExp(ROOM_WORDS.asksFirst))).toHaveTextContent(ROOM_WORDS.notRecorded);
+    expect(button(ROOM_WORDS.join)?.closest('[class*="sticky"]')).not.toBeNull();
     expect(button(ROOM_WORDS.join)).not.toBeNull();
     expect(button(ROOM_WORDS.joinRecorded)).toBeNull();
   });
@@ -128,6 +131,24 @@ describe('the question in the room (#1939)', () => {
     await press(ROOM_WORDS.beIn, 500);
     expect(world.api.answers).toMatchObject([{ recorded: true }]);
     expect(screen.getByText(ROOM_WORDS.isIn)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['under the title on a phone', true],
+    ['beside the title on a larger screen', false],
+  ])('counts down %s', async (_where, isPhone) => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: isPhone && query.includes('max-width'),
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    await goIn();
+    world.api.recordingIs('starting');
+    await passes();
+    const line = screen.getByText(ROOM_WORDS.beginsIn(5)).parentElement?.parentElement;
+    expect(line?.contains(document.getElementById('room-title')?.nextElementSibling ?? null)).toBe(true);
+    expect(line?.classList.contains('flex-col')).toBe(isPhone);
+    vi.unstubAllGlobals();
   });
 
   it('counts down for everybody, then shows the mark, and says each of them once', async () => {
