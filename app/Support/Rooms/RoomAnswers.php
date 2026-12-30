@@ -143,37 +143,34 @@ final class RoomAnswers
         }
         $answers = [];
         foreach ($keys === [] ? [] : Cache::many(array_keys($keys)) as $key => $stored) {
-            $answer = self::read($stored);
+            $answer = null;
+            // The yes that is kept comes first: it is a part of the answer. Null: it is not an answer of ours
+            foreach ([is_array($stored) ? $stored['kept'] ?? null : null, $stored] as $one) {
+                if (! is_array($one) || ! is_string($one['place'] ?? null) || ! is_int($one['number'] ?? null)) {
+                    $answer = null;
+
+                    continue;
+                }
+                $at = $one['at'] ?? null;
+                $screen = is_array($one['screen'] ?? null) ? $one['screen'] : [];
+                [$recording, $track, $sound] = [$screen[0] ?? null, $screen[1] ?? null, $screen[2] ?? null];
+                $answer = new RoomAnswer(
+                    $one['place'],
+                    $one['number'],
+                    is_bool($one['yes'] ?? null) ? $one['yes'] : null,
+                    is_string($one['notice'] ?? null) ? $one['notice'] : '',
+                    is_int($at) ? CarbonImmutable::createFromTimestampMsUTC($at) : null,
+                    is_string($recording) && is_string($track) ? new RecordedScreen($recording, $track, is_string($sound) ? $sound : null) : null,
+                    array_filter(is_array($one['before'] ?? null) ? $one['before'] : [], static fn ($number, $place): bool => is_int($number) && is_string($place), ARRAY_FILTER_USE_BOTH),
+                    $answer,
+                );
+            }
             if ($answer !== null) {
                 $answers[$keys[$key]] = $answer;
             }
         }
 
         return $answers;
-    }
-
-    /**
-     * Null: it is not an answer of ours
-     */
-    private static function read(mixed $stored): ?RoomAnswer
-    {
-        if (! is_array($stored) || ! is_string($stored['place'] ?? null) || ! is_int($stored['number'] ?? null)) {
-            return null;
-        }
-        $at = $stored['at'] ?? null;
-        $screen = is_array($stored['screen'] ?? null) ? $stored['screen'] : [];
-        [$recording, $track, $sound] = [$screen[0] ?? null, $screen[1] ?? null, $screen[2] ?? null];
-
-        return new RoomAnswer(
-            $stored['place'],
-            $stored['number'],
-            is_bool($stored['yes'] ?? null) ? $stored['yes'] : null,
-            is_string($stored['notice'] ?? null) ? $stored['notice'] : '',
-            is_int($at) ? CarbonImmutable::createFromTimestampMsUTC($at) : null,
-            is_string($recording) && is_string($track) ? new RecordedScreen($recording, $track, is_string($sound) ? $sound : null) : null,
-            array_filter(is_array($stored['before'] ?? null) ? $stored['before'] : [], static fn ($number, $place): bool => is_int($number) && is_string($place), ARRAY_FILTER_USE_BOTH),
-            self::read($stored['kept'] ?? null),
-        );
     }
 
     /**
@@ -210,11 +207,12 @@ final class RoomAnswers
 
     private static function write(RoomSession $session, string $cuid, RoomAnswer $answer): void
     {
-        Cache::put(self::key($session, $cuid), self::stored($answer), RoomNote::MINUTES * 60);
+        $kept = $answer->kept === null ? null : self::stored($answer->kept);
+        Cache::put(self::key($session, $cuid), [...self::stored($answer), 'kept' => $kept], RoomNote::MINUTES * 60);
     }
 
     /**
-     * @return array<string, mixed>
+     * @return array{place: string, number: int, yes: bool|null, notice: string, at: int|null, before: array<string, int>, screen: array{string, string, string|null}|null}
      */
     private static function stored(RoomAnswer $answer): array
     {
@@ -226,7 +224,6 @@ final class RoomAnswers
             'at' => $answer->agreedAt?->getTimestampMs(),
             'before' => array_slice($answer->before, -self::MOST_PLACES, null, true),
             'screen' => $answer->screen === null ? null : [$answer->screen->recording, $answer->screen->track, $answer->screen->sound],
-            'kept' => $answer->kept === null ? null : self::stored($answer->kept),
         ];
     }
 
