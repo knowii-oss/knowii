@@ -250,7 +250,7 @@ What it costs: the replay comes later, without reactions, hands or the grid, and
 2. A sound and an announcement tell the start and the stop.
 3. The mark goes when the recorder says that it stopped. A mark without a recording is possible for a moment, a recording without a mark is not. After "Stop recording", the button says "Stopping" until then. At the end, our server notes whether the replay says "Some people chose not to be recorded." (7.2, point 3).
 4. "Stop recording" and "Record" again make a second recording. The film holds all of them, one after the other.
-5. The recording stops by itself: at the end of the session, 60 seconds after the last person who can run it left, and when the disk of the server has less than `MEDIA_MIN_FREE_GB` (5) left. The host then reads why. The recorder also stops when the application did not ask for it during 10 minutes, because then nobody can stop it.
+5. The recording stops by itself: at the end of the session, 60 seconds after the last person who can run it left, and when the disk of the server has less than `MEDIA_MIN_FREE_GB` (5) left. The host then reads why. The recorder also stops when the application did not ask for it during 4 minutes, because then nobody can stop it.
 6. **A no that nobody could confirm** ends the recording. Its row keeps the moment of the first one, without a name (`unconfirmed_at`), and the film ends there (K2a). Nothing uses the raw files after it.
 
 ### 7.4 What can go wrong while it runs

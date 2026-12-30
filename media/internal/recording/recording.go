@@ -23,7 +23,7 @@ const (
 	tickEvery    = 100 * time.Millisecond
 	saveEvery    = 5 * time.Second  // what is stored goes to the disk, and the free space is looked at
 	waitForStore = time.Minute      // a recorder that is in the room and is not told to store leaves
-	waitForAsk   = 10 * time.Minute // so long without a question of the application. An update of it takes less
+	waitForAsk   = 4 * time.Minute  // so long without a question of the application, which asks each minute. An update of it takes less
 	waitForRoom  = 30 * time.Second // so long without the media server
 	waitForDisk  = 5 * time.Second  // at the end. Docker ends the program 15 seconds after it asked
 )

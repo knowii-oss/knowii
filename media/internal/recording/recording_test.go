@@ -145,7 +145,7 @@ func (f *falseRoom) send(session, offer string) func() {
 				return
 			case <-tick.C:
 			}
-			stamp := uint32(time.Since(begin).Milliseconds()) * m.Rate / 1000
+			stamp := uint32(time.Since(begin).Milliseconds() * int64(m.Rate) / 1000)
 			if !kind.Sound() {
 				payload[2] = byte(n) & 0x7F
 			}
@@ -167,7 +167,10 @@ type stage struct {
 	r      *Recording
 }
 
-// play runs a test on a clock of its own, so ten minutes take a moment.
+// alone is how long a recording goes on without a question of the application, as documentation/architecture/recorder.md says it.
+const alone = 4 * time.Minute
+
+// play runs a test on a clock of its own, so minutes take a moment.
 func play(t *testing.T, do func(*stage)) {
 	t.Helper()
 	playFor(t, 3*time.Hour, do)
@@ -528,15 +531,15 @@ func TestTheEnds(t *testing.T) {
 		{"asked", func(s *stage) { s.wait(time.Second); s.r.Stop(Asked) }, Asked, 1000},
 		{"the room ends", func(s *stage) { s.wait(time.Second); s.room.events.Ended(RoomEnded) }, RoomEnded, 1000},
 		{"the disk is nearly full", func(s *stage) { s.wait(6 * time.Second); s.free.Store(999) }, DiskFull, 10000},
-		{"nobody asks", func(s *stage) {}, NotAsked, 600100},
-		{"it is too long", func(s *stage) {}, TooLong, 420000},
+		{"nobody asks", func(s *stage) {}, NotAsked, 240100},
+		{"it is too long", func(s *stage) {}, TooLong, 180000},
 		{"the media server is away", func(s *stage) { s.wait(5 * time.Second); s.room.events.Lost() }, Connection, 35100},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			longest := 3 * time.Hour
 			if c.why == TooLong {
-				longest = 7 * time.Minute
+				longest = 3 * time.Minute
 			}
 			playFor(t, longest, func(s *stage) {
 				s.store()
@@ -574,12 +577,59 @@ func TestAQuestionKeepsItRunning(t *testing.T) {
 	play(t, func(s *stage) {
 		s.store()
 		for range 5 {
-			s.wait(9 * time.Minute)
+			s.wait(alone - time.Second)
 			if state := s.r.State(); state.State != Running {
 				t.Fatalf("%+v", state)
 			}
 		}
 	})
+}
+
+// A question at the last moment counts in full. One that comes a moment later finds a recording that is over, with every file whole.
+func TestAQuestionAroundTheLastMoment(t *testing.T) {
+	const beat = 100 * time.Millisecond // it looks at the time so often
+	for name, c := range map[string]struct {
+		asked time.Duration // after the start
+		over  time.Duration // when the recording is over
+	}{
+		"just before": {alone, 2*alone + beat},
+		"just after":  {alone + 2*beat, alone + beat},
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, func(s *stage) {
+				s.store()
+				begin := time.Now()
+				s.room.set("s1", "ann", yes, microphone(false), camera)
+				s.wait(c.asked)
+				s.room.mu.Lock()
+				left := s.room.left
+				s.room.mu.Unlock()
+				if state, runs := s.r.State(), c.asked < c.over; (state.State == Running) != runs || left == runs || (state.Why == NotAsked) == runs {
+					t.Fatalf("the question after %s: %+v, left the room: %v", c.asked, state, left)
+				}
+				<-s.r.Done()
+				if after := time.Since(begin).Truncate(beat); after != max(c.asked, c.over) {
+					t.Errorf("it ended after %s", after)
+				}
+				state, end := s.r.State(), float64(c.over.Milliseconds())
+				if state.State != Stopped || state.Why != NotAsked || float64(state.At) != end || !s.room.left {
+					t.Errorf("%+v, left the room: %v", state, s.room.left)
+				}
+				list, files := s.list(), s.lines("file_end")
+				if stop := list[len(list)-1]; stop["type"] != "stop" || stop["why"] != string(NotAsked) || stop["at"] != end {
+					t.Errorf("the last line: %v", stop)
+				}
+				if len(files) != 2 || s.files()["ann"] == 0 {
+					t.Fatalf("the files: %v", files)
+				}
+				for _, f := range files {
+					if to := f["to"].(float64); to < end-1000 || to > end {
+						t.Errorf("the recording ends at %v, and a file at %v", end, to)
+					}
+				}
+			})
+		})
+	}
 }
 
 func TestAShortOutageIsAGap(t *testing.T) {
