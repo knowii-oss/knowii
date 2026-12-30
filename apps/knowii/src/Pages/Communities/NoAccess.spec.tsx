@@ -339,3 +339,36 @@ describe('The page of a link to a program of an open community (#1883)', () => {
     expect(document.body).toHaveFocus();
   });
 });
+
+describe('the door of a community without a free place (#1910)', () => {
+  const full = { cuid: 'c1', name: 'Writers Club', slug: 'writers-club', join_policy: 'open', is_full: true } as const;
+  const sentence = 'Writers Club is full at the moment. You can join when there is a place.';
+
+  it.each([
+    ['open', 'This page is for the members of Writers Club.'],
+    ['program', 'Only the members of the community can open it.'],
+  ] as const)('%s: whose page it is, that there is no place, and the way out. It does not say that anyone can join', (kind, reason) => {
+    render(
+      <AppDataProvider>
+        <NoAccessPage kind={kind} community={full} />
+      </AppDataProvider>,
+    );
+
+    expect(screen.getByText(reason)).toBeInTheDocument();
+    expect(screen.getByText(sentence)).toBeInTheDocument();
+    expect(screen.queryByText(/can join this community|Anyone/)).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Go to your communities' })).toBeInTheDocument();
+  });
+
+  it('a page of a community that has a public page says it too', () => {
+    render(
+      <AppDataProvider>
+        <NoAccessPage kind="space" community={{ ...community, join_policy: 'open', is_full: true }} />
+      </AppDataProvider>,
+    );
+
+    expect(screen.getByText('Atlas Garden is full at the moment. You can join when there is a place.')).toBeInTheDocument();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+});

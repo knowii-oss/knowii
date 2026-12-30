@@ -85,8 +85,8 @@ beforeEach(function () {
     $this->cancelled = Event::factory()->inSpace($this->space)->hostedBy($this->c['host'])->withRoom()->create(['state' => KnowiiEventState::Cancelled, 'starts_at' => now()->addDays(2), 'ends_at' => now()->addDays(2)->addHour()]);
     $this->over = Event::factory()->inSpace($this->space)->hostedBy($this->c['host'])->withRoom()->create(['starts_at' => now()->subDays(2), 'ends_at' => now()->subDays(2)->addHour()]);
     plansConfigured();
-    // One space more than the small plan gives
-    config()->set('plans.plans.0.limits.spaces', 1);
+    // The small plan gives less than the community has
+    config()->set(['plans.plans.0.limits.spaces' => 1, 'plans.plans.0.limits.members' => 1]);
 });
 
 /**
@@ -144,9 +144,9 @@ function gatedActs(): array
         'a community that stays by invitation' => ['never: it keeps what it has', fn () => app(UpdatesCommunityJoinPolicy::class)->update($owner(), $with(['join_policy' => 'invitation']), ['join_policy' => 'invitation'])],
         'a private community that becomes public' => ['never: the way out', fn () => app(UpdatesCommunities::class)->update($owner(), $with(['visibility' => 'private']), ['visibility' => 'public'])],
         'a community that opens' => ['never: the way out', fn () => app(UpdatesCommunityJoinPolicy::class)->update($owner(), $with(['join_policy' => 'invitation']), ['join_policy' => 'open'])],
-        'a person who joins' => ['later', fn () => app(JoinsCommunities::class)->join($c['outsider']->fresh(), $community())],
-        'a person who accepts an invitation' => ['later', fn () => app(AcceptsCommunityInvitations::class)->accept($c['outsider']->fresh(), test()->invitation->fresh())],
-        'a person who joins through a link' => ['later', fn () => app(JoinsCommunitiesThroughInviteLinks::class)->join($c['outsider']->fresh(), test()->link->token)],
+        'a person who joins' => ['asks', fn () => app(JoinsCommunities::class)->join($c['outsider']->fresh(), $community())],
+        'a person who accepts an invitation' => ['asks', fn () => app(AcceptsCommunityInvitations::class)->accept($c['outsider']->fresh(), test()->invitation->fresh())],
+        'a person who joins through a link' => ['asks', fn () => app(JoinsCommunitiesThroughInviteLinks::class)->join($c['outsider']->fresh(), test()->link->token)],
         'a member who becomes a moderator' => ['later', fn () => app(UpdatesCommunityMemberRoles::class)->update($owner(), $community(), $c['member']->cuid, ['role' => 'moderator'])],
         'an invitation with a role' => ['later', fn () => app(InvitesCommunityMembers::class)->invite($owner(), $community(), ['email' => 'new@example.com', 'role' => 'moderator'])],
         'a file of invitations that is sent' => ['later', fn () => app(ConfirmsInvitationImports::class)->confirm($owner(), test()->import->fresh())],
@@ -238,8 +238,9 @@ test('without plans, no act waits for the end of a plan', function (array $setti
     foreach (gatedActs() as $name => [, $act]) {
         $strengths = [];
         gateAndWrites($act, $strengths);
-        // These change the row of the community, so they always held it. A new space counts the spaces of the community
-        expect(in_array('no key update', $strengths, true))->toBe(in_array($name, ['a transfer', 'a space', 'a community that becomes private', 'a community that becomes by invitation',
+        // These change the row of the community, so they always held it. A new space counts the spaces of the community, and a person who
+        // joins must not pass a change of who can join
+        expect(in_array('no key update', $strengths, true))->toBe(in_array($name, ['a transfer', 'a space', 'a person who joins', 'a community that becomes private', 'a community that becomes by invitation',
             'a private community that stays private', 'a community that stays by invitation', 'a private community that becomes public', 'a community that opens'], true), $name);
     }
 })->with(['no file' => [['plans' => null]], 'a file, and the plans switched off' => [['features.off' => ['plans']]]]);

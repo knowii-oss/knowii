@@ -11,8 +11,11 @@ use App\Models\Community;
 use App\Models\User;
 use App\Support\CarriedMemberListChoice;
 use App\Support\EntitlementReads;
+use App\Support\InviteLinkTexts;
 use App\Support\JoinGrants;
 use App\Support\NewMemberGrants;
+use App\Support\PlanGate;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -28,6 +31,9 @@ class JoinCommunity implements JoinsCommunities
      * a person becomes a member (#1386, ADR 0047): in a community that has rules, a read of the entitlements of the person
      * is queued (the same hook as an accepted invitation).
      *
+     * A new member needs a free place in the plan of the community (#1910, ADR 0090). It is the last question: a person who cannot join for
+     * another reason hears that reason.
+     *
      * @throws BusinessException
      */
     final public function join(User $user, Community $community): Community
@@ -36,21 +42,26 @@ class JoinCommunity implements JoinsCommunities
             throw new BusinessException('Verify your email address before you join a community');
         }
 
-        DB::transaction(function () use ($user, $community) {
-            // Two requests at once (a double click) cannot add the person twice, nor pass a removal that happens now
-            $locked = Community::query()->whereKey($community->id)->lockForUpdate()->firstOrFail();
+        $join = static function () use ($user, $community): void {
+            // Two joins at once come one after the other, so the second one counts the member of the first one. Nobody passes a change of
+            // who can join, and a post does not wait
+            $gate = PlanGate::lockToCount($community);
+            $locked = $gate->community;
 
             if (! $locked->isOpen()) {
                 throw new BusinessException('This community is by invitation only. Ask the team for an invitation.');
             }
 
-            if ($user->belongsToCommunity($locked)) {
-                throw new BusinessException('You are already a member of this community');
+            // The memberships as they are stored now: another join of this person can have come first
+            if ($user->unsetRelation('communities')->belongsToCommunity($locked)) {
+                throw new BusinessException(InviteLinkTexts::ALREADY_MEMBER);
             }
 
             if ($locked->joinBlocks()->where('user_id', $user->id)->exists()) {
                 throw new BusinessException('You cannot join this community by yourself. Ask the team for an invitation.');
             }
+
+            $gate->member();
 
             // The "Getting started" card of the new member is open (#1398, ADR 0083)
             $locked->users()->attach($user, ['role' => KnowiiCommunityMemberRole::Member, 'getting_started' => KnowiiGettingStartedState::Open]);
@@ -58,7 +69,13 @@ class JoinCommunity implements JoinsCommunities
             JoinGrants::apply($locked, $user, NewMemberGrants::lockDefaults($locked), [], isNew: true);
             // The choice that an invitation carries applies at every way to join (#1396, ADR 0079)
             CarriedMemberListChoice::applyAtJoin($locked, $user);
-        });
+        };
+        try {
+            DB::transaction($join);
+        } catch (UniqueConstraintViolationException) {
+            // The same person joined at the same moment by another way in (an invitation, an invite link): a member now
+            throw new BusinessException(InviteLinkTexts::ALREADY_MEMBER);
+        }
 
         // The memberships and the access groups of this request are loaded again: the person is a member from now on, with
         // the groups that the join gave (#1398, design 3.11.1)

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Inertia;
 
 use App\Contracts\CommunityMembers\AcceptsCommunityInvitations;
 use App\Exceptions\BusinessException;
+use App\Exceptions\PlanRefusalException;
 use App\Http\Controllers\Controller;
 use App\Models\CommunityInvitation;
 use App\Support\AccessReasonFor;
@@ -41,6 +42,9 @@ class CommunityInvitationController extends Controller
         $wasShown = $user->showsInMemberList();
         try {
             $accepted = app(AcceptsCommunityInvitations::class)->accept($user, $invitation);
+        } catch (PlanRefusalException $e) {
+            // The community is full, and the person keeps the invitation (#1910): the message has its last day, so it stays until they close it
+            return redirect()->route('dashboard')->with('flash', ['banner' => $e->getMessage(), 'bannerStyle' => 'danger', 'bannerSticky' => true]);
         } catch (BusinessException $e) {
             return redirect()->route('dashboard')->with('flash', ['banner' => $e->getMessage(), 'bannerStyle' => 'danger']);
         }

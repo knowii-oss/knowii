@@ -24,10 +24,10 @@ const PLAN_GATE_FILES = [
     ]],
     'a member' => ['CommunityMember', 'users|communities|members', 'community_members', [
         'app/Actions/Communities/TransferCommunityOwnership.php' => 'never: the owner and an admin change places',
-        'app/Actions/CommunityMembers/AcceptCommunityInvitation.php' => 'later',
-        'app/Actions/CommunityMembers/JoinCommunity.php' => 'later',
+        'app/Actions/CommunityMembers/AcceptCommunityInvitation.php' => 'asks',
+        'app/Actions/CommunityMembers/JoinCommunity.php' => 'asks',
         'app/Actions/CommunityMembers/UpdateCommunityMemberRole.php' => 'later',
-        'app/Actions/InviteLinks/JoinCommunityThroughInviteLink.php' => 'later',
+        'app/Actions/InviteLinks/JoinCommunityThroughInviteLink.php' => 'asks',
     ]],
     'an invitation' => ['CommunityInvitation', 'communityInvitations|invitations', 'community_invitations', [
         'app/Actions/CommunityMembers/InviteCommunityMember.php' => 'later',
@@ -55,7 +55,10 @@ const PLAN_GATE_FILES = [
  */
 const PLAN_GATE_WRITES = [
     'app/Actions/Communities/CreateCommunity.php' => 1,
+    'app/Actions/CommunityMembers/AcceptCommunityInvitation.php' => 1,
+    'app/Actions/CommunityMembers/JoinCommunity.php' => 1,
     'app/Actions/Events/CreateEvent.php' => 1,
+    'app/Actions/InviteLinks/JoinCommunityThroughInviteLink.php' => 1,
     'app/Actions/Programs/CreateProgram.php' => 1,
     'app/Actions/Programs/SaveProgramPath.php' => 1,
     'app/Actions/Spaces/CreateSpace.php' => 1,
@@ -130,7 +133,7 @@ test('no file writes a row in a way that this test does not see: a copy, or a mo
 test('a file that asks holds the gate, and one that does not ask yet does not', function (string $model, string $relations, string $table, array $files) {
     foreach ($files as $file => $what) {
         // The gate itself, or the one that the caller hands over. A new community has no row to lock yet
-        $asks = preg_match('/\$gate->(programs|steps|publication|space|room|opening)\(|\bPlanGate::forNewCommunity\(/', planGateCode()[$file]) === 1;
+        $asks = preg_match('/\$gate->(programs|steps|publication|member|invited|space|room|opening)\(|\bPlanGate::forNewCommunity\(/', planGateCode()[$file]) === 1;
         expect($asks)->toBe($what === 'asks', "{$file}: {$what}");
     }
 })->with(PLAN_GATE_FILES);
@@ -208,12 +211,15 @@ test('one class refuses, and one class has the words', function () {
     expect($that('/new PlanRefusalException\(/'))->toBe(['app/Support/PlanRefusals.php'])
         ->and($that('/\bPlanRefusals::/'))->toBe(['app/Support/PlanGate.php'])
         // The actions that ask, and the pages that say it before a press
-        ->and($that('/\bPlanGate::lockForPlan\(/'))->toBe(['app/Actions/Events/CreateEvent.php', 'app/Actions/Events/SetEventState.php', 'app/Actions/Events/UpdateEvent.php', 'app/Actions/Programs/CreateProgram.php', 'app/Actions/Programs/ProgramInputRules.php', 'app/Support/Rooms/RoomSessions.php'])
+        ->and($that('/\bPlanGate::lockForPlan\(/'))->toBe(['app/Actions/CommunityMembers/AcceptCommunityInvitation.php', 'app/Actions/Events/CreateEvent.php', 'app/Actions/Events/SetEventState.php', 'app/Actions/Events/UpdateEvent.php', 'app/Actions/InviteLinks/JoinCommunityThroughInviteLink.php', 'app/Actions/Programs/CreateProgram.php', 'app/Actions/Programs/ProgramInputRules.php', 'app/Support/Rooms/RoomSessions.php'])
         // An action that counts, or that changes the community itself, takes the lock that holds without plans too
         ->and($that('/\bPlanGate::lockToChange\(/'))->toBe(['app/Actions/Communities/UpdateCommunity.php', 'app/Actions/Communities/UpdateCommunityJoinPolicy.php'])
-        ->and($that('/\bPlanGate::lockToCount\(/'))->toBe(['app/Actions/Spaces/CreateSpace.php'])
+        ->and($that('/\bPlanGate::lockToCount\(/'))->toBe(['app/Actions/CommunityMembers/JoinCommunity.php', 'app/Actions/Spaces/CreateSpace.php'])
         ->and($that('/\bPlanGate::closed\(/'))->toBe(['app/Http/Controllers/Inertia/CommunityController.php', 'app/Http/Controllers/Inertia/EventController.php', 'app/Http/Controllers/Inertia/ProgramController.php', 'app/Http/Controllers/Inertia/SpaceController.php'])
         ->and($that('/\bPlanGate::newCommunity\(/'))->toBe(['app/Http/Controllers/Inertia/DashboardController.php'])
+        // The door of a page or of an answer, and the email of an invitation
+        ->and($that('/\bPlanGate::isFull\(/'))->toBe(['app/Mail/CommunityInvitation.php', 'app/Support/JoinDoor.php'])
+        ->and($that('/\bJoinDoor::places\(/'))->toBe(['app/Exceptions/NoAccessException.php', 'app/Http/Controllers/API/InviteLinkJoinApiController.php', 'app/Http/Controllers/Inertia/InviteLinkController.php', 'app/Http/Resources/CommunityResource.php'])
         ->and($that('/\bPlanGate::cannotOpen\(/'))->toBe(['app/Http/Controllers/API/EventRoomApiController.php']);
 });
 
@@ -221,6 +227,15 @@ test('no rule about who reads or acts asks the gate', function () {
     $asks = array_keys(array_filter(planGateCode(), static fn (string $code): bool => str_contains($code, 'PlanGate')));
 
     expect(array_values(array_filter($asks, static fn (string $file): bool => preg_match('#^app/(Policies|Http/Middleware|Http/Resources|Models|Rules)/#', $file) === 1)))->toBe([]);
+});
+
+test('a full community has the same words before a press and after it', function () {
+    $ofTheServer = (string) file_get_contents(dirname(__DIR__, 2).'/app/Support/PlanRefusals.php');
+    $ofThePage = (string) file_get_contents(dirname(__DIR__, 2).'/apps/knowii/src/Components/Communities/membership-texts.ts');
+
+    foreach ([' is full at the moment', '. You can join when there is a place.', ' Ask the person who sent you this link.'] as $words) {
+        expect($ofTheServer)->toContain($words)->and($ofThePage)->toContain($words);
+    }
 });
 
 test('the page "Plan" and a refusal say the same thing to do', function () {

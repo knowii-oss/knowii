@@ -23,6 +23,13 @@ export const signUpToJoinLabel = (communityName: string): string => `Sign up to 
 export const JOIN_TO_COMMENT = 'Join to comment';
 
 /**
+ * In the place of "Join" and of "Sign up", when the community has no free place (#1910). It says no number, and who reads it cannot do
+ * more than wait. WARNING: the same words as PlanRefusals::full()
+ */
+export const fullInWords = (communityName: string, hasLink = false): string =>
+  `${isolate(communityName)} is full at the moment. You can join when there is a place.${hasLink ? ' Ask the person who sent you this link.' : ''}`;
+
+/**
  * The line under the "Join" button: what the members see, and that the join can be undone
  */
 export const JOIN_NOTE = 'Members see your name and profile. You can leave at any time.';

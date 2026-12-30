@@ -6,6 +6,7 @@ import { FaDoorOpen } from 'react-icons/fa6';
 import { Button, cn, focusInView, LinkButton, Spinner } from '@/Components/ui';
 import { pageTitle } from '@/page-title';
 import {
+  fullInWords,
   HIDDEN_FROM_MEMBER_LIST,
   JOIN_NOTE,
   joinedMessage,
@@ -147,6 +148,8 @@ function JoinButton({ community, label, focusAfterJoin, fromProgramLink = false 
  * invitation, both read that it is by invitation, with no button: an account does not let them in (#1578), and a member
  * signs in with the "Sign in" of the top bar (#1594). Shows nothing for a member.
  *
+ * A community without a free place (#1910) says so in the place of the buttons, so nobody makes an account for nothing.
+ *
  * A person whom a manager removed also sees "Join"; the server refuses the join, and its message shows under the button.
  */
 export function JoinCommunity({ community, label, focusAfterJoin, fromProgramLink }: JoinCommunityProps) {
@@ -158,6 +161,10 @@ export function JoinCommunity({ community, label, focusAfterJoin, fromProgramLin
 
   if (community.join_policy !== 'open') {
     return <p className="text-sm">{NO_ACCESS_BY_INVITATION}</p>;
+  }
+
+  if (community.is_full === true) {
+    return <p className="text-sm">{fullInWords(community.name)}</p>;
   }
 
   if (!user) {

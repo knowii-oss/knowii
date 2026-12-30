@@ -12,6 +12,7 @@ use App\Support\Conversations;
 use App\Support\Features;
 use App\Support\InstanceValues;
 use App\Support\InvitationGrants;
+use App\Support\JoinDoor;
 use App\Support\LessonQuestions;
 use App\Support\ModerationCases;
 use App\Support\ProgramAccess;
@@ -46,6 +47,8 @@ class CommunityResource extends AbstractKnowiiJsonResource
                 // Who can join (#1486): the page and the API clients know whether to offer "Join"
                 'join_policy' => $community->joinPolicy(),
                 'is_member' => false,
+                // The plan has no free place (#1910): the pages then say it in the place of "Join"
+                ...$community->isOpen() ? JoinDoor::places($community, $user) : [],
             ];
         }
 

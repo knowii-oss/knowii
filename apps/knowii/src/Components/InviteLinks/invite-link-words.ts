@@ -105,6 +105,8 @@ export const INVITE_LINK_WORDS = {
   visitorHint: 'After you confirm your email address, open this link again if you do not come back to this page.',
   join: 'Join',
   joining: 'Joining',
+  // A visitor of a full community (#1910): no sign-up, because an account does not let them in
+  memberAlready: 'Are you a member already?',
   alreadyMember: 'You are already a member of this community.',
   openCommunity: 'Open the community',
   blocked: 'You cannot join this community by yourself. Ask the team for an invitation.',
