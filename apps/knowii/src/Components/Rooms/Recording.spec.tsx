@@ -241,7 +241,7 @@ describe('a shared screen that can be in the recording (#1939)', () => {
     await isRecorded();
     expect(pictures()).toBe(1);
     await press(ROOM_WORDS.share(false), 1000);
-    expect(screen.getAllByText(ROOM_WORDS.picturesClosed).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(ROOM_WORDS.picturesClosed)).toHaveLength(1);
     expect(pictures()).toBe(0);
     fireEvent.click(screen.getAllByRole('button', { name: ROOM_WORDS.share(true) })[0] as HTMLElement);
     await passes(8000);

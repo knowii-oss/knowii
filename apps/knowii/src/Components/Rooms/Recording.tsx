@@ -59,7 +59,14 @@ export function TwoAnswers({
   return (
     <div className="grid gap-2 sm:grid-cols-2">
       {[true, false].map((said) => (
-        <Button key={String(said)} variant="secondary" fullWidth className="h-auto min-h-12" disabled={loading} onClick={() => onSay(said)}>
+        <Button
+          key={String(said)}
+          variant="secondary"
+          fullWidth
+          className="h-auto min-h-12 px-3 py-2 whitespace-normal"
+          disabled={loading}
+          onClick={() => onSay(said)}
+        >
           {said ? yes : no}
         </Button>
       ))}

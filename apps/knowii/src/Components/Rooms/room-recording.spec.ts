@@ -171,6 +171,14 @@ describe('"Stop recording me" (#1939)', () => {
     await isRecorded();
   });
 
+  it('takes the older line away at once', async () => {
+    session.say(ROOM_WORDS.isIn);
+    holdsAnswers();
+    session.recording.no();
+    expect(session.getState().notice).toBeNull();
+    expect(recording().isHeld).toBe(true);
+  });
+
   it('sends nothing of the person until our server confirmed it', async () => {
     const go = holdsAnswers();
     expect([microphone()?.enabled, camera()?.enabled]).toEqual([true, true]);
