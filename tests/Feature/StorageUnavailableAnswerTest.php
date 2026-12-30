@@ -20,13 +20,14 @@ beforeEach(function () {
 test('an upload and a file that does not open answer 503 with their words and the reason', function (string $method, string $words) {
     Log::spy();
 
+    $this->json($method, '/api/v1/storage-test')->assertStatus(503);
     $answer = $this->json($method, '/api/v1/storage-test')->assertStatus(503)
         ->assertJsonPath('category', 'business')->assertJsonPath('message', $words)->assertJsonPath('metadata', ['reason' => 'storage_unavailable'])
         ->assertHeader('Retry-After', '300');
 
     expect($answer->headers->get('Cache-Control'))->toContain('no-store')->and($answer->getContent())->not->toContain('disk2');
-    // The place says it once in the log: not each request
-    Log::shouldNotHaveReceived('error');
+    // One line in the log for the operator, and not one for each request
+    Log::shouldHaveReceived('error')->once()->with('A place did not take or give a file', ['place' => 'disk2', 'problem' => 'its folder /srv/places/disk2 is not there', 'from' => gethostname()]);
 })->with([
     ['POST', 'We cannot store files at the moment. Your text is safe. Try again in a few minutes.'],
     ['GET', 'We cannot open this file at the moment. Try again in a few minutes.'],

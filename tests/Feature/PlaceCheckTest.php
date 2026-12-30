@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Files\CheckPlace;
+use App\Actions\Files\ListPlaces;
 use App\Contracts\Files\ChecksPlaces;
 use App\Contracts\Files\ListsPlaces;
 use App\Enums\KnowiiSpaceType;
@@ -293,7 +294,18 @@ test('the list says what is at each place, what names it, and when it can go', f
     expect($line('disk2'))->toMatchArray(['settings' => ['STORAGE_FILMS'], 'canGo' => false]);
 
     $address = config('app.url');
-    $space = static fn (string $name): string => ByteSizes::inWords((int) $line($name)['freeBytes']).' of '.ByteSizes::inWords((int) $line($name)['totalBytes']);
+    // Other programs write on these disks: the command shows one list, and the test reads the same one
+    $table = function () use ($line): Closure {
+        $places = new ListPlaces;
+        $this->mock(ListsPlaces::class)->shouldReceive(['list' => $places->list(), 'communitiesElsewhere' => $places->communitiesElsewhere()]);
+
+        return static function (string $name) use ($line): string {
+            // A server that never had a film has no folder for them
+            ['freeBytes' => $free, 'totalBytes' => $total] = $line($name);
+
+            return $free === null || $total === null ? '' : ByteSizes::inWords($free).' of '.ByteSizes::inWords($total);
+        };
+    };
     // A new address of the instance: it only reads. A disk that is away: the free space of its folder is the one of the server
     config()->set('app.url', 'https://new.example.org');
     expect($line('disk2'))->toMatchArray(['state' => 'only reads'])->and($line('disk2')['freeBytes'])->toBeGreaterThan(0);
@@ -307,6 +319,7 @@ test('the list says what is at each place, what names it, and when it can go', f
     // A place that left the settings while a community names it
     DB::table('communities')->where('id', $c['community']->id)->update(['films_place' => 'disk9']);
     expect($line('disk9'))->toMatchArray(['isAdded' => true, 'state' => 'closed', 'communities' => 1, 'canGo' => false]);
+    $space = $table();
     $this->artisan('storage:places')->expectsTable(['Place', 'State', 'Files', 'Size', 'Space left', 'New files of'], [
         ['public', 'open', '0', '0 KB', $space('public'), '1 community'],
         ['local', 'open', '0', '0 KB', $space('local'), '1 community'],
@@ -318,6 +331,7 @@ test('the list says what is at each place, what names it, and when it can go', f
     OtherDisk::settings();
     config()->set('app.url', $address);
     config()->set('filesystems.places_of_new_communities', ['course_files' => 'disk2', 'films' => 'disk2']);
+    $space = $table();
     $this->artisan('storage:places')->expectsOutputToContain('| disk2   | open   | 0     | 0 KB | '.$space('disk2').' | new ones (STORAGE_COURSE_FILES), new ones (STORAGE_FILMS)');
     // Its files are lost for nobody: the check says how to have them back. A name that nothing knows is a typing mistake
     $this->artisan('storage:check', ['place' => 'disk9'])->expectsOutputToContain('Write it in STORAGE_PLACES again: files are there.')->assertFailed();
