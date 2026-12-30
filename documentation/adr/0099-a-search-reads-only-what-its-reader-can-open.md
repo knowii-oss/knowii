@@ -13,7 +13,7 @@ The members need one search over posts, comments, lessons, pages and people. Eac
 ## Decision
 
 1. `SearchReach` asks the policies what the reader opens, before the search. The query reads rows inside this reach only. Results, numbers and extracts come from these rows.
-2. The table `search_entries` holds the words of each item, and no access. The item and its entry change in one transaction. `search:build` makes what is missing or old, and takes away what is too much, in small parts that can stop and go on.
+2. The table `search_entries` holds the words of each item, and no access. The item and its entry change in one transaction. `search:build` makes what is missing or old, and takes away what is too much, in small parts that can stop and go on. The item is the only foreign key of an entry: the community, the space and the lesson are plain columns, because an item goes with each of them.
 3. `SearchText` makes the words of a text and of a question, with the same rules for every language. No dictionary and no extension of PostgreSQL. The names of the members use it too.
 4. The order is: all the words in the title, the exact words, the newest. Each kind gives at most 500 results, and says "500+" when there are more.
 5. An answer leaves at the next step of 100 ms, the same for each kind and each reader.
@@ -24,7 +24,7 @@ The members need one search over posts, comments, lessons, pages and people. Eac
 1. A new kind in the search needs its line in `SearchReach` and in `SearchReadsWhatThePageShowsTest`.
 2. A new writer of a text calls `SearchIndex`, and a new writer of a name writes `users.name_words`.
 3. A change of an access needs no work on the index. Each question pays for the reach.
-4. A part of the build takes its locks in the order of a delete: the community, the spaces, the lessons, then the items.
+4. The lock of the item is the only one that a write of its words needs. An edit or a delete of a text waits at most for the end of the part of the build that holds this text. Code that moves an item to another space, or an event or a resource with comments, writes their entries again.
 5. The search does not know the forms of a word ("ran", "run").
 6. The table takes about as much space as the texts.
 
