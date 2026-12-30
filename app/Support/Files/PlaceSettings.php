@@ -118,7 +118,8 @@ final readonly class PlaceSettings
      */
     public static function foldersOfTheBackup(string $root): array
     {
-        $names = static fn (string $folder): array => array_diff(@scandir($folder) ?: [], ['.', '..']);
+        // Most instances have no folder of places: this runs with each start, so it asks first and gives no warning
+        $names = static fn (string $folder): array => array_diff(is_readable($folder) ? @scandir($folder) ?: [] : [], ['.', '..']);
         $below = static fn (string $folder, string $without): array => array_values(array_map(static fn (string $name): string => $folder.'/'.$name, array_diff($names($folder), [$without])));
 
         $storage = $root.'/storage';
