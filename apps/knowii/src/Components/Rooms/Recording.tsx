@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import type { RecordingNotice as Notice } from '@knowii/common';
 import { useTypedPage } from '@knowii/common';
 import { PlanRefusal } from '@/Components/Communities/PlanRefusal';
@@ -144,11 +145,17 @@ export function RecordingMark({ recording, className }: { recording: RoomRecordi
 }
 
 /**
- * What a screen reader hears once, with a sound: it begins, it runs, it stopped
+ * What a screen reader hears once, with a sound: it begins, it runs, it stopped. It is a child of the body, beside the room: a dialog
+ * makes the room inert, and the question stands there at the start of each recording
  */
 export function RecordingNews({ recording }: { recording: RoomRecording }) {
   const { mark } = useRecording(recording);
   const state = mark?.state ?? null;
+  const [place] = useState(() => document.createElement('div'));
+  useLayoutEffect(() => {
+    document.body.append(place);
+    return () => place.remove();
+  }, [place]);
   const before = useRef(state);
   const [hadOne, setHadOne] = useState(false);
   if (state === 'running' && !hadOne) {
@@ -170,7 +177,12 @@ export function RecordingNews({ recording }: { recording: RoomRecording }) {
   }, [state]);
   const words =
     state === 'starting' ? ROOM_WORDS.begins : state !== null ? ROOM_WORDS.recordedNow : hadOne ? ROOM_WORDS.recordingStopped : null;
-  return words && <p className="sr-only">{words}</p>;
+  return createPortal(
+    <p role="status" className="sr-only">
+      {words}
+    </p>,
+    place,
+  );
 }
 
 /**
@@ -183,6 +195,8 @@ export function OwnRecording({ session, onDone }: { session: RoomSession; onDone
     return null;
   }
   const isIn = said === true && step !== 'no';
+  // Our server can have it already: the way out is here from the press on
+  const isOnItsWay = !isIn && step === 'yes';
   const press = (act: () => void) => () => {
     act();
     onDone();
@@ -192,8 +206,8 @@ export function OwnRecording({ session, onDone }: { session: RoomSession; onDone
       <h3 id="room-recording" className="font-bold">
         {ROOM_WORDS.recording}
       </h3>
-      <p>{isIn ? (mark === null ? ROOM_WORDS.saidYes : ROOM_WORDS.isIn) : ROOM_WORDS.isNotIn}</p>
-      {isIn ? (
+      <p>{isIn ? (mark === null ? ROOM_WORDS.saidYes : ROOM_WORDS.isIn) : isOnItsWay ? ROOM_WORDS.yesOnItsWay : ROOM_WORDS.isNotIn}</p>
+      {isIn || isOnItsWay ? (
         <Button variant="secondary" className="h-11" onClick={press(recording.no)}>
           {mark === null ? ROOM_WORDS.takeBack : ROOM_WORDS.stopRecordingMe}
         </Button>
@@ -305,7 +319,10 @@ export function RecordDialog({
   session: RoomSession;
   open: boolean;
   onClose: () => void;
-  onStart: () => void;
+  /**
+   * True with the press, and false when it did not start
+   */
+  onStart: (isMine: boolean) => void;
 }) {
   const { recording } = session;
   const { isPressed } = useRecording(recording);
@@ -314,11 +331,13 @@ export function RecordDialog({
   const cannot = room?.recording?.cannot_start ?? null;
   const start = async () => {
     setRefusal(null);
-    onStart();
+    onStart(true);
     const words = await recording.start();
     setRefusal(words);
     if (words === null) {
       onClose();
+    } else {
+      onStart(false);
     }
   };
   return (

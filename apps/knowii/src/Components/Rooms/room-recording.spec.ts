@@ -165,6 +165,124 @@ describe('the answer of a person (#1939)', () => {
   });
 });
 
+describe('what our server knows of the answer (#1939)', () => {
+  it('asks again when our server counts the yes no more', async () => {
+    api.records({ is_planned: true });
+    await goIn(true);
+    await isRecorded();
+    await settle(31_000);
+    expect(recording()).toMatchObject({ said: true, isAsked: false });
+    // They went to another device that never came in, the words changed, or our server lost it
+    api.counts = null;
+    await session.look();
+    expect(recording()).toMatchObject({ said: null, isAsked: true, isHeld: false });
+    session.recording.yes();
+    await settle(31_000);
+    expect(recording()).toMatchObject({ said: true, isAsked: false });
+  });
+
+  it('asks at the next recording when nothing is recorded now', async () => {
+    api.records({ is_planned: true });
+    await goIn(true);
+    api.counts = null;
+    await session.look();
+    expect(recording()).toMatchObject({ said: null, isAsked: false });
+    await isRecorded();
+    expect(recording().isAsked).toBe(true);
+  });
+
+  it('does not take an older word of our server for the one after the answer', async () => {
+    api.records({ is_planned: true });
+    await goIn(false);
+    const { room } = (await import('@knowii/common')).knowiiApiClient.communities.events;
+    const old = { ok: true, data: api.answer() } as Awaited<ReturnType<typeof room.get>>;
+    let comes: () => void = () => undefined;
+    vi.mocked(room.get).mockImplementationOnce(() => new Promise((done) => (comes = () => done(old))));
+    const looking = session.look();
+    session.recording.yes();
+    await settle();
+    expect(recording().said).toBe(true);
+    comes();
+    await looking;
+    expect(recording()).toMatchObject({ said: true, step: 'still' });
+  });
+});
+
+describe('an answer that is on its way (#1939)', () => {
+  it('is taken back like a yes: our server can have it already', async () => {
+    await goIn(null);
+    await isRecorded();
+    holdsAnswers();
+    session.recording.yes();
+    await settle();
+    expect(recording()).toMatchObject({ said: null, step: 'yes' });
+    session.recording.no();
+    expect(recording().isHeld).toBe(true);
+    expect([microphone()?.enabled, camera()?.enabled]).toEqual([false, false]);
+  });
+
+  it('does not say that nothing was recorded, when a yes got lost', async () => {
+    await goIn(null);
+    await isRecorded();
+    api.next.answer = [refused(0), refused(0)];
+    session.recording.yes();
+    await settle(500);
+    expect(recording()).toMatchObject({ said: null, step: 'yes' });
+    session.recording.no();
+    await settle(5000);
+    expect(recording()).toMatchObject({ said: false, isHeld: false });
+    expect(session.getState().notice).toBe(ROOM_WORDS.notRecordedAnyMore);
+  });
+
+  it('is no yes to hold after a first no', async () => {
+    await goIn(null);
+    await isRecorded();
+    holdsAnswers();
+    session.recording.no();
+    expect(recording().isHeld).toBe(false);
+    expect(microphone()?.enabled).toBe(true);
+  });
+
+  it.each([true, false])('goes on with the next place, the first one of a person too (%s)', async (said) => {
+    await goIn(null);
+    await isRecorded();
+    api.connection.end('lost');
+    if (said) {
+      session.recording.yes();
+    } else {
+      session.recording.no();
+    }
+    await settle(3000);
+    expect(session.getState().isAway).toBe(false);
+    expect(api.answers.at(-1)).toMatchObject({ place: 'p2', recorded: said });
+    expect(recording()).toMatchObject({ said, step: 'still' });
+  });
+
+  it('ends when our server refuses a yes for good, and a no does not', async () => {
+    await goIn(null);
+    await isRecorded();
+    api.next.answer = [refused(403, 'You cannot join this room.')];
+    session.recording.yes();
+    await settle(10_000);
+    expect(api.answers).toHaveLength(1);
+    expect(recording()).toMatchObject({ said: null, step: 'still' });
+    api.next.answer = [refused(403), refused(422)];
+    session.recording.no();
+    await settle(10_000);
+    expect(api.answers.map(({ recorded }) => recorded)).toEqual([true, false, false, false]);
+    expect(recording().said).toBe(false);
+  });
+
+  it('goes with the question for a free place too', async () => {
+    api.records({ is_planned: true });
+    api.next.join = [refused(422, 'The room is full.')];
+    await goIn(false, []);
+    expect(session.getState().step).toBe('door');
+    await settle(31_000);
+    expect(api.joins.at(-1)).toMatchObject({ recorded: false });
+  });
+});
+
 describe('"Stop recording me" (#1939)', () => {
   beforeEach(async () => {
     api.records({ is_planned: true });
@@ -260,6 +378,49 @@ describe('"Stop recording me" (#1939)', () => {
     expect(recording().isHeld).toBe(false);
   });
 
+  it('stays closed when the client of the media server turns on what it sends', async () => {
+    const go = holdsAnswers();
+    const { connection } = api;
+    session.devices.turnOff('camera', { keepsOpen: true });
+    await settle(500);
+    let isSent: () => void = () => undefined;
+    const send = connection.send;
+    vi.spyOn(connection, 'send').mockImplementation(async (source, track) => {
+      if (track !== null) {
+        await new Promise<void>((done) => (isSent = done));
+        track.enabled = true;
+      }
+      return send(source, track);
+    });
+    await session.devices.turnOn('camera');
+    await settle(500);
+    session.recording.no();
+    isSent();
+    await settle();
+    expect(camera()?.enabled).toBe(false);
+    go();
+    await settle();
+    expect(camera()?.enabled).toBe(true);
+  });
+
+  it('holds nothing after "Leave", when the person comes in again', async () => {
+    holdsAnswers();
+    session.recording.no();
+    void session.leave();
+    await settle(5000);
+    api.answersAfter = Promise.resolve();
+    await goIn(false);
+    await settle(500);
+    expect(session.getState().step).toBe('in');
+    expect([microphone()?.enabled, camera()?.enabled]).toEqual([true, true]);
+    expect(
+      api.media
+        .inRoom(api.name)
+        .find((one) => one.cuid === 'u1')
+        ?.asPerson(true),
+    ).toMatchObject({ microphone: true, camera: true });
+  });
+
   it('does not hold "Leave"', async () => {
     holdsAnswers();
     const { connection } = api;
@@ -289,7 +450,45 @@ describe('"Stop recording me" (#1939)', () => {
   });
 });
 
+describe('a yes that is taken back before a recording (#1939)', () => {
+  it('says that the person will not be in it, and nothing about what was recorded', async () => {
+    api.records({ is_planned: true });
+    await goIn(true);
+    session.recording.no();
+    await settle();
+    expect(session.getState().notice).toBe(ROOM_WORDS.willNotBeIn);
+  });
+
+  it('says that the part of an earlier recording stays', async () => {
+    api.records({ is_planned: true });
+    await goIn(true);
+    await isRecorded();
+    api.recordingIs(null);
+    await settle();
+    session.recording.no();
+    await settle();
+    expect(session.getState().notice).toBe(ROOM_WORDS.notRecordedAnyMore);
+  });
+});
+
 describe('a lost connection (#1939)', () => {
+  it('gives the shared screen that comes back its new name', async () => {
+    api.records({ is_planned: true });
+    await goIn(true, []);
+    await isRecorded();
+    session.screen.press();
+    await settle(1000);
+    const before = api.answers.at(-1)?.screen?.track;
+    expect(before).toBeDefined();
+    api.connection.end('lost');
+    await settle(4000);
+    expect(session.screen.getState().step).toBe('on');
+    const now = api.connection.trackId('screen');
+    expect(now).not.toBe(before);
+    expect(api.answers.at(-1)).toMatchObject({ place: 'p2', recorded: true, screen: { track: now } });
+    expect(recording().isCovered).toBe(true);
+  });
+
   it('keeps the yes, and says it to our server for the new place', async () => {
     api.records({ is_planned: true });
     await goIn(true);
@@ -353,6 +552,8 @@ describe('a lost connection (#1939)', () => {
   it('gives the answer with "Move it here"', async () => {
     api.records({ is_planned: true });
     await goIn(true);
+    // In the first seconds the place of this page can still win
+    await settle(10_100);
     api.connection.end('elsewhere');
     await settle();
     await goIn(false, []);
@@ -471,6 +672,18 @@ describe('a shared screen (#1939)', () => {
     expect(api.answers).toEqual([]);
   });
 
+  it('closes the pictures of the others with the press on a yes, before our server has it', async () => {
+    await goIn(null, []);
+    await isRecorded();
+    session.screen.press();
+    await settle(1000);
+    expect(recording().isCovered).toBe(false);
+    holdsAnswers();
+    session.recording.yes();
+    await settle();
+    expect(recording()).toMatchObject({ step: 'yes', isCovered: true });
+  });
+
   it('waits while a yes is taken back', async () => {
     api.records({ is_planned: true });
     await goIn(true, []);
@@ -480,10 +693,22 @@ describe('a shared screen (#1939)', () => {
     const { picture } = await shares();
     expect(api.connection.trackId('screen')).toBeNull();
     expect(picture.enabled).toBe(false);
+    // The client of the media server turns on what it sends
+    const { connection } = api;
+    const send = connection.send;
+    vi.spyOn(connection, 'send').mockImplementation(async (source, track) => {
+      await send(source, track);
+      if (source === 'screen' && track !== null) {
+        track.enabled = true;
+        // "Stop recording me" once more, while the screen is on its way
+        session.screen.gate(true);
+        track.enabled = true;
+      }
+    });
     go();
     await settle(1000);
     expect(api.connection.trackId('screen')).not.toBeNull();
-    expect(picture.enabled).toBe(true);
+    expect(picture.enabled).toBe(false);
   });
 });
 
@@ -496,6 +721,10 @@ describe('the people who run the room (#1939)', () => {
     await expect(session.recording.start()).resolves.toBeNull();
     await settle();
     expect(recording()).toMatchObject({ mark: { id: 'r1', state: 'starting' }, isAsked: true, isPressed: false });
+    const { startRecording } = (await import('@knowii/common')).knowiiApiClient.communities.events.room;
+    const calls = vi.mocked(startRecording).mock.calls.length;
+    await Promise.all([session.recording.start(), session.recording.start()]);
+    expect(vi.mocked(startRecording).mock.calls.length).toBe(calls + 1);
     await session.recording.stop();
     await settle();
     expect(recording()).toMatchObject({ mark: { state: 'stopping' }, isAsked: false });

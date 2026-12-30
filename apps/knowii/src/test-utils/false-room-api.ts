@@ -111,6 +111,10 @@ export class FalseRoomApi {
   readonly answers: GivenAnswer[] = [];
   readonly joins: Parameters<RoomCalls['join']>[3][] = [];
   /**
+   * What our server counts for the place of now (`your_answer`). Null: nothing, also after it lost the answer
+   */
+  counts: boolean | null = null;
+  /**
    * An answer is on its way until this is done
    */
   answersAfter: Promise<void> = Promise.resolve();
@@ -216,6 +220,7 @@ export class FalseRoomApi {
           )
         : null,
       ...this.room,
+      ...(this.room.recording === undefined ? {} : { recording: { ...this.room.recording, your_answer: this.counts } }),
     };
   }
 
@@ -274,6 +279,7 @@ export class FalseRoomApi {
           return refused(409, 'You went on with another device.', { metadata: { elsewhere: true } });
         }
         this.device = device;
+        this.counts = recorded === undefined || (recorded && notice_version !== recording?.notice.version) ? null : recorded;
         if (!this.media.has(this.name)) {
           this.name = this.media.openRoom();
         }
@@ -294,6 +300,7 @@ export class FalseRoomApi {
         if (given.recorded && given.notice_version !== recording?.notice.version) {
           return refused(409, 'This session is recorded.', { isRule: true, metadata: { notice_version: recording?.notice.version } });
         }
+        this.counts = given.recorded;
         return worked({ in_recording: recording?.state ? given.recorded : null });
       });
     });

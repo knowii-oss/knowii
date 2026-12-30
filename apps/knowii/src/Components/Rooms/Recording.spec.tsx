@@ -31,6 +31,13 @@ const press = async (name: string | RegExp, ms = 0) => {
 };
 const button = (name: string | RegExp) => screen.queryByRole('button', { name });
 
+const phone = (isPhone: boolean) =>
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: isPhone && query.includes('max-width'),
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+
 async function openDoor(): Promise<void> {
   const { session } = world;
   const event = roomEvent();
@@ -119,6 +126,7 @@ describe('the question in the room (#1939)', () => {
     const question = screen.getByRole('dialog', { name: /wants to record this session$/ });
     expect(question).toHaveAccessibleName(ROOM_WORDS.wantsToRecord('Ben Host'));
     expect(question).toHaveTextContent(ROOM_WORDS.notInUntilYes);
+    expect(question).toHaveTextContent(RECORDING_NOTICE.no);
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
     await passes(1000);
     expect(screen.queryByRole('dialog', { name: /wants to record/ })).toBeNull();
@@ -137,11 +145,7 @@ describe('the question in the room (#1939)', () => {
     ['under the title on a phone', true],
     ['beside the title on a larger screen', false],
   ])('counts down %s', async (_where, isPhone) => {
-    vi.stubGlobal('matchMedia', (query: string) => ({
-      matches: isPhone && query.includes('max-width'),
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-    }));
+    phone(isPhone);
     await goIn();
     world.api.recordingIs('starting');
     await passes();
@@ -167,6 +171,102 @@ describe('the question in the room (#1939)', () => {
     await passes(500);
     expect(screen.queryByText(ROOM_WORDS.recorded)).toBeNull();
     expect(screen.getByText(ROOM_WORDS.recordingStopped)).toBeInTheDocument();
+  });
+
+  it('is heard by a screen reader while the question stands over the room, and with a sound', async () => {
+    const pitches: number[] = [];
+    const node = {
+      connect: () => node,
+      gain: { setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() },
+    };
+    vi.stubGlobal(
+      'AudioContext',
+      class {
+        currentTime = 0;
+        destination = {};
+        resume = async () => undefined;
+        createGain = () => node;
+        createOscillator = () => ({
+          connect: () => node,
+          start: vi.fn(),
+          stop: vi.fn(),
+          frequency: {
+            set value(pitch: number) {
+              pitches.push(pitch);
+            },
+          },
+        });
+      },
+    );
+    await goIn();
+    const heard = (words: string) => {
+      const said = screen.getByText(words);
+      expect(said).toHaveAttribute('role', 'status');
+      // A dialog makes the room behind it inert
+      expect(said.closest('[role=dialog]')).toBeNull();
+      expect(said.closest('[inert], [aria-hidden=true]')).toBeNull();
+    };
+    world.api.recordingIs('starting');
+    await passes(500);
+    expect(screen.getByRole('dialog', { name: /wants to record/ })).toBeInTheDocument();
+    heard(ROOM_WORDS.begins);
+    world.api.recordingIs('running');
+    await passes(500);
+    heard(ROOM_WORDS.recordedNow);
+    expect(pitches).toEqual([523, 784]);
+    world.api.recordingIs(null);
+    await passes(500);
+    heard(ROOM_WORDS.recordingStopped);
+    expect(pitches).toEqual([523, 784, 784, 523]);
+  });
+
+  it('has the way out from the press on, also when no answer came', async () => {
+    await goIn();
+    await isRecorded();
+    world.api.answersAfter = new Promise(() => undefined);
+    await press(ROOM_WORDS.beIn, 3500);
+    expect(screen.getByText(ROOM_WORDS.answerIsLate)).toBeInTheDocument();
+    await press(ROOM_WORDS.more, 300);
+    expect(screen.queryByText(ROOM_WORDS.isNotIn)).toBeNull();
+    expect(screen.getByText(ROOM_WORDS.yesOnItsWay)).toBeInTheDocument();
+    await press(ROOM_WORDS.stopRecordingMe, 500);
+    expect(screen.getByText(ROOM_WORDS.takingOut)).toBeInTheDocument();
+    await press(ROOM_WORDS.more, 300);
+    expect(screen.getByText(ROOM_WORDS.isNotIn)).toBeInTheDocument();
+    expect(button(ROOM_WORDS.stopRecordingMe)).toBeNull();
+  });
+
+  it('says "not in it" from the no on, before our server confirmed it', async () => {
+    world.api.records({ is_planned: true });
+    await goIn(ROOM_WORDS.joinRecorded);
+    await isRecorded();
+    world.api.answersAfter = new Promise(() => undefined);
+    await press(ROOM_WORDS.more, 300);
+    await press(ROOM_WORDS.stopRecordingMe, 500);
+    await press(ROOM_WORDS.more, 300);
+    expect(screen.queryByText(ROOM_WORDS.isIn)).toBeNull();
+    expect(screen.getByText(ROOM_WORDS.isNotIn)).toBeInTheDocument();
+  });
+
+  it('has the way out before the recording, and the words for it', async () => {
+    world.api.records({ is_planned: true });
+    await goIn(ROOM_WORDS.joinRecorded);
+    await press(ROOM_WORDS.more, 300);
+    expect(screen.getByText(ROOM_WORDS.saidYes)).toBeInTheDocument();
+    await press(ROOM_WORDS.takeBack, 500);
+    expect(screen.getByText(ROOM_WORDS.willNotBeIn)).toBeInTheDocument();
+  });
+
+  it('gives a member no word that is for the people who run the room', async () => {
+    world.api.records({ is_empty: true, last_ended_because: 'no_host' });
+    await goIn();
+    expect(button(ROOM_WORDS.record)).toBeNull();
+    await isRecorded();
+    expect(screen.queryByText(ROOM_WORDS.nobodyIsIn)).toBeNull();
+    world.api.recordingIs(null);
+    await passes(500);
+    expect(screen.queryByText(/Nobody who can run the session was here/)).toBeNull();
+    expect(button(ROOM_WORDS.recordAgain)).toBeNull();
   });
 
   it('takes a person out, says when that is not done yet, and "Leave" works', async () => {
@@ -211,6 +311,55 @@ describe('the people who run the room (#1939)', () => {
     expect(world.session.recording.getState().mark?.state).toBe('stopping');
   });
 
+  it('are asked in the name of the one who records, also after a try of their own', async () => {
+    await goIn();
+    await press(ROOM_WORDS.record, 500);
+    const dialog = screen.getByRole('dialog', { name: ROOM_WORDS.recordTitle });
+    world.api.next.startRecording = [refused(503, 'The recording did not start.')];
+    fireEvent.click(within(dialog).getByRole('button', { name: ROOM_WORDS.record }));
+    await passes(500);
+    await press(ROOM_WORDS.cancel, 500);
+    world.api.recordingIs('starting');
+    await passes(500);
+    expect(screen.getByRole('dialog', { name: /wants to record this session$/ })).toBeInTheDocument();
+  });
+
+  it('read that somebody is in it as soon as they said yes themselves', async () => {
+    world.api.records({ is_empty: true });
+    await goIn();
+    await isRecorded();
+    expect(screen.getByText(ROOM_WORDS.nobodyIsIn)).toBeInTheDocument();
+    world.api.records({ is_empty: false });
+    await press(ROOM_WORDS.beIn, 500);
+    expect(screen.getByText(ROOM_WORDS.isIn)).toBeInTheDocument();
+    expect(screen.queryByText(ROOM_WORDS.nobodyIsIn)).toBeNull();
+  });
+
+  it('read it some seconds after the first yes of somebody else', async () => {
+    world.api.records({ is_empty: true });
+    await goIn();
+    await isRecorded();
+    world.api.records({ is_empty: false });
+    await passes(13_000);
+    expect(screen.queryByText(ROOM_WORDS.nobodyIsIn)).toBeNull();
+  });
+
+  it('record and stop in "More" on a phone, and read why it did not stop', async () => {
+    phone(true);
+    await goIn();
+    expect(button(ROOM_WORDS.record)).toBeNull();
+    await press(ROOM_WORDS.more, 300);
+    await press(ROOM_WORDS.record, 500);
+    expect(screen.getByRole('dialog', { name: ROOM_WORDS.recordTitle })).toBeInTheDocument();
+    await press(ROOM_WORDS.cancel, 500);
+    await isRecorded();
+    await press(ROOM_WORDS.stayOut, 500);
+    world.api.next.stopRecording = [refused(503, 'We could not stop the recording.')];
+    await press(ROOM_WORDS.more, 300);
+    await press(ROOM_WORDS.stopRecording, 500);
+    expect(screen.getByText('We could not stop the recording.')).toBeInTheDocument();
+  });
+
   it('read why they cannot', async () => {
     world.api.records({ cannot_start: { message: 'The plan of this community has no recordings.' } });
     await goIn();
@@ -251,7 +400,47 @@ describe('the page of the event (#1939)', () => {
   });
 });
 
+describe('the full view of a shared screen (#1939)', () => {
+  it('has the mark, and it goes with the recording', async () => {
+    await goIn();
+    await world.api.shares('u2');
+    await passes(500);
+    await press(ROOM_WORDS.enlargeScreen('Ben Host'), 500);
+    const view = screen.getByRole('dialog', { name: ROOM_WORDS.screenOf('Ben Host') });
+    expect(within(view).queryByText(ROOM_WORDS.recorded)).toBeNull();
+    world.api.recordingIs('starting');
+    await passes(500);
+    expect(within(view).getByText(/^The recording begins/)).toBeInTheDocument();
+    world.api.recordingIs('running');
+    await passes(500);
+    expect(within(view).getByText(ROOM_WORDS.recorded)).toBeInTheDocument();
+    world.api.recordingIs(null);
+    await passes(500);
+    expect(within(view).queryByText(ROOM_WORDS.recorded)).toBeNull();
+  });
+});
+
 describe('a shared screen that can be in the recording (#1939)', () => {
+  it('shows no photo of the others either', async () => {
+    world.api.records({ is_planned: true });
+    const { answer } = world.api;
+    world.api.answer = function photos() {
+      const room = answer.call(this);
+      return {
+        ...room,
+        people: room.people?.map((one) => ({ ...one, author: { ...one.author, avatar_url: `/photo-${one.author.cuid}.png` } })) ?? null,
+      };
+    };
+    await goIn(ROOM_WORDS.joinRecorded);
+    await isRecorded();
+    const photos = () => document.querySelectorAll('img[src="/photo-u2.png"]').length;
+    const before = photos();
+    expect(before).toBeGreaterThan(0);
+    await press(ROOM_WORDS.share(false), 1000);
+    expect(screen.getByText(ROOM_WORDS.picturesClosed)).toBeInTheDocument();
+    expect(photos()).toBe(0);
+  });
+
   it('shows names in place of the pictures of the others, and says why', async () => {
     world.api.records({ is_planned: true });
     world.api.media.allow(world.api.name, 'u2', ['camera']);

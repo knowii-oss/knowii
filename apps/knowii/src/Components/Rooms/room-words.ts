@@ -182,7 +182,8 @@ export const ROOM_WORDS = {
   joinNotRecorded: 'Join without being recorded',
   moreAboutRecordings: 'More about recordings',
   inNewTab: '(opens in a new tab)',
-  wantsToRecord: (name: string | null) => (name === null ? 'This session is recorded' : `${isolate(name)} wants to record this session`),
+  wantsToRecord: (name: string | null) =>
+    name === null ? 'Do you want to be in the recording?' : `${isolate(name)} wants to record this session`,
   youRecord: 'Do you want to be in the recording?',
   beIn: 'Be in the recording',
   stayOut: 'Stay without being recorded',
@@ -201,10 +202,12 @@ export const ROOM_WORDS = {
   recordingStopped: 'The recording stopped.',
   isIn: 'You are in the recording.',
   isNotIn: 'You are not in it.',
+  yesOnItsWay: 'Your answer did not arrive yet, so you can be in the recording already.',
   saidYes: 'If this session is recorded, you are in the recording.',
   takeBack: 'Do not record me',
   stopRecordingMe: 'Stop recording me',
   notRecordedAnyMore: 'You are not in the recording any more. What was recorded before stays, and you can take yourself out later.',
+  willNotBeIn: 'You will not be in the recording.',
   // Nothing of the person goes out meanwhile
   takingOut: 'We take you out of the recording. Nobody hears or sees you until that is done.',
   notTakenOut: 'We could not take you out of the recording yet.',

@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react';
 import { FaDisplay, FaExpand, FaMagnifyingGlassMinus, FaMagnifyingGlassPlus, FaXmark } from 'react-icons/fa6';
@@ -29,13 +29,14 @@ export interface SharedScreenProps {
   isMe: boolean;
   hasSound: boolean;
   onStop: () => void;
+  mark: ReactNode;
   style: CSSProperties;
 }
 
 /**
  * The shared screen, whole and never cut (R2b, rooms design 6.5). The person who shares sees a card in its place
  */
-export function SharedScreen({ connection, cuid, name, isMe, hasSound, onStop, style }: SharedScreenProps) {
+export function SharedScreen({ connection, cuid, name, isMe, hasSound, onStop, mark, style }: SharedScreenProps) {
   const [isLarge, setIsLarge] = useState(false);
   const section = useRef<HTMLElement>(null);
   // A press on "Stop sharing", or the end of the screen, takes the buttons away: the title gets the focus that one of them had
@@ -81,7 +82,7 @@ export function SharedScreen({ connection, cuid, name, isMe, hasSound, onStop, s
             <FaExpand aria-hidden="true" />
             <span className="max-sm:hidden">{ROOM_WORDS.enlarge}</span>
           </button>
-          <LargeScreen {...{ connection, cuid, name }} open={isLarge} onClose={() => setIsLarge(false)} />
+          <LargeScreen {...{ connection, cuid, name, mark }} open={isLarge} onClose={() => setIsLarge(false)} />
         </>
       )}
     </section>
@@ -97,12 +98,14 @@ function LargeScreen({
   connection,
   cuid,
   name,
+  mark,
   open,
   onClose,
 }: {
   connection: RoomConnection;
   cuid: string;
   name: string;
+  mark: ReactNode;
   open: boolean;
   onClose: () => void;
 }) {
@@ -113,8 +116,9 @@ function LargeScreen({
   return (
     <Dialog open={open} onClose={onClose} className="relative z-50">
       <DialogPanel className="fixed inset-0 flex h-dvh flex-col bg-background text-primary">
-        <div className="flex items-center gap-1 px-2 py-1">
-          <DialogTitle className="min-w-0 grow truncate text-sm font-bold">{ROOM_WORDS.screenOf(name)}</DialogTitle>
+        <div className="flex flex-wrap items-center gap-1 px-2 py-1">
+          <DialogTitle className="min-w-0 flex-1 truncate text-sm font-bold">{ROOM_WORDS.screenOf(name)}</DialogTitle>
+          {mark}
           <button type="button" className={control} aria-label={ROOM_WORDS.smaller} disabled={step === 0} onClick={() => setStep(step - 1)}>
             <FaMagnifyingGlassMinus aria-hidden="true" />
           </button>
