@@ -114,8 +114,8 @@ COPY --from=vendor --chown=knowii:knowii /app /app
 COPY --from=frontend --chown=knowii:knowii /app/public/build /app/public/build
 
 # Folders that the application writes to. storage/app is a volume in compose.production.yaml (uploads, private
-# files, exports), and storage/media-work another one (the files of a recording, ADR 0094). public/ is writable for the storage:link symlink that the entrypoint creates.
-RUN mkdir -p storage/app/public storage/media-work storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
+# files, exports), storage/media-work another one (the files of a recording, ADR 0094), and storage/places the folder of other disks (ADR 0100). public/ is writable for the storage:link symlink that the entrypoint creates.
+RUN mkdir -p storage/app/public storage/media-work storage/places storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
     && chown -R knowii:knowii storage bootstrap/cache public \
     && chmod -R ug+rwX storage bootstrap/cache
 

@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\Files\PlaceSettings;
 use Spatie\Backup\Notifications\Notifiable;
 use Spatie\Backup\Notifications\Notifications\BackupHasFailedNotification;
 use Spatie\Backup\Notifications\Notifications\BackupWasSuccessfulNotification;
@@ -26,7 +27,8 @@ return [
                  * The list of directories and files that will be included in the backup.
                  */
                 'include' => [
-                    base_path(),
+                    // Without storage/places: another disk has a backup of its own (SELF_HOSTING.md, "Another disk for the files")
+                    ...PlaceSettings::foldersOfTheBackup(base_path(), env('STORAGE_PLACES')),
                     // storage_path(),  // Include if you use zero downtime deployments and don't follow symlinks
                 ],
 
@@ -41,6 +43,7 @@ return [
                     storage_path('framework'),
                     // The voices and the pictures of people, for a short time only: a copy would outlive their deletion (#1939)
                     storage_path('media-work'),
+                    storage_path(PlaceSettings::FOLDER),
                 ],
 
                 /*

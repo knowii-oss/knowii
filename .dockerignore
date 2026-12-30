@@ -45,6 +45,7 @@ storage/framework/cache/*
 storage/framework/sessions/*
 storage/framework/views/*
 storage/logs/*
+storage/places/*
 
 # Tests and test data, documentation, development images
 tests

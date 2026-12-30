@@ -29,6 +29,9 @@ x-knowii: &knowii
   volumes:
     # Uploads, private files and exports
     - storage:/app/storage/app
+    # Other disks for the files of courses and the films (SELF_HOSTING.md, "Another disk for the files"). Without KNOWII_PLACES_DIR it is
+    # an empty volume that nothing uses
+    - '${KNOWII_PLACES_DIR:-places}:/app/storage/places'
 
 services:
   # The web server (FrankenPHP, classic mode). The only service that runs the migrations, at start. Its host port is
@@ -41,6 +44,7 @@ services:
       - storage:/app/storage/app
       # The files of a recording, until its film is made (ADR 0094). Outside storage/app, so that no backup of the uploads holds them
       - media-work:/app/storage/media-work
+      - '${KNOWII_PLACES_DIR:-places}:/app/storage/places'
     networks: [default, media]
     environment:
       MIGRATE_ON_START: 'true'
@@ -173,3 +177,4 @@ volumes:
   postgres-data:
   storage:
   media-work:
+  places:

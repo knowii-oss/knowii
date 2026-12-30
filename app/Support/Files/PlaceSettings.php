@@ -105,6 +105,23 @@ final readonly class PlaceSettings
         return $disks;
     }
 
+    /**
+     * What `backup:run` looks into. It walks through each folder before it leaves one out, and a disk has a folder that root alone can
+     * read (`lost+found`): so with an added place, the folder of the places is not in the walk at all
+     *
+     * @param  string  $root  The folder of the application
+     * @return list<string>
+     */
+    public static function foldersOfTheBackup(string $root, string|bool|int|float|null $names): array
+    {
+        if (self::word($names) === '') {
+            return [$root];
+        }
+        $below = static fn (string $folder, string $without): array => array_values(array_map(static fn (string $name): string => $folder.'/'.$name, array_diff(scandir($folder) ?: [], ['.', '..', $without])));
+
+        return [...$below($root, 'storage'), ...$below($root.'/storage', self::FOLDER)];
+    }
+
     private static function problem(string $name, string $type, string $holds): ?string
     {
         return match (true) {
