@@ -365,3 +365,17 @@ describe('useFocusAfterEmptyBox (#1575)', () => {
     expect(document.body).toHaveFocus();
   });
 });
+
+describe('the windows of the toolkit', () => {
+  const files = import.meta.glob<string>(['./*.tsx', '!./*.spec.tsx', '!./*.stories.tsx'], {
+    eager: true,
+    query: '?raw',
+    import: 'default',
+  });
+  const usesDialog = (code: string) => /import \{[^}]*\bDialog\b[^}]*\} from '@headlessui\/react'/.test(code);
+
+  it('all open in PanelRoot: the dialog of Headless UI alone takes the focus from the place that the page gave it', () => {
+    const direct = Object.entries(files).filter(([, code]) => usesDialog(code));
+    expect(direct.map(([file]) => file)).toEqual(['./PanelRoot.tsx']);
+  });
+});

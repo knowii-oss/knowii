@@ -637,9 +637,11 @@ export function NotificationsPanel({ onClose, focusHeading, catchUpCommunities =
   };
 
   const loadMore = async (feed: typeof main) => {
+    const pressed = document.activeElement;
     const added = await feed.loadMore((page) => {
       const first = page[0];
-      if (first) {
+      // Not the focus of a person who went somewhere else meanwhile
+      if (first && document.activeElement === pressed) {
         focusRequest.current = { cuid: first.cuid };
       }
     });

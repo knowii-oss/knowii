@@ -48,8 +48,13 @@ describe('the styles of a page that fills a small screen (#1582)', () => {
         'low-chat:inline-flex',
         'chat-end:min-h-64',
         'hover-layer',
+        'large-text:flex-wrap',
       ]),
     );
+  });
+
+  it('knows large text by a window of less than 19 rem: 360 px at 150 %, and not 320 px at 100 %', () => {
+    expect(css).toContain('@media(width<19rem){.large-text\\:flex-wrap{flex-wrap:wrap;}}');
   });
 
   it('gives a ring to every element with the focus of the keyboard, but not to the title of a page', () => {

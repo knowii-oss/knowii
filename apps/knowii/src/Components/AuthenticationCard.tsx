@@ -19,7 +19,7 @@ export default function AuthenticationCard({ title, children }: PropsWithChildre
       <SkipLink />
       <main className="relative flex flex-col items-center px-0 pt-6 sm:justify-center sm:px-4 sm:pt-16">
         <ThemeToggle className="absolute top-4 right-4 max-md:size-11" />
-        <div className="flex w-48 justify-center sm:w-60">
+        <div className="flex w-48 max-w-full justify-center sm:w-60">
           <AuthenticationCardLogo />
         </div>
 

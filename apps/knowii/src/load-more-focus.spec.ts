@@ -11,7 +11,7 @@ const files = import.meta.glob<string>(['./Pages/**/*.tsx', './Components/**/*.t
   import: 'default',
 });
 
-const MOVES_FOCUS = /focusAfterRender\(|focusCuid\.current =|nextFocus\.current =/;
+const MOVES_FOCUS = /focusAfterRender\(|focusCuid\.current =|nextFocus\.current =|focusRequest\.current =/;
 const COMPARES = /document\.activeElement [!=]== pressed/;
 
 /** The functions with the name `loadMore...`, up to the bracket that ends them */
@@ -25,6 +25,7 @@ const moving = Object.entries(files).flatMap(([file, code]) =>
 describe('the focus after "Load more"', () => {
   it('is in these lists', () => {
     expect(moving.map(({ file }) => file)).toContain('./Pages/Members/Index.tsx');
+    expect(moving.map(({ file }) => file)).toContain('./Components/Notifications/NotificationsPanel.tsx');
     expect(moving.length).toBeGreaterThan(10);
   });
 

@@ -18,7 +18,9 @@ interface VisitOptions {
   onHttpException?: (response: { status: number }) => boolean | undefined;
 }
 
-type LinkVisit = Record<'onStart' | 'onSuccess' | 'onFinish', (() => void) | undefined>;
+type LinkVisit = Record<'onStart' | 'onFinish', (() => void) | undefined> & {
+  onSuccess: ((page: { props: object }) => void) | undefined;
+};
 interface LinkProps extends Pick<VisitOptions, 'preserveState'> {
   children: React.ReactNode;
   href: string;
@@ -479,7 +481,7 @@ describe('"Show all"', () => {
     act(() => visit()?.onStart?.());
     rerender(page(posts));
     act(() => {
-      visit()?.onSuccess?.();
+      visit()?.onSuccess?.({ props: { search: posts } });
       visit()?.onFinish?.();
     });
 
@@ -503,10 +505,25 @@ describe('"Show all"', () => {
     act(() => field().focus());
     rerender(page(posts));
     act(() => {
-      visit()?.onSuccess?.();
+      visit()?.onSuccess?.({ props: { search: posts } });
       visit()?.onFinish?.();
     });
     expect(field()).toHaveFocus();
+    expect(lines()[0]).toHaveAttribute('aria-live', 'polite');
+  });
+
+  it('gives the focus to the field when the search is refused: the line has no number', async () => {
+    const refused = search({ kind: 'posts', results: null, refusal: { reason: 'too-many', message: null } });
+    const { rerender } = render(page(all));
+    link().focus();
+    act(() => visit()?.onStart?.());
+    rerender(page(refused));
+    act(() => {
+      visit()?.onSuccess?.({ props: { search: refused } });
+      visit()?.onFinish?.();
+    });
+
+    await waitFor(() => expect(field()).toHaveFocus());
     expect(lines()[0]).toHaveAttribute('aria-live', 'polite');
   });
 });

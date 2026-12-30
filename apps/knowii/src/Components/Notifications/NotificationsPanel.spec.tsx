@@ -550,6 +550,22 @@ describe('the Notifications panel (#1484)', () => {
       expect(within(panel()).queryByRole('button', { name: 'Load older' })).toBeNull();
     });
 
+    it('leaves the focus of a member who went to another line while the next page loads', async () => {
+      api.list.mockResolvedValueOnce(page([makeNotification('a'), makeNotification('b')], 2));
+      renderBell();
+      const user = await openPanel();
+      await screen.findByText('Title of b');
+      let answer: (value: ReturnType<typeof page>) => void = () => undefined;
+      api.list.mockReturnValueOnce(new Promise<ReturnType<typeof page>>((resolve) => (answer = resolve)));
+
+      await user.click(within(panel()).getByRole('button', { name: 'Load older' }));
+      act(() => linkOf('Title of a').focus());
+      await act(async () => answer(page([makeNotification('c')], null)));
+
+      await screen.findByText('Title of c');
+      expect(linkOf('Title of a')).toHaveFocus();
+    });
+
     it('keeps "Earlier" closed, and loads it when the member opens it the first time', async () => {
       api.list.mockImplementation((input) =>
         Promise.resolve(input?.older ? page([makeNotification('old', { title: 'An old one' })]) : page([makeNotification('a')])),
