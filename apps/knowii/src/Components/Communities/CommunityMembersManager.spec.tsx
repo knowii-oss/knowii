@@ -290,6 +290,36 @@ describe('CommunityMembersManager', () => {
       expect(screen.getByRole('link', { name: INVITATION_WORDS.importLink })).toBeInTheDocument();
     });
 
+    it('asks before a role is taken away in a team over its number, because nobody can give it back', async () => {
+      const update = vi.spyOn(knowiiApiClient.communities.members, 'updateRole').mockImplementation(async (_community, cuid, role) => ({
+        ok: true,
+        message: '',
+        data: { ...(members.find((one) => one.cuid === cuid) as CommunityMember), role },
+      }));
+      renderManager('owner', allRights, { fullTeam: { message: words, is_over: true } });
+      await screen.findByText('Ursula');
+      await choose('Role of Margaret: Moderator', 'Member');
+      const question = await screen.findByRole('dialog', { name: 'Take the role away from Margaret?' });
+      expect(question).toHaveAccessibleDescription(/You cannot give it back on this plan/);
+      expect(update).not.toHaveBeenCalled();
+
+      await userEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(screen.getByRole('button', { name: 'Role of Margaret: Moderator' })).toBeInTheDocument();
+      expect(update).not.toHaveBeenCalled();
+
+      await choose('Role of Margaret: Moderator', 'Member');
+      await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Take the role away' }));
+      expect(await screen.findByRole('button', { name: 'Role of Margaret: Member' })).toBeInTheDocument();
+      expect(update).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'm', 'member');
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+      // They stay in the team: no question
+      await choose('Role of Alan: Admin', 'Moderator');
+      expect(await screen.findByRole('button', { name: 'Role of Alan: Moderator' })).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
     it('says it at the list of the roles in the form, with the way to the plans, and keeps the address', async () => {
       const create = vi
         .spyOn(knowiiApiClient.communities.invitations, 'create')

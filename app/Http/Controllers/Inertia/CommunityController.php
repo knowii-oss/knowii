@@ -28,6 +28,7 @@ use App\Support\EventAnswers;
 use App\Support\Features;
 use App\Support\GettingStarted;
 use App\Support\GettingStartedCard;
+use App\Support\JoinDoor;
 use App\Support\MemberTagsOfMembers;
 use App\Support\NextPrograms;
 use App\Support\NoAccess;
@@ -200,6 +201,8 @@ class CommunityController extends Controller
             'team' => $this->team($request, $community)->toResourceCollection(MemberWithRoleResource::class),
             'permissions' => $this->getCommunityPermissions($community),
             'currentRole' => $this->currentRole($request, $community),
+            // Whether a person who leaves finds a place when they come back (#1910)
+            ...JoinDoor::placesAfterALeave($community, $request->user()),
             // "Your access": the access groups of the reader, and why they have each one (#1452). Only their own
             'access' => static fn (): array => ($user = $request->user()) === null ? [] : AccessReasonFor::own($user, $community),
             // The "Getting started" card that the member hid, to show it again; null for any other state or reader (#1398)
