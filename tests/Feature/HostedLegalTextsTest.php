@@ -786,6 +786,7 @@ test('the privacy policy and the data processing agreement tell about the progra
 
 test('the agreement says when the files of a deleted community go (#1943)', function (string $folder) {
     expect((string) file_get_contents(base_path($folder.'/dpa.md')))->toContain('When the Controller deletes its community, the Processor deletes its data at once, including the uploaded files. When the storage of some files is away or refuses at that moment, the Processor tries again until these files are gone.');
+    expect((string) file_get_contents(base_path($folder.'/policy.md')))->toContain('When you delete your account, we delete your personal data at once. When the storage of some files is away or refuses at that moment, we try again until these files are gone.');
 })->with(['resources/legal-templates', 'deploy/knowii.net/legal']);
 
 test('the texts tell about the films that the server stores once there is one, and about the place in a replay always (#1937)', function (string $folder) {
