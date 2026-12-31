@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Inertia;
 use App\Contracts\Users\DeletesAccounts;
 use App\Enums\KnowiiAccountDeletionProof;
 use App\Exceptions\BusinessException;
+use App\Http\Middleware\LandOnlyOnOwnHostNames;
 use App\Models\User;
 use App\Support\AccountDeletion;
 use App\Support\BrowserHistory;
@@ -64,8 +65,9 @@ class DeleteAccountController extends Controller
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();
-        // The browser forgets the pages of the member that its history keeps
+        // The browser forgets the pages of the member that its history keeps, and its next account finds no words of a search
         BrowserHistory::clear($request);
+        LandOnlyOnOwnHostNames::keepNoQuestion($request);
 
         return Inertia::location(url('/'));
     }

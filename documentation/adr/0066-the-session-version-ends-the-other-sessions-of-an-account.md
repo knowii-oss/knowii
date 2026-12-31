@@ -37,7 +37,7 @@ A member who changes or resets the password, who presses "Sign out of other brow
 
 1. A new change that must sign the other devices of an account out calls `EndsOtherSessions`, in the write of the change.
 2. Every update of a `users` row by a model checks the version that the model read (ADR 0059, point 14). So a request of another session that was under way during the change writes nothing after it, and a change of that request that calls `EndsOtherSessions` fails and ends its session (point 6).
-3. A form that is sent two times at the same moment by one browser can end the session of that browser: the second request finds an account that changed. The person signs in again.
+3. A form that is sent two times at the same moment by one browser can end the session of that browser: the second request finds an account that changed. The person signs in again. After a new password with the driver `database`, the browser has a new session already, and that one goes on ([ADR 0102](0102-a-request-writes-in-the-session-only-what-it-changed.md), point 7).
 4. With the `database` session driver, the list "Browser sessions" of the profile shows the row of a session that ended until that browser makes its next request, or until the row expires.
 5. The words of the screens do not change, except the two sentences of point 6: the other devices get the sign-in page at their next request.
 

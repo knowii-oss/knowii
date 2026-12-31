@@ -18,7 +18,7 @@ use Symfony\Component\HttpFoundation\Response;
  * answer, so that the session stores no other address. It stands right after the start of the session in the `web`
  * group (bootstrap/app.php): every middleware and every route that writes the value runs inside it.
  *
- * After a sign-out, the next account of the browser can be another person: the address of a search then loses its question, and the
+ * After a sign-out, the end of a session or the deletion of the account, the next account of the browser can be another person: the address of a search then loses its question, and the
  * path stays (keepNoQuestion).
  */
 class LandOnlyOnOwnHostNames
@@ -29,7 +29,7 @@ class LandOnlyOnOwnHostNames
     private const string SESSION_KEY = 'url.intended';
 
     /**
-     * The mark of a session that started with a sign-out
+     * The mark of a session that started when the one of an account ended
      */
     private const string SIGNED_OUT_KEY = 'knowii.signed_out';
 

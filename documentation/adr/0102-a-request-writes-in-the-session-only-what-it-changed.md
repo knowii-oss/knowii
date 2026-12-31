@@ -20,13 +20,17 @@ The framework has a lock for a session (`Route::block()`). It keeps the second r
 4. **A session that ended is not made again.** A request whose sign-in ended meanwhile writes nothing. A session whose time ends while a request runs stays for that request.
 5. A new session id (a sign-in, a sign-out) is a session of its own, and its first request writes all of it.
 6. The other drivers stay as the framework has them. `database` is the documented driver (`SELF_HOSTING.md`).
+7. **An answer never takes the place of a session that the browser got meanwhile.** A sign-in, a sign-out, a new password and the end of a session give the browser a new id. The row of the id of before stays for a minute, with the word `replaced` and nothing of the person. A request that finds this row, or no row where it read one, writes nothing. Its answer sends no session cookie and no `XSRF-TOKEN`, and does not touch the cookie of "Remember me". So the cookies of the new session stay, whichever answer comes last. Every other answer sends the cookies: the request that made the new id, a first visit, a session whose time is over, and an id that the database does not know.
+8. **A change that ends the other sessions of the account writes its own session in the same transaction** ([ADR 0066](0066-the-session-version-ends-the-other-sessions-of-an-account.md)). Another request of this browser finds both or none. Before a request ends a session of an earlier version, it reads the stored session again: when this browser made the change, its session goes on.
+9. The row of a session names the account of the guard `web`, so it names nobody after a sign-out or the deletion of the account.
 
 ## Consequences
 
 1. No page has to know which other requests run. A new value of the session needs nothing.
-2. Each web request makes two more queries in one short transaction. No difference in time was measured with 20 requests of one session at once.
+2. Each web request makes one more query, and two at a first visit, in one short transaction. No difference in time was measured with 20 requests of one session at once.
 3. Two requests that both count a value up at the same moment still lose one step, as before. A count belongs in a table.
 4. The store notes the methods of the framework that change the session. `SharedSessionsTest` has the list of these methods, and fails when an update of the framework brings a new one.
+5. Two first visits of one browser at the same moment each start a session, and the last answer wins. When the person signs in before the slower one answers, that answer signs them out: it came without a cookie, and nothing tells it from the first visit of another browser.
 
 ## Alternatives considered
 

@@ -135,7 +135,8 @@ function ilpageJoin(Community $community): TestResponse
  */
 function ilpageSessionPayloads(): string
 {
-    return DB::table('sessions')->pluck('payload')->map(static function ($payload): string {
+    // The row of an id that a new one replaced holds a word and nothing else (ADR 0102)
+    return DB::table('sessions')->where('payload', '!=', base64_encode('replaced'))->pluck('payload')->map(static function ($payload): string {
         $stored = (string) base64_decode((string) $payload, true);
 
         return config('session.encrypt') ? (string) app('encrypter')->decrypt($stored) : $stored;
