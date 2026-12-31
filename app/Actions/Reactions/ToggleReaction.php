@@ -11,6 +11,7 @@ use App\Models\Comment;
 use App\Models\Post;
 use App\Models\User;
 use App\Support\ChatMessageEvents;
+use App\Support\ChatWrites;
 use App\Support\Emoji;
 use App\Support\SessionChat;
 use Closure;
@@ -27,6 +28,9 @@ class ToggleReaction implements TogglesReactions
      */
     final public function toggle(User $user, Post|Comment|ChatMessage $reactable, array $input): array
     {
+        if ($reactable instanceof ChatMessage) {
+            ChatWrites::assertThere($reactable);
+        }
         if ($reactable instanceof Comment) {
             CommentRefusals::assertMayReact($user, $reactable);
         } elseif ($reactable instanceof ChatMessage && $reactable->event !== null) {
@@ -45,28 +49,33 @@ class ToggleReaction implements TogglesReactions
         ])->validate();
         $emoji = $validated['emoji'];
 
-        $existing = $reactable->reactions()->where('user_id', $user->id)->where('emoji', $emoji)->first();
-
-        if ($existing !== null) {
-            $existing->delete();
-        } else {
-            $isNewEmoji = ! $reactable->reactions()->where('emoji', $emoji)->exists();
-            if ($isNewEmoji && $reactable->reactions()->distinct()->count('emoji') >= Emoji::MAX_PER_ITEM) {
-                throw new BusinessException('This item already has '.Emoji::MAX_PER_ITEM.' different reactions. Add yours to one of them.');
-            }
-            // Two quick clicks must not fail on the unique index
-            $reactable->reactions()->firstOrCreate(
-                ['user_id' => $user->id, 'emoji' => $emoji],
-                ['community_id' => $reactable->community_id],
-            );
-        }
-
         if ($reactable instanceof ChatMessage) {
-            ChatMessageEvents::dispatch(ChatMessageEvents::REACTIONS, $reactable);
+            ChatWrites::change($user, $reactable, ChatMessageEvents::REACTIONS, static fn () => self::write($user, $reactable, $emoji));
         } else {
+            self::write($user, $reactable, $emoji);
             event(SpaceContentChanged::forReactions($reactable));
         }
 
         return $reactable->load('reactions')->reactionSummary($user);
+    }
+
+    private static function write(User $user, Post|Comment|ChatMessage $reactable, string $emoji): void
+    {
+        $existing = $reactable->reactions()->where('user_id', $user->id)->where('emoji', $emoji)->first();
+
+        if ($existing !== null) {
+            $existing->delete();
+
+            return;
+        }
+        $isNewEmoji = ! $reactable->reactions()->where('emoji', $emoji)->exists();
+        if ($isNewEmoji && $reactable->reactions()->distinct()->count('emoji') >= Emoji::MAX_PER_ITEM) {
+            throw new BusinessException('This item already has '.Emoji::MAX_PER_ITEM.' different reactions. Add yours to one of them.');
+        }
+        // Two quick clicks must not fail on the unique index
+        $reactable->reactions()->firstOrCreate(
+            ['user_id' => $user->id, 'emoji' => $emoji],
+            ['community_id' => $reactable->community_id],
+        );
     }
 }

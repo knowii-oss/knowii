@@ -188,11 +188,12 @@ test('a message and its waits are written together, or none of them (#1393)', fu
     expect(ChatMessage::query()->count())->toBe($count);
 });
 
-test('a message locks the accounts of the participants, in order, then the conversation before it is stored, then the rows that wait (#1393)', function () {
+test('a message locks the accounts of the participants, in order, then the community, then the conversation before it is stored, then the rows that wait (#1393)', function () {
     $steps = [];
     DB::listen(static function (QueryExecuted $query) use (&$steps): void {
         $step = match (1) {
-            preg_match('/^select "id" from "users" where "id" in .* order by "id" asc for key share$/', $query->sql) => 'accounts',
+            preg_match('/^select "id" from "users" where "users"."id" in .* order by "id" asc for key share$/', $query->sql) => 'accounts',
+            preg_match('/^select "id" from "communities" where "communities"."id" = .* for key share$/', $query->sql) => 'community',
             preg_match('/^select "id" from "conversations" where "conversations"."id" = .* for no key update$/', $query->sql) => 'conversation',
             preg_match('/^insert into "chat_messages"/', $query->sql) => 'message',
             preg_match('/^insert into notification_mail_waits/', $query->sql) => 'waits',
@@ -203,7 +204,7 @@ test('a message locks the accounts of the participants, in order, then the conve
 
     app(SendsDirectMessages::class)->send($this->marc, $this->talk, ['body' => 'Hello']);
 
-    expect($steps)->toBe(['accounts', 'conversation', 'message', 'waits']);
+    expect($steps)->toBe(['accounts', 'community', 'conversation', 'message', 'waits']);
 });
 
 // What it holds

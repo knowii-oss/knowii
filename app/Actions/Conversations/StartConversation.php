@@ -8,7 +8,7 @@ use App\Exceptions\BusinessException;
 use App\Models\Community;
 use App\Models\Conversation;
 use App\Models\User;
-use App\Support\ChatMessageEvents;
+use App\Support\ChatWrites;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -52,7 +52,8 @@ class StartConversation implements StartsConversations
         $direct = count($others) === 1 ? $others[0] : null;
         $otherIds = array_map(static fn (User $other): int => $other->id, $others);
 
-        [$conversation, $message] = DB::transaction(function () use ($user, $community, $others, $otherIds, $direct, $validated) {
+        $conversation = DB::transaction(function () use ($user, $community, $others, $otherIds, $direct, $validated) {
+            ChatWrites::hold($user, $community->id, null, $otherIds);
             self::stillMembers($user, $community, $others);
 
             $conversation = $direct !== null
@@ -68,18 +69,19 @@ class StartConversation implements StartsConversations
                 $conversation->participants()->attach([$user->id, ...$otherIds]);
             }
 
-            return [$conversation, SendDirectMessage::write($user, $conversation, $validated['body'], $otherIds)];
-        });
+            SendDirectMessage::write($user, $conversation, $validated['body'], $otherIds);
+
+            return $conversation;
+        }, ChatWrites::ATTEMPTS);
 
         Log::info('Conversation started', ['conversation' => $conversation->cuid, 'participants' => count($others) + 1]);
-        ChatMessageEvents::dispatch(ChatMessageEvents::CREATED, $message);
 
         return $conversation;
     }
 
     /**
      * A group conversation starts only between people who are members of the community when it is created: in the
-     * transaction of the start, the membership rows of the people are read again and held (`for share`) until the
+     * transaction of the start, which holds the account rows, the membership rows of the people are read again and held (`for share`) until the
      * commit. The owner of the community has no membership row.
      *
      * @param  list<User>  $others
@@ -90,10 +92,6 @@ class StartConversation implements StartsConversations
     private static function stillMembers(User $user, Community $community, array $others): void
     {
         $people = [$user->id, ...array_map(static fn (User $other): int => $other->id, $others)];
-
-        // Every path locks the account rows first.
-        User::query()->whereIn('id', $people)->orderBy('id')->lock('for key share')->pluck('id');
-
         $ids = array_values(array_filter($people, static fn (int $id): bool => $id !== $community->owner_id));
         $members = $ids === [] ? [] : DB::table('community_members')
             ->where('community_id', $community->id)

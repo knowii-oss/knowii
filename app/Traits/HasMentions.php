@@ -31,8 +31,13 @@ trait HasMentions
         $rendered = Markdown::renderWithMentions($body, $this->community);
 
         $this->mentions()->delete();
+        if ($rendered->mentioned === []) {
+            return $rendered->html;
+        }
+        // An account that goes at this moment is told nothing. The others stay until the commit
+        $there = User::query()->whereKey(array_map(static fn (User $member): int => $member->id, $rendered->mentioned))->orderBy('id')->lock('for key share')->pluck('id');
         foreach ($rendered->mentioned as $member) {
-            if (($author !== null && $member->id === $author->id) || ! $this->canMention($member)) {
+            if (! $there->contains($member->id) || ($author !== null && $member->id === $author->id) || ! $this->canMention($member)) {
                 continue;
             }
             $this->mentions()->create(['community_id' => $this->community_id, 'user_id' => $member->id]);

@@ -28,8 +28,6 @@ const SEARCH_WRITERS = [
  * The files that look like a writer, with the reason why they are none
  */
 const SEARCH_NO_WRITERS = [
-    'app/Actions/Chat/CreateChatMessage.php' => 'the chat messages',
-    'app/Actions/Chat/DeleteChatMessage.php' => 'the chat messages',
     'app/Actions/CourseMaterials/CreateCourseMaterial.php' => 'the materials of a lesson',
     'app/Actions/Notifications/BuildCatchUp.php' => 'reads only',
     'app/Actions/Notifications/FollowThreads.php' => 'who follows a thread',
