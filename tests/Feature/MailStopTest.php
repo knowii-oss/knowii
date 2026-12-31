@@ -642,8 +642,8 @@ test('no other mail has the one-click headers: every mail class that is not a no
     Password::broker();
 
     $sent = msSent();
-    // The question to the new owner, what they own now, and the answer to the owner before
-    expect(count($sent))->toBe(9);
+    // The two emails with the question to the new owner, what they own now, and the answer to the owner before
+    expect(count($sent))->toBe(10);
     foreach ($sent as $message) {
         expect($message->getHeaders()->has('List-Unsubscribe'))->toBeFalse()
             ->and($message->getHeaders()->has('List-Unsubscribe-Post'))->toBeFalse();
