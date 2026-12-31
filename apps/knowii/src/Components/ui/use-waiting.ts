@@ -33,6 +33,10 @@ export function useWaiting(form: RefObject<HTMLElement | null>): {
   const [waiting, setWaiting] = useState<Readonly<Record<string, string | null>>>({});
   const [pressed, setPressed] = useState<SendVerb | null>(null);
   const words = Object.values(waiting).find((one) => one !== null) ?? null;
+  if (words === null && pressed !== null) {
+    // The press is answered: the next image that waits says nothing before the next press
+    setPressed(null);
+  }
 
   return {
     isWaiting: words !== null,

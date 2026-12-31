@@ -170,6 +170,7 @@ describe('CommunityMembersManager', () => {
 
   describe('an invitation of a full community', () => {
     const create = () => vi.spyOn(knowiiApiClient.communities.invitations, 'create');
+    const aTurn = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
     const fill = async () => {
       renderManager('owner', allRights, { full: { message: 'Full' } });
       await screen.findByText('grace@example.com');
@@ -200,6 +201,14 @@ describe('CommunityMembersManager', () => {
       expect(sends).toHaveBeenCalledWith('c1', expect.objectContaining({ email: 'ada@example.com', role: 'member' }));
       await waitFor(() => expect(screen.getByLabelText('Invite by email')).toHaveFocus());
       expect(screen.getByLabelText('Invite by email')).toHaveValue('');
+
+      // "Cancel" of the next question gives the focus back to its own button
+      await userEvent.type(screen.getByLabelText('Invite by email'), 'grete@example.com');
+      await userEvent.click(screen.getByRole('button', { name: 'Invite' }));
+      await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await aTurn();
+      expect(screen.getByRole('button', { name: 'Invite' })).toHaveFocus();
     });
 
     it('shows a refused address at its field, with the address in it', async () => {

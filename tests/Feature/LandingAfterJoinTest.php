@@ -274,6 +274,10 @@ test('a link with a question to the search or to the members gives that page wit
     'the members' => ['members', 'members?query=ada&sort=name', 'ada'],
 ]);
 
+test('a person who does not see the community never lands on an answer of its search', function () {
+    expect(afterJoinTarget($this->person, AFTER_JOIN_HOME.'/search?query=ada'))->toBe(AFTER_JOIN_HOME);
+});
+
 test('a link without a question, or to a page that takes none, gives the landing', function (string $from) {
     afterJoinLandAt(($this->space)('welcome', KnowiiSpaceVisibility::Members));
     $other = afterJoinOtherCommunity();

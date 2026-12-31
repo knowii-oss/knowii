@@ -9,7 +9,8 @@ use stdClass;
  * A request writes in the session only what it changed. Many requests of one browser run at the same time, each with a copy of the
  * session from its start. At its end, a request puts its own changes on the session as it is stored at that moment, so a value that
  * another request wrote or removed meanwhile stays as that request left it. For a key that both changed, the last one to write wins, and
- * a request removes only the value that it read.
+ * a request removes only the value that it read. A value for the next page (flash(), keep(), reflash()) waits for that page, also when
+ * another page took the same words away meanwhile.
  *
  * It is used in a Store of the framework, with the handler SharedSessionHandler.
  *
@@ -38,6 +39,13 @@ trait WritesOnlyItsChanges
      */
     private array $touched = [];
 
+    /**
+     * The session as it is stored while this request writes, or null when this request writes all of it
+     *
+     * @var SessionValues|null
+     */
+    private ?array $now = null;
+
     public function save(): void
     {
         $handler = $this->handler;
@@ -48,12 +56,21 @@ trait WritesOnlyItsChanges
         }
 
         // The framework builds and writes the session while no other request can write it: see prepareErrorBagForSerialization()
-        $handler->alone($this->getId(), function (): void {
+        $isSame = $this->storedId === $this->getId();
+        $handler->alone($this->getId(), $isSame && $this->stored !== [], function () use ($isSame): void {
+            // A new id is a session of its own (a sign-in, a sign-out), and nobody else has it yet
+            $this->now = $isSame ? parent::readFromHandler() : null;
+            if ($this->now !== null && $this->isOver($this->now)) {
+                $this->started = false;
+
+                return;
+            }
             parent::save();
+            $this->stored = $this->attributes;
+            $this->storedId = $this->getId();
+            $this->touched = [];
         });
-        $this->stored = $this->attributes;
-        $this->storedId = $this->getId();
-        $this->touched = [];
+        $this->now = null;
     }
 
     /**
@@ -121,10 +138,38 @@ trait WritesOnlyItsChanges
     {
         parent::prepareErrorBagForSerialization();
 
-        // A new id is a session of its own (a sign-in, a sign-out), and nobody else has it yet
-        if ($this->handler instanceof SharedSessionHandler && $this->storedId === $this->getId()) {
-            $this->attributes = $this->onTopOf(parent::readFromHandler());
+        if ($this->now !== null) {
+            $this->attributes = $this->onTopOf($this->now);
         }
+    }
+
+    /**
+     * Whether the sign-in of the session that this request read ended. This request then writes nothing, also when a new session has the
+     * same id by now: a browser can send the old id once more
+     *
+     * @param  SessionValues  $now
+     */
+    private function isOver(array $now): bool
+    {
+        $account = self::accountOf($this->stored);
+
+        return $account !== null && self::accountOf($now) !== $account;
+    }
+
+    /**
+     * The account that the guard of the pages keeps in the session (SessionGuard::getName()), or null
+     *
+     * @param  SessionValues  $session
+     */
+    private static function accountOf(array $session): int|string|null
+    {
+        foreach ($session as $key => $value) {
+            if (str_starts_with((string) $key, 'login_web_')) {
+                return is_int($value) || is_string($value) ? $value : null;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -137,10 +182,13 @@ trait WritesOnlyItsChanges
     {
         $nothing = new stdClass;
         $session = $now;
-        foreach (array_diff(array_keys($this->touched), self::FLASH_LISTS) as $key) {
+        $forTheNextPage = array_filter((array) Arr::get($this->attributes, '_flash.old', []), is_string(...));
+        foreach (array_diff(array_unique([...array_keys($this->touched), ...$forTheNextPage]), self::FLASH_LISTS) as $key) {
             $before = Arr::get($this->stored, $key, $nothing);
             $mine = Arr::get($this->attributes, $key, $nothing);
-            if ($mine === $before) {
+            // The same words once more are a message of their own, and a kept one goes back only when another page took it
+            $isForTheNextPage = in_array($key, $forTheNextPage, true) && (isset($this->touched[$key]) || ! Arr::has($now, $key));
+            if ($mine === $before && ! $isForTheNextPage) {
                 continue;
             }
             if ($mine !== $nothing) {
