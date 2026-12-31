@@ -154,19 +154,14 @@ export default function RegisterPage({ turnstileSiteKey = null, status = null, o
           )}
 
           {/* Actions */}
-          <div className="mt-4 flex items-center justify-end">
+          <div className="mt-4 flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
             {/* Login */}
             <Link href={route(LOGIN_URL)} className="simple-link touch-target">
               Already registered?
             </Link>
 
             {/* Register */}
-            <Button
-              type="submit"
-              className="ml-4"
-              loading={form.processing}
-              disabled={!!turnstileSiteKey && form.data.turnstile_token === ''}
-            >
+            <Button type="submit" loading={form.processing} disabled={!!turnstileSiteKey && form.data.turnstile_token === ''}>
               Register
             </Button>
           </div>

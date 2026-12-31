@@ -144,7 +144,7 @@ export function RoomStage({
       ? { width, height: Math.max(UNDER_HEIGHT, restHeight - (rest.length > 0 ? UNDER_HEIGHT + PICTURE_GAP : 0)) }
       : fitOf(width, restHeight, rows);
     content = (
-      <div className={cn('flex size-full items-center gap-2', !isBeside && 'flex-col')}>
+      <div className={cn('flex size-full items-center gap-[8px]', !isBeside && 'flex-col')}>
         <SharedScreen
           {...{ connection, hasSound, mark }}
           key={sharer}
@@ -157,7 +157,7 @@ export function RoomStage({
         <ul
           aria-label={ROOM_WORDS.peopleTitle}
           className={cn(
-            'flex shrink-0 gap-2',
+            'flex shrink-0 gap-[8px]',
             isBeside ? (isKept ? 'max-h-full flex-wrap content-center' : 'max-h-full flex-col justify-center') : 'flex-wrap justify-center',
           )}
           style={isBeside ? { width: beside } : { width }}
@@ -204,11 +204,14 @@ export function RoomStage({
     const rows = shown.small.length + (shown.more > 0 ? 1 : 0);
     const rowHeight = Math.min(BESIDE_HEIGHT, (height - PICTURE_GAP * (rows - 1)) / rows);
     content = (
-      <ul aria-label={ROOM_WORDS.peopleTitle} className={cn('flex size-full items-center justify-center gap-2', !isBeside && 'flex-col')}>
+      <ul
+        aria-label={ROOM_WORDS.peopleTitle}
+        className={cn('flex size-full items-center justify-center gap-[8px]', !isBeside && 'flex-col')}
+      >
         {picture(shown.large, 'normal', { width: large.width, height: large.height }, 'shrink-0')}
         <li className={cn('shrink-0', !isBeside && 'w-full')}>
           <ul
-            className={cn('grid gap-2', isBeside ? 'content-center' : 'auto-cols-fr grid-flow-col')}
+            className={cn('grid gap-[8px]', isBeside ? 'content-center' : 'auto-cols-fr grid-flow-col')}
             style={isBeside ? { width: BESIDE_WIDTH, gridAutoRows: rowHeight } : { height: UNDER_HEIGHT }}
           >
             {shown.small.map((cuid) => picture(cuid, 'small'))}
@@ -223,10 +226,10 @@ export function RoomStage({
     const fit = fitOf(width, height - (hasMoreBelow ? MORE_HEIGHT : 0), shown.small.length + (hasMoreInGrid ? 1 : 0));
     const size = { width: fit.width, height: fit.height };
     content = (
-      <div className="flex size-full flex-col items-center justify-center gap-2">
+      <div className="flex size-full flex-col items-center justify-center gap-[8px]">
         <ul
           aria-label={ROOM_WORDS.peopleTitle}
-          className="flex flex-wrap items-center justify-center gap-2"
+          className="flex flex-wrap items-center justify-center gap-[8px]"
           style={{ maxWidth: fit.columns * (fit.width + PICTURE_GAP) }}
         >
           {shown.small.map((cuid) => picture(cuid, fit.width < 220 && !isPhone ? 'small' : 'normal', size))}

@@ -60,7 +60,7 @@ export function CommentItem(props: CommentItemProps) {
     <Button
       size="sm"
       variant="ghost"
-      className="-ms-3 max-md:h-11"
+      className="-ms-3 max-md:h-11 large-text:-ms-1.5"
       aria-label={isMarker ? 'Reply in the thread of the deleted comment' : `Reply to ${authorName}`}
       data-opens="reply"
       onClick={props.onReply}
@@ -78,11 +78,12 @@ export function CommentItem(props: CommentItemProps) {
       aria-label={isMarker ? 'Deleted comment' : `Comment by ${authorName}`}
       className="group/item -mx-2 flex scroll-mt-24 flex-col rounded-lg px-2 py-1 transition-colors duration-700 outline-none focus:outline-2 focus:outline-solid focus:outline-primary motion-reduce:transition-none data-[highlighted=true]:bg-secondary/10"
     >
-      <div className="flex min-h-11 items-center justify-between gap-2 pb-0.5 md:min-h-8">
+      {/* With large text on a phone, the name has the whole line, below the buttons */}
+      <div className="flex min-h-11 items-center justify-between gap-2 pb-0.5 large-text:flex-wrap-reverse large-text:justify-end md:min-h-8">
         {isMarker ? (
           <p className={cn('text-sm text-muted italic', UNDER_NAME)}>This comment was deleted.</p>
         ) : (
-          <MemberIdentity author={comment.author} communitySlug={props.community.slug}>
+          <MemberIdentity author={comment.author} communitySlug={props.community.slug} className="large-text:w-full">
             <RelativeTime date={comment.created_at} />
             {comment.edited_at && 'edited'}
           </MemberIdentity>

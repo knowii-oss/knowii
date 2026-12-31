@@ -2,12 +2,13 @@
 
 Helper scripts for the people who work on the Knowii Platform. They are not part of the application: the production image does not hold this folder.
 
-| Tool                            | What it does                                                                                      |
-| ------------------------------- | ------------------------------------------------------------------------------------------------- |
-| [`screen-atlas/`](screen-atlas) | Takes a picture of every screen, in every state, for every role, at two widths and in both themes |
-| [`merge/`](merge)               | Merges a pull request only when every check is green                                              |
-| [`test/`](test)                 | Runs the back-end tests fast, or only the tests that a change touches                             |
-| [`windows/`](windows)           | The setup of a Windows machine: commit through the container, a fast development server           |
+| Tool                                         | What it does                                                                                      |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| [`screen-atlas/`](screen-atlas)              | Takes a picture of every screen, in every state, for every role, at two widths and in both themes |
+| [`merge/`](merge)                            | Merges a pull request only when every check is green                                              |
+| [`test/`](test)                              | Runs the back-end tests fast, or only the tests that a change touches                             |
+| [`test/large-text.mjs`](test/large-text.mjs) | Looks for what a person with large text cannot reach, in Chrome                                   |
+| [`windows/`](windows)                        | The setup of a Windows machine: commit through the container, a fast development server           |
 
 ## Screen atlas
 

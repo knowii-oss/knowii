@@ -158,7 +158,12 @@ export function SaveBar(props: SaveBarProps) {
       )}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 in-[[inert]]:opacity-50">
         {/* A sentence has its own line from sm up. The buttons are then in one row with "Save" */}
-        <div className={cn('flex min-h-8 min-w-0 grow basis-60 items-center gap-x-3 text-sm', wraps && 'flex-wrap sm:contents')}>
+        <div
+          className={cn(
+            'flex min-h-8 min-w-0 grow basis-60 items-center gap-x-3 text-sm large-text:flex-wrap',
+            wraps && 'flex-wrap sm:contents',
+          )}
+        >
           <p role="status" className={cn('flex min-w-0 items-start gap-2 wrap-anywhere', wraps && 'flex-1 basis-40 sm:basis-full')}>
             {status}
           </p>

@@ -166,7 +166,8 @@ export function DeviceControls({ devices, isAtDoor }: { devices: RoomDevices; is
   const isAsking = state.microphone.asking || state.camera.asking;
   return (
     <div className="flex flex-col gap-3">
-      <div className="grid grid-cols-2 gap-2">
+      {/* Two in a row where both have room for their longest word */}
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-2">
         {ROOM_DEVICE_KINDS.map((kind) => {
           const { on, asking } = state[kind];
           const use = kind === 'microphone' ? ROOM_WORDS.useMicrophone : ROOM_WORDS.useCamera;

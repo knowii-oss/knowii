@@ -88,7 +88,10 @@ export function SegmentedControl<V extends string>({
       aria-describedby={hasDescription ? descriptionId : undefined}
       aria-disabled={disabled || undefined}
       aria-busy={busy || undefined}
-      className={cn('inline-flex flex-wrap gap-1 rounded-lg border border-border-strong bg-well p-1', !hasDescription && className)}
+      className={cn(
+        'inline-flex max-w-full flex-wrap gap-1 rounded-lg border border-border-strong bg-well p-1',
+        !hasDescription && className,
+      )}
     >
       {options.map((option) => {
         const checked = option.value === value;
@@ -98,7 +101,7 @@ export function SegmentedControl<V extends string>({
           <label
             key={option.value}
             className={cn(
-              'flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-3 py-1.5 text-sm font-bold text-muted transition-colors select-none sm:min-h-0',
+              'flex min-h-11 max-w-full cursor-pointer items-center gap-2 rounded-md px-3 py-1.5 text-sm font-bold text-muted transition-colors select-none large-text:px-1.5 sm:min-h-0',
               'has-checked:bg-secondary has-checked:text-white has-checked:[&_svg]:text-white',
               // Forced colors remove the fill, and the radio is for screen readers only: a border marks the choice. Every
               // label has the border, in the color of the page, so the choice moves nothing

@@ -61,8 +61,8 @@ export function Door({ session, me, hostName, endsAt }: DoorProps) {
           {devices.camera.on ? (
             <OwnPicture devices={session.devices} />
           ) : (
-            <div className="flex size-full flex-col items-center justify-center gap-1.5 px-3 pt-9 pb-2 text-center">
-              <Avatar name={me.name} imageUrl={me.avatar_url} size="lg" />
+            <div className="flex size-full flex-col items-center justify-center gap-1.5 px-3 pt-9 pb-2 text-center large-text:pt-13">
+              <Avatar name={me.name} imageUrl={me.avatar_url} size="lg" className="large-text:hidden" />
               <p className="flex items-center gap-2 text-sm text-muted">
                 <FaVideoSlash aria-hidden="true" /> {ROOM_WORDS.camera(false)}
               </p>
