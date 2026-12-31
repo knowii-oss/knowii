@@ -40,6 +40,7 @@ const ONE_DOOR_FILES = [
     'app/Support/ArticleImages.php' => ['the downloaded image in the temporary folder, before it is an image of the instance'],
     'app/Support/AudienceImports/AudienceFile.php' => ['the lines of a list, in memory'],
     'app/Support/ExportFolder.php' => ['the files of an export while it works, and its archive after it', ['self::DISK']],
+    'app/Support/ExportRoom.php' => ['the free space where an export works', ['ExportFolder::DISK']],
     'app/Support/Films/FilmMakerCheck.php' => ['the marks of the recorder and of the film maker', ['$disk']],
     'app/Support/Films/FilmWork.php' => ['the folder where the film maker works, and whether this server has it, never a place: the film that is done asks the door', ['self::DISK', "'filesystems.disks"]],
     'app/Support/ImageProcessor.php' => ['the pixels of an image, in memory'],

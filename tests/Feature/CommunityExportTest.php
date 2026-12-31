@@ -41,7 +41,9 @@ use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\Upload;
 use App\Models\User;
+use App\Support\ByteSizes;
 use App\Support\ExportFolder;
+use App\Support\ExportRoom;
 use App\Support\Films\MediaDisk;
 use App\Support\InvitationGrants;
 use App\Support\MemberTagAssignments;
@@ -470,14 +472,25 @@ test('an export that the server may not open so many films for says what to do, 
     $this->artisan('communities:export', ['slug' => $community->slug])->assertSuccessful();
 });
 
-test('an export with the films needs the space for them, and one without them does not ask (#1937)', function () {
+test('an export needs two times the space of the images and of the course files, and the space of the films only with them (#1937)', function (bool $withFilms) {
     ['community' => $community] = communityExportFilms();
-    $this->partialMock(MediaDisk::class, fn ($disk) => $disk->shouldReceive('freeBytes')->andReturn(MediaDisk::MIN_FREE_BYTES + 30 * 1024 - 1));
+    $material = StorageFiles::material($community->owner, StorageFiles::space($community, KnowiiSpaceType::Course));
+    // The image of the fixture has 9 bytes, and the two films have 30 KB
+    $needs = 2 * (9 + (int) $material->size_bytes) + ($withFilms ? 30 * 1024 : 0);
+    $stays = $withFilms ? MediaDisk::MIN_FREE_BYTES : ExportRoom::STAYS_FREE_BYTES;
+    $free = $stays + $needs - 1;
+    $this->partialMock(ExportRoom::class, function ($room) use (&$free): void {
+        $room->shouldReceive('freeBytes')->andReturnUsing(function () use (&$free): int {
+            return $free;
+        });
+    });
 
-    $this->artisan('communities:export', ['slug' => $community->slug, '--with-films' => true])->expectsOutput(MediaDisk::NO_ROOM)->assertFailed();
+    $this->artisan('communities:export', ['slug' => $community->slug, '--with-films' => $withFilms])
+        ->expectsOutput(sprintf(ExportRoom::NO_ROOM, ByteSizes::inWords($needs), $withFilms ? '15 GB' : '1 GB'))->assertFailed();
     expect(Storage::disk('local')->allFiles('exports'))->toBe([]);
-    $this->artisan('communities:export', ['slug' => $community->slug])->assertSuccessful();
-});
+    $free++;
+    $this->artisan('communities:export', ['slug' => $community->slug, '--with-films' => $withFilms])->assertSuccessful();
+})->with(['with films' => true, 'without films' => false]);
 
 test('the export holds the comments on events with the cuid of their event (#1516)', function () {
     $f = communityExportFixture();

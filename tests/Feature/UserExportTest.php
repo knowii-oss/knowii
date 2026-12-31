@@ -54,6 +54,7 @@ use App\Models\Upload;
 use App\Models\User;
 use App\Models\UserProfile;
 use App\Support\ExportFolder;
+use App\Support\ExportRoom;
 use App\Support\InvitationGrants;
 use App\Support\MemberTagAssignments;
 use Carbon\CarbonImmutable;
@@ -804,4 +805,26 @@ test('the export lists the recordings that the member said yes to, and none with
     $rows = json_decode(runUserExport($f['member'])['activity.json'], true)['recordings'];
     expect($rows)->toHaveCount(1)
         ->and($rows[0])->toMatchArray(['cuid' => $yes->cuid, 'event' => $yes->event->cuid, 'you_agreed_at' => '2027-01-12T18:00:05+00:00', 'notice_version' => '1-30']);
+});
+
+test('the export of an account needs two times the space of the images and of the avatar', function () {
+    ['member' => $member] = userExportFixture();
+    // 12 bytes each
+    $free = ExportRoom::STAYS_FREE_BYTES + 2 * 24 - 1;
+    $this->partialMock(ExportRoom::class, function ($room) use (&$free): void {
+        $room->shouldReceive('freeBytes')->andReturnUsing(function () use (&$free): int {
+            return $free;
+        });
+    });
+
+    $this->artisan('users:export', ['email' => $member->email])->expectsOutput(sprintf(ExportRoom::NO_ROOM, '1 KB', '1 GB'))->assertFailed();
+    expect(Storage::disk('local')->allFiles('exports'))->toBe([]);
+    $free++;
+    $this->artisan('users:export', ['email' => $member->email])->assertSuccessful();
+});
+
+test('the space for an export is the one of the disk where it works', function () {
+    Storage::fake('local');
+
+    expect(app(ExportRoom::class)->freeBytes())->toBeGreaterThan(0);
 });
