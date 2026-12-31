@@ -512,7 +512,6 @@ fetch_snapshot() {
 
 # Loads the dump into the database of the project, which must be empty, and compares the rows of each table
 load_database() {
-    local mails
     log 'loads the database'
     # shellcheck disable=SC2016 # the shell of the container fills them in
     if ! compose exec -T postgres sh -c 'exec pg_restore --username="$POSTGRES_USER" --dbname="$POSTGRES_DB" --exit-on-error --single-transaction --no-owner --no-acl' <"$WORK/database/knowii.dump"; then
@@ -526,10 +525,16 @@ load_database() {
     fi
     log "every row is back: $(awk -F '|' '{ tables++; rows += $2 } END { printf "%d rows in %d tables", rows, tables }' "$WORK/rows")"
     # A question of that day about a new owner can be taken back since: the owner asks again
-    sql '' <<<'DELETE FROM ownership_offers;' || return 1
-    # The emails that waited at that moment went out since: nobody gets one twice. The jobs of the other queues stay
-    mails="$(sql '' <<<"WITH gone AS (DELETE FROM jobs WHERE queue = 'mail' RETURNING 1) SELECT count(*) FROM gone;")" || return 1
-    log "$mails emails that waited in the queue at the moment of the snapshot are deleted, so that none goes out twice"
+    sql '' <<<'DELETE FROM ownership_offers;'
+}
+
+# Before a worker starts: the emails of the snapshot went out since, so none goes twice. The jobs of the other queues stay. A reminder
+# of the end of an access whose moment came after the snapshot has no mark in it: its line is written now, and its email goes with the others
+drop_emails() {
+    local gone
+    compose run --rm --no-deps -T -e MAIL_MAILER=log -e MAIL_QUEUE=mail --entrypoint sh app -c 'php artisan migrate --force --quiet && php artisan access:remind' || return 1
+    gone="$(sql '' <<<"WITH queued AS (DELETE FROM jobs WHERE queue = 'mail' RETURNING 1), planned AS (DELETE FROM notification_mail_waits RETURNING 1) SELECT (SELECT count(*) FROM queued), (SELECT count(*) FROM planned);")" || return 1
+    log "${gone%|*} emails in the queue and ${gone#*|} planned ones are deleted, so that none goes out twice. The notifications stay in the application"
 }
 
 # The files of the snapshot $1 into the volumes of the project. Files that are there stay
@@ -613,6 +618,7 @@ restore() {
     fi
     load_database || return 1
     load_files "$id" || return 1
+    drop_emails || return 1
     log 'starts the application'
     compose up --detach --wait --wait-timeout 600 || return 1
     compose exec -T app php artisan app:health || return 1
@@ -687,9 +693,9 @@ test_restore() {
     compose up --detach --wait postgres || return 1
     load_database || return 1
     load_files "$id" || return 1
+    drop_emails || return 1
     # Without the start of the image: no page is asked, so no cache is needed. No mail leaves
-    compose run --rm --no-deps -T -e MAIL_MAILER=log --entrypoint sh app -c 'php artisan migrate --force --quiet &&
-        php artisan app:health --only=database,migrations,cache,queue && { php artisan storage:compare --with-new || true; }' || return 1
+    compose run --rm --no-deps -T -e MAIL_MAILER=log --entrypoint sh app -c 'php artisan app:health --only=database,migrations,cache,queue && { php artisan storage:compare --with-new || true; }' || return 1
     rm -f -- "$STATE/test-failed"
     tell_application ''
     log "the snapshot ${id:0:8} can be restored: $((size / 1024 / 1024)) MB in $((SECONDS - begin)) seconds"

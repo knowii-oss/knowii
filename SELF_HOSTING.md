@@ -1590,7 +1590,7 @@ On a new server, first install Docker, the script and `/etc/knowii-backup/<name>
 3. It compares the number of rows of each table with the snapshot before the application starts. Then it runs `app:health`, tries the sign-in page, and counts the files that are missing.
 4. Then sign in yourself, and open a page with an image. When all is well, delete the database of before with the command that it shows: it holds the data of your members.
 5. An `.env` that is there stays. When its `APP_KEY` is not the one of the snapshot, the command stops. **Without the `APP_KEY` of before,** people with two-factor authentication cannot sign in with their code, the invite links cannot be read, and each link in an email that was sent ends.
-6. It ends the questions to a new owner that were open that day: the owner can ask again. And it deletes the emails that waited in the queue `mail` at the moment of the snapshot, and says how many: they went out since. The other queues go on.
+6. It ends the questions to a new owner that were open that day: the owner can ask again. And it deletes the emails that waited in the queue `mail` or were planned at the moment of the snapshot, and says how many: they went out since, and the notifications themselves stay in the application. The other queues go on.
 7. **On a new server, the backups do not run yet.** Install the four units as in step 2 of ["Set it up"](#set-it-up), start both timers as in step 5, and run `knowii-backup run <name>`.
 8. With [another disk](#another-disk-for-the-files), look at the table ["After a restore"](#the-backup-of-the-disk). The proxy, its certificate and the `.env` of the media server are not in a snapshot.
 9. **Delete the accounts again that people deleted after the snapshot:** see below.
