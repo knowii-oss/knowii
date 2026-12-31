@@ -46,6 +46,10 @@ export class FalseMediaDevices {
   refuses: Partial<Record<Kind, DOMException>> = {};
   permission: PermissionState | null = 'granted';
   /**
+   * The camera has no picture under a limit
+   */
+  isLarge = false;
+  /**
    * Holds the answers of the browser back until it is called
    */
   #release: (() => void) | null = null;
@@ -88,6 +92,10 @@ export class FalseMediaDevices {
         const error = this.refuses[kind];
         if (error) {
           throw error;
+        }
+        const { width } = (constraints.video ?? {}) as { width?: { max?: number } };
+        if (this.isLarge && width?.max !== undefined) {
+          throw Object.assign(deviceError('OverconstrainedError'), { constraint: 'width' });
         }
         const wanted = (constraints.audio ?? constraints.video) as { deviceId?: { ideal?: string; exact?: string } };
         const { exact, ideal } = wanted.deviceId ?? {};

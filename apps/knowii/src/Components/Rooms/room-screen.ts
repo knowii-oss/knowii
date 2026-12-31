@@ -45,9 +45,10 @@ export interface RoomScreenWorld {
   isShown: () => void;
 }
 
+// Small text stays sharp: the full size, and 15 pictures a second at most
+const LARGEST = { width: { max: 1920 }, height: { max: 1080 }, frameRate: { max: 15 } };
 const OPTIONS = {
-  // Small text stays sharp: the full size, and 15 pictures a second at most
-  video: { width: { max: 1920 }, height: { max: 1080 }, frameRate: { max: 15 } },
+  video: LARGEST,
   // The sound of a tab as it is, and not as a voice
   audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
   // Not this page: a picture of the room in the room has no end
@@ -62,6 +63,17 @@ const STAYS_AWAY_MS = 1000;
 // The screen of the person who took the place comes a moment after the own one went, and later on a slow line
 const NEXT_COMES_MS = 8000;
 const OFF: RoomScreenState = { step: 'off', holder: null, hasSound: false };
+
+/**
+ * The size of the options is a wish: a browser can give a larger picture all the same, also of the next tab or window
+ */
+function keepsItsSize(picture: MediaStreamTrack): void {
+  const { width = 0, height = 0 } = picture.getSettings();
+  if (width > LARGEST.width.max || height > LARGEST.height.max) {
+    // A browser that cannot goes on with what it has
+    picture.applyConstraints(LARGEST).catch(() => undefined);
+  }
+}
 
 /**
  * A phone cannot, and then the button is not there
@@ -318,13 +330,16 @@ export class RoomScreen extends Watched<RoomScreenState> {
     const [picture] = stream.getVideoTracks();
     if (picture) {
       picture.contentHint = 'detail';
+      keepsItsSize(picture);
       // "Stop sharing" of the browser, or the shared window closed
       picture.addEventListener('ended', () => this.#stream === stream && this.stop());
       // The person chose another tab or window in the browser
-      picture.addEventListener(
-        'configurationchange',
-        () => this.#stream === stream && this.getState().step === 'on' && this.#world.isShown(),
-      );
+      picture.addEventListener('configurationchange', () => {
+        keepsItsSize(picture);
+        if (this.#stream === stream && this.getState().step === 'on') {
+          this.#world.isShown();
+        }
+      });
     }
     await this.#ask(stream, insteadOf);
   }
