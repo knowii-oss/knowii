@@ -50,8 +50,10 @@ final class OwnershipAnswered extends AccountNotice
 
     public function refusal(User $reader): ?string
     {
-        // The email says what the reader is now. Another change since the answer makes it wrong
-        $isTrue = $this->role === null ? $this->community->owner_id === $reader->id : $this->community->getMemberById($reader->id)?->role === $this->role;
+        // The email says who owns the community and what the reader is now. Another change since the answer makes it wrong
+        $isTrue = $this->role === null
+            ? $this->community->owner_id === $reader->id
+            : $this->community->owner_id === $this->member->id && $this->community->getMemberById($reader->id)?->role === $this->role;
 
         return $isTrue ? ModerationNotices::mailRefusal($reader) : self::OUTDATED;
     }

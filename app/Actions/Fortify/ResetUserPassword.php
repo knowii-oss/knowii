@@ -9,6 +9,7 @@ use App\Enums\KnowiiTakeOverResult;
 use App\Exceptions\AccountChangedException;
 use App\Http\Responses\FailedPasswordResetResponse;
 use App\Models\User;
+use App\Support\OwnershipOffers;
 use App\Support\SecondFactorTries;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
@@ -31,7 +32,8 @@ class ResetUserPassword implements ResetsUserPasswords
      * proof takes the account over (ADR 0059): the address is verified, the account keeps the new password only, and the
      * second factor, the sessions and the tokens of before go. Every other account gets the new password, and every session
      * of the account ends, on every route (ADR 0066): the version of the sessions goes up by 1 in the write of the new
-     * password, and its API tokens are removed in the same write (ADR 0078). Nothing else changes: also for an account whose address another proof verified a moment before (the takeover
+     * password, and its API tokens (ADR 0078) and its open questions to own its communities (ADR 0035, point 5) are removed in the same
+     * write. Nothing else changes: also for an account whose address another proof verified a moment before (the takeover
      * then changes nothing). An account whose address changed, or that was deleted, after the broker checked the token gets
      * the error of a token that does not work, and nothing changes. An account that another change wrote to while the
      * request ran gets "Your account changed during this request", nothing changes, and the link of the mail still works.
@@ -73,6 +75,7 @@ class ResetUserPassword implements ResetsUserPasswords
             // The API tokens of the account go in the same write as the new password (ADR 0078)
             $this->endsOtherSessions->endFor($user, ['password' => Hash::make($input['password'])], write: static function () use ($user): void {
                 $user->tokens()->delete();
+                OwnershipOffers::endOf($user);
             });
         } catch (AccountChangedException $exception) {
             // The account changed elsewhere while the request ran: nothing is written, the form says so, and the link of the

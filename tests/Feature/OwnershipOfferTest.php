@@ -11,6 +11,7 @@ use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Events\CommunityMembers\CommunityMembersChanged;
 use App\Exceptions\BusinessException;
+use App\Exceptions\ConflictException;
 use App\Jobs\EndLiveConnections;
 use App\Mail\CommunityOwnershipTransferred;
 use App\Mail\OwnershipAnswered;
@@ -30,6 +31,9 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
+use Illuminate\Validation\ValidationException;
+use Laravel\Fortify\Contracts\ResetsUserPasswords;
+use Laravel\Fortify\Contracts\UpdatesUserPasswords;
 use Laravel\Jetstream\Contracts\DeletesUsers;
 use Laravel\Sanctum\Sanctum;
 
@@ -40,6 +44,7 @@ use Laravel\Sanctum\Sanctum;
 
 const QUESTION_NOW = '2026-12-30 14:05:27.4';
 const QUESTION_END = '2027-01-06T14:06:00.000000Z';
+const QUESTION_PASSWORD = 'Another-new-password-of-2026!';
 const QUESTION_LOCK = '/from "communities" .* for no key update$/';
 
 beforeEach(function () {
@@ -68,6 +73,17 @@ function ownerQuestion(string $act, User $person, ?User $member = null, array $m
     };
 
     return test()->actingAs(User::query()->findOrFail($person->id))->json($method, ApiRoutes::path($address, [ApiRoutes::PARAM_COMMUNITY => test()->community->cuid]), $body);
+}
+
+/**
+ * The account gets this password, by a change or by the link of a reset
+ */
+function newPasswordOf(User $user, string $how): void
+{
+    $password = ['password' => QUESTION_PASSWORD, 'password_confirmation' => QUESTION_PASSWORD];
+    $how === 'change'
+        ? app(UpdatesUserPasswords::class)->update($user->fresh(), ['current_password' => 'password', ...$password])
+        : app(ResetsUserPasswords::class)->reset($user->fresh(), $password);
 }
 
 /**
@@ -242,6 +258,48 @@ test('the question ends with each of the two accounts', function (string $who) {
 
     expect(OwnershipOffer::query()->count())->toBe(0)->and(Community::query()->whereKey($this->community->id)->exists())->toBe($who === 'member');
 })->with(['member', 'owner']);
+
+test('a new password of the owner ends each question of the account, and no question to the account', function (string $how) {
+    $second = Community::factory()->create(['owner_id' => $this->c['owner']->id, 'visibility' => KnowiiCommunityVisibility::Private]);
+    $second->users()->attach($this->c['member'], ['role' => KnowiiCommunityMemberRole::Member]);
+    $other = communityWithMembers();
+    $other['community']->users()->attach($this->c['owner'], ['role' => KnowiiCommunityMemberRole::Member]);
+    $yes = [transferAsked($this->c['owner'], $this->community, $this->c['member']), transferAsked($this->c['owner'], $second, $this->c['member'])];
+    transferAsked($other['owner'], $other['community'], $this->c['owner']);
+
+    newPasswordOf($this->c['owner'], $how);
+
+    expect(OwnershipOffer::query()->sole()->community_id)->toBe($other['community']->id)
+        ->and($yes[0])->toThrow(ConflictException::class, TransferCommunityOwnership::OVER)->and($yes[1])->toThrow(ConflictException::class, TransferCommunityOwnership::OVER)
+        ->and($this->community->fresh()->owner_id)->toBe($this->c['owner']->id);
+    // The owner asks again with the password of now
+    ownerQuestion('asks', $this->c['owner'], more: ['password' => QUESTION_PASSWORD])->assertCreated();
+})->with(['change', 'reset']);
+
+test('a request that read the account before its new password asks nobody', function () {
+    $before = $this->c['owner']->fresh();
+    newPasswordOf($this->c['owner'], 'reset');
+    Mail::fake();
+
+    expect(fn () => app(TransfersCommunityOwnership::class)->ask($before, $this->community, ['member' => $this->c['member']->cuid, 'password' => 'password']))->toThrow(ValidationException::class, __('auth.password'))
+        ->and(OwnershipOffer::query()->count())->toBe(0)->and(RateLimiter::attempts('ownership-questions:'.$before->id))->toBe(0);
+    Mail::assertNothingQueued();
+});
+
+test('an act and the delivery row of its email are one change', function (string $act) {
+    if ($act !== 'asks') {
+        ownerQuestion('asks', $this->c['owner'])->assertCreated();
+    }
+    [$before, $question] = [ownersAndRoles(), questionOf($this->community)];
+    Mail::fake();
+    DB::beforeExecuting(static function (string $query): void {
+        str_starts_with($query, 'insert into "mail_deliveries"') && throw new RuntimeException('No row');
+    });
+
+    expect(ownerQuestion($act, $this->c[$act === 'asks' ? 'owner' : 'member'])->status())->toBe(500)
+        ->and(ownersAndRoles())->toBe($before)->and(questionOf($this->community))->toBe($question);
+    Mail::assertNothingQueued();
+})->with(['asks', 'accepts', 'ends']);
 
 test('the question of an owner of before is over', function () {
     transferAsked($this->c['owner'], $this->community, $this->c['member']);
@@ -516,6 +574,14 @@ test('the email that says "you are an admin" does not go to a person who is a me
     expect((new OwnershipAnswered($this->c['owner']->fresh(), $this->community->fresh(), $this->c['admin'], KnowiiCommunityMemberRole::Admin))->refusal($this->c['owner']->fresh()))->toBe(OwnershipAnswered::OUTDATED);
 });
 
+test('the email that names the new owner does not go when the community has another owner by now', function () {
+    givesCommunity($this->c['owner'], $this->community, $this->c['member']);
+    $refusal = fn (): ?string => (new OwnershipAnswered($this->c['owner']->fresh(), $this->community->fresh(), $this->c['member'], KnowiiCommunityMemberRole::Admin))->refusal($this->c['owner']->fresh());
+    expect($refusal())->toBeNull();
+    givesCommunity($this->c['member'], $this->community, $this->c['admin']);
+    expect($refusal())->toBe(OwnershipAnswered::OUTDATED)->and($this->community->getMemberById($this->c['owner']->id)?->role)->toBe(KnowiiCommunityMemberRole::Admin);
+});
+
 test('the delivery of an email about a question that is gone says so', function () {
     transferAsked($this->c['owner'], $this->community, $this->c['member']);
     $mail = unserialize(serialize(new OwnershipAsked($this->c['member']->fresh(), OwnershipOffer::query()->sole())));
@@ -590,10 +656,11 @@ function questionRace(Closure $test): void
                     'takes back' => app(TransfersCommunityOwnership::class)->end($fresh('owner'), $community(), $question),
                     'asks' => app(TransfersCommunityOwnership::class)->ask($fresh('owner'), $community(), ['member' => $c['member']->cuid, 'password' => 'password']),
                     'asks the admin' => app(TransfersCommunityOwnership::class)->ask($fresh('owner'), $community(), ['member' => $c['admin']->cuid, 'password' => 'password']),
+                    'new password' => newPasswordOf($fresh('owner'), 'reset'),
                     'leaves' => app(LeavesCommunities::class)->leave($fresh('member'), $community()),
                     'removed' => app(RemovesCommunityMembers::class)->remove($fresh('admin'), $community(), $c['member']->cuid, []),
                 };
-            } catch (BusinessException $e) {
+            } catch (BusinessException|ValidationException $e) {
                 return $e->getMessage();
             }
 
@@ -609,6 +676,23 @@ test('of two answers at the same moment, the second one finds the question over'
             ->and($c['community']->users()->count())->toBe(in_array($first, ['leaves', 'removed'], true) ? 2 : 3)->and(OwnershipOffer::query()->count())->toBe(0);
     });
 })->with([['yes', 'takes back'], ['takes back', 'yes'], ['no', 'yes'], ['yes', 'yes'], ['no', 'takes back'], ['leaves', 'yes'], ['removed', 'yes']]);
+
+test('of a new password and an act at the same moment, the second one finds what the first one left', function (string $first, string $second, string $waitsAt, string $answer, string $owner) {
+    questionRace(function (array $c, Closure $act) use ($first, $second, $waitsAt, $answer, $owner): void {
+        if (in_array('asks', [$first, $second], true)) {
+            app(TransfersCommunityOwnership::class)->end($c['owner'], $c['community'], questionOf($c['community']));
+        }
+        expect(changesAtTheSameMoment($act($first), $act($second), $waitsAt))->toBe($answer)
+            ->and($c['community']->fresh()->owner_id)->toBe($c[$owner]->id)->and(OwnershipOffer::query()->count())->toBe(0);
+    });
+})->with([
+    ['new password', 'yes', '/from "users" .* for update$/', TransferCommunityOwnership::OVER, 'owner'],
+    ['new password', 'no', '/from "users" .* for share$/', TransferCommunityOwnership::OVER, 'owner'],
+    ['new password', 'takes back', '/from "users" .* for share$/', TransferCommunityOwnership::OVER, 'owner'],
+    ['new password', 'asks', '/from "users" .* for share$/', 'The password is not correct. Try again.', 'owner'],
+    ['yes', 'new password', '/from "users" .* for update$/', 'done', 'member'],
+    ['asks', 'new password', '/from "users" .* for update$/', 'done', 'owner'],
+]);
 
 test('a second question that waits for the first one is refused, and one that waits for a yes has no right any more', function () {
     questionRace(function (array $c, Closure $act): void {
