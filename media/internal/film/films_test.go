@@ -33,6 +33,9 @@ func (f *Films) wait(t *testing.T, name string) State {
 	t.Helper()
 	for range 1200 {
 		if state, err := f.Get(name); err != nil || state.State != Making {
+			if now := f.job(); now != nil && now.name == name {
+				<-now.over // the last line of the log comes after the state
+			}
 			return state
 		}
 		time.Sleep(50 * time.Millisecond)
