@@ -80,7 +80,7 @@
     "@commitlint/cli": "21.3.0",
     "@commitlint/config-conventional": "21.3.0",
     "@commitlint/prompt-cli": "21.3.0",
-    "@fontsource-variable/noto-sans": "^5.3.1",
+    "@fontsource-variable/noto-sans": "^6.0.1",
     "@nx/eslint": "24.1.1",
     "@nx/eslint-plugin": "24.1.1",
     "@nx/js": "24.1.1",
