@@ -132,7 +132,7 @@ export default function MailStop({ state, groups, stopUrl, undoUrl, ownAccount, 
 
         {state === 'done' && (
           <>
-            <p className="text-base">{MAIL_STOP_WORDS.doneEveryCommunity}</p>
+            <p className="text-base">{MAIL_STOP_WORDS.doneEveryCommunity(groups)}</p>
             <p className="text-base">{MAIL_STOP_WORDS.doneStillArrives}</p>
             <div className="flex flex-wrap items-center gap-3">
               <Button variant="primary" loading={busy} onClick={() => void post(undoUrl)} className="touch-target">

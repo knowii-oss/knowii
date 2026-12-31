@@ -46,7 +46,11 @@ export const MAIL_STOP_WORDS = {
     isSummary(groups)
       ? 'You will not get the weekly summary any more.'
       : `You will not get emails about ${emailGroupNames(groups)} any more.`,
-  doneEveryCommunity: 'This counts for every community that you are in.',
+  // Only the people who manage a community get the emails about places for members
+  doneEveryCommunity: (groups: readonly NotificationEmailGroup[]): string =>
+    groups.every((group) => group === 'member_places')
+      ? 'This counts for every community that you manage.'
+      : 'This counts for every community that you are in.',
   doneStillArrives: 'You still get sign-in links and the emails about your account. You still get the other emails that you chose.',
   undo: 'Undo',
 
