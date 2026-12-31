@@ -3,8 +3,10 @@
 use App\ApiRoutes;
 use App\Contracts\Communities\DeletesCommunities;
 use App\Contracts\Files\SettlesFiles;
+use App\Contracts\Pages\DeletesPages;
 use App\Contracts\Posts\UpdatesPosts;
 use App\Contracts\Resources\CreatesCommunityResources;
+use App\Contracts\Resources\DeletesCommunityResources;
 use App\Contracts\Resources\UpdatesCommunityResources;
 use App\Contracts\Spaces\DeletesSpaces;
 use App\Contracts\Users\UpdatesAvatars;
@@ -14,8 +16,13 @@ use App\Models\CommunityResource;
 use App\Models\LooseFile;
 use App\Models\Post;
 use App\Models\Resource;
+use App\Models\ResourceCapture;
 use App\Models\Upload;
 use App\Models\User;
+use App\Support\AdvisoryLocks;
+use App\Support\ArticleImages;
+use App\Support\CommunityResourceFiles;
+use App\Support\ContentFiles;
 use App\Support\Files\DeleteTime;
 use App\Support\Files\FilePlaces;
 use App\Support\Files\LooseFiles;
@@ -581,3 +588,142 @@ test('storage:settle runs each minute', function () {
         // The lock of a run that was killed ends soon, and not after a day
         ->and($event->expiresAt)->toBe(5)->and($event->onOneServer)->toBeTrue();
 });
+
+test('a clock that was ahead keeps no file', function (bool $isGone) {
+    $now = now();
+    Storage::disk('public')->put('avatars/a/b.webp', 'x');
+    $this->travelTo($now->copy()->addYear());
+    LooseFile::query()->create(['place' => 'public', 'path' => 'avatars/a/b.webp', 'state' => LooseFile::GOING, 'gone_at' => $isGone ? now() : null, 'next_try_at' => now()->addMinutes($isGone ? 60 : 1)]);
+
+    // The clock is right again
+    $this->travelTo($now->copy()->addMinutes(2));
+    $this->artisan('storage:settle')->assertSuccessful();
+
+    Storage::disk('public')->assertMissing('avatars/a/b.webp');
+})->with(['before its first try' => false, 'before the second look' => true]);
+
+test('a line that a delete writes again stays, also when a run just read that its file has a row', function () {
+    $article = StorageFiles::article(StorageFiles::space(communityWithMembers()['community'], KnowiiSpaceType::Resources), 1);
+    $path = Storage::disk('public')->allFiles()[0];
+    LooseFile::query()->create(['place' => 'public', 'path' => $path, 'state' => LooseFile::GOING, 'next_try_at' => now()->subMinute()]);
+    $isOver = false;
+    DB::listen(static function (QueryExecuted $query) use (&$isOver, $article): void {
+        if (! $isOver && str_contains($query->sql, 'WITH paths AS')) {
+            $isOver = true;
+            // Another process takes the row at this moment, writes the line again, and stops
+            DB::table('resource_captures')->where('community_resource_id', $article->id)->delete();
+            DB::table('loose_files')->update(['next_try_at' => now()->addMinute()]);
+        }
+    });
+
+    $this->artisan('storage:settle')->assertSuccessful();
+
+    expect($isOver)->toBeTrue()->and(LooseFile::query()->stillThere()->pluck('path')->all())->toBe([$path]);
+    $this->travel(2)->minutes();
+    $this->artisan('storage:settle')->assertSuccessful();
+    Storage::disk('public')->assertMissing($path);
+});
+
+test('an article that becomes a link takes the images of a text that is stored at the same moment', function () {
+    withoutTestTransaction(function (): void {
+        $article = StorageFiles::article(StorageFiles::space(communityWithMembers()['community'], KnowiiSpaceType::Resources), 1);
+        DB::table('community_resources')->update(['capture_status' => 'captured']);
+        $article = $article->fresh(['community']);
+        $owner = $article?->community->owner;
+        $capture = ResourceCapture::query()->sole();
+        // A capture has written its image, and holds its lock until its end: nobody else looks at the folder
+        $text = ArticleImages::store($article, '![A](https://cdn.example.com/a.png)', static fn (): string => StorageFiles::png());
+        preg_match('~community-resources/[^)]+~', $text, $new);
+        DB::select('select pg_advisory_lock(?, ?)', [AdvisoryLocks::ARTICLE_CAPTURE, $article->id]);
+        try {
+            changesAtTheSameMoment(
+                static fn () => $capture->update(['markdown' => $text]),
+                // The model of the second connection
+                static fn () => app(UpdatesCommunityResources::class)->update(User::query()->findOrFail($owner->id), CommunityResource::query()->findOrFail($article->id), ['type' => KnowiiResourceType::Tool->value]),
+                '/from "resource_captures" .* for update$/',
+            );
+        } finally {
+            DB::select('select pg_advisory_unlock_all()');
+        }
+
+        expect(ResourceCapture::query()->count())->toBe(0)->and(LooseFile::query()->pluck('path')->all())->toContain($new[0]);
+    });
+});
+
+test('a capture whose text goes at its end leaves no image in the count of the storage', function () {
+    $article = StorageFiles::article(StorageFiles::space(communityWithMembers()['community'], KnowiiSpaceType::Resources), 1);
+    DB::table('community_resources')->update(['capture_status' => 'captured']);
+    $isOver = false;
+    ArticleImages::during($article, static function () use ($article, &$isOver): void {
+        // After the list of the folder, and before the row
+        DB::beforeExecuting(static function (string $query) use ($article, &$isOver): void {
+            if (! $isOver && preg_match('/^(select "id" from "community_resources" .* for no key update|update "community_resources" set "captured_images_bytes")/', $query) === 1) {
+                $isOver = true;
+                // Another process: the article becomes a link
+                DB::table('resource_captures')->where('community_resource_id', $article->id)->delete();
+                CommunityResourceFiles::forgetImages($article->id);
+            }
+        });
+    });
+
+    $row = DB::table('community_resources')->where('id', $article->id)->first(['captured_images_bytes', 'captured_images_disk']);
+    expect($isOver)->toBeTrue()->and((array) $row)->toBe(['captured_images_bytes' => 0, 'captured_images_disk' => null]);
+});
+
+test('a delete that a deadlock ends at its lines runs again, and takes its row', function (string $what) {
+    withoutTestTransaction(function () use ($what): void {
+        $c = communityWithMembers();
+        $course = StorageFiles::space($c['community'], KnowiiSpaceType::Course);
+        $lesson = StorageFiles::lesson($course);
+        StorageFiles::material($c['owner'], $course, $lesson);
+        $article = StorageFiles::article(StorageFiles::space($c['community'], KnowiiSpaceType::Resources), 1);
+        $ended = deadlockOnce('insert into "loose_files"');
+
+        [$row, $files] = match ($what) {
+            'a space' => [$course, 'course-materials'],
+            'a lesson' => [$lesson, 'course-materials'],
+            'a resource' => [$article, 'community-resources'],
+            'a community' => [$c['community'], ''],
+        };
+        match ($what) {
+            'a space' => app(DeletesSpaces::class)->delete($c['owner'], $course),
+            'a lesson' => app(DeletesPages::class)->delete($c['owner'], $lesson),
+            'a resource' => app(DeletesCommunityResources::class)->delete($c['owner'], $article),
+            'a community' => app(DeletesCommunities::class)->delete($c['owner'], $c['community']),
+        };
+
+        expect($ended)->toHaveCount(1)->and($row->fresh())->toBeNull()->and(array_filter(StorageFiles::paths(), static fn (string $path): bool => str_starts_with($path, $files)))->toBe([]);
+    });
+})->with(['a space', 'a lesson', 'a resource', 'a community']);
+
+test('a capture that begins while its space goes is in the list of the delete, or waits for its end', function () {
+    withoutTestTransaction(function (): void {
+        $library = StorageFiles::space(communityWithMembers()['community'], KnowiiSpaceType::Resources);
+        // A link that Knowii never opened
+        $link = StorageFiles::article($library);
+        DB::table('community_resources')->update(['capture_status' => 'skipped', 'captured_images_disk' => null, 'captured_images_bytes' => 0]);
+
+        changesAtTheSameMoment(
+            static function () use ($library): void {
+                // The list only: the delete still works on the other rows
+                ContentFiles::ofSpace($library);
+            },
+            static fn () => CommunityResourceFiles::addImagesBytes($link->id, 100, 'public'),
+            '/^UPDATE community_resources SET captured_images_bytes/',
+        );
+
+        expect(DB::table('community_resources')->value('captured_images_bytes'))->toBe(100);
+    });
+});
+
+test('the folder of an article whose capture is under way goes with its space', function (string $status) {
+    $c = communityWithMembers();
+    $library = StorageFiles::space($c['community'], KnowiiSpaceType::Resources);
+    StorageFiles::article($library, 1);
+    // Its row has no place yet
+    DB::table('community_resources')->update(['capture_status' => $status, 'captured_images_disk' => null, 'captured_images_bytes' => 0]);
+
+    app(DeletesSpaces::class)->delete($c['owner'], $library);
+
+    expect(preg_grep('~^community-resources/~', Storage::disk('public')->allFiles()))->toBe([]);
+})->with(['pending', 'capturing']);

@@ -41,6 +41,8 @@ class DeleteSpace implements DeletesSpaces
             // Under the lock and before the rows go: the list holds every file (#1265)
             $files = ContentFiles::ofSpace($space);
             RoomSessions::endWith(Event::query()->where('space_id', $space->id));
+            // A try that a deadlock ended can have come to the delete already: the model says "gone", and the row is there
+            $space->exists = true;
             $space->delete();
             $files->go();
         }, self::ATTEMPTS);

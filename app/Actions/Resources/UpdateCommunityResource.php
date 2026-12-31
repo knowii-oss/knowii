@@ -52,8 +52,9 @@ class UpdateCommunityResource implements UpdatesCommunityResources
 
             // A server capture of a page that is not an article any more goes; "Save a copy of the page" brings it back
             if ($resource->type !== KnowiiResourceType::Article && $resource->capture_status === KnowiiCaptureStatus::Captured) {
-                // One by one: the model event deletes the stored images of the article
-                $resource->capture()->where('source', 'server')->first()?->delete();
+                // One by one: the model event deletes the stored images of the article. Under the lock: a new text that is stored at this
+                // moment ends first, and its images go too
+                $resource->capture()->where('source', 'server')->lockForUpdate()->first()?->delete();
             }
         }, 3);
 

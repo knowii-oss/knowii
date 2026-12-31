@@ -4,6 +4,7 @@ use App\Contracts\Events\DeletesEvents;
 use App\Contracts\Retention\PrunesExpiredData;
 use App\Contracts\Users\DeletesAccounts;
 use App\Jobs\CheckRecordingParts;
+use App\Models\LooseFile;
 use App\Models\Recording;
 use App\Models\RecordingPerson;
 use App\Models\RecordingTrack;
@@ -146,6 +147,27 @@ test('the folder goes with the event, also while the recorder is in the room', f
 
     expect(Recording::query()->count())->toBe(0)->and($this->disk->directories('recordings'))->toBe([])->and($this->media->rooms())->toBe([]);
 })->with(['over' => true, 'running' => false]);
+
+test('a folder that does not open is no error of the delete, and it goes later', function () {
+    [$recording, $list] = recordingOver(['member']);
+    recordingFiles($recording, [['member', $list]]);
+    $folder = $this->disk->path('recordings/'.$recording->cuid);
+    $owner = $this->c['owner']->fresh();
+    chmod($folder, 0);
+    try {
+        app(DeletesAccounts::class)->delete($owner, ['password' => 'password']);
+    } finally {
+        chmod($folder, 0755);
+    }
+
+    expect($owner->fresh())->toBeNull()->and(Recording::query()->count())->toBe(0)->and($this->disk->directories('recordings'))->toHaveCount(1)
+        // The rest of the delete went on
+        ->and(LooseFile::query()->count())->toBeGreaterThan(0)->and(LooseFile::query()->stillThere()->count())->toBe(0);
+    $this->travel(11)->minutes();
+    array_map(static fn (string $file): bool => touch($file, now()->subMinutes(11)->getTimestamp()), glob($folder.'/*') ?: []);
+    RecordingParts::tidy();
+    expect($this->disk->directories('recordings'))->toBe([]);
+})->skip(fn (): bool => posix_geteuid() === 0, 'The user root can open each folder');
 
 test('a folder without a row goes when it is old and the recorder does not store in it', function () {
     $this->disk->put('recordings/recording0001/t1-1.mkv', 'x');

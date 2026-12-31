@@ -123,7 +123,8 @@ final class RecordingParts
         /** @var list<string> $names */
         $names = Recording::query()->whereNotNull('ended_at')->whereNull('parts_deleted_at')->whereIn('event_id', $events->select('id'))->pluck('cuid')->all();
         if ($names !== []) {
-            DB::afterCommit(static fn () => array_map(self::deleteFolder(...), $names));
+            // The events are gone: an error here is no error of the delete, and `rooms:settle` takes a folder that stays (tidy)
+            DB::afterCommit(static fn () => array_map(static fn (string $name) => rescue(static fn () => self::deleteFolder($name)), $names));
         }
     }
 
