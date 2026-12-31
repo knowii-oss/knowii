@@ -87,6 +87,8 @@ export function ChatMessageItem(props: ChatMessageItemProps) {
       label={`More actions for the message by ${authorName}`}
       actions={[
         timeOf !== undefined &&
+          // After the session, nobody answers any more
+          props.canReact &&
           props.onOpenThread !== undefined && {
             label: 'Reply in a thread',
             icon: <FaReply />,

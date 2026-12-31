@@ -64,6 +64,10 @@ export interface RoomChatState {
    */
   goTo: { cuid: string; threadCuid: string | null } | null;
   /**
+   * How many links the person followed: the messages start again at each one
+   */
+  links: number;
+  /**
    * The chat shows this message: what comes after it is new
    */
   knows: (cuid: string) => void;
@@ -85,9 +89,9 @@ interface UseRoomChatOptions {
   meCuid: string;
   isSharing: boolean;
   /**
-   * The newest message when the person pressed "Join"
+   * The newest message when the person pressed "Join". Null: there was none. Undefined: no answer
    */
-  before: Promise<string | null> | null;
+  before: Promise<string | null | undefined> | null;
   /**
    * A link names a message that is deleted, or that this person may not read
    */
@@ -167,6 +171,30 @@ export function useRoomChat({ ids, sessionCuid, meCuid, isSharing, before, onGon
   };
   useSocketHeard(channel, () => void readNewest(true), sessionCuid !== null);
   const [goTo, setGoTo] = useState<RoomChatState['goTo']>(null);
+  const [links, setLinks] = useState(0);
+  const [threadCuid, setThreadCuid] = useState<string | null>(null);
+  const threadBefore = useRef<string | null>(null);
+  const showsThread = useCallback((cuid: string | null) => {
+    const before = threadBefore.current;
+    threadBefore.current = cuid;
+    setThreadCuid(cuid);
+    // The person went on from the message of the link: a phone that turns does not bring them back to it
+    setGoTo((now) => (cuid === before || (cuid !== null && cuid === now?.threadCuid) ? now : null));
+  }, []);
+  // What happens after the question about an image or a video that waits
+  const goesOn = useRef<() => void>(() => undefined);
+  const { leave, question } = useDiscardQuestion(isHolding, () => goesOn.current());
+  const latestLeave = useRef(leave);
+  useEffect(() => {
+    latestLeave.current = leave;
+  });
+  const close = () => {
+    goesOn.current = () => {
+      setThreadCuid(null);
+      setIsOpen(false);
+    };
+    leave();
+  };
   // A line of the notifications or an email names a message of this session: the chat opens there. The page said already that the message
   // of the address is gone, when the person came with it
   const follow = async (says: boolean) => {
@@ -176,8 +204,13 @@ export function useRoomChat({ ids, sessionCuid, meCuid, isSharing, before, onGon
     }
     const result = await backend.get(cuid);
     if (result.ok && !result.data.deleted_at && result.data.session?.cuid === sessionCuid) {
-      setGoTo({ cuid, threadCuid: result.data.parent_cuid });
-      setIsOpen(true);
+      const { parent_cuid: ofThread } = result.data;
+      goesOn.current = () => {
+        setGoTo({ cuid, threadCuid: ofThread });
+        setLinks((count) => count + 1);
+        setIsOpen(true);
+      };
+      latestLeave.current();
     } else if (says && (result.ok ? result.data.deleted_at : result.status === HttpStatus.NOT_FOUND)) {
       onGone();
     }
@@ -188,7 +221,7 @@ export function useRoomChat({ ids, sessionCuid, meCuid, isSharing, before, onGon
       return;
     }
     hasStarted.current = true;
-    firstRead.current = before === null ? readNewest(false) : before.then((cuid) => void (cuid && knows(cuid)));
+    firstRead.current = before === null ? readNewest(false) : before.then((cuid) => void (newestKnown.current = cuid));
     void follow(false);
   });
   const latestFollow = useRef(follow);
@@ -207,11 +240,6 @@ export function useRoomChat({ ids, sessionCuid, meCuid, isSharing, before, onGon
     setGoTo(null);
     setIsOpen(true);
   }, [fresh]);
-  const [threadCuid, setThreadCuid] = useState<string | null>(null);
-  const { leave: close, question } = useDiscardQuestion(isHolding, () => {
-    setThreadCuid(null);
-    setIsOpen(false);
-  });
   // A person who shares a screen looks at another window: on, until they turn it off. For the others: off, until they turn it on
   const [sounds, setSounds] = useState(() => ({ sharing: remembers(SHARING_SOUND_KEY) !== 'no', other: remembers(SOUND_KEY) === 'yes' }));
   const kind = isSharing ? 'sharing' : 'other';
@@ -249,9 +277,10 @@ export function useRoomChat({ ids, sessionCuid, meCuid, isSharing, before, onGon
     newest: fresh.slice(-3).map((one) => one.cuid),
     line,
     goTo,
+    links,
     knows,
     threadCuid,
-    showsThread: setThreadCuid,
+    showsThread,
     holds: setIsHolding,
     question,
     sound: { isOn: isSoundOn, set: setSound },
@@ -526,7 +555,7 @@ export function RoomChat({ microphone, speaker, ...props }: RoomChatProps) {
               <Speaker name={speaker} />
             </div>
           )}
-          <Messages key={chat.goTo?.cuid ?? ''} {...props} />
+          <Messages key={chat.links} {...props} />
           {chat.question}
         </div>
       </Drawer>
@@ -576,7 +605,7 @@ export function RoomChat({ microphone, speaker, ...props }: RoomChatProps) {
             <FaXmark aria-hidden="true" className="size-5" />
           </button>
         </div>
-        <Messages key={chat.goTo?.cuid ?? ''} {...props} />
+        <Messages key={chat.links} {...props} />
         {chat.question}
       </section>
     </div>

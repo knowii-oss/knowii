@@ -245,6 +245,17 @@ describe('the chat of a live room (#1935)', () => {
     expect(chatButton()).toHaveAccessibleName('Chat, 1 new message');
   });
 
+  it('counts the first message of all when it comes between "Join" and the room', async () => {
+    vi.mocked(api.list).mockImplementationOnce(async () => {
+      writes('While I go in');
+      return ok({ messages: [], hasMore: false, hasNewer: false });
+    });
+    await goIn();
+    emitChannelHeard(CHANNEL);
+    await passes(100);
+    expect(chatButton()).toHaveAccessibleName('Chat, 1 new message');
+  });
+
   it('calls nothing new when no read says what was there before', async () => {
     writes('Old one');
     writes('Old two');
@@ -453,6 +464,51 @@ describe('the chat of a live room (#1935)', () => {
     }
     await goes('m1');
     expect(document.activeElement).toHaveTextContent('The start');
+  });
+
+  const followsLink = async (cuid: string) => {
+    window.history.replaceState(null, '', `#message-${cuid}`);
+    fireEvent(window, new Event('hashchange'));
+    // Each answer is on the screen before the next question
+    for (let at = 0; at < 12; at += 1) {
+      await passes(100);
+    }
+  };
+
+  it('opens a link over a thread, and does not go back to it when the phone turns', async () => {
+    writes('The start', 'u2', { reply_count: 1 });
+    writes('First answer', 'u3', { parent_cuid: 'm1' });
+    writes('Another start', 'u2', { reply_count: 1 });
+    writes('Second answer', 'u3', { parent_cuid: 'm3' });
+    await goIn();
+    await followsLink('m2');
+    expect(document.activeElement).toHaveTextContent('First answer');
+    await followsLink('m4');
+    expect(document.activeElement).toHaveTextContent('Second answer');
+    // The person goes on from there, and the phone turns
+    await press('All messages');
+    await changesWindow({ isWide: false, width: 360 });
+    await passes(1100);
+    expect(within(screen.getByRole('dialog', { name: 'Chat' })).queryByText('Second answer')).toBeNull();
+    // The same link again opens it again
+    await followsLink('m4');
+    expect(document.activeElement).toHaveTextContent('Second answer');
+  });
+
+  it('asks before a link takes an image or a video that waits away', async () => {
+    writes('The start');
+    await goIn();
+    await press('Chat');
+    await press('Add a video');
+    const address = () => document.querySelector<HTMLInputElement>('[data-room-chat] input[type=url]');
+    fireEvent.change(address() as HTMLInputElement, { target: { value: 'https://www.youtube.com/watch?v=' } });
+    await followsLink('m1');
+    expect(address()).toHaveValue('https://www.youtube.com/watch?v=');
+    await press('Discard');
+    expect(address()).toBeNull();
+    expect(document.activeElement).toHaveTextContent('The start');
+    await press('Close the chat');
+    expect(screen.queryByRole('log')).toBeNull();
   });
 
   it('reads the replies that come together one time', async () => {
