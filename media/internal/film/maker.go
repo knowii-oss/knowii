@@ -27,6 +27,9 @@ var (
 )
 
 func cause(err error) string {
+	if err == nil {
+		return ""
+	}
 	for _, one := range []error{errDisk, errEmpty} {
 		if errors.Is(err, one) {
 			return one.Error()
@@ -54,7 +57,7 @@ type Maker struct {
 	Fonts      string        // a folder
 	Recordings string        // the folder of the recorder. Nothing here writes in it
 	Films      string        // the folder of the films and of their pieces
-	Longest    time.Duration // for one piece
+	Longest    time.Duration // of the processor, for one piece
 	Free       func() (int64, error)
 	said       io.Writer // what FFmpeg says, for a test
 }
@@ -81,7 +84,11 @@ type run struct {
 	folder  string
 	told    func(done, length int64)
 	missing []map[string]turn // for each recording: what is not in the film, by the file or the piece that has it
+	sounds  map[string][]turn // by the path of a sound: its parts between long pauses
+	bad     map[string]int    // by the path of a picture: how many pieces it spoiled
 }
+
+const mostSpoiled = 3 // pieces. After them a file is not tried any more: each try can take minutes
 
 func (r *run) at(name string) string { return filepath.Join(r.folder, name) }
 
@@ -122,7 +129,7 @@ func (m *Maker) make(ctx context.Context, name string, order Order, told func(do
 		switch {
 		case err == nil:
 			keep = func(name string) bool { return name == filmName || name == doneName }
-		case errors.Is(err, errDisk):
+		case errors.Is(err, errDisk), errors.Is(err, errEmpty): // no film comes after it that could use a piece
 			keep = func(string) bool { return false }
 		}
 		err = errors.Join(err, empty(r.folder, keep))
@@ -137,7 +144,9 @@ func (m *Maker) make(ctx context.Context, name string, order Order, told func(do
 }
 
 func (r *run) film(ctx context.Context) (result Result, err error) {
-	r.look()
+	if err := r.look(); err != nil {
+		return result, err
+	}
 	heard, err := r.listen(ctx)
 	if err != nil {
 		return result, err
@@ -203,15 +212,24 @@ func (r *run) film(ctx context.Context) (result Result, err error) {
 	return result, r.remember(result)
 }
 
-// look reads the frame of each file. One that cannot be read is left out, and one that was cut ends there. What is lost is counted.
-func (r *run) look() {
+// look reads the frame of each file. One that holds nothing, or that is gone, is left out, and one that was cut ends there. What is lost is
+// counted. A disk that does not answer is no empty file: then there is no film.
+func (r *run) look() error {
 	all := slices.Clone(r.order.Recordings)
-	r.missing = make([]map[string]turn, len(all))
+	r.missing, r.sounds, r.bad = make([]map[string]turn, len(all)), map[string][]turn{}, map[string]int{}
 	for i, one := range all {
 		r.missing[i] = map[string]turn{}
 		files := make([]File, 0, len(one.Files))
 		for _, f := range one.Files {
-			first, last, err := matroska.Times(filepath.Join(r.Recordings, one.Folder, f.Name))
+			path := filepath.Join(r.Recordings, one.Folder, f.Name)
+			parts, err := matroska.Runs(path, longPause)
+			if err != nil && !errors.Is(err, matroska.ErrNothing) && !errors.Is(err, fs.ErrNotExist) {
+				return errBroken
+			}
+			first, last, to := int64(0), int64(0), f.To
+			if len(parts) > 0 {
+				first, last = parts[0].First, parts[len(parts)-1].Last
+			}
 			switch {
 			// An empty file too, of no length: somebody changed what they share, and the next size came at once
 			case err != nil || last <= f.From || first >= f.To:
@@ -222,10 +240,16 @@ func (r *run) look() {
 				f.To = last
 			}
 			files = append(files, f)
+			for _, part := range parts {
+				if in := (turn{max(f.From, part.First), min(to, part.Last+lastSound)}); f.Kind.Sound() && in.From < in.To {
+					r.sounds[path] = append(r.sounds[path], in)
+				}
+			}
 		}
 		all[i].Files = files
 	}
 	r.order.Recordings = all
+	return nil
 }
 
 // missingMs is the time in which something of the order is not in the film. A moment that misses two things counts once.
@@ -268,14 +292,11 @@ func (r *run) listen(ctx context.Context) (heard, error) {
 				files = append(files, f)
 				continue
 			}
-			l, err := r.hear(ctx, filepath.Join(r.Recordings, one.Folder, f.Name), f)
-			if ctx.Err() != nil {
-				return h, ctx.Err()
+			l, err := r.whole(ctx, filepath.Join(r.Recordings, one.Folder, f.Name), f, r.missing[i])
+			if err != nil {
+				return h, err
 			}
-			if err != nil || len(l) == 0 {
-				if f.To-f.From > stepMs {
-					r.missing[i][f.Name] = turn{f.From, f.To}
-				}
+			if len(l) == 0 {
 				continue
 			}
 			files = append(files, f)
@@ -302,6 +323,37 @@ func (r *run) listen(ctx context.Context) (heard, error) {
 		h.gains[who] = l.gain()
 	}
 	return h, nil
+}
+
+// whole hears all parts of a sound, with nothing in the pauses between them. A part that cannot be heard is left out of the film: it gets
+// a second try before, because a run of FFmpeg can end for a reason that is not in the file.
+func (r *run) whole(ctx context.Context, path string, f File, missing map[string]turn) (all loudness, err error) {
+	var good []turn
+	for i, in := range r.sounds[path] {
+		at := int((in.From - f.From) / stepMs)
+		in.From = f.From + int64(at)*stepMs // the steps of a file follow each other
+		var l loudness
+		for range 2 {
+			if l, err = r.hear(ctx, path, in); err == nil || errors.Is(err, errSlow) {
+				break
+			}
+		}
+		switch {
+		case ctx.Err() != nil:
+			return nil, ctx.Err()
+		case errors.Is(err, errSlow):
+			return nil, errBroken
+		case err != nil || len(l) == 0:
+			if in.To-in.From > stepMs {
+				missing[fmt.Sprintf("%s %d", f.Name, i)] = in
+			}
+			continue
+		}
+		good = append(good, in)
+		all = append(append(all, make(loudness, max(0, at-len(all)))...), l...)
+	}
+	r.sounds[path] = good
+	return all, nil
 }
 
 // planned is a piece with the place that it was made from, for a second try.
@@ -339,12 +391,12 @@ func (r *run) voices(parts []stretch, h heard) (all []voice) {
 			if !f.Kind.Sound() {
 				continue
 			}
-			for _, p := range parts {
-				if from := int64(p.From) * second / fps; p.Recording == i && f.From >= from && f.From < int64(p.To)*second/fps {
-					all = append(all, voice{
-						path: filepath.Join(r.Recordings, one.Folder, f.Name), from: f.From, to: f.To,
-						at: int64(p.At)*second/fps + f.From - from, gain: h.gains[speaker{f.Person, f.Kind}],
-					})
+			path := filepath.Join(r.Recordings, one.Folder, f.Name)
+			for _, in := range r.sounds[path] {
+				for _, p := range parts {
+					if from := int64(p.From) * second / fps; p.Recording == i && in.From >= from && in.From < int64(p.To)*second/fps {
+						all = append(all, voice{path: path, from: in.From, to: in.To, at: int64(p.At)*second/fps + in.From - from, gain: h.gains[speaker{f.Person, f.Kind}]})
+					}
 				}
 			}
 		}
@@ -383,8 +435,8 @@ func (r *run) isFull() bool {
 	return err != nil || free < r.order.MinFree
 }
 
-// piece makes a piece, when it is not there already, and gives its name. When it fails, the second try is without the file that cannot be
-// shown: its person gets a card.
+// piece makes a piece, when it is not there already, and gives its name. When it fails two times, it is made without the file that cannot
+// be shown: its person gets a card.
 func (r *run) piece(ctx context.Context, s *studio, p planned) (string, error) {
 	if ctx.Err() != nil {
 		return "", ctx.Err()
@@ -402,27 +454,59 @@ func (r *run) piece(ctx context.Context, s *studio, p planned) (string, error) {
 	if r.isFull() {
 		return "", errDisk
 	}
-	err := r.render(ctx, p.piece, p.name)
-	if err == nil {
-		return p.name, nil
-	}
-	if err = r.cause(ctx, err); !errors.Is(err, errBroken) || len(p.files) == 0 {
-		return "", err
-	}
 	recording := r.order.Recordings[p.recording]
-	var bad []string
+	path := func(file string) string { return filepath.Join(recording.Folder, file) }
+	// try says whether a piece is made. Its error ends the film: a stop, a full disk, or a machine that has no time
+	try := func(one piece, name string) (bool, error) {
+		err := r.render(ctx, one, name)
+		if err == nil {
+			return true, nil
+		}
+		if why := r.cause(ctx, err); errors.Is(err, errSlow) || !errors.Is(why, errBroken) {
+			return false, why
+		}
+		return false, nil
+	}
+	without := func(bad []string) (bool, error) { return try(s.piece(recording, p.stage, p.shot, bad), "x"+p.name) }
+	bad := slices.DeleteFunc(slices.Clone(p.files), func(file string) bool { return r.bad[path(file)] < mostSpoiled })
+	if len(bad) > 0 {
+		if ok, err := without(bad); err != nil {
+			return "", err
+		} else if ok {
+			return lost(), nil
+		}
+	} else {
+		for range 2 { // a run of FFmpeg can end for a reason that is not in a file
+			if ok, err := try(p.piece, p.name); ok || err != nil {
+				return p.name, err
+			}
+		}
+	}
 	for _, file := range p.files {
+		if slices.Contains(bad, file) {
+			continue
+		}
 		alone := p.shot
 		alone.Boxes = slices.DeleteFunc(slices.Clone(alone.Boxes), func(b box) bool { return b.File != file })
-		if r.render(ctx, s.piece(recording, p.stage, alone, nil), "alone.mp4") != nil {
+		ok, err := try(s.piece(recording, p.stage, alone, nil), "alone.mp4")
+		if err != nil {
+			return "", err
+		}
+		if !ok {
 			bad = append(bad, file)
+			r.bad[path(file)]++
 		}
 	}
 	if len(bad) == 0 {
 		bad = p.files
 	}
-	if err := r.render(ctx, s.piece(recording, p.stage, p.shot, bad), "x"+p.name); err != nil {
-		return "", r.cause(ctx, err)
+	if len(bad) == 0 {
+		return "", errBroken
+	}
+	if ok, err := without(bad); err != nil {
+		return "", err
+	} else if !ok {
+		return "", errBroken
 	}
 	return lost(), nil
 }
@@ -464,6 +548,9 @@ func (r *run) sound(ctx context.Context, mixes [][]string, last []string, name s
 		if err := r.ffmpeg(ctx, r.limit(ms), r.folder, nil, args...); err != nil {
 			return r.cause(ctx, err)
 		}
+	}
+	if err := empty(r.folder, func(name string) bool { return filepath.Ext(name) != ".flac" }); err != nil {
+		return err // they are in the sound now, and the film needs their room
 	}
 	return r.keep(name, 0)
 }

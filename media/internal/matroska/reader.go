@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"math"
 	"os"
 )
 
@@ -15,25 +16,36 @@ var ErrNothing = errors.New("nothing in it")
 // Times gives the times of the first and the last picture or packet of a file that a Writer made. It looks at the frame of the file only,
 // never at what a browser sent. A file that was cut ends where it was cut.
 func Times(path string) (first, last int64, err error) {
+	all, err := Runs(path, math.MaxInt64)
+	if len(all) == 0 {
+		return 0, 0, err
+	}
+	return all[0].First, all[0].Last, err
+}
+
+// Run is a part of a file without a long pause: the times of its first and its last picture or packet.
+type Run struct{ First, Last int64 }
+
+// Runs gives the parts of a file between its pauses that are longer than pause, in ms. A microphone that is off sends nothing.
+func Runs(path string, pause int64) (all []Run, err error) {
 	file, err := os.Open(path)
 	if err != nil {
-		return 0, 0, err
+		return nil, err
 	}
 	defer file.Close()
 	info, err := file.Stat()
 	if err != nil {
-		return 0, 0, err
+		return nil, err
 	}
 	r := reader{file, info.Size()}
 	id, _, end, ok := r.element(0)
 	if !ok || id != idHeader {
-		return 0, 0, ErrNothing
+		return nil, ErrNothing
 	}
 	id, at, _, ok := r.element(end)
 	if !ok || id != idSegment {
-		return 0, 0, ErrNothing
+		return nil, ErrNothing
 	}
-	found := false
 	for from := int64(0); ; {
 		id, content, end, ok := r.element(at)
 		if !ok {
@@ -45,7 +57,7 @@ func Times(path string) (first, last int64, err error) {
 		case idClusterTime:
 			var b [8]byte
 			if n := end - content; n < 1 || n > 8 || !r.read(b[8-n:], content) {
-				return first, last, ErrNothing
+				return all, ErrNothing
 			}
 			from = int64(binary.BigEndian.Uint64(b[:]))
 		case idSimpleBlock:
@@ -53,16 +65,18 @@ func Times(path string) (first, last int64, err error) {
 			if end > r.size || !r.read(b[:], content) {
 				break
 			}
-			last = from + int64(int16(binary.BigEndian.Uint16(b[1:])))
-			if !found {
-				first, found = last, true
+			now := from + int64(int16(binary.BigEndian.Uint16(b[1:])))
+			if n := len(all); n == 0 || now-all[n-1].Last > pause {
+				all = append(all, Run{now, now})
+			} else {
+				all[n-1].Last = now
 			}
 		}
 	}
-	if !found {
-		return 0, 0, ErrNothing
+	if len(all) == 0 {
+		return nil, ErrNothing
 	}
-	return first, last, nil
+	return all, nil
 }
 
 type reader struct {

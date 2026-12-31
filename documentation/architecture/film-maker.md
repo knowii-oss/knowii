@@ -4,7 +4,7 @@ The film maker makes one MP4 of a recorded session, from the files of [the recor
 
 **Nothing in the application orders a film yet.** That comes with the next slices.
 
-This page is the contract between the film maker and the application. `media/internal/film/testdata/contract.json` holds the same contract as examples: a good order, the orders that are refused, and the answers. The tests of both sides read this file.
+This page is the contract between the film maker and the application. `media/internal/film/testdata/contract.json` holds the same contract as examples: a good order, the orders that are refused, the answers, and the refusals `busy`, `space` and `unknown`. The tests of both sides read this file.
 
 ## Who decides what
 
@@ -25,35 +25,35 @@ HTTP and JSON on port 8091, inside the network `media` only. Every call needs `A
 | `GET /health/live`                | 200, without a content. For Docker                                                                                                                                                          |
 
 1. A refusal is `{"error": "<word>"}`. Every call can also answer 401 `secret`, 400 `json` and 413 `size` (above 4 MB for an order).
-2. `file`: a file of the order is not on the disk, or is a link. `space`: less than `min_free_bytes` is free.
+2. `file`: a file of the order is not on the disk, or is a link. `space`: less than `min_free_bytes` is free. The folder of this film is emptied then, because its own pieces can hold the space.
 3. Another order for the film that is being made ends the work on the first one, and begins.
 4. A film that is done is known after a new start too. The same order then gives it at once.
 
 The state:
 
-| Field        | What it is                                                                                                                             |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `state`      | `making`, `done` or `failed`                                                                                                           |
-| `code`       | Only with `failed`: `disk` (too little space), `empty` (nothing that can be read, or less than 3 seconds) or `broken`                  |
-| `done_ms`    | How much of the pictures is made. The sound and the joining come after it, about 6 % of the work                                       |
-| `length_ms`  | How long the film is. 0 while the film maker still listens                                                                             |
-| `bytes`      | The size of the film. This field and the next ones: only with `done`                                                                   |
-| `has_sound`  | Whether a sound of somebody is in it. The film has a track of sound in any case                                                        |
-| `missing_ms` | The time in which something of the order is not in the film, because a file cannot be read. The gaps of the recorder do not count here |
-| `recordings` | For each recording, its `folder` and `from_ms`: where it begins in the film                                                            |
+| Field        | What it is                                                                                                                                                        |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `state`      | `making`, `done` or `failed`                                                                                                                                      |
+| `code`       | Only with `failed`: `disk` (too little space), `empty` (nothing that can be read, or less than 3 seconds) or `broken`: something failed, and another try can help |
+| `done_ms`    | How much of the pictures is made. The sound and the joining come after it, about 6 % of the work                                                                  |
+| `length_ms`  | How long the film is. 0 while the film maker still listens                                                                                                        |
+| `bytes`      | The size of the film. This field and the next ones: only with `done`                                                                                              |
+| `has_sound`  | Whether a sound of somebody is in it. The film has a track of sound in any case                                                                                   |
+| `missing_ms` | The time in which something of the order is not in the film, because a file cannot be read. The gaps of the recorder do not count here                            |
+| `recordings` | For each recording, its `folder` and `from_ms`: where it begins in the film                                                                                       |
 
 `done` means that the film was counted: it has each of its pictures, 15 in a second, in H.264, and a sound in AAC of the same length. The film is `film.mp4` in the folder of its name, beside `film.json`, which holds the sum of the order and the numbers of the state. The application copies the film to its place, and deletes the folder.
 
 ## The order, version 1
 
-| Field             | What it is                                                                                                           |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `version`         | 1. A new field, or another meaning of a field, is a new version                                                      |
-| `min_free_bytes`  | So much must be free before each piece                                                                               |
-| `width`, `height` | 1600 and 900. Other sizes of 16:9 from 640 to 1920 work too                                                          |
-| `people`          | `key` (as in the list), `name` (the one of today) and `letters` (of the avatar). Nobody is here who has no file      |
-| `recordings`      | In the order of the film: `folder`, `end_ms` and `files`                                                             |
-| `files`           | `file`, `person`, `kind`, `codec`, `width` and `height` for a picture, `from_ms`, `to_ms`, and `off`: pairs of times |
+| Field             | What it is                                                                                                                                                                                                                           |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `version`         | 1. A new field, or another meaning of a field, is a new version                                                                                                                                                                      |
+| `min_free_bytes`  | So much must be free before each piece                                                                                                                                                                                               |
+| `width`, `height` | 1600 and 900. Other sizes of 16:9 from 640 to 1920 work too                                                                                                                                                                          |
+| `people`          | `key` (as in the list), `name` (the one of today) and `letters` (of the avatar). Nobody is here who has no file                                                                                                                      |
+| `recordings`      | In the order of the film: `folder`, `end_ms` and `files`                                                                                                                                                                             |
+| `files`           | `file`, `person`, `kind`, `codec`, `width` and `height` for a picture, `from_ms`, `to_ms`, and `off`: pairs of times in which a camera or a shared screen was off. For a sound `off` changes nothing: the film has what the file has |
 
 All times are the milliseconds of the list. The application makes the order by these rules:
 
@@ -61,6 +61,7 @@ All times are the milliseconds of the list. The application makes the order by t
 2. `end_ms` is the end of the list, or an earlier moment when a no could not be confirmed.
 3. **The last 0.5 seconds of each track are left out**, also at the end of the recording. A track is all files `t<n>-*.mkv` with one number: a new size of the picture begins a new file, and only the last files of a track lose this time. A file that has nothing left is not in the order.
 4. A file between two sizes can be empty (`from_ms` is `to_ms`), when somebody changes what they share. It can be in the order: the film maker passes over it.
+5. The limits of an order: 500 people, 20 recordings, 5,000 files and 20,000 times in all `off` together. A recording has 24 hours at most, a name 1,000 bytes, the letters 32 bytes, and a side of a picture 8,192 points. More is refused with `field`.
 
 ## How a film is made
 
@@ -69,21 +70,27 @@ All times are the milliseconds of the list. The application makes the order by t
 3. **It decides who is seen** (`layout.go`, a function without a file or a clock): who spoke in the last minute, four at most. A shared screen is shown whole, and the people stand beside it. A picture stays four seconds at least, and only a person who goes or switches the camera off changes it at once. A camera that is off is a card with the letters.
 4. **A time of more than 5 seconds without anybody takes 2 seconds.** Between two recordings is one second of the ground color.
 5. **It makes the pieces**: one layout in each, and 60 seconds at most. The name of a piece is the sum of all that it is made from. After a stop, the same pieces are not made again.
-6. **It makes the sound**, in one pass, and joins the pieces.
+6. **It makes the sound** of the whole film, and joins the pieces.
 7. **It counts the pictures** of each piece and of the film, because FFmpeg can leave a piece out and end without an error.
 
-When a piece cannot be made, the second try shows a card in place of the file that cannot be shown.
+When a piece cannot be made two times, a card stands in place of the file that cannot be shown. A file that spoils three pieces is not tried any more. The limit of a piece is the time of the processor that it takes: a machine that is busy makes the film later, or `broken`, and never a card.
+
+A microphone that is off sends nothing. A pause of more than 10 seconds is never given to FFmpeg, which would hold it in its memory: the parts of the sound go into the film one by one.
+
+A camera or a shared screen that is on can send nothing for a while too. The film shows its last picture until the next one comes. FFmpeg takes the picture that it needs for each moment and repeats nothing before, so the memory does not grow with the length of a silence.
+
+A session with more than 150 parts of sound takes more than one pass: the shortest ones are mixed first, into files without a loss, and the last pass adds the others. These files go as soon as the sound is made.
 
 ## What is left
 
 1. A name is a file of text beside the pieces, never a part of a command. These files go at the end, at a stop, and at the start of the program.
-2. When a film is done, its folder holds the film and `film.json`. After a stop it holds the pieces and the sound.
+2. When a film is done, its folder holds the film and `film.json`. After a stop it holds the pieces and the sound. After `disk`, `empty` and `space` it holds nothing.
 3. **Another order deletes every piece that it does not need before the first new piece is made.** So nothing stays of a person who is not in the new order.
 4. The log has the name of the film, a word and numbers. It never quotes FFmpeg.
 
 ## FFmpeg
 
-The film maker reads what browsers sent. So the image has a small build of our own, from fixed sources (`media/ffmpeg/build.sh`, `media/Dockerfile`): Matroska with VP8, H.264 and Opus, the files that the film maker writes itself, no network, and `file` as the only protocol. The film maker names the reader of each file, limits the size of a picture and stops a piece after 5 minutes. The container reads the recordings and cannot write them.
+The film maker reads what browsers sent. So the image has a small build of our own, from fixed sources (`media/ffmpeg/build.sh`, `media/Dockerfile`): Matroska with VP8, H.264 and Opus, the files that the film maker writes itself, no network, and `file` as the only protocol. The film maker names the reader of each file, limits the size of a picture and stops a piece after 5 minutes of the processor. The container reads the recordings and cannot write them. The film maker keeps its settings to itself, and FFmpeg gets none.
 
 FFmpeg is under the GPL 3 in this build, because of x264. The folder `/licenses` of the image has the text of each licence, and a file `SOURCE` with the address and the day of each source.
 
@@ -93,7 +100,7 @@ FFmpeg is under the GPL 3 in this build, because of x264. The folder `/licenses`
 2. Compare FFmpeg with [its security page](https://ffmpeg.org/security.html) and [its releases](https://ffmpeg.org/download.html). A release that repairs a reader for Matroska, VP8, H.264 or Opus does not wait for the next month.
 3. The others: [x264](https://code.videolan.org/videolan/x264) (the branch `stable`), [FreeType](https://freetype.org), [HarfBuzz](https://github.com/harfbuzz/harfbuzz/releases) and [FriBidi](https://github.com/fribidi/fribidi/releases). The C library comes with the Go image.
 
-**How to take it.** Check the signature of the archive ([the key of FFmpeg](https://ffmpeg.org/ffmpeg-devel.asc)), write its address and its sum into `media/Dockerfile` (x264: into `media/ffmpeg/build.sh`), and raise `media/VERSION` and the version in `compose.media.yaml`.
+**How to take it.** Check the signature of the archive ([the key of FFmpeg](https://ffmpeg.org/ffmpeg-devel.asc)), write its address and its sum into `media/Dockerfile` (x264: into `media/ffmpeg/build.sh`), and raise `media/VERSION` and the version in `compose.media.yaml`. Two builds of the same sources give the same bytes, so `sha256sum /ffmpeg` in the stage `tools` tells whether something changed.
 
 ## Change it
 
