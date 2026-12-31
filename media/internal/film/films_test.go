@@ -14,12 +14,14 @@ import (
 type counter struct {
 	mu    sync.Mutex
 	lines []string
+	why   []Failure
 }
 
-func (c *counter) log(film, act, cause string) {
+func (c *counter) log(film, act, cause string, why Failure) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.lines = append(c.lines, film+" "+act+" "+cause)
+	c.why = append(c.why, why)
 }
 
 func (s *session) films(m *Maker) (*Films, *counter) {

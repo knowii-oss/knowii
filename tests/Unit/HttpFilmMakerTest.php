@@ -182,9 +182,9 @@ test('no secret, no name and no answer is in an exception', function (Closure $a
 ]);
 
 test('the health says the version of the orders and both marks', function () {
-    Http::fake(['*' => Http::response('{"version":"0.3.1","order_version":1,"free_bytes":9000000000,"busy":"film000000000000000b","disk_mark":"a","recordings_mark":"b"}')]);
+    Http::fake(['*' => Http::response('{"version":"0.3.2","order_version":1,"free_bytes":9000000000,"busy":"film000000000000000b","disk_mark":"a","recordings_mark":"b"}')]);
 
-    expect(filmMaker()->health())->toEqual(new FilmMakerHealth('0.3.1', 1, 9_000_000_000, 'film000000000000000b', 'a', 'b'));
+    expect(filmMaker()->health())->toEqual(new FilmMakerHealth('0.3.2', 1, 9_000_000_000, 'film000000000000000b', 'a', 'b'));
 });
 
 test('a wrong name never leaves the application', function () {

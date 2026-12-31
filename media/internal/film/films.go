@@ -46,7 +46,7 @@ func (e BusyError) Error() string { return "busy" }
 // Films takes the orders. It makes one film at a time, and forgets everything but the pieces when the program ends.
 type Films struct {
 	Maker *Maker
-	Log   func(film, act, cause string) // never gets a name of a person or of a file
+	Log   func(film, act, cause string, why Failure) // never gets a name of a person or of a file
 
 	asking sync.Mutex // one order or one stop at a time
 	mu     sync.Mutex
@@ -114,7 +114,7 @@ func (f *Films) Start(name string, order Order) (state State, created bool, err 
 	f.mu.Lock()
 	f.now = j
 	f.mu.Unlock()
-	f.Log(name, "start", "")
+	f.Log(name, "start", "", Failure{})
 	state = j.state // before the work writes it
 	go f.work(ctx, j, order)
 	return state, true, nil
@@ -123,6 +123,7 @@ func (f *Films) Start(name string, order Order) (state State, created bool, err 
 func (f *Films) work(ctx context.Context, j *job, order Order) {
 	defer close(j.over)
 	defer j.cancel()
+	f.Maker.left = func(film string, why Failure) { f.Log(film, "left out", "", why) } // one work at a time
 	result, err := f.Maker.make(ctx, j.name, order, func(done, length int64) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -141,11 +142,11 @@ func (f *Films) work(ctx context.Context, j *job, order Order) {
 	f.mu.Unlock()
 	switch state.State {
 	case Done:
-		f.Log(j.name, "done", fmt.Sprintf("%d ms, %d bytes, %d ms missing", result.LengthMs, result.Bytes, result.MissingMs))
+		f.Log(j.name, "done", fmt.Sprintf("%d ms, %d bytes, %d ms missing", result.LengthMs, result.Bytes, result.MissingMs), Failure{})
 	case Failed:
-		f.Log(j.name, "failed", state.Code)
+		f.Log(j.name, "failed", state.Code, why(err, order))
 	default:
-		f.Log(j.name, "stopped", "")
+		f.Log(j.name, "stopped", "", Failure{})
 	}
 }
 
