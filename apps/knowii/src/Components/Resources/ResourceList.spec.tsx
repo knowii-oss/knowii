@@ -179,6 +179,21 @@ describe('ResourceList', () => {
     expect(await screen.findByRole('dialog')).toHaveTextContent('Share a link in Cool links.');
   });
 
+  it('keeps the form of a new resource with its words when the right to add one goes', async () => {
+    const list = (canContribute: boolean) => (
+      <AppDataProvider>
+        <ResourceList community={community} space={space} initialResources={page([])} canContribute={canContribute} />
+      </AppDataProvider>
+    );
+    const { rerender } = render(list(true));
+    await userEvent.click(screen.getByRole('button', { name: 'Add a resource' }));
+    await userEvent.type(await screen.findByRole('textbox', { name: /^(Name|Title)/ }), 'Compost');
+
+    rerender(list(false));
+
+    expect(screen.getByRole('textbox', { name: /^(Name|Title)/ })).toHaveValue('Compost');
+  });
+
   it('follows the resource events of the space: it reads each resource through the API', async () => {
     const get = apiHolds(resource('b', 'Second'));
     renderList([resource('a', 'First')]);

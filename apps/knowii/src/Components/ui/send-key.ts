@@ -100,10 +100,19 @@ export function sendWithKey(event: KeyboardEvent<HTMLFormElement | HTMLInputElem
     button.click();
     return;
   }
-  const box = form.querySelector<HTMLElement>('[data-waits]');
-  if (!box) {
+  if (!goToWaiting(form)) {
     askForWords();
-    return;
+  }
+}
+
+/**
+ * The focus goes to the image or the video that waits in the box of an editor in `form`: to the field that is empty, else to the button
+ * that inserts it. False when nothing waits in a box
+ */
+export function goToWaiting(form: HTMLElement | null): boolean {
+  const box = form?.querySelector<HTMLElement>('[data-waits]');
+  if (!box) {
+    return false;
   }
   const goToBox = () => {
     const empty = Array.from(box.querySelectorAll('input')).find((input) => input.value.trim() === '');
@@ -117,4 +126,5 @@ export function sendWithKey(event: KeyboardEvent<HTMLFormElement | HTMLInputElem
   } else {
     goToBox();
   }
+  return true;
 }

@@ -1963,6 +1963,36 @@ describe('a comment that goes while a member writes about it', () => {
     expect(screen.getByDisplayValue(/, too$/)).toBeInTheDocument();
   });
 
+  it('gives a place to the words about a deleted comment that are refused as a new comment while another edit is open', async () => {
+    const own = three.map((item) => (item.cuid === 'c3' ? { ...item, author: ada } : item));
+    let refuse: (value: never) => void = () => undefined;
+    vi.spyOn(comments, 'create').mockReturnValue(new Promise((resolve) => (refuse = resolve)));
+    renderSection({ initialComments: own });
+    await edit('c2', ', and more');
+    await become(own.filter(({ cuid }) => cuid !== 'c2'));
+    await userEvent.click(within(field().closest('form') as HTMLElement).getByRole('button', { name: 'Comment' }));
+    await edit('c3', ', too');
+
+    await act(async () => refuse({ ok: false, status: 500, message: 'Not now', errors: {} } as never));
+
+    await waitFor(() => expect(newField()).toHaveValue('Mine, and more'));
+    expect(screen.getByText(MOVED)).toBeInTheDocument();
+    expect(screen.getByDisplayValue(/, too$/)).toBeInTheDocument();
+  });
+
+  it('keeps those words in their own field when it is still open', async () => {
+    vi.spyOn(comments, 'create').mockResolvedValue({ ok: false, status: 500, message: 'Not now', errors: {} } as never);
+    renderSection({ initialComments: three });
+    await edit('c2', ', and more');
+    await become(without('c2'));
+    await userEvent.click(within(field().closest('form') as HTMLElement).getByRole('button', { name: 'Comment' }));
+
+    expect(await screen.findByText('Not now')).toBeInTheDocument();
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    expect(field()).toHaveValue('Mine, and more');
+    expect(newField()).toHaveValue('');
+  });
+
   it.each([
     ['answer', 'create', 'c1', () => answer('c1', 'Half'), 'Reply', { status: 422, errors: { parent_cuid: ['Not here'] } }, 'Half'],
     ['edit', 'update', 'c2', () => edit('c2', ', and more'), 'Save', { status: 404, errors: {} }, 'Mine, and more'],

@@ -762,8 +762,8 @@ export function CommentSection(props: CommentSectionProps) {
     if (!result.ok) {
       if (!mounted.current) {
         texts.answeredAway();
-      } else if (result.errors['parent_cuid']) {
-        // The comment is gone, and no live update said so. Its words need a place when another form is open by now
+      } else if (result.errors['parent_cuid'] || (ends && parentCuid === null)) {
+        // The comment is gone, also when no live update said so. Its words need a place when another form is open by now
         void bringWordsBack();
       }
       return notSaved(result);

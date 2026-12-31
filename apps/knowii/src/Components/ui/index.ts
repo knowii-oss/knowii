@@ -78,4 +78,5 @@ export * from './use-focus-on-refusal';
 export { useFocusAfterEmptyBox } from './use-return-focus';
 export * from './use-instant-save';
 export * from './use-media-query';
+export * from './use-waiting';
 export * from './what-is-missing';
