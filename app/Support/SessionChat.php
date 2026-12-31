@@ -102,6 +102,27 @@ final class SessionChat
     }
 
     /**
+     * Gives each message its session: the last one that opened before it. Only for messages that the person reads
+     *
+     * @param  iterable<ChatMessage>  $messages
+     */
+    public static function nameSessions(Event $event, iterable $messages): void
+    {
+        $sessions = RoomSession::query()->where('event_id', $event->id)->orderByDesc('opened_at')->get(['cuid', 'opened_at']);
+        foreach ($messages as $message) {
+            $message->session = $sessions->first(static fn (RoomSession $session): bool => $session->opened_at <= $message->created_at);
+        }
+    }
+
+    /**
+     * How many messages and replies of its sessions this person reads now, without the deleted ones. Null: they do not read the chat
+     */
+    public static function countFor(User $reader, Event $event): ?int
+    {
+        return Gate::forUser($reader)->allows('readChat', $event) ? self::messagesFor($reader, $event)->whereNull('deleted_at')->count() : null;
+    }
+
+    /**
      * The person writes, answers, edits or reacts now: they may join, the room is open, and they are in it. Each write asks the media
      * server once, so never call this inside a transaction
      *

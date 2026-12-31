@@ -108,6 +108,8 @@ export const eventSchema = z.object({
   // host. Null for the other readers, in a list, and when the account was deleted
   created_by: authorSchema.nullish(),
   space: z.object({ cuid: z.string(), slug: z.string(), name: z.string() }).optional(),
+  // How many messages of its live sessions the reader reads (#1935), in a read of one event. Null for a reader who gets no chat
+  chat_count: z.number().int().nullish(),
   // The community of the event, when the read gives it (#1515): "Your events" names it on its rows
   community: z.object({ cuid: z.string(), slug: z.string(), name: z.string() }).optional(),
   body: z.string().nullable(),

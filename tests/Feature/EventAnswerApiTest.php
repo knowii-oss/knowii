@@ -396,7 +396,8 @@ test('no route gives the limit, a name or a count of the answers to a member, a 
     $read = 0;
     foreach ($reads as $url) {
         $response = eaaCall($reader, 'GET', $url);
-        $json = (string) $response->getContent();
+        // The number of the messages of its sessions says nothing of an answer (#1935)
+        $json = str_replace('"chat_count"', '', (string) $response->getContent());
         foreach ($secrets as $secret) {
             // Not `toContain`: a failure would print the whole answer
             expect(str_contains($json, $secret))->toBeFalse("{$reader} reads \"{$secret}\" in {$url}");

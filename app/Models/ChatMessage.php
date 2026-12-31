@@ -62,6 +62,11 @@ class ChatMessage extends Model
     public ?bool $canDelete = null;
 
     /**
+     * The live session of a message of an event: set for the messages of an answer (SessionChat::nameSessions()), not stored
+     */
+    public ?RoomSession $session = null;
+
+    /**
      * The notice of the line that says that its author left the group conversation (ADR 0028)
      */
     public const string NOTICE_LEFT = 'left';

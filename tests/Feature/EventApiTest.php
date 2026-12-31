@@ -123,7 +123,7 @@ test('a moderator creates, reads, changes, publishes, duplicates and deletes an 
         ->assertJsonPath('data.created_by', null);
     expect(array_keys((array) $created->json('data')))->toBe([
         'cuid', 'title', 'slug', 'state', 'starts_at', 'ends_at', 'time_zone', 'is_past', 'location_visibility', 'can_view_location',
-        'meeting_url', 'place', 'has_room', 'my_answer', 'can_answer', 'replay_expected', 'places_left', 'capacity', 'cover', 'cover_alt', 'host', 'created_by', 'space', 'community', 'body', 'body_html', 'replay', 'notes', 'notes_html', 'created_at', 'updated_at',
+        'meeting_url', 'place', 'has_room', 'my_answer', 'can_answer', 'replay_expected', 'places_left', 'capacity', 'cover', 'cover_alt', 'host', 'created_by', 'space', 'community', 'body', 'body_html', 'replay', 'notes', 'notes_html', 'chat_count', 'created_at', 'updated_at',
     ]);
     $event = EventModel::query()->where('cuid', $created->json('data.cuid'))->firstOrFail();
 

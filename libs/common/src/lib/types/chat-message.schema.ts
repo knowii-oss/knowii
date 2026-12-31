@@ -28,6 +28,8 @@ export const chatMessageSchema = z.object({
   follow_reason: followReasonSchema.nullable().optional(),
   // Whether the reader may delete it: their own, or one of a person below their rank in a space that they moderate (#1394)
   can_delete: z.boolean().optional(),
+  // The live session of a message of an event (#1935)
+  session: z.object({ cuid: z.string(), opened_at: z.coerce.date() }).nullish(),
 });
 
 export type ChatMessage = z.infer<typeof chatMessageSchema>;
