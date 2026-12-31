@@ -23,7 +23,7 @@ use Illuminate\Testing\TestResponse;
  * remove. FilmMakingTest and FinishFilmsTest make the film.
  */
 
-const HRF_NOTHING = ['progress' => null, 'reason' => null, 'is_recorded' => false, 'can_try_again' => false, 'recording_until' => null, 'missing_ms' => null];
+const HRF_NOTHING = ['progress' => null, 'reason' => null, 'is_recorded' => false, 'can_try_again' => false, 'recording_until' => null, 'missing_ms' => null, 'people' => null];
 
 // The recording of `filmsSetUp` ended on 10 November at 09:00
 const HRF_UNTIL = '2026-12-10T09:00:00.000000Z';
@@ -72,7 +72,7 @@ const HRF_ROWS = [
     'it is made, and its place does not answer' => [['state' => 'making', 'progress' => 100, 'failed_reason' => 'no_place'], ['progress' => 100, 'reason' => 'no_place', 'recording_until' => HRF_UNTIL]],
     'no try is left' => [['state' => 'failed', 'failed_reason' => 'broken', 'tries' => 3], ['reason' => 'broken', 'can_try_again' => true, 'recording_until' => HRF_UNTIL]],
     'nobody is in it' => [['state' => 'failed', 'failed_reason' => 'empty'], ['reason' => 'empty', 'recording_until' => HRF_UNTIL]],
-    'it is ready' => [['state' => 'ready', 'missing_ms' => 12_000], ['missing_ms' => 12_000]],
+    'it is ready' => [['state' => 'ready', 'missing_ms' => 12_000], ['missing_ms' => 12_000, 'people' => []]],
 ];
 
 test('the people who run the event read what happens with the film, and nobody else learns that there is one', function (array $row, array $says) {
@@ -226,7 +226,7 @@ test('"Remove" takes the recording too, whatever happens with the film', functio
     hrfCall('DELETE', 'host', ['expected_version' => hrfCall('GET', 'host')->json('data.team.version')])->assertNoContent();
 
     expect(hrfCall('GET', 'host')->json('data.team'))->toMatchArray(['state' => null, 'source' => null, ...HRF_NOTHING])
-        ->and(FilmWork::recordingsOf($this->event->id)->exists())->toBeFalse()->and($files())->toBe([])
+        ->and(FilmWork::recordingsOf(new Replay(['event_id' => $this->event->id]))->exists())->toBeFalse()->and($files())->toBe([])
         // And no film comes back
         ->and(($this->minute)())->toBeNull();
 })->with(array_map(static fn (array $row): array => [$row[0]], HRF_ROWS));

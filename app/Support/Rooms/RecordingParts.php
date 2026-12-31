@@ -11,6 +11,7 @@ use App\Models\Event;
 use App\Models\Recording;
 use App\Models\RecordingPerson;
 use App\Models\RecordingTrack;
+use App\Models\Replay;
 use App\Models\User;
 use App\Support\Films\FilmMaking;
 use App\Support\Films\FilmWork;
@@ -180,11 +181,11 @@ final class RecordingParts
     }
 
     /**
-     * When the first files of the recordings of this event go by themselves (`prune`). Null: there are none
+     * When the first files that this film is made from go by themselves (`prune`). Null: there are none
      */
-    public static function lastDayOf(int $event): ?CarbonInterface
+    public static function lastDayOf(Replay $film): ?CarbonInterface
     {
-        return FilmWork::recordingsWithFiles($event)->whereNotNull('ended_at')->reorder('ended_at')->first(['ended_at'])?->ended_at?->addDays(Retention::recordingPartsDays());
+        return FilmWork::recordingsWithFiles($film)->whereNotNull('ended_at')->reorder('ended_at')->first(['ended_at'])?->ended_at?->addDays(Retention::recordingPartsDays());
     }
 
     /**

@@ -21,7 +21,7 @@ import {
 import { filmLength } from '@/Components/Video/film-words';
 import { REPLAY_BADGES } from './event-state-badges';
 import { EVENT_WORDS } from './event-words';
-import { filmInWords, lastWholeDay, missingInWords } from './replay-film';
+import { filmInWords, lastWholeDay, missingInWords, peopleInWords } from './replay-film';
 import { ReplayMedia } from './ReplayMedia';
 
 export interface EventReplayProps {
@@ -79,7 +79,7 @@ const wentAwayWith = (control: Element | null): boolean => focusWentAway() && co
  * mistake. Every other act forgets it.
  *
  * The film of a recording comes by itself (#1940): the block says what happens with it, and a screen reader hears once that it is there or
- * that there is none. The members read nothing of it.
+ * that there is none. The members read nothing of it. Under the film are the names of who is in it (#1941).
  */
 export function EventReplay({ ids, title, replay: given, team: givenTeam, onChanged, notYet = null }: EventReplayProps) {
   const { showToast } = useAppData();
@@ -123,6 +123,7 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
     new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', ...(zone === null ? {} : { timeZone: zone }) }).format(toDate(date));
   const filmSays = filmInWords(team, team.recording_until === null ? null : lastWholeDay(toDate(team.recording_until), zone));
   const missing = missingInWords(team.missing_ms, film?.duration_ms ?? null);
+  const people = peopleInWords(team.people);
 
   // The last control of the block that had the focus
   const lastFocused = useRef<Element | null>(null);
@@ -358,6 +359,7 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
         <div className="flex flex-col gap-2">
           <ReplayMedia ids={ids} media={team} title={title} onChanged={onChanged} />
           {filmIs !== null && <p className="text-xs text-muted">{EVENT_WORDS.replayFilm(filmIs)}</p>}
+          {people !== null && <p className="text-sm wrap-anywhere">{people}</p>}
           {missing !== null && <p className="text-sm">{missing}</p>}
         </div>
       )}

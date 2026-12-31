@@ -46,6 +46,7 @@ use App\Models\Quiz;
 use App\Models\QuizResult;
 use App\Models\Reaction;
 use App\Models\Recording;
+use App\Models\Replay;
 use App\Models\Report;
 use App\Models\Space;
 use App\Models\SpaceGroup;
@@ -803,9 +804,21 @@ test('the export lists the recordings that the member said yes to, and none with
     $notMine = Recording::factory()->create();
     $notMine->people()->create(['community_id' => $notMine->community_id, 'user_id' => $f['other']->id, 'agreed_at' => now(), 'notice_version' => '1-30']);
 
+    // Somebody else is in the film of it (#1941)
+    $film = Replay::factory()->of($yes->event)->film()->create(['recordings' => [$yes->cuid => 0]]);
+    $film->people()->create(['user_id' => $f['other']->id]);
+
     $rows = json_decode(runUserExport($f['member'])['activity.json'], true)['recordings'];
     expect($rows)->toHaveCount(1)
-        ->and($rows[0])->toMatchArray(['cuid' => $yes->cuid, 'event' => $yes->event->cuid, 'you_agreed_at' => '2027-01-12T18:00:05+00:00', 'notice_version' => '1-30']);
+        ->and($rows[0])->toMatchArray(['cuid' => $yes->cuid, 'event' => $yes->event->cuid, 'you_agreed_at' => '2027-01-12T18:00:05+00:00', 'notice_version' => '1-30', 'in_the_replay' => false]);
+    $film->people()->create(['user_id' => $f['member']->id]);
+    expect(json_decode(runUserExport($f['member'])['activity.json'], true)['recordings'][0]['in_the_replay'])->toBeTrue();
+    // A session that is not in the film
+    // The second list knows the recording, and nothing of it is in the film
+    foreach ([['another' => 0], [$yes->cuid => null]] as $list) {
+        $film->update(['recordings' => $list]);
+        expect(json_decode(runUserExport($f['member'])['activity.json'], true)['recordings'][0]['in_the_replay'])->toBeFalse();
+    }
 });
 
 test('the export of an account needs two times the space of the images and of the avatar', function () {

@@ -9,7 +9,7 @@ import { AccountTimeZoneProvider } from '@/Components/ui';
 import { replayFixture } from '@/test-utils/events';
 import { stubFilm } from '@/test-utils/film';
 import { EventReplay } from './EventReplay';
-import { lastWholeDay, missingInWords } from './replay-film';
+import { lastWholeDay, missingInWords, peopleInWords } from './replay-film';
 
 /*
  * What the people who run an event read about the film of its recording (#1940), at each moment, and what they can do
@@ -256,6 +256,40 @@ it('says once that nothing is in the recording, also without a row of a replay',
   expect(title()).toHaveAccessibleName('Replay: No replay yet');
   expect(screen.getByText(/Only the people who say yes are recorded\. Members read: /)).toBeInTheDocument();
   expect(buttons()).toEqual(['Publish the replay', 'There will be no replay']);
+});
+
+describe('who is in the film', () => {
+  const people = (...names: (string | null)[]) => names.map((name, at) => ({ cuid: name === null ? null : `p${at}`, name }));
+
+  it.each<[string, Team['people'], string | null]>([
+    ['a list of events, or a link', null, null],
+    ['a film from before the names', [], null],
+    ['one person', people('Ada Lovelace'), 'In this replay: Ada Lovelace.'],
+    ['two', people('Ada', 'Bob'), 'In this replay: Ada and Bob.'],
+    ['a person whose account is gone', people('Ada', 'Bob', null), 'In this replay: Ada, Bob, and a deleted member.'],
+    ['only people whose accounts are gone', people(null, null), 'In this replay: 2 deleted members.'],
+    ['a name that reads from the right', people('Ada', '\u05d3\u05e0\u05d4'), 'In this replay: Ada and \u2068\u05d3\u05e0\u05d4\u2069.'],
+  ])('%s', (_case, given, words) => {
+    expect(peopleInWords(given)).toBe(words);
+  });
+
+  it.each(['planned', 'published'] as const)('is beside the film, with every name, however long: %s', (state) => {
+    stubFilm(3720);
+    const names = [...Array.from({ length: 60 }, (_, at) => `Person ${at + 1}`), 'W'.repeat(255)];
+    mount({ ...ready({ people: people(...names) }), state });
+
+    const line = screen.getByText(/^In this replay: Person 1, Person 2, /);
+    expect(line).toHaveClass('wrap-anywhere');
+    expect(names.filter((name) => !line.textContent.includes(name))).toEqual([]);
+    // The host reads it before the button that publishes
+    const button = screen.getByRole('button', { name: state === 'planned' ? 'Publish the replay' : 'Take back' });
+    expect(line.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('says nothing while no film is there', () => {
+    mount(on({ state: 'making', progress: 40 }));
+    expect(screen.queryByText(/In this replay/)).toBeNull();
+  });
 });
 
 describe('what is missing in a film that is ready', () => {

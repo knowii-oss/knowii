@@ -49,7 +49,8 @@ class EventReplayApiController extends Controller
      * A cancelled event gives no replay (`absent`). `team` is for the host, the owner and the admins, null for the others: the
      * replay as it is, published or not, with its `version` for the next change. For the film of a recording it says what happens now
      * (#1940): `state` `waiting` or `making` with its `progress`, `failed` with its `reason`, how long the recording stays
-     * (`recording_until`), and for a film that is ready the time in which something is missing (`missing_ms`).
+     * (`recording_until`), and for a film that is ready the time in which something is missing (`missing_ms`) and who is in it
+     * (#1941): `people`, null for a token without `events:read` that changes the replay.
      *
      * @throws AuthenticationException
      */

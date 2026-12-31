@@ -6,7 +6,6 @@ use App\Constants;
 use App\Models\Recording;
 use App\Models\Replay;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -33,13 +32,15 @@ final class FilmWork
     private const int HEAD_MAX_BYTES = 64_000_000;
 
     /**
-     * The recordings of an event that began and still have their files
+     * What this film is made from, and still has its files: all recordings of the event that began, until the first film is stored. After it
+     * the ones of that film (`replays.recordings`), so a later session is not in it
      *
      * @return Builder<Recording>
      */
-    public static function recordingsOf(int $event): Builder
+    public static function recordingsOf(Replay $film): Builder
     {
-        return Recording::query()->where('event_id', $event)->whereNotNull('started_at')->whereNull('parts_deleted_at')->orderBy('id');
+        return Recording::query()->where('event_id', $film->event_id)->whereNotNull('started_at')->whereNull('parts_deleted_at')->orderBy('id')
+            ->when($film->recordings !== null, static fn (Builder $its): Builder => $its->whereIn('cuid', array_keys($film->recordings ?? [])));
     }
 
     /**
@@ -47,25 +48,21 @@ final class FilmWork
      *
      * @return Builder<Recording>
      */
-    public static function recordingsWithFiles(int $event): Builder
+    public static function recordingsWithFiles(Replay $film): Builder
     {
-        return self::recordingsOf($event)->where(static fn (Builder $files): Builder => $files->whereNull('parts_checked_at')->orWhere('size_bytes', '>', 0));
+        return self::recordingsOf($film)->where(static fn (Builder $files): Builder => $files->whereNull('parts_checked_at')->orWhere('size_bytes', '>', 0));
     }
 
     /**
-     * The sum of what a film of this event is made from. Each check of the files writes new rows, so the sum is another one as soon as a file
+     * The sum of what this film is made from. Each check of the files writes new rows, so the sum is another one as soon as a file
      * went, a person deleted their account, a no counts, or a recording came. Ask it again under the locks before a film is stored
      */
-    public static function sumOf(int $event): string
+    public static function sumOf(Replay $film): string
     {
-        /** @var list<object{id: int, ended_at: ?string, unconfirmed_at: ?string, parts_checked_at: ?string, files: ?string}> $rows */
-        $rows = DB::select(
-            "SELECT id, ended_at, unconfirmed_at, parts_checked_at, (SELECT string_agg(recording_tracks.id::text, ',' ORDER BY recording_tracks.id) FROM recording_tracks WHERE recording_id = recordings.id) AS files "
-            .'FROM recordings WHERE event_id = ? AND started_at IS NOT NULL AND parts_deleted_at IS NULL ORDER BY id',
-            [$event],
-        );
+        $rows = self::recordingsOf($film)->toBase()->select(['id', 'ended_at', 'unconfirmed_at', 'parts_checked_at'])
+            ->selectRaw("(SELECT string_agg(recording_tracks.id::text, ',' ORDER BY recording_tracks.id) FROM recording_tracks WHERE recording_id = recordings.id) AS files")->get();
 
-        return hash('sha256', json_encode($rows, JSON_THROW_ON_ERROR));
+        return hash('sha256', $rows->toJson(JSON_THROW_ON_ERROR));
     }
 
     /**
@@ -73,7 +70,7 @@ final class FilmWork
      */
     public static function isOfNow(Replay $film): bool
     {
-        return hash_equals((string) $film->work_order, self::sumOf($film->event_id));
+        return hash_equals((string) $film->work_order, self::sumOf($film));
     }
 
     /**

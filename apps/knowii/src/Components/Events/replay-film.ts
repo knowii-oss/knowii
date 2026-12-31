@@ -1,4 +1,5 @@
 import type { EventReplay } from '@knowii/common';
+import { isolate } from '@knowii/common';
 import { spoken } from '@/Components/Video/film-words';
 import { EVENT_WORDS } from './event-words';
 
@@ -73,6 +74,20 @@ export function lastWholeDay(until: Date, zone: string | null, now: Date = new D
   // The days of the calendar, and no hours: a day of the summer time has 23 or 25
   const last = dayOf(until) - 86_400_000;
   return last < dayOf(now) ? null : new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(last);
+}
+
+/**
+ * Who is in the film (#1941), for the people who run the event: they read it before they publish. Null: nobody knows it
+ */
+export function peopleInWords(people: Team['people']): string | null {
+  if (people === null || people.length === 0) {
+    return null;
+  }
+  const names = people.flatMap(({ name }) => (name === null ? [] : [isolate(name)]));
+  const gone = people.length - names.length;
+  return EVENT_WORDS.replayPeople(
+    new Intl.ListFormat('en').format([...names, ...(gone === 0 ? [] : [EVENT_WORDS.replayPeopleGone(gone)])]),
+  );
 }
 
 /**

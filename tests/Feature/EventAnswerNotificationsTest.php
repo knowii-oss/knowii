@@ -645,6 +645,8 @@ test('no mail goes for these lines in this part', function () {
 
 test('the migration goes down and up again: the check is validated, and the open guards of the events that exist close', function () {
     // The later migration takes the column of the replay link away
+    // This table came later, and names it (#1941)
+    Schema::dropIfExists('replay_people');
     $later = require database_path('migrations/2027_01_02_100000_create_replays_table.php');
     $later->down();
     $migration = require database_path('migrations/2026_12_19_110000_add_event_reminders_and_notification_event_change.php');

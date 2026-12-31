@@ -5,6 +5,7 @@ namespace App\Support\Films;
 use App\Enums\KnowiiMediaSource;
 use App\Models\Recording;
 use App\Models\RecordingTrack;
+use App\Models\Replay;
 use App\Models\User;
 use App\Support\Rooms\RecorderList;
 use App\Support\Rooms\RecordingList;
@@ -54,12 +55,12 @@ final readonly class FilmOrder
     private function __construct(public array $content, public int $lengthMs, public int $missingMs) {}
 
     /**
-     * The order for all recordings of an event that are over and checked. Null: nobody would be in the film
+     * The order for the recordings of this film that are over and checked. Null: nobody would be in the film
      */
-    public static function ofEvent(int $event): ?self
+    public static function ofFilm(Replay $film): ?self
     {
         $sources = $names = [];
-        foreach (FilmWork::recordingsOf($event)->whereNotNull('ended_at')->whereNotNull('parts_checked_at')->get() as $recording) {
+        foreach (FilmWork::recordingsOf($film)->whereNotNull('ended_at')->whereNotNull('parts_checked_at')->get() as $recording) {
             /** @var array<string, string> $files The account of each file */
             $files = RecordingTrack::query()->where('recording_id', $recording->id)->join('users', 'users.id', '=', 'recording_tracks.user_id')->pluck('users.cuid', 'file')->all();
             $proofs = RecorderList::proofsOf($recording);

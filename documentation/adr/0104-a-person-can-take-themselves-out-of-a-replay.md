@@ -1,0 +1,57 @@
+# 0104. A person can take themselves out of a replay
+
+- Status: Accepted (2026-12-31). Built: who and what is in a film (points 5, 6 and 9). The rest comes with the next slices of #1941
+- Date: 2026-12-31
+- Issue: #1941
+- Replaces: point 8 of [ADR 0095](0095-only-a-person-who-says-yes-is-in-a-recording.md) where they differ, and says how its points 9 and 10 are done. Its other points stay. Also how long the files stay, in point 5 of [ADR 0094](0094-a-recording-stores-the-tracks-and-the-film-comes-after.md)
+- Design: [Live rooms, recordings and replays](../design/rooms/design.md), sections 7.5, 7.6 and 12
+
+## Context
+
+A person who said yes to a recording can change their mind after the session. The notice before the recording promises them a way out. The film is one file with everybody in it, so nobody can be taken out of the film itself. It has to be made again from the files of the recording, and these stay for a limited time.
+
+[ADR 0095](0095-only-a-person-who-says-yes-is-in-a-recording.md) let a replay stay online for 7 days after a person took themselves out, when it could not be made again. The host needs this time to act. The person does not have to be watched for a week more.
+
+## Decision
+
+**Out of the film**
+
+1. **"Take me out" means that the yes of this person does not count any more.** A film is made only from files that have the proof of a yes (`App\Support\Films\FilmOrder`). So one mark on the proof takes the person out of the files of the recording, out of a film that waits or is made, and out of each later film. The row of the proof stays: it says that there was a yes, and until when.
+2. It is for a whole event, with all its recordings. A yes that the person gives later, in another session, is a new one and counts.
+3. **The replay goes offline at once, and its film is deleted.** While the files of the recording are there, the film is made again without the person. Then the replay is published again by itself, and nobody is told a second time. A replay that was not published stays so.
+4. **When the film cannot be made again, the replay is offline at once too, and it is deleted after 7 days.** In this time the people who run the event can watch and download the film, take the person out with another tool, and add the result. This is the difference from ADR 0095: the 7 days are for the host, and the members do not see the person in them.
+5. **A film keeps the list of the people who are in it** (`replay_people`), from the order that made it and not from who said yes. The same list says to a person whether they are in the film.
+6. **A film keeps the list of its recordings** (`replays.recordings`). The first film has all recordings of the event. A film that is made again has the same ones, so a session that no host has watched never comes into a published replay. A film with a session that nobody has watched is not published until somebody publishes it.
+
+**Who**
+
+7. A person takes themselves out under the replay, or in their profile under "Recordings". The profile has every event where they said yes, also when they left the community or cannot see the event any more, and also before there is a film. The routes are `/user/recordings` and `/user/recordings/{event}`.
+8. The people who run the event can take out a person who asks them by mail. The person reads in their list that the team did it. The operator of the instance can do the same with a command.
+9. **The people who run the event read who is in the replay, by name, before they publish it.** Nobody else gets a name or a number: not a member, not a visitor, and not a token without the ability to read events.
+10. **A person who deletes their account is asked first**, when they are in a film: "Take me out" or "Leave me in them". No answer is chosen for them. With "Take me out", a replay that cannot be made again is deleted at once: afterwards nobody can say who has to go. What is recorded and is in no film yet goes in both cases.
+11. "I am in this replay and did not agree" is for each member who can watch the replay and is not in the list of point 5, and for a person who was taken out and can still be heard or seen. The replay stays online while the host has 7 days to answer, because this is a claim and no proof. Without an answer it goes offline until the host answers.
+
+**What stays true**
+
+12. **The files of a recording stay for `RETENTION_RECORDING_PARTS_DAYS` (30 days), also after the publication.** They are the only clean way out, and most people watch a replay later than in its first week. ADR 0094 and the design wanted to delete them 7 days after the publication: this is not built.
+13. The promise is about what came from the microphone, the camera and the screen of the person. What others said of them or showed of them can stay, and the page says so before the press.
+14. **What was taken out stays out after a restore.** Each removal is a small file of its own, outside the database, with identifiers and a time only. The application does each of them again at every start, before it answers. A line changes only what was there at its time, so a yes that came after it still counts. The files go when no backup can hold the old film any more.
+15. There is no way back in: the files are deleted. The question before the press says it.
+16. No instance records before all of this is built.
+
+## Consequences
+
+1. The program needs no second place for a film that is made again: the old one is gone before the new one begins. A second film of an event, for a later session, is another matter and comes last.
+2. A replay is away for about half an hour for each hour of the session, and longer while live rooms are open. The members read that it is made again. They do not read why.
+3. A host can lose a film after 7 days of silence, so this one message goes by mail too.
+4. A copy that a host downloaded is out of reach. The page asks them to delete it.
+5. The disk holds the files of a recording for the whole 30 days: about 3.6 GB for an hour with ten cameras and a screen. An operator with a small disk sets fewer days before the first recording.
+6. What the team reads about a replay names people. So it is never the same answer for every reader, and nothing between the server and the browser may keep it.
+
+## Alternatives considered
+
+1. The replay stays online for 7 days when it cannot be made again (ADR 0095): the person said "out" and is watched for one more week.
+2. Delete the film at once in every case: one press would take a talk of a year ago from the whole community, and nobody could save it.
+3. Keep the files of the recording as long as the film: the notice promises 30 days at most, and they would fill the disk.
+4. Always take out a person who deletes their account: a community would lose its replays one by one when members leave, and many of them do not mind. Never to do it: the person cannot act afterwards.
+5. A list of the removals in the database: it would be as old as the backup.

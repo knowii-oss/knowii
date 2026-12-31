@@ -2,6 +2,7 @@
 
 namespace App\Actions\Films;
 
+use App\Actions\Events\ReplayChange;
 use App\Contracts\Films\FilmMaker;
 use App\Contracts\Films\FinishesFilms;
 use App\Enums\KnowiiFileKind;
@@ -15,6 +16,8 @@ use App\Jobs\TellAboutFilms;
 use App\Models\Event;
 use App\Models\Recording;
 use App\Models\Replay;
+use App\Models\ReplayPerson;
+use App\Models\User;
 use App\Support\AdvisoryLocks;
 use App\Support\Files\FilePlaces;
 use App\Support\Files\LooseFiles;
@@ -37,7 +40,10 @@ use Illuminate\Support\Str;
  * the background, because a copy can take longer than a job may.
  *
  * The last transaction asks two things under its locks: does the replay still wait for this film, and is what it was made from still the same
- * (FilmWork::isOfNow)? Somebody who deleted their account while the film was copied is in no film that is stored after it.
+ * (FilmWork::isOfNow)? Somebody who deleted their account while the film was copied is in no film that is stored after it. With the film, the
+ * replay gets the names of who is in it and its recordings (#1941): from the order, so they say what is in the file.
+ *
+ * A film that was published before, and was made again, is published again by itself: the members read it like a change that a person made.
  */
 class FinishFilms implements FinishesFilms
 {
@@ -143,46 +149,62 @@ class FinishFilms implements FinishesFilms
         }
 
         FilmMaking::forget($film->cuid);
-        FilmMaking::tell($stored);
-        Log::info('A film is stored', ['replay' => $film->cuid, 'size_bytes' => $state->bytes, 'duration_ms' => $state->lengthMs, 'missing_ms' => $stored->missing_ms]);
+        $stored->tell();
+        Log::info('A film is stored', ['replay' => $film->cuid, 'size_bytes' => $state->bytes, 'duration_ms' => $state->lengthMs, 'missing_ms' => $stored->event->replay?->missing_ms]);
 
         return true;
     }
 
     /**
-     * @return ?Replay Null: nobody waits for this film any more, or it was made from something else than what is there now
+     * @return ?ReplayChange Null: nobody waits for this film any more, or it was made from something else than what is there now
      */
-    private static function store(Replay $film, FilmState $state, NewFile $new): ?Replay
+    private static function store(Replay $film, FilmState $state, NewFile $new): ?ReplayChange
     {
-        $missing = $state->missingMs + (int) FilmOrder::ofEvent($film->event_id)?->missingMs;
+        // The order that made the film, as long as the sum of `isOfNow` is the same
+        $order = FilmOrder::ofFilm($film);
+        $people = array_column($order->content['people'] ?? [], 'key');
+        $folders = array_column($order->content['recordings'] ?? [], 'folder');
+        $change = null;
 
-        return StorageUse::record($film->event->community, static function () use ($film, $state, $new, $missing): ?Replay {
-            Event::query()->whereKey($film->event_id)->lockForUpdate()->first(['id']);
-            $now = Replay::query()->whereKey($film->id)->lockForUpdate()->first();
-            // Who deletes their account changes these rows: they wait for this transaction, or were here before it
-            Recording::query()->where('event_id', $film->event_id)->orderBy('id')->lockForUpdate()->get(['id']);
-            if ($now?->state !== KnowiiReplayState::Making || $now->work_path !== $new->path || ! FilmWork::isOfNow($now)) {
-                return null;
+        DB::transaction(static function () use ($film, $state, $new, $order, $people, $folders, &$change): void {
+            // Who deletes their account locks their own row first, and the recordings last. The rows of `replay_people` name these accounts
+            $accounts = User::query()->whereIn('cuid', $people)->orderBy('id')->lock('for key share')->get(['id']);
+            if ($accounts->count() !== count($people)) {
+                return;
             }
+            StorageUse::record($film->event->community, static function () use ($film, $state, $new, $order, $accounts, $folders, &$change): ?Replay {
+                $event = Event::query()->whereKey($film->event_id)->lockForUpdate()->first();
+                $now = Replay::query()->whereKey($film->id)->lockForUpdate()->first();
+                // Who deletes their account changes these rows: they wait for this transaction, or were here before it
+                Recording::query()->where('event_id', $film->event_id)->orderBy('id')->lockForUpdate()->get(['id']);
+                if ($event === null || $now?->state !== KnowiiReplayState::Making || $now->work_path !== $new->path || ! FilmWork::isOfNow($now)) {
+                    return null;
+                }
 
-            LooseFiles::goingOne($now->disk, $now->path);
-            $now->update([
-                'state' => KnowiiReplayState::Ready,
-                'disk' => $new->place,
-                'path' => $new->path,
-                'size_bytes' => $state->bytes,
-                'duration_ms' => $state->lengthMs,
-                'missing_ms' => $missing,
-                'progress' => null, 'failed_reason' => null, 'work_path' => null, 'work_order' => null, 'work_sum' => null,
-                'tries' => 0, 'waiting_since' => null, 'next_try_at' => null,
-            ]);
-            foreach ($state->recordings as $recording => $from) {
-                Recording::query()->where('event_id', $film->event_id)->where('cuid', $recording)->update(['film_from_ms' => $from]);
-            }
-            $new->named();
-            TellAboutFilms::dispatch($now->id);
+                $change = ReplayChange::in($event, static function () use ($now, $state, $new, $order, $accounts, $folders): void {
+                    LooseFiles::goingOne($now->disk, $now->path);
+                    $now->update([
+                        'state' => KnowiiReplayState::Ready,
+                        'disk' => $new->place,
+                        'path' => $new->path,
+                        'size_bytes' => $state->bytes,
+                        'duration_ms' => $state->lengthMs,
+                        'missing_ms' => $state->missingMs + (int) $order?->missingMs,
+                        // One that is in the order and not in the film stays in the list: its files could not be read
+                        'recordings' => [...array_fill_keys($folders, null), ...array_intersect_key($state->recordings, array_flip($folders))],
+                        'progress' => null, 'failed_reason' => null, 'work_path' => null, 'work_order' => null, 'work_sum' => null,
+                        'tries' => 0, 'waiting_since' => null, 'next_try_at' => null,
+                    ]);
+                    $now->people()->delete();
+                    ReplayPerson::query()->insert($accounts->map(static fn (User $account): array => ['replay_id' => $now->id, 'user_id' => $account->id])->all());
+                });
+                $new->named();
+                TellAboutFilms::dispatch($now->id);
 
-            return $now;
+                return $now;
+            });
         });
+
+        return $change;
     }
 }

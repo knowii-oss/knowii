@@ -483,6 +483,7 @@ describe('the calls of events (#1514, ADR 0053)', () => {
           can_try_again: false,
           recording_until: null,
           missing_ms: null,
+          people: null,
           url: 'https://example.com',
           video: null,
           film: null,

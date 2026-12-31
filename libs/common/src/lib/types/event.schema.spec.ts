@@ -138,6 +138,10 @@ describe('eventSchema (#1513)', () => {
           can_try_again: false,
           recording_until: null,
           missing_ms: null,
+          people: [
+            { cuid: 'ada', name: 'Ada' },
+            { cuid: null, name: null },
+          ],
           url: player.url,
           video: player,
           film: null,

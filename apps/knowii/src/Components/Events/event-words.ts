@@ -325,6 +325,9 @@ export const EVENT_WORDS = {
   replayReadyToCheck: 'The replay is ready to check.',
   // [W] "Film, 1 h 2 min, 412 MB"
   replayFilm: (film: string) => `Film, ${film}`,
+  // [W] Who is in the film of a recording (#1941): "In this replay: Ada, Bob, and 2 deleted members."
+  replayPeople: (names: string) => `In this replay: ${names}.`,
+  replayPeopleGone: (count: number) => (count === 1 ? 'a deleted member' : `${count} deleted members`),
   replayDownload: 'Download the film',
   replayDelete: 'Delete the replay',
   replayDeleteQuestion: 'Delete this replay?',

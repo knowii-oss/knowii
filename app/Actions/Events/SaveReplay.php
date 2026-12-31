@@ -97,7 +97,7 @@ class SaveReplay implements SavesReplays
             if ($replay?->source !== KnowiiReplaySource::Recording || $replay->state !== KnowiiReplayState::Failed) {
                 throw new BusinessException(self::NOTHING_TO_MAKE_MESSAGE);
             }
-            if ($replay->failed_reason !== KnowiiFilmProblem::Broken || FilmWork::recordingsWithFiles($locked->id)->doesntExist()) {
+            if ($replay->failed_reason !== KnowiiFilmProblem::Broken || FilmWork::recordingsWithFiles($replay)->doesntExist()) {
                 throw new BusinessException(self::NEVER_A_FILM_MESSAGE);
             }
             if (! FilmMaking::isOn()) {

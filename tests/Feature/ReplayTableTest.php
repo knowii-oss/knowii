@@ -15,6 +15,9 @@ use Illuminate\Support\Facades\Schema;
 
 function replayMigration(): object
 {
+    // This table came later, and names it (#1941)
+    Schema::dropIfExists('replay_people');
+
     return require database_path('migrations/2027_01_02_100000_create_replays_table.php');
 }
 
