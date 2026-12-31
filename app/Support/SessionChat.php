@@ -16,6 +16,7 @@ use App\Support\Rooms\RoomPlaces;
 use App\Support\Rooms\RoomRights;
 use App\Support\Rooms\RoomSessions;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Gate;
 
@@ -109,6 +110,21 @@ final class SessionChat
         }
 
         return $session;
+    }
+
+    /**
+     * The ones among these people who may join now and are not in the room: they do not read what somebody writes to them there. Asks the
+     * media server once
+     *
+     * @param  Collection<int, User>  $people
+     * @return Collection<int, User>
+     */
+    public static function awayFrom(Event $event, Collection $people): Collection
+    {
+        $session = self::openSessionOf($event);
+        $there = $session === null ? [] : self::peopleIn($session);
+
+        return $people->filter(static fn (User $user): bool => ! in_array($user->cuid, $there, true) && Gate::forUser($user)->allows('joinRoom', $event))->values();
     }
 
     /**

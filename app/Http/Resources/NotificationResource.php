@@ -95,8 +95,8 @@ class NotificationResource extends AbstractKnowiiJsonResource
     public static function titleOf(Notification $notification): ?string
     {
         $post = $notification->post ?? $notification->comment?->post;
-        // A new event, or a comment on an event (#1516)
-        $event = $notification->event ?? $notification->comment?->event;
+        // A new event, a comment on an event (#1516), or a message of its session (#1935)
+        $event = $notification->event ?? $notification->comment->event ?? $notification->chatMessage?->event;
 
         if ($event !== null) {
             return $event->title;
@@ -140,9 +140,10 @@ class NotificationResource extends AbstractKnowiiJsonResource
             'resource_slug' => $comment?->communityResource?->slug,
             // A new lesson of a course (#1475), or the lesson or the page of a comment (#1440): addressed by its slug
             'page_slug' => ($notification->page ?? $comment?->page)?->slug,
-            // A new event (#1513), or the event of a comment (#1516): the event page opens it, at the comment
-            'event_cuid' => ($notification->event ?? $comment?->event)?->cuid,
-            'event_slug' => ($notification->event ?? $comment?->event)?->slug,
+            // A new event (#1513), or the event of a comment (#1516) or of a message of its session (#1935): the event page opens it,
+            // at the comment or at the message
+            'event_cuid' => ($notification->event ?? $comment->event ?? $message?->event)?->cuid,
+            'event_slug' => ($notification->event ?? $comment->event ?? $message?->event)?->slug,
             // The report of the reader, or the decision about the reader (#1480): "Your reports" opens it. A reporter never
             // gets the cuid of the case
             'report_cuid' => is_string($notification->getAttributes()['report_cuid'] ?? null) ? $notification->getAttributes()['report_cuid'] : null,

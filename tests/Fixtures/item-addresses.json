@@ -40,5 +40,17 @@
     "page": { "route": "spaces.show", "slug": null },
     "app": "?thread=root#message-m1",
     "mail": "?thread=root&message=m1#message-m1"
+  },
+  "a message of a session of an event": {
+    "target": { "event_slug": "weekly-review", "event_cuid": "e1", "chat_message_cuid": "m1" },
+    "page": { "route": "events.show", "slug": "weekly-review" },
+    "app": "#message-m1",
+    "mail": "?message=m1#message-m1"
+  },
+  "a reply in the chat of a session of an event": {
+    "target": { "event_slug": "weekly-review", "event_cuid": "e1", "chat_message_cuid": "m1", "thread_cuid": "root" },
+    "page": { "route": "events.show", "slug": "weekly-review" },
+    "app": "#message-m1",
+    "mail": "?message=m1#message-m1"
   }
 }

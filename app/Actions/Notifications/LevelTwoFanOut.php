@@ -47,7 +47,7 @@ final class LevelTwoFanOut
 
     /**
      * The level 2 kind that a new item gives, or null when it gives none (a comment on a resource, a direct message, a
-     * post in another space than a discussion space, a section of a course, a marker, an event that is not published or
+     * message of a session, a post in another space than a discussion space, a section of a course, a marker, an event that is not published or
      * that started)
      */
     final public function kindOf(Post|Comment|ChatMessage|Page|Event $item): ?KnowiiNotificationKind
@@ -56,7 +56,7 @@ final class LevelTwoFanOut
             $item instanceof Post => $item->isDeleted() || $item->space->type !== KnowiiSpaceType::Discussion ? null : KnowiiNotificationKind::SpacePost,
             $item instanceof Comment => $item->post_id === null || $item->isDeleted() ? null : KnowiiNotificationKind::ThreadComment,
             $item instanceof ChatMessage => match (true) {
-                $item->isDirectMessage(), $item->isDeleted() => null,
+                $item->isDirectMessage(), $item->isOfSession(), $item->isDeleted() => null,
                 $item->parent_id === null => KnowiiNotificationKind::SpaceChat,
                 default => KnowiiNotificationKind::ThreadReply,
             },

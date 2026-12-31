@@ -46,11 +46,14 @@ final class ItemAddress
      * The address of an item for an email. A reader who is signed out goes to the sign-in page first, and a browser never sends
      * the part after "#" to the server: so the query names the item too, and the page opens it with either form.
      *
-     * @param  HoldsComments|null  $page  the page of a comment or of a post, or null for a message of a chat.
-     *                                    A reply in a chat needs its parent loaded
+     * @param  HoldsComments|null  $page  the page of a comment or of a post, the event of a message of a session (#1935), or null for
+     *                                    a message of a chat space. A reply in a chat space needs its parent loaded
      */
     public static function forMail(Post|Comment|ChatMessage $item, Community $community, Space $space, ?HoldsComments $page): string
     {
+        if ($item instanceof ChatMessage && $page !== null) {
+            return self::ofPage($page, $community, $space).'?'.http_build_query([self::MESSAGE => $item->cuid]).self::messageAnchor($item);
+        }
         if ($item instanceof ChatMessage) {
             $thread = $item->parent === null ? [] : [self::THREAD => $item->parent->cuid];
             $room = route('spaces.show', ['communitySlug' => $community->slug, 'spaceSlug' => $space->slug]);

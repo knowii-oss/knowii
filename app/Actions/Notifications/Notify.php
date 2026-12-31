@@ -29,6 +29,7 @@ use App\Support\ModerationNotices;
 use App\Support\NotificationAccess;
 use App\Support\NotificationItem;
 use App\Support\NotificationMailWaits;
+use App\Support\SessionChat;
 use App\Support\SpaceNotificationLevels;
 use Closure;
 use Illuminate\Database\Eloquent\Collection;
@@ -43,7 +44,8 @@ use LogicException;
  * - `post_comment`: a first-level comment on a post tells the author of the post. Subject: the comment.
  * - `event_comment`: a first-level comment on an event tells the host of the event (#1516). Subject: the comment.
  * - `comment_reply`: a reply to a comment tells the author of that comment. Subject: the reply.
- * - `mention`: a mention in a post, a comment or a chat message tells the mentioned member. Subject: the item.
+ * - `mention`: a mention in a post, a comment or a chat message tells the mentioned member. Subject: the item. In the chat of a
+ *   session (#1935), a member who may join and is not in the room.
  *
  * One row per recipient and per item. When one comment gives a member several reasons, the order is mention, reply,
  * comment. Nobody is told about their own action, nor about an edit (the update actions never call this), nor when
@@ -155,7 +157,7 @@ final class Notify implements Notifies
         // Level 2: the followers of the thread, the members at "Everything", the members of the course. The job decides if
         // the item gives a kind (the space type is its to read). A new post waits 5 minutes: an edit inside the wait
         // changes the content and tells nobody, a deletion inside the wait tells nobody (design 6.11)
-        if (($item instanceof Comment && $item->post_id === null) || ($item instanceof Page && $item->isSection())) {
+        if (($item instanceof Comment && $item->post_id === null) || ($item instanceof Page && $item->isSection()) || ($item instanceof ChatMessage && $item->isOfSession())) {
             return;
         }
         $fanOut = FanOutNotifications::dispatch($item);
@@ -267,6 +269,9 @@ final class Notify implements Notifies
         $recipients = User::query()->with(['communities', 'accessGroups'])->whereIn('id', array_keys($reasons))->get();
         // Nobody is told about a comment that a quiz keeps from them, a mention included (#1440)
         $closed = NotificationAccess::closedByQuiz($recipients, $item);
+        if ($item instanceof ChatMessage && $item->event !== null) {
+            $recipients = SessionChat::awayFrom($item->event, $recipients);
+        }
         foreach (NotificationAccess::viewers($recipients, $community, $space) as $recipient) {
             if (in_array($recipient->id, $blockers, true) || isset($closed[$recipient->id])) {
                 continue;

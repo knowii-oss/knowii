@@ -41,6 +41,7 @@ final class NotificationItem
     public static function spaceOf(Post|Comment|ChatMessage|Page|Event $item): ?Space
     {
         $spaceId = match (true) {
+            $item instanceof ChatMessage => $item->space_id ?? $item->event?->space_id,
             $item instanceof Comment => $item->post->space_id ?? $item->communityResource->space_id ?? $item->event->space_id ?? $item->page?->space_id,
             default => $item->space_id,
         };
@@ -50,8 +51,8 @@ final class NotificationItem
 
     /**
      * The thread of the item: a post with its comments, or a first-level chat message with its replies. Null for the
-     * items that are in no thread (a comment on a resource, on an event or on a page, a page, an event: only its
-     * space can be muted).
+     * items that are in no thread (a comment on a resource, on an event or on a page, a page, an event, a message of a session, whose
+     * threads nobody follows: only its space can be muted). WARNING: aligned with threadOf() (notification-thread.ts)
      *
      * @return array{column: 'post_id'|'chat_message_id', id: int}|null
      */
@@ -60,7 +61,7 @@ final class NotificationItem
         return match (true) {
             $item instanceof Post => ['column' => 'post_id', 'id' => $item->id],
             $item instanceof Comment => $item->post_id === null ? null : ['column' => 'post_id', 'id' => $item->post_id],
-            $item instanceof ChatMessage => ['column' => 'chat_message_id', 'id' => $item->parent_id ?? $item->id],
+            $item instanceof ChatMessage => $item->isOfSession() ? null : ['column' => 'chat_message_id', 'id' => $item->parent_id ?? $item->id],
             default => null,
         };
     }
