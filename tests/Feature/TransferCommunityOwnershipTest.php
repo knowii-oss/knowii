@@ -21,6 +21,7 @@ use App\Models\User;
 use App\Support\AccountDeletion;
 use App\Support\CommunityRoles;
 use App\Support\MemberTagAssignments;
+use App\Support\NotificationMailGate;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
@@ -495,6 +496,7 @@ test('the email names the community and the former owner, and says what they are
     $community->users()->detach($former);
     $mail()->assertDontSeeInText($words);
     expect($mail()->refusal($new))->toBeNull();
+    expect($mail()->refusal($new->fresh()->forceFill(['email_verified_at' => null])))->toBe(NotificationMailGate::ADDRESS_NOT_VERIFIED);
     $community->forceFill(['owner_id' => $former->id])->save();
     expect($mail()->refusal($new))->toBe(OwnershipAnswered::OUTDATED);
 })->with([

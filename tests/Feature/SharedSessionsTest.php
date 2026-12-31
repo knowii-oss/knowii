@@ -178,6 +178,24 @@ test('a second write after a sign-in keeps what came between too', function () {
     expect(sessionOfARequest($signIn->getId())->only(['start', 'between', 'last']))->toBe(['start' => 0, 'between' => 1, 'last' => 2]);
 });
 
+test('a second write of a request that emptied the session, or that has a new one, puts its changes on the session of now', function () {
+    sessionHolds(['start' => 0]);
+    $request = sessionOfARequest();
+    $request->flush();
+    $request->save();
+    sessionHolds(['between' => 1]);
+    $request->put('last', 2);
+    $request->save();
+    expect(sessionOfARequest()->only(['start', 'between', 'last']))->toBe(['between' => 1, 'last' => 2]);
+
+    $request->regenerate(true);
+    $request->save();
+    DB::table('sessions')->delete();
+    $request->put('last', 3);
+    $request->save();
+    expect(DB::table('sessions')->count())->toBe(0);
+});
+
 test('a value from before the start of the session, and one with the name of an enum, are changes of the request too', function () {
     sessionHolds(['start' => 0]);
     $request = (new SharedSessions(app()))->driver();
@@ -446,6 +464,36 @@ test('a session that the clean-up deleted starts again with its id', function ()
     expect(sessionCookiesSentBy($response))->toBe(['session', 'token'])->and(sessionOfARequest()->token())->toBe($response->getCookie('XSRF-TOKEN')->getValue());
 });
 
+test('a session that is deleted while a request runs is not made again', function (array $before) {
+    sessionHolds($before);
+    $response = requestThatRuns(function (): void {
+        DB::table('sessions')->delete();
+        session()->put('mine', 1);
+    });
+
+    expect(sessionCookiesSentBy($response))->toBe([])->and(DB::table('sessions')->count())->toBe(0);
+})->with(['a visitor' => [['place' => 'a']], 'a signed-in person' => [['login_web_test' => 7]]]);
+
+test('a browser that has the cookies of its session gets them again only after a twelfth of their time', function (string $group) {
+    $cookies = fn (TestResponse $response): array => [config()->string('session.cookie') => $response->getCookie(config()->string('session.cookie'))->getValue(), 'XSRF-TOKEN' => $response->getCookie('XSRF-TOKEN')->getValue()];
+    config(['session.lifetime' => 120]);
+    $has = $cookies(requestThatRuns(null, [], $group));
+
+    // An answer that a sign-in overtakes then has no cookies to bring back
+    expect(sessionCookiesSentBy(requestThatRuns(null, $has, $group)))->toBe([]);
+    $this->travel(599)->seconds();
+    expect(sessionCookiesSentBy(requestThatRuns(null, $has, $group)))->toBe([]);
+    $this->travel(1)->seconds();
+    expect($cookies(requestThatRuns(null, $has, $group)))->toBe($has)
+        ->and(sessionCookiesSentBy(requestThatRuns(null, $has, $group)))->toBe([]);
+
+    // A browser that lost one of them, or whose session has another token by now, gets both at once
+    expect(sessionCookiesSentBy(requestThatRuns(null, array_slice($has, 0, 1), $group)))->toBe(['session', 'token'])
+        ->and(sessionCookiesSentBy(requestThatRuns(fn () => session()->regenerateToken(), $has, $group)))->toBe(['session', 'token'])
+        ->and(sessionCookiesSentBy(requestThatRuns(null, $has, $group)))->toBe(['session', 'token'])
+        ->and(sessionCookiesSentBy(requestThatRuns(fn () => session()->regenerate(true), $has, $group)))->toBe(['session', 'token']);
+})->with(['web', 'api']);
+
 test('a write in the middle of a request keeps the messages of this page and of the next one', function () {
     sessionHolds([]);
     tap(sessionOfARequest(), function (Store $form): void {
@@ -501,9 +549,13 @@ function requestAcrossTheChange(User $user, array $cookies, bool $isNewId, bool 
     }
 }
 
-test('the end of the other sessions and the session that goes on are stored together', function (array $with) {
+test('the end of the other sessions and the session that goes on are stored together', function (array $with, bool $hasPassword) {
     useSessionDriver('database');
     $user = User::factory()->withUserProfile()->withPersonalCommunity()->create();
+    $cookies = signInWithForm($user)['session'];
+    if (! $hasPassword) {
+        User::query()->whereKey($user->id)->toBase()->update(['password' => null]);
+    }
     Route::middleware('web')->get('/_test/ends', function () use ($with): array {
         $account = Auth::guard('web')->user();
         app(EndsOtherSessions::class)->endFor($account, $with);
@@ -512,10 +564,11 @@ test('the end of the other sessions and the session that goes on are stored toge
         return [sessionOfARequest(session()->getId())->get(EndOutdatedSessions::SESSION_KEY), $account->fresh()->sessionVersion()];
     });
 
-    browserWith(signInWithForm($user)['session'])->get('/_test/ends')->assertOk()->assertExactJson([1, 1]);
+    browserWith($cookies)->get('/_test/ends')->assertOk()->assertExactJson([1, 1]);
 })->with([
-    'the same id' => [[]],
-    'a new id' => [['password' => 'a new hash']],
+    'the same id' => [[], true],
+    'a new id' => [['password' => 'a new hash'], true],
+    'an account without a password' => [[], false],
 ]);
 
 test('the browser that changed its sessions stays signed in, whatever else it asked at that moment', function (bool $isNewId, bool $isNewHash, string $address) {
@@ -592,3 +645,25 @@ test('the row of a session names the account that it signs in, and no account af
         ->and($user->fresh() === null)->toBe($way !== 'sign-out')
         ->and($row(sessionCookieOf($answer))->user_id)->toBeNull();
 })->with(['sign-out', 'the page', 'the API']);
+
+test('a new password that ends after the sign-out of its browser signs nobody in again', function () {
+    useSessionDriver('database');
+    $user = User::factory()->withUserProfile()->withPersonalCommunity()->create();
+    $cookies = signInWithForm($user)['session'];
+    $this->id = reset($cookies);
+    Route::middleware('web')->get('/_test/ends', function (): string {
+        $account = Auth::guard('web')->user();
+        // The sign-out in another tab
+        $signOut = sessionOfARequest();
+        $signOut->invalidate();
+        $signOut->save();
+        app(EndsOtherSessions::class)->endFor($account, ['password' => 'a new hash']);
+
+        return 'done';
+    });
+
+    $answer = browserWith($cookies)->get('/_test/ends')->assertOk();
+    expect($answer->headers->getCookies())->toBe([])->and($user->fresh()->password)->toBe('a new hash')
+        // The session of after the sign-out is the only one
+        ->and(DB::table('sessions')->where('payload', '!=', base64_encode('replaced'))->count())->toBe(1);
+});

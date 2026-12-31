@@ -38,6 +38,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\PersonalAccessToken;
+use Spatie\Backup\Config\Config as BackupConfig;
 
 /**
  * The retention periods of the privacy policy are true (ADR 0030, #77, #1306): each one has a scheduled task.
@@ -685,7 +686,22 @@ test('the date of a pause goes when the pause is over; the other email settings 
         ->and($running->refresh()->paused_until)->not->toBeNull();
 });
 
-test('backup:clean keeps the archives as long as the privacy policy says, and no longer', function () {
+test('backup:clean keeps the archives as long as the privacy policy says, and no longer', function (array $settings, array $periods, string $longest) {
+    foreach ($settings as $name => $value) {
+        // The environment of a file (.env, .env.example) has the same name
+        $before[$name] = $_SERVER[$name] ?? null;
+        $_SERVER[$name] = $value;
+    }
+    try {
+        config(['retention' => require config_path('retention.php'), 'backup' => require config_path('backup.php')]);
+    } finally {
+        foreach ($before ?? [] as $name => $value) {
+            $_SERVER[$name] = $value;
+        }
+        $_SERVER = array_filter($_SERVER, static fn (mixed $value): bool => $value !== null);
+    }
+    app()->forgetInstance(BackupConfig::class);
+    expect(array_values(Retention::backups()))->toBe($periods)->and(Retention::periods()['backups_longest'])->toBe($longest);
     Storage::fake('local');
     $this->travelTo('2026-12-31 05:00:00');
     $name = (string) config('backup.backup.name');
@@ -698,8 +714,14 @@ test('backup:clean keeps the archives as long as the privacy policy says, and no
     $dates = array_map(static fn (string $file): string => substr(basename($file), 0, 10), Storage::disk('local')->files($name));
     sort($dates);
     ['daily' => $daily, 'weekly' => $weekly, 'monthly' => $monthly] = Retention::backups();
-    expect($dates[0] >= now()->subMonthsNoOverflow($monthly)->format('Y-m-d'))->toBeTrue($dates[0])
+    expect($dates[0] >= now()->subMonthsNoOverflow((int) $longest)->format('Y-m-d'))->toBeTrue($dates[0])
         // One a day, then one a week, then one a month
         ->and(array_slice($dates, -$daily))->toBe(array_map(static fn (int $days): string => now()->subDays($days)->format('Y-m-d'), range($daily - 1, 0)))
-        ->and(count($dates))->toBeGreaterThan($daily + $weekly + $monthly - 4)->toBeLessThanOrEqual($daily + $weekly + $monthly + 2);
-});
+        ->and(count($dates))->toBeGreaterThan(max(2, $daily + $weekly + $monthly - 4))->toBeLessThanOrEqual($daily + $weekly + $monthly + 2);
+})->with([
+    'the default' => [['RETENTION_BACKUPS_DAILY' => '7', 'RETENTION_BACKUPS_WEEKLY' => '4', 'RETENTION_BACKUPS_MONTHLY' => '12'], [7, 4, 12], '12 months'],
+    'other numbers' => [['RETENTION_BACKUPS_DAILY' => '14', 'RETENTION_BACKUPS_WEEKLY' => '6', 'RETENTION_BACKUPS_MONTHLY' => '6'], [14, 6, 6], '6 months'],
+    'more days than months' => [['RETENTION_BACKUPS_DAILY' => '60', 'RETENTION_BACKUPS_WEEKLY' => '1', 'RETENTION_BACKUPS_MONTHLY' => '1'], [60, 1, 1], '3 months'],
+    'no value and no number' => [['RETENTION_BACKUPS_DAILY' => '', 'RETENTION_BACKUPS_WEEKLY' => 'four', 'RETENTION_BACKUPS_MONTHLY' => ''], [7, 4, 12], '12 months'],
+    'zero' => [['RETENTION_BACKUPS_DAILY' => '0', 'RETENTION_BACKUPS_WEEKLY' => '0', 'RETENTION_BACKUPS_MONTHLY' => '0'], [1, 1, 1], '1 month'],
+]);

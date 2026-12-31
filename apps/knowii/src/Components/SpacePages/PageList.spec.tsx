@@ -324,6 +324,19 @@ describe('the first page and the first lesson (#1575, #1589)', () => {
     await waitFor(() => expect(screen.getByRole('region', { name: 'Pages of Start here' })).toHaveFocus());
   });
 
+  it('gives the focus back to its button when a person who can write closes the form', async () => {
+    render(listOf());
+    const button = screen.getByRole('button', { name: 'Add a page' });
+    await userEvent.click(button);
+    await screen.findByRole('textbox', { name: 'Title' });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    // Longer than the wait of the return of the focus
+    await new Promise((done) => setTimeout(done, 300));
+    expect(button).toHaveFocus();
+  });
+
   it('has no button for a person who cannot write', () => {
     render(listOf({ canManagePages: false }));
     expect(screen.getByText('The pages of this space will show here.')).toBeInTheDocument();
