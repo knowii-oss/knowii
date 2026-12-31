@@ -44,6 +44,13 @@ Built with P2a:
 4. One request works 5 seconds on the files of its deletes, all together. The scheduled task goes on.
 5. A community that goes has one line for each folder at each place that its rows and its columns name. A page that no community shares goes with its cover and its icon.
 
+Built with P2b:
+
+1. The line of a new file has a lock that ends with the connection of its writer. A writer that is alive keeps its file for as long as it takes. An hour is only the moment when somebody looks.
+2. A writer that lost its connection is alive as long as the disk took a byte of its file in the last hour.
+3. A row that comes too late, because its owner went, is refused. Nothing is written at the path of a line that another process has.
+4. Each file waits for its disk (`fsync`) before its row is there, at each place of this server.
+
 ## Consequences
 
 1. An instance without the settings works as before.

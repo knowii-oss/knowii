@@ -586,15 +586,15 @@ An upload has smaller versions ([ADR 0040](../adr/0040-stored-sizes-of-uploaded-
 
 `App\Support\Files\FilePlaces` is the one door to the files of the members (#1943, [ADR 0100](../adr/0100-a-community-has-a-place-for-each-kind-of-file-and-a-move-goes-file-by-file.md)). A place is a disk of the list `places` in `config/filesystems.php`, with the kinds of files (`App\Enums\KnowiiFileKind`) that it holds: `public` has the images and the pictures, `local` the files of courses, `replays` the films. A place never holds private files together with images or pictures.
 
-1. **A writer** calls `FilePlaces::forNew($community, $kind, $path)`. The answer comes from the row of the community (`images_place`, `course_files_place`, `films_place`), read again from the database. A picture (an account, a cover or an icon of a web page) belongs to the instance: `forNewPicture($path)`. The answer is a `NewFile`: `write()` puts the content there with the mode of its kind, and `place` and `path` go into the row of the file. When the place refuses, no part of the file stays. After another error, the writer calls `giveUp()`.
+1. **A writer** calls `FilePlaces::forNew($community, $kind, $path)`. The answer comes from the row of the community (`images_place`, `course_files_place`, `films_place`), read again from the database. A picture (an account, a cover or an icon of a web page) belongs to the instance: `forNewPicture($path)`. The answer is a `NewFile`, and the file has a line from here ([a new file is known before it is there](#a-new-file-is-known-before-it-is-there)). `write()` puts the content there with the mode of its kind and waits until the disk has it, and `place` and `path` go into the row of the file. When the place refuses, no part of the file stays.
 2. **A reader** asks with the place and the path of the row: `find()` gives a `PlacedFile` (size, content, stream, download) or null, `files()` a list, `pathOnThisServer()` a path for the web server or a zip file.
-3. **A delete** never takes the file of a row by itself: it writes a line in its transaction, `LooseFiles::going()`, and the file goes once it commits ([a delete is finished](#a-delete-is-finished)). `FilePlaces::take()` is for `LooseFiles` alone, and `takeBack()` is for a writer that takes back its own file.
+3. **A delete** never takes the file of a row by itself: it writes a line in its transaction, `LooseFiles::going()`, and the file goes once it commits ([a delete is finished](#a-delete-is-finished)). `FilePlaces::take()` is for `LooseFiles` alone.
 4. **Nobody else gets a disk.** `tests/Unit/FilesGoThroughOneDoorTest.php` reads the code of `app/` and lists each file that touches a disk by itself, with its reason and its disks: the exports, the list of the recorder. A new file that is not in the list fails. `tests/Feature/PlacesOfACommunityTest.php` makes one file of each kind in two communities with places of their own.
 5. A new kind of file adds its case to `KnowiiFileKind` with the form of its path, its place in the list, its delete, and its line in both tests.
 
 The row of a file names its place (#1945): `uploads.disk`, `course_materials.disk`, `replays.disk`, `users.avatar_disk`, `resources.cover_image_disk` and `favicon_disk`, and `community_resources.captured_images_disk` for all the images of one captured article. A check of the database holds that an image has a disk. A place that the settings do not have is closed, as an added place that is away (below).
 
-1. Code that replaces an avatar, a cover or an icon reads the row under its lock, writes the path and the disk together, and writes a line for the image of before in the same transaction. A new capture of an article writes the new images next to the ones of before, stores the text, and then keeps the images that the stored text names and deletes the others. All this runs in `ArticleImages::during()`, one capture at a time for each article (a session lock of the database), and each writer of a captured text uses it. The end of a capture that failed is the same, and so is the start of the next one after a worker that was killed. During a capture the storage of the community counts the new images and not the ones of before, so the new ones can use their room; before and after, it counts the images of the stored text.
+1. Code that replaces an avatar, a cover or an icon reads the row under its lock, writes the path and the disk together, and writes a line for the image of before in the same transaction. A new capture of an article writes the new images next to the ones of before, stores the text, and then keeps the images that the stored text names and deletes the others. All this runs in `ArticleImages::during()`, one capture at a time for each article (a session lock of the database), and each writer of a captured text uses it. The end of a capture that failed is the same, and so is the start of the next one after a worker that was killed. When no other capture comes, the lines of its images end them an hour later. During a capture the storage of the community counts the new images and not the ones of before, so the new ones can use their room; before and after, it counts the images of the stored text.
 2. A new image has a new name, also when it replaces another one: `avatars/{user cuid}/{new cuid}.webp`, `resources/{resource cuid}/cover-{new cuid}.webp` and `favicon-{new cuid}.webp`, `community-resources/{cuid}/images/{new cuid}.webp`. So a path always has the same content.
 
 #### Added places
@@ -610,6 +610,32 @@ An operator can add a place: another disk of the server (#1943, [`SELF_HOSTING.m
 7. `PlacesOfNewCommunities` gives a new community the places of `STORAGE_COURSE_FILES` and `STORAGE_FILMS`, in `Community::creating`. It asks no disk.
 8. In a test, `Tests\OtherDisk` is a place on `/dev/shm`, which is a real second disk of Linux. `goAway()` and `comeBack()` do what an operator does with a cable.
 
+#### A new file is known before it is there
+
+**The line of a new file is committed before its first byte, and the transaction of its row ends it.** So a process that is killed at any moment leaves a row with its file, or a file with a line (#1943, ADR 0100). A writer does this, and `FilesGoThroughOneDoorTest` says so to the next one:
+
+```php
+$new = FilePlaces::forNew($community, KnowiiFileKind::Films, $path); // outside a transaction: the line is there from now on
+try {
+    $new->write($file); // text in memory, or a file of the server
+    DB::transaction(function () use ($new): void {
+        // ... the row, with $new->place and $new->path
+        $new->named(); // the last statement: the line goes, or the row is refused
+    });
+} catch (Throwable $e) {
+    $new->giveUp();
+
+    throw $e;
+}
+```
+
+1. `NewLines` has the lines of one writer, in the state `new`. The smaller versions of an image get theirs in the same statement (`forNew(..., ...$beside)`), and `also()` adds one more later. `named()` and `giveUp()` are for all of them. In a transaction, `forNew` throws: a line that nobody else sees is no line.
+2. `named()` refuses the row when a line is not `new` any more: a delete of the community or of the account took it. `LooseFiles::going()` takes each new line below a folder that goes.
+3. `giveUp()` changes `new` to `going`, and the file goes as after a delete. After a commit there is no such line, so an error that comes later takes no file. At an added place, `write()` also deletes what it wrote by itself: when the disk went away, a part can be in the empty folder of the server.
+4. **A writer that is alive loses nothing.** The line has a lock of the database (`AdvisoryLocks::NEW_FILE`) that ends with the connection of the writer. An hour after the start, `storage:settle` looks: with the lock, the line stays for as long as it takes. Without it, the file has to go, unless the disk took a byte of it in the last hour: then the writer only lost its connection. At a closed place nobody can see this, so the line waits for a day.
+5. The row of a file never comes before the disk has the file and its name (`PlaceFolder::keep`, `fsync`). On the disk of the server, the answer for the file decides, because some file systems have none for a folder.
+6. In a test, `Tests\NewFileWriters` has each writer, in a process of its own that a test stops by force where it wants. A new writer goes into this list.
+
 #### A delete is finished
 
 **The transaction in which a row goes, or stops naming a file, writes a line in `loose_files` for each file.** So a process that is killed, a disk that is away for a day, or a refusal changes nothing about the end: the file goes (#1943, ADR 0100, "No file is forgotten").
@@ -618,7 +644,7 @@ An operator can add a place: another disk of the server (#1943, [`SELF_HOSTING.m
 2. After the commit the files go at once, for 5 seconds at most in one request (`DeleteTime`). `storage:settle` (`SettleFiles`, each minute) goes on with the rest: each open place has its part of the 40 seconds, so a slow one never holds up the others. A run holds its lines for 10 minutes, and gives back what it did not ask. A file that its place refuses comes back after 1, 5 and 30 minutes, then each hour. A place that is closed, or that only reads, is no try: its lines wait.
 3. Before a file goes, `StoredFiles::placesOf()` says where the rows name its path. Nowhere: it goes. Here: the line goes, and the file stays. At another place: this copy goes only when the other one is there with the same size.
 4. "It is gone" counts only when it is sure: the folder above gave its list at an added place, and the system says "no such file" on the disk of the server. The line stays for an hour after that, and the place is asked again: a write that began before the delete can end after it. A folder on the disk of the server that an operator moved with a link stays, and its line names the link: only a person knows what it leads to.
-5. `storage:compare` leaves a file with a line out, `PlacesInUse` counts it as a file, and `app:health` names the lines that wait for longer than a day, or that their place refused four times.
+5. `storage:compare` leaves a file with a line out, `PlacesInUse` counts it as a file, and `app:health` names the lines that wait for longer than a day, or that their place refused four times. For a disk that never gives a file up, an operator ends the line: `storage:settle --forget=<place>:<path>`.
 6. `UnusedPages` deletes the web pages that no community shares, right after the delete of the last share, and in `storage:settle`.
 
 ### The address of an image
@@ -637,7 +663,7 @@ An image has one address on the instance, whatever its disk ([ADR 0098](../adr/0
 `App\Support\StorageUse` is the one place that counts what the files of a community take, and that gives a new file its room (#1909, [ADR 0089](../adr/0089-the-storage-of-a-community-is-the-sum-of-its-stored-files.md)):
 
 1. `StorageUse::of()` is a sum over `replays.size_bytes`, `uploads.stored_bytes`, `course_materials.size_bytes` and `community_resources.captured_images_bytes`. No counter exists, so a delete, a cascade and a restore need no code. A new kind of file adds its size to this sum, to `KnowiiStorageKind`, to `LargestFiles` and to `CompareStorage`.
-2. `assertRoom()` answers before the work on a file, without a lock. `reserve()` decides: it locks the community (or the account, for a personal community) `for no key update`, reads the limit and the sum, and writes the row of the file in the same transaction. The limit is the one of the row under the lock: a plan can end while a file waits. The caller wrote the file before, and deletes it when `reserve()` throws.
+2. `assertRoom()` answers before the work on a file, without a lock. `reserve()` decides: it locks the community (or the account, for a personal community) `for no key update`, reads the limit and the sum, and writes the row of the file in the same transaction. The limit is the one of the row under the lock: a plan can end while a file waits. The caller wrote the file before, and gives it up when `reserve()` throws.
 3. The limit is `Features::limit($community, KnowiiLimit::Storage)`: the number of the plan of the community, or else the setting that `App\Support\StorageLimits` reads. Null is no limit, and then there is no sum, no state and no message. Without plans there is no lock either (`Features::limitCanChange`).
 4. A refusal is a `StorageFullException` (409, `metadata.reason` is `storage_full`). The numbers and the address of the page are for the owner and the admins only. The sentence is about the file only: the Markdown editor adds that the text can go without the image, and offers to go on without it.
 5. `App\Support\CommunityStorage` is what the page "Storage" and the API give. `LargestFiles` names the place of a file with the reading rules of the reader. An image is named by its place and has no name of its own, and an image of a private conversation has its size only.
