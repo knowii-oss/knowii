@@ -262,7 +262,7 @@ describe('the chat of a live room (#1935)', () => {
     for (let at = 0; at < 4; at += 1) {
       await comes(`New ${at}`);
     }
-    vi.mocked(api.list).mockResolvedValue(ok({ messages: written.slice(-2), hasMore: true }));
+    vi.mocked(api.list).mockResolvedValue(ok({ messages: written.slice(-2), hasMore: true, hasNewer: false }));
     await press(/^Chat/);
     expect(within(log()).getByRole('separator', { name: '4 new messages' }).parentElement).toHaveTextContent('New 2');
   });
