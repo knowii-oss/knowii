@@ -182,6 +182,7 @@ const seenReplay = { expected_version: z.string() };
 export const eventReplayRequestSchema = z.union([
   z.strictObject({ url: replayUrlSchema, published: z.boolean().optional(), ...seenReplay }),
   z.strictObject({ published: z.boolean(), ...seenReplay }),
-  z.strictObject({ state: z.literal('none'), ...seenReplay }),
+  // "There is no replay", or "Try again" for a film that was not made (#1940)
+  z.strictObject({ state: z.enum(['none', 'waiting']), ...seenReplay }),
 ]);
 export type EventReplayRequest = z.infer<typeof eventReplayRequestSchema>;

@@ -36,7 +36,8 @@ const PLAYER = {
 } as const;
 
 type Team = NonNullable<EventReplayData['team']>;
-const team = (changes: Partial<Team> = {}): Team => ({
+// Without a film of a recording: replayFixture adds the rest
+const team = (changes: Partial<Team> = {}): Partial<Team> => ({
   state: null,
   url: null,
   video: null,
@@ -74,7 +75,7 @@ const refused = (message: string, errors: Record<string, string[]> = {}) => ({ o
 /**
  * The block on a page that reads the event again after a change, as Show.tsx does: `after` is what the server then gives
  */
-function mount(replay: EventReplayData, after: EventReplayData = replay) {
+function mount(replay: EventReplayData, after: EventReplayData = replay, notYet: string | null = null) {
   const reload = vi.fn();
   // Another person changes the replay, and the live update brings it
   let changeElsewhere: (now: EventReplayData) => void = () => undefined;
@@ -89,6 +90,7 @@ function mount(replay: EventReplayData, after: EventReplayData = replay) {
           title="Weekly review"
           replay={shown}
           team={shown.team as Team}
+          notYet={notYet}
           onChanged={() => {
             reload();
             setShown(after);
@@ -500,9 +502,17 @@ describe('the replay for the people who run the event (#1936)', () => {
     it('a film that comes by itself was not changed in another place, and one that somebody takes away was (#1939)', () => {
       const { changeElsewhere } = mount(missing(), missing());
       const on = (state: 'waiting' | 'making' | 'failed') => missing({ state, version: `v-${state}` });
-      for (const now of [on('waiting'), on('making'), on('waiting'), on('failed'), on('making'), film(false)]) {
+      // A film that is there, and one that will not come, are said once (#1940). The rest is quiet
+      for (const [now, said] of [
+        [on('waiting'), ''],
+        [on('making'), ''],
+        [on('waiting'), ''],
+        [on('failed'), 'The replay could not be made.'],
+        [on('making'), ''],
+        [film(false), 'The replay is ready to check. Only the people who run this event see it.'],
+      ] as const) {
         changeElsewhere(now);
-        expect(note()).toEqual(['']);
+        expect(note()).toEqual([said]);
       }
       expect(title()).toHaveAccessibleName('Replay: Not published');
       changeElsewhere(film(true));
@@ -744,16 +754,12 @@ describe('the replay for the people who run the event (#1936)', () => {
       expect(screen.getByText('Film, 412 MB')).toBeInTheDocument();
     });
 
-    it.each([
-      ['uploading', 'Uploading', 'The film of the replay is being uploaded.'],
-      ['waiting', 'Waiting', 'We make the replay when the rooms are quiet.'],
-      ['making', 'Being made', 'The replay is being made.'],
-      ['failed', 'Failed', 'The film of the replay could not be made.'],
-    ] as const)('%s says so, and what the members read', async (state, badge, words) => {
-      const { container } = mount(missing({ state }));
+    it('an upload says so, and what the members read', async () => {
+      const { container } = mount(missing({ state: 'uploading' }));
 
-      expect(title()).toHaveAccessibleName(`Replay: ${badge}`);
-      expect(screen.getByText(new RegExp(`^${words}`))).toHaveTextContent('Members read:');
+      expect(title()).toHaveAccessibleName('Replay: Uploading');
+      expect(screen.getByText('The film of the replay is being uploaded.')).toBeInTheDocument();
+      expect(screen.getByText(/^Members read:/)).toBeInTheDocument();
       expect(screen.queryByRole('button')).toBeNull();
       expect(screen.queryByRole('figure')).toBeNull();
       await noViolation(container);

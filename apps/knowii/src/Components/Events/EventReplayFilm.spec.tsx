@@ -1,0 +1,337 @@
+import { useState } from 'react';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import axe from 'axe-core';
+import type { EventReplay as EventReplayData } from '@knowii/common';
+import { knowiiApiClient } from '@knowii/common';
+import { AccountTimeZoneProvider } from '@/Components/ui';
+import { replayFixture } from '@/test-utils/events';
+import { stubFilm } from '@/test-utils/film';
+import { EventReplay } from './EventReplay';
+import { missingInWords } from './replay-film';
+
+/*
+ * What the people who run an event read about the film of its recording (#1940), at each moment, and what they can do
+ */
+
+const showToast = vi.fn();
+vi.mock('@knowii/common', async (original) => ({
+  ...(await original<object>()),
+  useAppData: () => ({ showToast }),
+  useTypedPage: () => ({ props: { auth: { user: { cuid: 'ada' } } } }),
+}));
+
+beforeAll(() => {
+  Element.prototype.scrollIntoView = vi.fn();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  showToast.mockClear();
+});
+
+type Team = NonNullable<EventReplayData['team']>;
+
+const FILM = { url: '/film?film=f1', download_url: '/film?film=f1&download=1', duration_ms: 3_720_000, size_bytes: 432_013_312 };
+
+/** The film of a recording that is deleted on 24 January in Brussels, late in the evening of the 23rd in UTC */
+const on = (changes: Partial<Team>): EventReplayData =>
+  replayFixture({
+    state: 'planned',
+    planned_until: '2027-01-02T17:00:00.000000Z',
+    team: {
+      url: null,
+      video: null,
+      film: null,
+      version: `v-${changes.state ?? 'nothing'}`,
+      members_told: false,
+      source: 'recording',
+      recording_until: '2027-01-23T23:30:00.000000Z',
+      ...changes,
+    },
+  });
+const ready = (changes: Partial<Team> = {}) => on({ state: 'ready', film: FILM, recording_until: null, missing_ms: 0, ...changes });
+
+function mount(replay: EventReplayData, after: EventReplayData = replay, notYet: string | null = null) {
+  let come: (now: EventReplayData) => void = () => undefined;
+  function Page() {
+    const [shown, setShown] = useState(replay);
+    come = setShown;
+    return (
+      <main>
+        <h2>After the event</h2>
+        <EventReplay
+          ids={['c1', 's1', 'e1']}
+          title="Weekly review"
+          replay={shown}
+          team={shown.team as Team}
+          onChanged={() => setShown(after)}
+          notYet={notYet}
+        />
+      </main>
+    );
+  }
+  return {
+    ...render(
+      <AccountTimeZoneProvider value="Europe/Brussels">
+        <Page />
+      </AccountTimeZoneProvider>,
+    ),
+    come: (now: EventReplayData) => act(() => come(now)),
+  };
+}
+
+const title = () => screen.getByRole('heading', { level: 3 });
+const buttons = () => screen.queryAllByRole('button').map((one) => one.textContent);
+const button = (name: string) => screen.getByRole('button', { name });
+const SAFE = 'We try again by ourselves. The recording is safe until 24 January.';
+const NO_WAIT = 'You do not have to wait here.';
+
+describe('what the host reads about the film', () => {
+  it.each<[string, Partial<Team>, string, string, string[]]>([
+    [
+      'the minute before',
+      { state: null, source: null, is_recorded: true, recording_until: null },
+      'Waiting',
+      `This session was recorded, and its replay comes next. ${NO_WAIT}`,
+      [],
+    ],
+    ['it waits', { state: 'waiting' }, 'Waiting', `We make the replay when the live rooms are quiet. ${NO_WAIT}`, ['Remove']],
+    [
+      'it is made once more',
+      { state: 'waiting', reason: 'incomplete' },
+      'Waiting',
+      `Something was missing in the film, so we make it once more. ${NO_WAIT}`,
+      ['Remove'],
+    ],
+    ['a try failed', { state: 'waiting', reason: 'broken' }, 'Waiting', `The replay could not be made yet. ${SAFE}`, ['Remove']],
+    [
+      'too little space',
+      { state: 'waiting', reason: 'no_space' },
+      'Waiting',
+      `There is too little space for the replay at the moment. ${SAFE}`,
+      ['Remove'],
+    ],
+    [
+      'no answer',
+      { state: 'waiting', reason: 'no_answer' },
+      'Waiting',
+      `The server cannot make the replay at the moment. ${SAFE}`,
+      ['Remove'],
+    ],
+    ['it begins', { state: 'making', progress: 0 }, 'Being made', `The replay is being made. ${NO_WAIT}`, ['Remove']],
+    ['it goes on', { state: 'making', progress: 40 }, 'Being made', `The replay is being made: 40 %. ${NO_WAIT}`, ['Remove']],
+    [
+      'nobody makes it any more',
+      { state: 'making', progress: 40, reason: 'no_answer' },
+      'Being made',
+      `The server cannot make the replay at the moment. ${SAFE}`,
+      ['Remove'],
+    ],
+    ['it is made', { state: 'making', progress: 100 }, 'Being made', 'The replay is made. We store it now.', ['Remove']],
+    [
+      'it is made, without space',
+      { state: 'making', progress: 100, reason: 'no_space' },
+      'Being made',
+      `The replay is made, but there is too little space to store it at the moment. ${SAFE}`,
+      ['Remove'],
+    ],
+    [
+      'it is made, without its place',
+      { state: 'making', progress: 100, reason: 'no_place' },
+      'Being made',
+      `The replay is made, but we cannot store it at the moment. ${SAFE}`,
+      ['Remove'],
+    ],
+    [
+      'no try is left',
+      { state: 'failed', reason: 'broken', can_try_again: true },
+      'Not made',
+      'The replay could not be made. The recording is safe until 24 January, so you can try again.',
+      ['Try again', 'Remove'],
+    ],
+    [
+      'no film maker',
+      { state: 'failed', reason: 'broken' },
+      'Not made',
+      'The replay could not be made. The recording is safe until 24 January.',
+      ['Remove'],
+    ],
+    [
+      'nobody is in it',
+      { state: 'failed', reason: 'empty' },
+      'Not made',
+      'There is no replay: the recording has no picture and no sound that we can use. Only the people who say yes are recorded.',
+      ['Remove'],
+    ],
+    [
+      'its time is over',
+      { state: 'failed', reason: 'expired', recording_until: null },
+      'Not made',
+      'There is no replay: a recording stays for a limited time, and this time is over.',
+      ['Remove'],
+    ],
+  ])('%s', async (_case, team, badge, words, acts) => {
+    const { container } = mount(on(team));
+
+    expect(title()).toHaveAccessibleName(`Replay: ${badge}`);
+    expect(screen.getByText(words)).toBeInTheDocument();
+    expect(buttons()).toEqual(acts);
+    // What the members read is another sentence, and it says nothing of the film
+    const members = screen.getByText(/^Members read: “The host plans a replay\. It shows here when the host adds it\.” From 2 January on/);
+    expect(members.textContent.includes('remove this first')).toBe(team.state === 'failed');
+    expect(screen.queryByRole('textbox')).toBeNull();
+    const results = await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } });
+    expect(results.violations.map((violation) => violation.id)).toEqual([]);
+  });
+
+  it('says no day that nobody knows', () => {
+    mount(on({ state: 'waiting', reason: 'broken', recording_until: null }));
+    expect(screen.getByText('The replay could not be made yet. We try again by ourselves.')).toBeInTheDocument();
+  });
+
+  it('says once that the film is there, or that there is none, and nothing of each step before', () => {
+    stubFilm(3720);
+    const { come } = mount(on({ state: 'waiting' }));
+    for (const [now, said] of [
+      [on({ state: 'making', progress: 40 }), ''],
+      [on({ state: 'failed', reason: 'empty' }), /^There is no replay: the recording has no picture/],
+      [on({ state: 'waiting' }), ''],
+      [ready(), /^The replay is ready to check\./],
+    ] as const) {
+      come(now);
+      expect(screen.getByRole('status')).toHaveTextContent(said === '' ? /^$/ : said);
+    }
+  });
+});
+
+describe('what is missing in a film that is ready', () => {
+  it.each([
+    [null, 3_600_000, null],
+    [0, 3_600_000, null],
+    [9_999, 3_600_000, null],
+    [10_000, 3_600_000, 'about 10 seconds'],
+    [59_400, 3_600_000, 'about 59 seconds'],
+    [59_600, 3_600_000, 'about 1 minute'],
+    [185_000, 3_600_000, 'about 3 minutes'],
+    [3_900_000, 7_200_000, 'about 1 hour 5 minutes'],
+    // More than 2 % of a short film
+    [1_201, 60_000, 'about 1 second'],
+    [1_200, 60_000, null],
+    [5_000, null, null],
+  ])('%s ms of a film of %s ms', (missing, length, words) => {
+    expect(missingInWords(missing, length)).toBe(words === null ? null : `For ${words}, a voice or a picture is missing in the film.`);
+  });
+
+  it('is beside the film', () => {
+    stubFilm(3720);
+    mount(ready({ missing_ms: 185_000 }));
+    expect(screen.getByText('For about 3 minutes, a voice or a picture is missing in the film.')).toBeInTheDocument();
+  });
+});
+
+describe('what the host can do', () => {
+  it('"Try again" asks, and names the replay that the host saw', async () => {
+    const send = vi
+      .spyOn(knowiiApiClient.communities.events.replay, 'save')
+      .mockResolvedValue({ ok: true, message: 'Replay', data: on({ state: 'waiting' }) });
+    mount(on({ state: 'failed', reason: 'broken', can_try_again: true }), on({ state: 'waiting' }));
+
+    await userEvent.click(button('Try again'));
+    const dialog = await screen.findByRole('dialog', { name: 'Try to make the replay again?' });
+    expect(dialog).toHaveAccessibleDescription('We try up to three more times. You do not have to wait here.');
+    expect(send).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Try again' }));
+
+    await waitFor(() => expect(title()).toHaveFocus());
+    expect(title()).toHaveAccessibleName('Replay: Waiting');
+    expect(send).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'e1', { state: 'waiting', expected_version: 'v-failed' });
+    expect(showToast).toHaveBeenCalledExactlyOnceWith({ severity: 'success', summary: 'We try again.' });
+  });
+
+  it.each<[string, Partial<Team>, string, string]>([
+    [
+      'waiting',
+      { state: 'waiting' },
+      'Remove this replay and its recording?',
+      'No replay is made. What was recorded at this event goes too, and it cannot come back.',
+    ],
+    [
+      'made',
+      { state: 'making', progress: 40 },
+      'Remove this replay and its recording?',
+      'No replay is made. What was recorded at this event goes too, and it cannot come back.',
+    ],
+    [
+      'broken',
+      { state: 'failed', reason: 'broken' },
+      'Remove this replay and its recording?',
+      'No replay is made. What was recorded at this event goes too, and it cannot come back.',
+    ],
+    [
+      'empty',
+      { state: 'failed', reason: 'empty' },
+      'Remove this replay?',
+      'What is left of the recording goes too, and it cannot come back. Then you can add a link in its place.',
+    ],
+  ])('"Remove" says that the recording goes too: %s', async (_case, team, question, words) => {
+    const nothing = replayFixture({ team: { state: null, url: null, video: null, film: null, version: 'v-nothing', members_told: false } });
+    vi.spyOn(knowiiApiClient.communities.events.replay, 'get').mockResolvedValue({ ok: true, message: '', data: nothing });
+    const send = vi
+      .spyOn(knowiiApiClient.communities.events.replay, 'remove')
+      .mockResolvedValue({ ok: true, message: '', data: undefined });
+    mount(on(team), nothing);
+
+    await userEvent.click(button('Remove'));
+    const dialog = await screen.findByRole('dialog', { name: question });
+    expect(dialog).toHaveAccessibleDescription(words);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
+
+    await waitFor(() => expect(title()).toHaveFocus());
+    expect(send).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'e1', `v-${team.state}`);
+    expect(showToast).toHaveBeenCalledExactlyOnceWith({ severity: 'success', summary: 'The replay and its recording are removed.' });
+    // The link has its place now
+    expect(screen.getByRole('textbox', { name: 'Replay link' })).toBeInTheDocument();
+  });
+
+  it('the question keeps its words when the film comes meanwhile, and the refusal says what is there', async () => {
+    stubFilm(3720);
+    const words = 'The replay changed meanwhile, and nothing was saved. It is ready to check, and not published.';
+    vi.spyOn(knowiiApiClient.communities.events.replay, 'remove').mockResolvedValue({
+      ok: false,
+      status: 409,
+      message: words,
+      errors: {},
+      current: ready(),
+    });
+    const { come } = mount(on({ state: 'making', progress: 90 }), ready());
+
+    await userEvent.click(button('Remove'));
+    const dialog = await screen.findByRole('dialog', { name: 'Remove this replay and its recording?' });
+    come(ready());
+    expect(dialog).toHaveAccessibleName('Remove this replay and its recording?');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
+
+    expect(await screen.findByText(words)).toHaveAttribute('role', 'alert');
+    await waitFor(() => expect(title()).toHaveFocus());
+    expect(screen.getByRole('figure', { name: 'Film: Weekly review' })).toBeInTheDocument();
+  });
+
+  it('a delete of the film says that its recording goes with it', async () => {
+    stubFilm(3720);
+    mount(ready());
+    await userEvent.click(button('Delete the replay'));
+    expect(await screen.findByRole('dialog', { name: 'Delete this replay?' })).toHaveAccessibleDescription(
+      'The film and its recording go for good (1 h 2 min, 412 MB). Members do not see it now. This cannot be undone.',
+    );
+  });
+
+  it('before the end of the event there is no "Publish", and the block says from when on', () => {
+    stubFilm(3720);
+    mount(ready(), ready(), 'You can publish it when the event is over: Wed 18 Nov, 18:00.');
+    expect(screen.getByText(/You can publish it when the event is over: Wed 18 Nov, 18:00\./)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Publish the replay' })).toBeNull();
+    expect(button('Delete the replay')).toBeInTheDocument();
+  });
+});

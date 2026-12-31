@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { SpaceEvent } from '@knowii/common';
@@ -7,6 +7,12 @@ import { AppDataProvider } from '@knowii/common';
 import { EVENT_END, eventFixture, replayFixture } from '@/test-utils/events';
 import { EventAfter } from './EventAfter';
 import { EVENT_WORDS } from './event-words';
+
+// The player of a stored film asks who reads it
+vi.mock('@knowii/common', async (original) => ({
+  ...(await original<object>()),
+  useTypedPage: () => ({ props: { auth: { user: { cuid: 'ada' } } } }),
+}));
 
 // An hour after the end of the event of the fixture, and an hour before its start
 const AFTER = new Date('2026-11-18T18:00:00Z');
@@ -153,6 +159,102 @@ describe('EventAfter, the section after the event (#1516, design 2.4 and 6.2 poi
     renderAfter(past({ replay: replayFixture({ state: 'planned' }) }));
     expect(screen.queryByRole('heading', { level: 3 })).toBeNull();
     expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  describe('the film of a recording comes when it comes (#1940)', () => {
+    const filmOf = (state: string, changes: Record<string, unknown> = {}) =>
+      replayFixture({
+        state: 'planned',
+        team: { state, source: 'recording', url: null, video: null, film: null, version: 'v1', members_told: false, ...changes },
+      });
+    const file = { url: '/film?film=f1', download_url: '/film?film=f1&download=1', duration_ms: 3_720_000, size_bytes: 432_013_312 };
+
+    it('the people who run the event read about it before the planned end, without the rest of the section', async () => {
+      const notes = { notes: 'The slides', notes_html: '<p>The slides</p>' };
+      const { container } = renderAfter(past({ ...notes, replay: filmOf('making', { progress: 40 }) }), { canUpdate: true, now: BEFORE });
+
+      const section = screen.getByRole('region', { name: 'The replay of this event' });
+      expect(within(section).getByRole('heading', { level: 3, name: 'Replay: Being made' })).toBeInTheDocument();
+      expect(within(section).getByRole('button', { name: 'Remove' })).toBeInTheDocument();
+      expect(screen.queryByText('The slides')).toBeNull();
+      expect(screen.queryByRole('link', { name: EVENT_WORDS.editNotes })).toBeNull();
+      await expectNoViolation(container);
+    });
+
+    it.each([
+      ['published', BEFORE, /You can publish it when the event is over: Wed 18 Nov, \d\d:\d\d\./],
+      ['draft', AFTER, /You can publish it when the event is published and over\./],
+    ])('a film that is there and cannot be published yet says so: %s', (state, now, words) => {
+      renderAfter(past({ state, replay: filmOf('ready', { film: file, missing_ms: 0 }) }), { canUpdate: true, now });
+
+      expect(screen.getByText(words)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Publish the replay' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Delete the replay' })).toBeInTheDocument();
+    });
+
+    it('a session that was recorded and then cancelled keeps what the host can do', () => {
+      const { unmount } = renderAfter(past({ state: 'cancelled', replay: filmOf('failed', { reason: 'broken', can_try_again: true }) }), {
+        now: BEFORE,
+      });
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+      unmount();
+
+      renderAfter(past({ state: 'cancelled', replay: filmOf('ready', { film: file, missing_ms: 0 }) }), { now: BEFORE });
+      expect(screen.getByText(EVENT_WORDS.replayOfCancelled)).toBeInTheDocument();
+    });
+
+    it('the block goes away with its recording before the end, and the title of the page takes the focus that was in it', () => {
+      Element.prototype.scrollIntoView = vi.fn();
+      const page = (replay: ReturnType<typeof filmOf>) => (
+        <AppDataProvider>
+          <h1 id="event-title" tabIndex={-1}>
+            Weekly review
+          </h1>
+          <EventAfter
+            communityCuid="c1"
+            spaceCuid="s1"
+            event={past({ replay })}
+            canUpdate
+            editHref={EDIT}
+            isFirst={false}
+            now={BEFORE}
+            onChanged={vi.fn()}
+          />
+        </AppDataProvider>
+      );
+      const nothing = replayFixture({ team: { state: null, url: null, video: null, film: null, version: 'v0' } });
+      const { rerender } = render(page(filmOf('waiting')));
+      rerender(page(nothing));
+      // Nobody was in it: the page stays where it is
+      expect(document.body).toHaveFocus();
+
+      rerender(page(filmOf('waiting')));
+      act(() => screen.getByRole('button', { name: 'Remove' }).focus());
+      rerender(page(nothing));
+      expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+    });
+
+    it('a link or nothing shows only after the end, as before', () => {
+      const link = replayFixture({
+        team: { state: 'ready', source: 'link', url: 'https://example.com/replay', video: null, film: null, version: 'v1' },
+      });
+      const nothing = replayFixture({ team: { state: null, url: null, video: null, film: null, version: 'v0' } });
+      for (const replay of [link, nothing]) {
+        const { container, unmount } = renderAfter(past({ replay }), { canUpdate: true, now: BEFORE });
+        expect(container.querySelector('section')).toBeNull();
+        unmount();
+      }
+    });
+
+    it('a member reads nothing about it, before the end and after it', () => {
+      const { container, unmount } = renderAfter(past({ replay: replayFixture({ state: 'planned' }) }), { now: BEFORE });
+      expect(container.querySelector('section')).toBeNull();
+      unmount();
+
+      renderAfter(past({ replay: replayFixture({ state: 'planned' }) }));
+      expect(screen.getByText(EVENT_WORDS.replayPlanned)).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { level: 3 })).toBeNull();
+    });
   });
 
   it('gives a visitor the notes and nothing about the replay', async () => {

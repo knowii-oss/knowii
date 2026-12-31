@@ -42,7 +42,7 @@ describe('the states of a thing (#1602)', () => {
         Uploading: 'neutral',
         Waiting: 'neutral',
         'Being made': 'neutral',
-        Failed: 'danger',
+        'Not made': 'danger',
         'Not published': 'warning',
         Published: 'success',
       },

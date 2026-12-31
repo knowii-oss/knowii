@@ -30,9 +30,23 @@ export const eventsSpace = {
 } as Space;
 
 /**
+ * What the people who run the event read about a replay that is no film of a recording (#1940)
+ */
+const NO_FILM = {
+  source: null,
+  progress: null,
+  reason: null,
+  is_recorded: false,
+  can_try_again: false,
+  recording_until: null,
+  missing_ms: null,
+};
+
+/**
  * The replay of an event, as a member reads it. By default nobody spoke of one (#1936)
  */
 export function replayFixture(changes: Partial<Record<keyof EventReplay, unknown>> = {}): EventReplay {
+  const team = changes.team == null ? null : { ...NO_FILM, ...changes.team };
   return {
     state: 'absent',
     source: null,
@@ -41,8 +55,8 @@ export function replayFixture(changes: Partial<Record<keyof EventReplay, unknown
     film: null,
     published_at: null,
     planned_until: null,
-    team: null,
     ...changes,
+    team,
   } as EventReplay;
 }
 

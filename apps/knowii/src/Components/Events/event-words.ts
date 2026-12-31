@@ -281,25 +281,51 @@ export const EVENT_WORDS = {
     uploading: 'Uploading',
     waiting: 'Waiting',
     making: 'Being made',
-    failed: 'Failed',
+    failed: 'Not made',
   },
-  // A film of this server (#1937), before it is ready: the words of the rooms design (7.5)
+  // [W] A film of this server, before it is ready (#1937, #1940): the words of the rooms design (7.5), put together by filmInWords().
+  // They say no time that nobody knows, and never who said yes
   replayFilmStates: {
     uploading: 'The film of the replay is being uploaded.',
-    waiting: 'We make the replay when the rooms are quiet.',
-    making: 'The replay is being made.',
-    failed: 'The film of the replay could not be made.',
+    recorded: 'This session was recorded, and its replay comes next.',
+    waiting: 'We make the replay when the live rooms are quiet.',
+    onceMore: 'Something was missing in the film, so we make it once more.',
+    noWait: 'You do not have to wait here.',
+    notYet: 'The replay could not be made yet.',
+    noSpace: 'There is too little space for the replay at the moment.',
+    noAnswer: 'The server cannot make the replay at the moment.',
+    again: 'We try again by ourselves.',
+    isSafe: (day: string) => `The recording is safe until ${day}.`,
+    making: (percent: number) => (percent > 0 ? `The replay is being made: ${percent}\u00a0%.` : 'The replay is being made.'),
+    made: 'The replay is made. We store it now.',
+    madeNoSpace: 'The replay is made, but there is too little space to store it at the moment.',
+    madeNoPlace: 'The replay is made, but we cannot store it at the moment.',
+    failed: 'The replay could not be made.',
+    isSafeToTry: (day: string) => `The recording is safe until ${day}, so you can try again.`,
+    empty: 'There is no replay: the recording has no picture and no sound that we can use. Only the people who say yes are recorded.',
+    expired: 'There is no replay: a recording stays for a limited time, and this time is over.',
   },
+  replayRemoveFirst: 'To use a link in its place, remove this first.',
+  // [W] For a film that is ready (#1940): "For about 3 minutes, ..."
+  replayMissing: (time: string) => `For about ${time}, a voice or a picture is missing in the film.`,
+  replayPublishFrom: (time: string) => `You can publish it when the event is over: ${time}.`,
+  replayPublishNever: 'You can publish it when the event is published and over.',
+  replayTryAgain: 'Try again',
+  replayTryAgainQuestion: 'Try to make the replay again?',
+  replayTryAgainExplanation: 'We try up to three more times. You do not have to wait here.',
+  replayRemoveRecordingQuestion: 'Remove this replay and its recording?',
+  replayRemoveRecordingExplanation: 'No replay is made. What was recorded at this event goes too, and it cannot come back.',
+  replayRemoveRestExplanation: 'What is left of the recording goes too, and it cannot come back. Then you can add a link in its place.',
   replayReadyToCheck: 'The replay is ready to check. Only the people who run this event see it.',
   // [W] "Film, 1 h 2 min, 412 MB"
   replayFilm: (film: string) => `Film, ${film}`,
   replayDownload: 'Download the film',
   replayDelete: 'Delete the replay',
   replayDeleteQuestion: 'Delete this replay?',
-  replayDeleteExplanation: (film: string) =>
-    `The film goes for good (${film}), and members can no longer watch it. This cannot be undone. To hide it and keep the film, use \u201cTake back\u201d.`,
-  replayDeleteUnpublishedExplanation: (film: string) =>
-    `The film goes for good (${film}). Members do not see it now. This cannot be undone.`,
+  replayDeleteExplanation: (film: string, isRecording: boolean) =>
+    `The film${isRecording ? ' and its recording go' : ' goes'} for good (${film}), and members can no longer watch it. This cannot be undone. To hide it and keep the film, use \u201cTake back\u201d.`,
+  replayDeleteUnpublishedExplanation: (film: string, isRecording: boolean) =>
+    `The film${isRecording ? ' and its recording go' : ' goes'} for good (${film}). Members do not see it now. This cannot be undone.`,
   replayPublishedWho: 'Members who can see this event see it. Visitors do not.',
   replayUnpublishedWho: 'Only the people who run this event see it.',
   replayMembersRead: (sentence: string) => `Members read: \u201c${sentence}\u201d`,
@@ -320,6 +346,8 @@ export const EVENT_WORDS = {
   replayRemoveQuestion: 'Remove this replay?',
   replayRemoveExplanation: 'The link goes. To hide the replay and keep its link, use \u201cTake back\u201d.',
   replayRemoveUnpublishedExplanation: 'The link goes. Members do not see it now.',
+  // [W] The title of the section before the event is over: the session ended early, or somebody recorded a trial
+  replayBeforeEnd: 'The replay of this event',
   // The page follows a change of another manager, or of another tab
   replayChangedElsewhere: 'The replay was changed in another place. This is how it is now.',
   // A cancelled event has no replay for its members, and the people who run it keep the link
@@ -334,6 +362,8 @@ export const EVENT_WORDS = {
     filmTakenBack: 'Members do not see the replay any more. The film stays here.',
     removed: 'The replay is removed.',
     deleted: 'The replay is deleted.',
+    recordingRemoved: 'The replay and its recording are removed.',
+    again: 'We try again.',
     never: 'Saved. Members read that the replay is not available.',
     undone: 'Undone. You can add a replay.',
   },

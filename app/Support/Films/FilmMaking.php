@@ -84,6 +84,16 @@ final class FilmMaking
     }
 
     /**
+     * Whether a recording of this event is over and the next steps give it a replay (`begin`)
+     */
+    public static function comesFor(int $event): bool
+    {
+        return self::isOn()
+            && FilmWork::recordingsOf($event)->whereNotNull('ended_at')->where(static fn (Builder $files): Builder => $files->whereNull('parts_checked_at')->orWhere('size_bytes', '>', 0))->exists()
+            && RoomSession::query()->open()->where('event_id', $event)->doesntExist();
+    }
+
+    /**
      * A film that nobody tried yet, for the row of its replay
      *
      * @return array{state: KnowiiReplayState, waiting_since: \DateTimeInterface, tries: int, next_try_at: null, failed_reason: null, missing_ms: null}
