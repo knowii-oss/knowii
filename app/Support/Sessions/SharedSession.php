@@ -14,11 +14,14 @@ interface SharedSession
     public function wasReplaced(): bool;
 
     /**
-     * The session as it is stored now, or null when it was replaced
-     *
-     * @return array<array-key, mixed>|null
+     * The same, asked while the request runs
      */
-    public function storedNow(): ?array;
+    public function isReplacedNow(): bool;
+
+    /**
+     * The version of the sessions of the account (EndOutdatedSessions) that the session has now in the database
+     */
+    public function versionNow(): int;
 
     /**
      * Writes the changes before the end of the request, in the transaction that is open, and the request goes on

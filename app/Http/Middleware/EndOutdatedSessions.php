@@ -47,21 +47,17 @@ class EndOutdatedSessions
         }
 
         $session = $request->session();
-        if (self::isOf($user, $session->get(self::SESSION_KEY, 0))) {
+        $version = $session->get(self::SESSION_KEY, 0);
+        if (is_numeric($version) && (int) $version === $user->sessionVersion()) {
             return self::next($request, $next);
         }
 
         // The change can come from this browser: it wrote its session after this request read it, and that session goes on
-        if ($session instanceof SharedSession && self::isOf($user, $session->storedNow()[self::SESSION_KEY] ?? 0)) {
+        if ($session instanceof SharedSession && $session->versionNow() === $user->sessionVersion()) {
             return self::next($request, $next);
         }
 
         throw EndedSession::end($request);
-    }
-
-    private static function isOf(User $user, mixed $version): bool
-    {
-        return is_numeric($version) && (int) $version === $user->sessionVersion();
     }
 
     private static function next(Request $request, Closure $next): Response
