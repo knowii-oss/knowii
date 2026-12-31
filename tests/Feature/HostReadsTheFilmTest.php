@@ -260,6 +260,17 @@ test('an act on one film never reaches the next one of the same event, also in t
     expect($next->refresh()->parts_deleted_at)->toBeNull()->and(Replay::query()->sole()->id === $old->id)->toBe($state === 'failed');
 })->with(['waiting', 'failed']);
 
+test('a film that takes the place of another one in the same second is another replay', function () {
+    $row = ['state' => 'waiting', 'waiting_since' => now()->startOfSecond()];
+    hrfRow($row);
+    $seen = hrfCall('GET', 'host')->json('data.team.version');
+    Replay::query()->delete();
+    $next = hrfRow($row);
+
+    hrfCall('DELETE', 'host', ['expected_version' => $seen])->assertConflict();
+    expect(Replay::query()->sole()->id)->toBe($next->id);
+});
+
 test('a recording to which nobody said yes: the page that is open hears that no replay comes', function () {
     Recording::query()->delete();
     $empty = Recording::factory()->ended()->create(['room_session_id' => RoomSession::factory()->of($this->event)->ended()->create()->id, 'parts_checked_at' => null]);
