@@ -5,7 +5,9 @@ import { COMMUNITY_URL, INVITE_LINK_JOIN_URL, LOGIN_URL, REGISTER_URL, useTypedP
 import { FaDoorOpen, FaLinkSlash } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
+import { loadAgain } from '@/Components/Communities/JoinCommunity';
 import { closedDoorWords } from '@/Components/Communities/membership-texts';
+import { useJoinPauseEnd } from '@/Components/Communities/use-join-pause-end';
 import { INVITE_LINK_WORDS } from '@/Components/InviteLinks/invite-link-words';
 import { Button, LinkButton, NoAccessPanel, PageHeading, Spinner } from '@/Components/ui';
 import { inWords } from '@/visit-action';
@@ -32,6 +34,8 @@ export default function InviteLinkPage({ community, state, is_full, joins_paused
   const zone = props.auth.user?.time_zone ?? null;
   const closed = community === null ? null : closedDoorWords({ name: community.name, is_full, joins_paused_until }, zone, true);
   const isClosed = closed !== null;
+  // The whole page: without `only`, a key that is gone leaves the props
+  useJoinPauseEnd(joins_paused_until, loadAgain);
   const isVisitor = !props.auth.user;
   // The refusal of the last "Join" (InviteLinkController::ERROR_KEY, and CLOSED_KEY for a community that nobody can join now)
   const refusalOf = (key: string): string | null => {

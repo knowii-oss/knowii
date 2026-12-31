@@ -70,6 +70,12 @@ describe('JoinPauseControl (#1910)', () => {
     expect(screen.getByRole('button', { name: START })).toHaveFocus();
   });
 
+  it('says that the pause is over when it ends by itself', () => {
+    const { rerender } = render(pageOf(paused));
+    rerender(pageOf(community));
+    expect(screen.getByRole('status').textContent).toBe(`The pause is over. ${NO_PAUSE}`);
+  });
+
   it('a second press while it saves does nothing, and the button stays enabled', async () => {
     let answer: (result: ApiResult<Community>) => void = () => undefined;
     const start = vi.spyOn(knowiiApiClient.communities, 'pauseJoins').mockReturnValue(new Promise((resolve) => (answer = resolve)));

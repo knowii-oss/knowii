@@ -53,6 +53,7 @@ use Illuminate\Broadcasting\BroadcastController;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use Illuminate\Http\Request;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
@@ -78,11 +79,12 @@ Route::get(FileAddress::START.'{path}', [StoredFileController::class, 'show'])->
 // list of the named routes, and no page makes this address. It started with two slashes on an instance whose APP_URL ends with one
 Route::get('/{path}', [StoredFileController::class, 'before'])->where('path', '/?'.TextAddresses::BEFORE.'/.*')->withoutMiddleware('web');
 
-Route::get('/', function () {
+Route::get('/', function (Request $request) {
     // The home page (#1574): what a person can do, and the way in. Registration is open while the Fortify feature is on
     return Inertia::render('Welcome', [
         'canLogin' => Route::has('login'),
         'canRegister' => Route::has('register'),
+        'accountDeleted' => $request->session()->get(DeleteAccountController::DELETED) === true,
     ]);
 });
 

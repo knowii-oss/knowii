@@ -238,8 +238,8 @@ export function Dialog({
                 className,
               )}
             >
-              <div className="flex items-start justify-between gap-4 border-b border-border px-5 py-4 large-text:flex-wrap-reverse large-text:gap-[8px] large-text:px-[12px]">
-                <div className="min-w-0 wrap-anywhere">
+              <div className="flex items-start justify-between gap-4 border-b border-border px-5 py-4 large-text:flex-col-reverse large-text:gap-[8px] large-text:px-[12px]">
+                <div className="max-w-full min-w-0 wrap-anywhere">
                   <DialogTitle className="flex items-center gap-2 text-lg font-extrabold wrap-anywhere">{title}</DialogTitle>
                   {description && <Description className="mt-1 text-sm wrap-anywhere text-muted">{description}</Description>}
                 </div>
@@ -248,7 +248,7 @@ export function Dialog({
                   autoFocus={autoFocusClose}
                   onClick={requestClose}
                   aria-label="Close"
-                  className="-mt-2 -mr-3 flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors hover:bg-overlay/10 hover:text-primary sm:-mt-1 sm:-mr-2 sm:size-9 large-text:mr-0 large-text:ml-auto large-text:size-[44px]"
+                  className="-mt-2 -mr-3 flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors hover:bg-overlay/10 hover:text-primary sm:-mt-1 sm:-mr-2 sm:size-9 large-text:mr-0 large-text:size-[44px] large-text:self-end"
                 >
                   <FaXmark aria-hidden="true" className="size-5" />
                 </button>

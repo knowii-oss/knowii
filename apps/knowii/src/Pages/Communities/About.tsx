@@ -15,7 +15,6 @@ import {
   COMMUNITY_URL,
   COMMUNITY_VISIBILITY_DESCRIPTIONS,
   communityVisibilityOptions,
-  DASHBOARD_URL,
   formatEventStart,
   MEMBER_URL,
   MODERATOR_PERMISSIONS,
@@ -28,6 +27,8 @@ import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import { GettingStartedSection } from '@/Components/Communities/GettingStartedSection';
 import LeaveCommunityButton from '@/Components/Communities/LeaveCommunityButton';
+import { useCommunityDeleted } from '@/Components/Communities/use-community-deleted';
+import { useJoinPauseEnd } from '@/Components/Communities/use-join-pause-end';
 import { useOwnershipOfferChanged } from '@/Components/Communities/use-ownership-offer-changed';
 import { YourAccess } from '@/Components/Communities/AccessReasons';
 import { ACCESS_ONCE, comeBackSentence, LEAVE_GROUP_CONVERSATIONS, TEAM_SECTION_ID } from '@/Components/Communities/membership-texts';
@@ -104,11 +105,8 @@ export default function CommunityAboutPage(props: Props) {
   // One person, always: no team, no members, no moderators (#1575)
   const isPersonal = community.visibility === 'personal';
 
-  useSocket({
-    channel: { type: 'community', communityCuid: community.cuid },
-    event: 'community.deleted',
-    callback: () => router.visit(route(DASHBOARD_URL), { preserveState: false }),
-  });
+  useCommunityDeleted(community);
+  useJoinPauseEnd(props.joins_paused_until, () => router.reload({ only: ['is_full', 'joins_paused_until'] }));
 
   // A role changed or a member joined: the team, the count, the free places and the pause load again
   useSocket({

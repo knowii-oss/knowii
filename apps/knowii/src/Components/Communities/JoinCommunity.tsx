@@ -17,6 +17,7 @@ import {
   pausedInWords,
   signUpToJoinLabel,
 } from './membership-texts';
+import { useJoinPauseEnd } from './use-join-pause-end';
 import { NO_ACCESS_BY_INVITATION, PROGRAM_LINK_NOT_FOUND } from './no-access-texts';
 
 // A label with the name of the community wraps at a phone width
@@ -41,9 +42,9 @@ function pageWithQuestion(): string {
 /**
  * Loads the page again, without a word when that fails: the page then says what is true by now
  */
-function loadAgain(onSuccess: () => void) {
+export function loadAgain(onSuccess?: () => void) {
   router.reload({
-    onSuccess,
+    ...(onSuccess && { onSuccess }),
     // The page without access is a 403 answer too: the router takes it, and only a plain error changes nothing
     onHttpException: (response) => (isPlainRefusal(response) || isServerFailure(response) ? false : undefined),
     onNetworkError: () => false,
@@ -214,6 +215,7 @@ export function JoinCommunity({ community, label, focusAfterJoin, fromProgramLin
   const zone = useAccountTimeZone();
   const [refusal, setRefusal] = useState<string | null>(null);
   const closedSentence = useRef<HTMLParagraphElement>(null);
+  useJoinPauseEnd(community.joins_paused_until, loadAgain);
   useEffect(() => {
     // The button that had the focus is gone. A person who writes somewhere else by now stays there
     if (refusal !== null && document.activeElement === document.body) {

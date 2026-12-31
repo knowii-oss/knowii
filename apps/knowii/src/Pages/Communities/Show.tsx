@@ -13,21 +13,14 @@ import type {
   NavigationSpaceGroup,
   OwnershipOffer,
 } from '@knowii/common';
-import {
-  COMMUNITY_ABOUT_URL,
-  COMMUNITY_SETTINGS_URL,
-  DASHBOARD_URL,
-  isLockedSpace,
-  RESOURCE_URL,
-  SPACE_URL,
-  useSocket,
-} from '@knowii/common';
+import { COMMUNITY_ABOUT_URL, COMMUNITY_SETTINGS_URL, isLockedSpace, RESOURCE_URL, SPACE_URL, useSocket } from '@knowii/common';
 import { breadcrumbHome } from '../../Components/BreadcrumbHome';
 import { PRODUCT_ICONS } from '@/Components/product-icons';
 import { ResourceCard } from '@/Components/Resources/ResourceCard';
 import { GettingStartedCard } from '@/Components/Communities/GettingStartedCard';
 import { FIRST_STEPS_WORDS } from '@/Components/Communities/first-steps-words';
 import { OwnershipOfferCard } from '@/Components/Communities/OwnershipOfferCard';
+import { useCommunityDeleted } from '@/Components/Communities/use-community-deleted';
 import { useOwnershipOfferChanged } from '@/Components/Communities/use-ownership-offer-changed';
 import { PlanRefusal } from '@/Components/Communities/PlanRefusal';
 import { INVITATION_EMAIL_ID } from '@/Components/Communities/invitation-words';
@@ -94,19 +87,7 @@ const WORDS = FIRST_STEPS_WORDS.noSpace;
 const INVITE_WORDS = FIRST_STEPS_WORDS.invite;
 
 export default function CommunityPage(props: Props) {
-  useSocket({
-    channel: {
-      type: 'community',
-      communityCuid: props.community.cuid,
-    },
-    event: 'community.deleted',
-    callback: (_event, _deletedCommunity) => {
-      // The current community has been deleted. Can't stay here anymore
-      router.visit(route(DASHBOARD_URL), {
-        preserveState: false,
-      });
-    },
-  });
+  useCommunityDeleted(props.community);
 
   // The first member joined: the count, and the owner is not alone any more. Only this person listens: in a large community, each join would
   // load the home of everybody again

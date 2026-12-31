@@ -31,6 +31,7 @@ export function JoinPauseControl({ community, onSaved }: JoinPauseControlProps) 
   if (saved !== savedBefore) {
     setSavedBefore(saved);
     setUntil(saved);
+    setIsEnded(savedBefore !== null && saved === null);
     // A press that failed before was about the state of then
     setError(null);
   }

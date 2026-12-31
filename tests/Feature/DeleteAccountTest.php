@@ -70,6 +70,9 @@ test('a deletion from the account settings loads the next page in full: then the
     $this->delete('/user', ['password' => 'password'], ['X-Inertia' => 'true'])
         ->assertStatus(409)
         ->assertHeader('X-Inertia-Location', url('/'));
+    // The first page says it, one time
+    $this->get('/')->assertInertia(static fn ($page) => $page->component('Welcome')->where('accountDeleted', true));
+    $this->get('/')->assertInertia(static fn ($page) => $page->where('accountDeleted', false));
 
     expect($user->fresh())->toBeNull();
 })->skip(fn () => ! Features::hasAccountDeletionFeatures(), 'Account deletion is not enabled.');
@@ -273,6 +276,9 @@ test('the page names the shared communities that go with the account, with the n
     // The way out: the member says yes, and the community stays when the account of the owner before goes
     $yes();
     expect($listOf($c['owner']->fresh()))->toBe([$quietOne]);
+    // As a person counts: 2 before 10
+    collect(['Garden 10', 'garden 2', 'Garden 1'])->each(static fn (string $name) => Community::factory()->create(['owner_id' => $c['admin']->id, 'name' => $name]));
+    expect(array_column($listOf($c['admin']), 'name'))->toBe(['Garden 1', 'garden 2', 'Garden 10', 'Of another person']);
     app(DeleteUser::class)->delete($c['owner']->fresh());
     expect(Community::query()->find($quiet->id))->toBeNull()
         ->and($c['community']->fresh()?->owner_id)->toBe($c['member']->id);

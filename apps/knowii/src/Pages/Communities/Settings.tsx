@@ -11,7 +11,6 @@ import type {
 } from '@knowii/common';
 import {
   COMMUNITY_URL,
-  DASHBOARD_URL,
   LOCK_SCREEN_EDIT_URL,
   SPACE_URL,
   secondFactorIsOn,
@@ -42,6 +41,8 @@ import { ModeratorPermissionsForm } from '@/Components/Communities/ModeratorPerm
 import { CommunityMembersManager } from '@/Components/Communities/CommunityMembersManager';
 import { InviteLinksManager } from '@/Components/Communities/InviteLinksManager';
 import { MemberTagsManager } from '@/Components/Communities/MemberTagsManager';
+import { useCommunityDeleted } from '@/Components/Communities/use-community-deleted';
+import { useJoinPauseEnd } from '@/Components/Communities/use-join-pause-end';
 import { useOwnershipOfferChanged } from '@/Components/Communities/use-ownership-offer-changed';
 import { PlanCard } from '@/Components/Communities/PlanCard';
 import { StorageCard } from '@/Components/Communities/StorageCard';
@@ -74,19 +75,7 @@ const OWNER_PROPS = ['permissions', 'currentRole', 'ownershipOffer', 'endedOwner
 export default function CommunitySettingsPage(props: Props) {
   // The account of the page: the transfer of the ownership asks for the code of an owner with two-factor authentication
   const page = useTypedPage();
-  useSocket({
-    channel: {
-      type: 'community',
-      communityCuid: props.community.cuid,
-    },
-    event: 'community.deleted',
-    callback: (_event, _deletedCommunity) => {
-      // The current community has been deleted. Can't stay here anymore
-      leaveWithoutQuestion(route(DASHBOARD_URL), {
-        preserveState: false,
-      });
-    },
-  });
+  useCommunityDeleted(props.community);
 
   // The server refused a choice that the page still offers: the page is older than the end of a plan (#1910)
   const readGatesAgain = () => router.reload({ only: ['closed_gates'], onHttpException: () => false, onNetworkError: () => false });
@@ -122,6 +111,7 @@ export default function CommunitySettingsPage(props: Props) {
     [slug, leave],
   );
   useOwnershipOfferChanged(props.community.cuid, () => readAgain(OWNER_PROPS));
+  useJoinPauseEnd(props.community.joins_paused_until, () => readAgain(['community']));
   const reloadSpaceTree = useCallback(() => readAgain(TREE_PROPS), [readAgain]);
 
   // Since the tab kept this page, the person can have made the first space (#1575), or a member can have said yes
