@@ -108,19 +108,38 @@ func (s *session) failing(m *Maker, word string, times int) {
 	s.make(os.WriteFile(m.FFmpeg, []byte(fmt.Sprintf("#!/bin/bash\nif [[ \"$*\" == *%q* ]] && [ \"$(cat %s 2>/dev/null | wc -l)\" -lt %d ]; then echo >>%s; kill -KILL $$; fi\nexec %s \"$@\"\n", word, count, times, count, program)), 0o700))
 }
 
-// FFmpeg can be killed for a reason that is not in a file, for example when the memory of the machine is full. Nobody is left out for that.
-func TestARunThatIsKilledOnce(t *testing.T) {
+// FFmpeg can be killed for a reason that is not in a file, for example when the memory of the machine is full. Nobody is left out for that,
+// also when a piece fails two times and each file of it is good.
+func TestARunThatIsKilled(t *testing.T) {
 	t.Parallel()
-	for _, word := range []string{"f32le", "libx264"} {
+	for word, times := range map[string]int{"f32le": 1, "libx264": 2} {
 		s := newSession(t, 5000)
 		s.is("ben", 0, 5000)
 		s.is("ana", 0, 5000)
 		m := s.maker()
-		s.failing(m, word, 1)
+		s.failing(m, word, times)
 		got := s.makes(m)
 		f := heart(t, s.film())
 		if got.MissingMs != 0 || len(f.seen["ben"]) < 65 || len(f.seen["ana"]) < 65 || len(f.heard["ben"]) < 40 || len(f.heard["ana"]) < 40 {
-			t.Errorf("killed once at %s: %+v, ben is in %d pictures and %d tenths, ana in %d and %d", word, got, len(f.seen["ben"]), len(f.heard["ben"]), len(f.seen["ana"]), len(f.heard["ana"]))
+			t.Errorf("killed at %s: %+v, ben is in %d pictures and %d tenths, ana in %d and %d", word, got, len(f.seen["ben"]), len(f.heard["ben"]), len(f.seen["ana"]), len(f.heard["ana"]))
+		}
+	}
+}
+
+// Nobody of several people can be shown: that is the machine and no damaged file, so no film of cards is made. One person alone gets a card.
+func TestNobodyCanBeShown(t *testing.T) {
+	t.Parallel()
+	for people, want := range map[string]string{"ben": "", "ben ana": "broken"} {
+		s := newSession(t, 5000)
+		for _, who := range strings.Fields(people) {
+			s.is(who, 0, 5000)
+		}
+		m := s.maker()
+		m.FFmpeg = filepath.Join(s.root, "blind.sh")
+		s.make(os.WriteFile(m.FFmpeg, []byte("#!/bin/bash\nif [[ \"$*\" == *.mkv*libx264* ]]; then exit 1; fi\nexec "+program+" \"$@\"\n"), 0o700))
+		got, err := m.make(context.Background(), name, s.order, func(int64, int64) {})
+		if (err != nil) != (want != "") || err != nil && cause(err) != want || err == nil && got.MissingMs < 4000 {
+			t.Errorf("%s: %+v %v", people, got, err)
 		}
 	}
 }
@@ -244,7 +263,7 @@ func TestAFileThatSpoilsEveryPiece(t *testing.T) {
 
 // What FFmpeg gets for a file of a recording: its reader, its decoder and the limit of its size by name, and nothing of the settings.
 func TestWhatFFmpegGets(t *testing.T) {
-	t.Setenv("MEDIA_SECRET", "the-secret-of-the-media-programs")
+	t.Setenv("FILMS_SECRET", "the-secret-of-the-film-maker-itself")
 	s := newSession(t, 5000)
 	s.is("ben", 0, 5000)
 	m := s.maker()

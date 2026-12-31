@@ -135,9 +135,10 @@
     { "what": "a field that the film maker does not know", "set": { "recordings.0.files.0.volume": 1 }, "error": "field" }
   ],
   "answers": {
-    "making": { "state": "making", "done_ms": 20000, "length_ms": 66000 },
+    "making": { "state": "making", "order": "0123456789abcdef0123456789abcdef01234567", "done_ms": 20000, "length_ms": 66000 },
     "done": {
       "state": "done",
+      "order": "0123456789abcdef0123456789abcdef01234567",
       "done_ms": 66000,
       "length_ms": 66000,
       "bytes": 1234567,
@@ -148,7 +149,13 @@
         { "folder": "bbcdefghij0123456789", "from_ms": 61000 }
       ]
     },
-    "failed": { "state": "failed", "code": "broken", "done_ms": 20000, "length_ms": 66000 }
+    "failed": {
+      "state": "failed",
+      "order": "0123456789abcdef0123456789abcdef01234567",
+      "code": "broken",
+      "done_ms": 20000,
+      "length_ms": 66000
+    }
   },
   "codes": ["broken", "disk", "empty"],
   "refusals": [

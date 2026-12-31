@@ -437,7 +437,8 @@ func (r *run) isFull() bool {
 
 // piece makes a piece, when it is not there already, and gives its name. When it fails two times, it is made without the file that cannot
 // be shown: its person gets a card. Files that can be shown alone can take too much memory together. Then the heaviest ones are left out,
-// one after the other, until the piece is made: a person with a picture of a usual size stays.
+// one after the other, until the piece is made: a person with a picture of a usual size stays. A piece with several people in which nobody
+// can be shown is no damaged file: something is wrong with the machine, and there is no film.
 func (r *run) piece(ctx context.Context, s *studio, p planned) (string, error) {
 	if ctx.Err() != nil {
 		return "", ctx.Err()
@@ -508,7 +509,15 @@ func (r *run) piece(ctx context.Context, s *studio, p planned) (string, error) {
 		r.bad[path(file)]++
 	}
 	slices.SortStableFunc(rest, func(a, b weight) int { return cmp.Compare(b.memory, a.memory) })
+	if len(bad) == 0 { // nothing says that the memory was the reason: once more, before somebody is left out
+		if ok, err := try(p.piece, p.name); ok || err != nil {
+			return p.name, err
+		}
+	}
 	for {
+		if len(bad) == len(p.files) && p.shot.several() {
+			return "", errBroken
+		}
 		if len(bad) > 0 {
 			if ok, err := without(bad); err != nil {
 				return "", err

@@ -103,11 +103,12 @@ func TestTheOrdersOfTheContract(t *testing.T) {
 
 func TestTheAnswersOfTheContract(t *testing.T) {
 	c := readContract(t)
+	const sum = "0123456789abcdef0123456789abcdef01234567"
 	result := &Result{LengthMs: 66000, Bytes: 1234567, HasSound: true, Recordings: []Begin{{"abcdefghij0123456789", 0}, {"bbcdefghij0123456789", 61000}}}
 	for what, state := range map[string]State{
-		"making": {State: Making, DoneMs: 20000, Length: 66000},
-		"done":   {State: Done, DoneMs: 66000, Length: 66000, Result: result},
-		"failed": {State: Failed, Code: cause(errBroken), DoneMs: 20000, Length: 66000},
+		"making": {State: Making, Order: sum, DoneMs: 20000, Length: 66000},
+		"done":   {State: Done, Order: sum, DoneMs: 66000, Length: 66000, Result: result},
+		"failed": {State: Failed, Order: sum, Code: cause(errBroken), DoneMs: 20000, Length: 66000},
 	} {
 		b, _ := json.Marshal(state)
 		var got any

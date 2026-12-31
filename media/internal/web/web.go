@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-// ShortestSecret is what MEDIA_SECRET needs, in characters.
+// ShortestSecret is what the secret of a program needs, in characters.
 const ShortestSecret = 32
 
 // Guard lets a call through that has the secret, with a body of largest bytes at most. Only the look of Docker needs no secret, and it gives

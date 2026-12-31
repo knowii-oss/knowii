@@ -44,6 +44,8 @@ services:
       - storage:/app/storage/app
       # The files of a recording, until its film is made (ADR 0094). Outside storage/app, so that no backup of the uploads holds them
       - media-work:/app/storage/media-work
+      # The work on this film
+      - media-films:/app/storage/media-films
       - '${KNOWII_PLACES_DIR:-places}:/app/storage/places'
     networks: [default, media]
     environment:
@@ -169,7 +171,7 @@ services:
       start_period: 20s
 
 networks:
-  # Between the application and the recorder of compose.media.yaml (#1938): no way in or out. It is empty on an instance without it
+  # Between the application and the programs of compose.media.yaml (#1938, #1939): no way in or out. It is empty on an instance without them
   media:
     internal: true
 
@@ -177,4 +179,5 @@ volumes:
   postgres-data:
   storage:
   media-work:
+  media-films:
   places:

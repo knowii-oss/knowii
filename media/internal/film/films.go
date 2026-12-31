@@ -21,6 +21,7 @@ const (
 // State is what the application sees. It has no name of a person. The numbers of the result are there when the film is done.
 type State struct {
 	State  Phase  `json:"state"`
+	Order  string `json:"order"`          // the sum of the order that it is about: an answer about an earlier order is not taken for this one
 	Code   string `json:"code,omitempty"` // why it failed: disk, broken or empty
 	DoneMs int64  `json:"done_ms"`
 	Length int64  `json:"length_ms"`
@@ -91,7 +92,7 @@ func (f *Films) Start(name string, order Order) (state State, created bool, err 
 		f.end(now)
 	}
 	if d, ok := f.Maker.made(name); ok && d.Order == sum {
-		return State{State: Done, DoneMs: d.LengthMs, Length: d.LengthMs, Result: &d.Result}, false, nil
+		return State{State: Done, Order: sum, DoneMs: d.LengthMs, Length: d.LengthMs, Result: &d.Result}, false, nil
 	}
 	for _, r := range order.Recordings {
 		for _, one := range r.Files {
@@ -109,7 +110,7 @@ func (f *Films) Start(name string, order Order) (state State, created bool, err 
 		return state, false, ErrNoSpace
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	j := &job{name: name, sum: sum, cancel: cancel, over: make(chan struct{}), state: State{State: Making}}
+	j := &job{name: name, sum: sum, cancel: cancel, over: make(chan struct{}), state: State{State: Making, Order: sum}}
 	f.mu.Lock()
 	f.now = j
 	f.mu.Unlock()
@@ -130,7 +131,7 @@ func (f *Films) work(ctx context.Context, j *job, order Order) {
 	f.mu.Lock()
 	switch cause := cause(err); {
 	case err == nil:
-		j.state = State{State: Done, DoneMs: result.LengthMs, Length: result.LengthMs, Result: &result}
+		j.state = State{State: Done, Order: j.sum, DoneMs: result.LengthMs, Length: result.LengthMs, Result: &result}
 	case ctx.Err() != nil:
 		j.state = State{} // it was stopped, and nobody asks for it again
 	default:
@@ -174,7 +175,7 @@ func (f *Films) Get(name string) (State, error) {
 	}
 	if folderPattern.MatchString(name) {
 		if d, ok := f.Maker.made(name); ok {
-			return State{State: Done, DoneMs: d.LengthMs, Length: d.LengthMs, Result: &d.Result}, nil
+			return State{State: Done, Order: d.Order, DoneMs: d.LengthMs, Length: d.LengthMs, Result: &d.Result}, nil
 		}
 	}
 	return State{}, ErrUnknown
