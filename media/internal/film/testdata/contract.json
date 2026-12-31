@@ -150,5 +150,10 @@
     },
     "failed": { "state": "failed", "code": "broken", "done_ms": 20000, "length_ms": 66000 }
   },
-  "codes": ["broken", "disk", "empty"]
+  "codes": ["broken", "disk", "empty"],
+  "refusals": [
+    { "what": "another film is being made", "call": "PUT", "status": 409, "body": { "error": "busy", "film": "film000000000000000b" } },
+    { "what": "less than min_free_bytes is free", "call": "PUT", "status": 507, "body": { "error": "space" } },
+    { "what": "a film that the film maker does not know", "call": "GET", "status": 404, "body": { "error": "unknown" } }
+  ]
 }

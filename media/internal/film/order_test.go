@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -86,10 +87,17 @@ func TestTheOrdersOfTheContract(t *testing.T) {
 			t.Errorf("%s: %q, want %q", one.What, got, one.Error)
 		}
 	}
-	many := readContract(t).Order
-	put(many, "recordings.0.files.0.off", make([]any, mostOffs+1))
-	if got := check(t, many); got != "field" {
-		t.Errorf("too many times off: %q", got)
+	for _, c := range []struct {
+		more int
+		want string
+	}{{0, ""}, {1, "field"}} {
+		many := readContract(t).Order
+		offs := slices.Repeat([]any{[]int{1000, 2000}}, mostOffs/2)
+		put(many, "recordings.0.files.0.off", offs) // two files share the limit
+		put(many, "recordings.0.files.1.off", slices.Concat(offs, slices.Repeat([]any{[]int{1000, 2000}}, c.more)))
+		if got := check(t, many); got != c.want {
+			t.Errorf("%d times off more than there may be: %q", c.more, got)
+		}
 	}
 }
 
