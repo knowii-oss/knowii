@@ -28,6 +28,10 @@ export interface SharedScreenProps {
   cuid: string;
   name: string;
   isMe: boolean;
+  /**
+   * Why its picture does not come. Null: it comes
+   */
+  stoppedWords: string | null;
   hasSound: boolean;
   onStop: () => void;
   mark: ReactNode;
@@ -38,8 +42,7 @@ export interface SharedScreenProps {
 /**
  * The shared screen, whole and never cut (R2b, rooms design 6.5). The person who shares sees a card in its place
  */
-export function SharedScreen({ connection, cuid, name, isMe, hasSound, onStop, mark, aside, style }: SharedScreenProps) {
-  const [isLarge, setIsLarge] = useState(false);
+export function SharedScreen({ connection, cuid, name, isMe, stoppedWords, hasSound, onStop, mark, aside, style }: SharedScreenProps) {
   // A press on "Stop sharing", or the end of the screen, takes the buttons away
   const section = useFocusStays<HTMLElement>('room-title');
   return (
@@ -62,25 +65,42 @@ export function SharedScreen({ connection, cuid, name, isMe, hasSound, onStop, m
           </Button>
           {aside}
         </div>
+      ) : stoppedWords !== null ? (
+        <div className="flex max-h-full flex-col items-center gap-2 overflow-y-auto p-3 text-center">
+          <FaDisplay aria-hidden="true" className="size-8 text-muted max-sm:hidden" />
+          <p className="font-extrabold sm:text-lg">{ROOM_WORDS.shares(name)}</p>
+          <p className="max-w-md text-sm">{stoppedWords}</p>
+        </div>
       ) : (
-        <>
-          <ScreenPicture connection={connection} cuid={cuid} className="absolute inset-0 -z-10 size-full object-contain" />
-          <p className="absolute bottom-1.5 left-1.5 max-w-[calc(100%-0.75rem)] truncate rounded-md bg-background/85 px-2 py-0.5 text-sm font-bold">
-            {ROOM_WORDS.shares(name)}
-          </p>
-          <button
-            type="button"
-            onClick={() => setIsLarge(true)}
-            aria-label={ROOM_WORDS.enlargeScreen(name)}
-            className="absolute top-1.5 right-1.5 flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-2 rounded-lg bg-background/85 px-3 text-sm font-bold hover:bg-background"
-          >
-            <FaExpand aria-hidden="true" />
-            <span className="max-sm:hidden">{ROOM_WORDS.enlarge}</span>
-          </button>
-          <LargeScreen {...{ connection, cuid, name, mark }} open={isLarge} onClose={() => setIsLarge(false)} />
-        </>
+        <ShownScreen {...{ connection, cuid, name, mark }} />
       )}
     </section>
+  );
+}
+
+/**
+ * The screen of somebody else while it comes. When it stops for the sound, its large view goes with it and does not open again by itself
+ */
+function ShownScreen({ connection, cuid, name, mark }: Pick<SharedScreenProps, 'connection' | 'cuid' | 'name' | 'mark'>) {
+  const [isLarge, setIsLarge] = useState(false);
+  const here = useFocusStays<HTMLDivElement>('room-title');
+  return (
+    <div ref={here} className="contents">
+      <ScreenPicture connection={connection} cuid={cuid} className="absolute inset-0 -z-10 size-full object-contain" />
+      <p className="absolute bottom-1.5 left-1.5 max-w-[calc(100%-0.75rem)] truncate rounded-md bg-background/85 px-2 py-0.5 text-sm font-bold">
+        {ROOM_WORDS.shares(name)}
+      </p>
+      <button
+        type="button"
+        onClick={() => setIsLarge(true)}
+        aria-label={ROOM_WORDS.enlargeScreen(name)}
+        className="absolute top-1.5 right-1.5 flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-2 rounded-lg bg-background/85 px-3 text-sm font-bold hover:bg-background"
+      >
+        <FaExpand aria-hidden="true" />
+        <span className="max-sm:hidden">{ROOM_WORDS.enlarge}</span>
+      </button>
+      <LargeScreen {...{ connection, cuid, name, mark }} open={isLarge} onClose={() => setIsLarge(false)} />
+    </div>
   );
 }
 

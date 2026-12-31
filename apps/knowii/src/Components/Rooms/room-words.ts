@@ -89,6 +89,11 @@ export const ROOM_WORDS = {
   notJoined: couldNot('join the room'),
   notSwitched: (kind: RoomDeviceKind, isOn: boolean) => couldNot(`turn your ${kind} ${isOn ? 'on' : 'off'}`),
   networkBlocks: 'Your network blocks the session. Try your phone with mobile data.',
+  // What the page tried
+  networkBlocksWhat: (isReached: boolean) =>
+    isReached
+      ? 'We reached the rooms, and no sound and no picture came through.'
+      : 'Our server reaches the rooms, and your browser does not.',
   browserCannot: 'This browser cannot open a live room. Try a newer version, or another browser.',
 
   // The room
@@ -97,6 +102,8 @@ export const ROOM_WORDS = {
   microphone: (on: boolean) => (on ? 'Microphone on' : 'Microphone off'),
   camera: (on: boolean) => (on ? 'Camera on' : 'Camera off'),
   share: (on: boolean) => (on ? 'Stop sharing' : 'Share screen'),
+  // On a phone, under the sign
+  shareShort: 'Stop',
   shares: (name: string) => `${isolate(name)} shares the screen`,
   screenOf: (name: string) => `The screen of ${isolate(name)}`,
   youShare: 'You share your screen',
@@ -170,6 +177,17 @@ export const ROOM_WORDS = {
   speaking: 'speaking',
   microphoneOff: 'microphone off',
   weak: 'weak connection',
+  pictureStopped: 'picture stopped',
+
+  // A weak line (#1934)
+  lineIsWeak: 'Your connection is weak. We stopped the pictures to keep the sound.',
+  lineIsGood: 'Your connection is good again. The pictures are back.',
+  stopPictures: 'Stop the pictures',
+  stopPicturesWhat:
+    'You see no pictures, and nobody sees you. You hear each other as before. It needs less data, and helps a slow computer.',
+  picturesAreStopped: 'You stopped the pictures. Turn them on again in "More" first.',
+  screenIsStopped: 'We stopped this picture to keep the sound. It comes back by itself.',
+  screenIsStoppedByYou: 'You stopped the pictures. You can turn them on again in "More".',
   yourPictureLower: 'your picture',
   pin: (name: string) => `Keep ${isolate(name)} large`,
   // It begins with the words that the button shows

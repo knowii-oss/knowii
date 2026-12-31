@@ -69,6 +69,10 @@ export interface RoomStageProps {
   hasSound: boolean;
   onStopScreen: () => void;
   /**
+   * Why the shared screen of somebody else does not come. Null: it comes
+   */
+  stoppedWords: string | null;
+  /**
    * The recording: it stands in the full view of a shared screen too
    */
   mark: ReactNode;
@@ -95,6 +99,7 @@ export function RoomStage({
   onShowPeople,
   hasSound,
   onStopScreen,
+  stoppedWords,
   mark,
   isLow = false,
   aside,
@@ -139,7 +144,7 @@ export function RoomStage({
   if (isLow && shown.screen !== undefined) {
     content = (
       <SharedScreen
-        {...{ connection, hasSound, mark }}
+        {...{ connection, hasSound, stoppedWords, mark }}
         key={shown.screen}
         cuid={shown.screen}
         name={authors.get(shown.screen)?.name ?? ROOM_WORDS.someone}
@@ -179,7 +184,7 @@ export function RoomStage({
     content = (
       <div className={cn('flex size-full items-center gap-[8px]', !isBeside && 'flex-col')}>
         <SharedScreen
-          {...{ connection, hasSound, mark }}
+          {...{ connection, hasSound, stoppedWords, mark }}
           key={sharer}
           cuid={sharer}
           name={authors.get(sharer)?.name ?? ROOM_WORDS.someone}

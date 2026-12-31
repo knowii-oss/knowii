@@ -1,5 +1,5 @@
-import type { ClosedBecause, ConnectedPerson, ConnectionPlace, RoomConnection, RoomSource } from '@/Components/Rooms/connection';
-import { CannotConnect, NotAllowed, WatchedConnection } from '@/Components/Rooms/connection';
+import type { ClosedBecause, ConnectedPerson, ConnectionPlace, RoomConnection, RoomSource, Stops } from '@/Components/Rooms/connection';
+import { CannotConnect, NotAllowed, STOPS, WatchedConnection } from '@/Components/Rooms/connection';
 
 interface FalsePlace {
   room: string;
@@ -169,7 +169,12 @@ export class FalseConnection extends WatchedConnection implements RoomConnection
   /**
    * What a test says about this person: that they speak, or that their connection is weak
    */
-  #more: Partial<Pick<ConnectedPerson, 'speaking' | 'weak'>> = {};
+  #more: Partial<Pick<ConnectedPerson, 'speaking' | 'weak' | 'stopped'>> = {};
+  /**
+   * The part of the voices that does not arrive in time
+   */
+  misses = 0;
+  #stops: Stops = 'nothing';
 
   constructor(server: FalseMediaServer) {
     super();
@@ -231,19 +236,43 @@ export class FalseConnection extends WatchedConnection implements RoomConnection
 
   readonly trackId = (source: RoomSource): string | null => this.#ids.get(source) ?? null;
 
+  readonly #shown = new Set<{ cuid: string; source: 'camera' | 'screen'; element: HTMLVideoElement }>();
+
   readonly show = (cuid: string, source: 'camera' | 'screen', element: HTMLVideoElement): (() => void) => {
-    const track =
-      this.#here === null
-        ? undefined
-        : this.#server
-            .inRoom(this.#here.room)
-            .find((one) => one.cuid === cuid)
-            ?.sent(source);
-    element.srcObject = track ? ({ id: track.id } as MediaStream) : null;
+    const picture = { cuid, source, element };
+    this.#shown.add(picture);
+    this.#attach(picture);
     return () => {
+      this.#shown.delete(picture);
       element.srcObject = null;
     };
   };
+
+  #attach({ cuid, source, element }: { cuid: string; source: 'camera' | 'screen'; element: HTMLVideoElement }): void {
+    const isStopped = source === 'camera' && cuid !== this.cuid && this.getState().people.find((one) => one.cuid === cuid)?.stopped;
+    const all = this.#here === null ? [] : this.#server.inRoom(this.#here.room);
+    const track = isStopped ? undefined : all.find((one) => one.cuid === cuid)?.sent(source);
+    if (track?.id !== (element.srcObject as MediaStream | null)?.id) {
+      element.srcObject = track ? ({ id: track.id } as MediaStream) : null;
+    }
+  }
+
+  readonly stops = (what: Stops): void => {
+    this.#stops = what;
+    if (this.#here !== null) {
+      this.#server.tell(this.#here.room);
+    }
+  };
+
+  readonly invented = (): Promise<number> => Promise.resolve(this.misses);
+
+  /**
+   * As the real one: the page has no elements with a size here, so the one who spoke last stays when the small pictures stop
+   */
+  #hasStopped(one: FalseConnection, others: readonly FalseConnection[]): boolean {
+    const large = others.find((other) => other.#more.speaking) ?? others[0];
+    return STOPS.indexOf(this.#stops) >= (one === this ? 4 : one === large ? 2 : 1);
+  }
 
   // As the real one: what is on its way comes in, and goes out
   readonly close = async (): Promise<void> => {
@@ -273,7 +302,7 @@ export class FalseConnection extends WatchedConnection implements RoomConnection
     }
   }
 
-  is(more: Partial<Pick<ConnectedPerson, 'speaking' | 'weak'>>): void {
+  is(more: Partial<Pick<ConnectedPerson, 'speaking' | 'weak' | 'stopped'>>): void {
     this.#more = more;
     if (this.#here !== null) {
       this.#server.tell(this.#here.room);
@@ -307,12 +336,16 @@ export class FalseConnection extends WatchedConnection implements RoomConnection
     if (here === null) {
       return;
     }
-    const people = this.#server.inRoom(here.room).map((one) => one.asPerson(one === this));
+    const all = this.#server.inRoom(here.room);
+    const others = all.filter((one) => one !== this);
+    const people = all.map((one) => one.asPerson(one === this, this.#hasStopped(one, others)));
     this.set({ people: people.toSorted((a, b) => Number(b.isMe) - Number(a.isMe)), mark: this.#server.markOf(here.room) });
+    this.#shown.forEach((picture) => this.#attach(picture));
   }
 
-  asPerson(isMe: boolean): ConnectedPerson {
-    const has = (source: RoomSource): boolean => this.#sent.has(source);
+  asPerson(isMe: boolean, isStopped = false): ConnectedPerson {
+    // The others read that the camera is off when the page of this person stopped it
+    const has = (source: RoomSource): boolean => this.#sent.has(source) && (isMe || source !== 'camera' || this.#stops !== 'own');
     return {
       cuid: this.cuid ?? '',
       isMe,
@@ -321,6 +354,7 @@ export class FalseConnection extends WatchedConnection implements RoomConnection
       screen: has('screen'),
       speaking: this.#more.speaking ?? false,
       weak: this.#more.weak ?? false,
+      stopped: (isStopped || this.#more.stopped === true) && has('camera'),
       hand: this.#hand,
     };
   }

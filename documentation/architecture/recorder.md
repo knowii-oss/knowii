@@ -102,6 +102,16 @@ The volume `media-work` holds the folder `recordings/<id>/` with the list, `list
 4. The files and the folder belong to the user 1000, as the application, which reads and deletes them. Nothing in the volume belongs in a backup.
 5. After a stop by force, a file plays to about its last two seconds. After a loss of power, it plays to the last line `stored` of the list: the files go to the disk every 5 seconds.
 
+## A person with a weak connection
+
+A trial of 2026-12-31, with the real recorder and film maker and a line of 100 and then 40 kbit/s (#1934, [rooms design 6.1](../design/rooms/design.md)):
+
+| In the room                                                                       | In the list and the files                                                                                                              | In the film                                                                                                      |
+| --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Somebody **sees** no pictures: the page stopped them for the sound, or the person | Nothing. The recorder takes each picture over a connection of its own                                                                  | Everything, as before                                                                                            |
+| The line of somebody who **sends** has no room for the picture                    | The file ends, and nothing comes for a while: 18 seconds in the trial. No line says so. Then a new file begins, with a smaller picture | The last picture stands until the next one comes, and is not sharp after it. The sound goes on. No black picture |
+| Their page stops the camera, because of the line or with "Stop the pictures"      | `off`, and `on` when it comes back. A camera that the person turned off ends its track                                                 | The card with the letters, and the picture again when it comes back                                              |
+
 ## The list, version 1
 
 `list.jsonl` is one JSON object on each line, and lines are only added. A time is in whole milliseconds since `store`.

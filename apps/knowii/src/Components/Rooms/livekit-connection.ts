@@ -15,8 +15,10 @@ import {
   VideoPresets,
   setLogLevel,
 } from 'livekit-client';
-import type { ClosedBecause, ConnectedPerson, ConnectionPlace, NoWay, RoomConnection, RoomSource } from './connection';
-import { CannotConnect, NotAllowed, WatchedConnection } from './connection';
+import type { ClosedBecause, ConnectedPerson, ConnectionPlace, NoWay, RoomConnection, RoomSource, Stops } from './connection';
+import { CannotConnect, NotAllowed, STOPS, WatchedConnection } from './connection';
+import { Motion } from './room-line';
+import { SpeakerChoice } from './view';
 
 // It writes errors about each connection that closes as it must, and who is there. The page says what a person needs to know
 setLogLevel(LogLevel.silent);
@@ -76,6 +78,9 @@ function whyNot(error: unknown): NoWay {
   return isRefused || error.status === 404 ? 'place' : 'network';
 }
 
+// How often the page looks if the pictures move, and stops the ones that must not come
+const LOOKS_EVERY_MS = 1000;
+
 // How long `close` waits for a connection that is on its way
 const CLOSES_WITHIN_MS = 5000;
 
@@ -119,6 +124,18 @@ export class LiveKitConnection extends WatchedConnection implements RoomConnecti
   readonly #sending: Partial<Record<RoomSource, Promise<void>>> = {};
   // The last call for each source. The client turns a track on again when it changes or unmutes one: never one that is not the last
   readonly #last: Partial<Record<RoomSource, MediaStreamTrack | null>> = {};
+  // A number of STOPS
+  #stops = 0;
+  readonly #speaker = new SpeakerChoice();
+  #largest: string | null = null;
+  readonly #motions = new Map<string, Motion>();
+  // The pictures without an element of which the client knows that nobody sees them
+  readonly #unseen = new WeakSet<RemoteTrack>();
+  // The own camera, while this page holds it back. The client pauses one by itself when another program takes the camera
+  #paused: LocalTrack | null = null;
+  // What was heard of each voice until the last question
+  readonly #heard = new WeakMap<RemoteTrack, { all: number; invented: number }>();
+  #timer: ReturnType<typeof setInterval> | undefined;
   #isLeaving = false;
   // Until the media server knows this person, or the connection failed
   #arriving: Promise<unknown> = Promise.resolve();
@@ -157,6 +174,7 @@ export class LiveKitConnection extends WatchedConnection implements RoomConnecti
         }
       })
       .on(RoomEvent.Disconnected, (reason) => {
+        clearInterval(this.#timer);
         this.#voices.replaceChildren();
         this.#sounds.clear();
         const { status } = this.getState();
@@ -177,8 +195,10 @@ export class LiveKitConnection extends WatchedConnection implements RoomConnecti
     }
     this.set({ status: 'connecting' });
     document.body.append(this.#voices);
+    let isReached = false;
     try {
       const isKnown = new Promise<void>((done) => this.#room.once(RoomEvent.SignalConnected, done));
+      void isKnown.then(() => (isReached = true));
       const connecting = this.#room.connect(url, token, { maxRetries: 1, websocketTimeout: 8000, peerConnectionTimeout: 15_000 });
       this.#arriving = Promise.race([connecting.catch(() => undefined), isKnown]);
       await connecting;
@@ -186,7 +206,7 @@ export class LiveKitConnection extends WatchedConnection implements RoomConnecti
       if (!this.#isLeaving) {
         this.set({ status: 'new', people: [] });
       }
-      throw new CannotConnect(whyNot(error));
+      throw new CannotConnect(whyNot(error), isReached);
     }
     if (this.#isLeaving) {
       // `close` came at the last moment
@@ -194,6 +214,8 @@ export class LiveKitConnection extends WatchedConnection implements RoomConnecti
       throw new CannotConnect('network');
     }
     this.set({ status: 'open', soundWaits: !this.#room.canPlaybackAudio });
+    clearInterval(this.#timer);
+    this.#timer = setInterval(() => this.#watch(), LOOKS_EVERY_MS);
     this.#look();
   };
 
@@ -279,14 +301,131 @@ export class LiveKitConnection extends WatchedConnection implements RoomConnecti
     };
   };
 
+  /**
+   * A picture without an element does not come: the client asks the media server for the ones that are shown only (`adaptiveStream`).
+   * WARNING: never `setEnabled` of the client. A picture that it turned on once comes for ever, also when nobody sees it
+   */
+  #comes(one: Participant, source: 'camera' | 'screen'): boolean {
+    if (one.isLocal) {
+      return true;
+    }
+    return this.#stops < (source === 'screen' ? 3 : one.identity === this.#largest ? 2 : 1);
+  }
+
   // A new connection brings new tracks for the same people
   #attach(picture: ShownPicture): void {
-    const track = this.#person(picture.cuid)?.getTrackPublication(SOURCES[picture.source])?.track ?? null;
+    const one = this.#person(picture.cuid);
+    const track = (one && this.#comes(one, picture.source) && one.getTrackPublication(SOURCES[picture.source])?.track) || null;
     if (track !== picture.track) {
       picture.track?.detach(picture.element);
       picture.track = track;
       track?.attach(picture.element);
     }
+  }
+
+  readonly stops = (what: Stops): void => {
+    this.#stops = STOPS.indexOf(what);
+    this.#largest = this.#largestOf(this.getState().people);
+    this.#look();
+  };
+
+  readonly invented = async (): Promise<number> => {
+    const voices = [...this.#sounds.keys()];
+    const reports = await Promise.all(voices.map((voice) => voice.getRTCStatsReport().catch(() => undefined)));
+    const parts = voices.map((voice, at) => {
+      let part = 0;
+      reports[at]?.forEach((one: RTCInboundRtpStreamStats & { type: string }) => {
+        if (one.type === 'inbound-rtp') {
+          // What it invents while nobody speaks is silence, and nobody misses it
+          const now = { all: one.totalSamplesReceived ?? 0, invented: (one.concealedSamples ?? 0) - (one.silentConcealedSamples ?? 0) };
+          const before = this.#heard.get(voice) ?? now;
+          this.#heard.set(voice, now);
+          part = Math.max(0, now.invented - before.invented) / Math.max(1, now.all - before.all);
+        }
+      });
+      return part;
+    });
+    return Math.max(0, ...parts);
+  };
+
+  /**
+   * A picture of somebody whose line is weak stands still, and the media server says nothing about it: the page counts what the elements
+   * show. In a page that nobody sees they show nothing
+   */
+  #watch(): void {
+    this.#pausesOwn();
+    this.#refuses();
+    if (document.visibilityState !== 'visible') {
+      return;
+    }
+    const frames = new Map<string, number>();
+    this.#shown.forEach(({ cuid, source, element, track }) => {
+      if (source === 'camera' && track !== null && !this.#person(cuid)?.isLocal) {
+        frames.set(cuid, (frames.get(cuid) ?? 0) + element.getVideoPlaybackQuality().totalVideoFrames);
+      }
+    });
+    const still = () => [...this.#motions].flatMap(([cuid, { isStill }]) => (isStill ? [cuid] : [])).join();
+    const before = still();
+    [...this.#motions.keys()].filter((cuid) => !frames.has(cuid)).forEach((cuid) => this.#motions.delete(cuid));
+    frames.forEach((count, cuid) => {
+      const motion = this.#motions.get(cuid) ?? new Motion();
+      this.#motions.set(cuid, motion);
+      motion.shows(count);
+    });
+    const largest = this.#largestOf(this.getState().people);
+    // Most of the time nothing changed, and the page has nothing to draw
+    if (still() !== before || largest !== this.#largest) {
+      this.#largest = largest;
+      this.#look();
+    }
+  }
+
+  /**
+   * The client says that nobody sees a picture when it leaves its element. One that never had an element comes all the time: a new
+   * connection, or a new person, while the pictures are stopped. So it gets one for a moment
+   */
+  #refuses(): void {
+    this.#room.remoteParticipants.forEach((one) =>
+      one.videoTrackPublications.forEach(({ track }) => {
+        if (track !== undefined && track.attachedElements.length === 0 && !this.#unseen.has(track)) {
+          this.#unseen.add(track);
+          track.detach(track.attach(document.createElement('video')));
+        }
+      }),
+    );
+  }
+
+  // The others read that the camera is off. Also for a camera that came on since
+  #pausesOwn(): void {
+    const mine = this.#room.localParticipant.getTrackPublication(SOURCES.camera)?.track ?? null;
+    if (this.#stops >= STOPS.indexOf('own')) {
+      if (mine !== null && !mine.isUpstreamPaused) {
+        this.#paused = mine;
+        void mine.pauseUpstream().catch(() => undefined);
+      }
+    } else if (this.#paused !== null) {
+      // The client sends a camera again by itself when the other program gives it back
+      if (mine === this.#paused && !mine.mediaStreamTrack.muted) {
+        void mine.resumeUpstream().catch(() => undefined);
+      }
+      this.#paused = null;
+    }
+  }
+
+  /**
+   * Who stays when the small pictures stop: the largest one, which is the speaker or the person who is kept large. Between equal ones, who
+   * spoke last
+   */
+  #largestOf(people: readonly ConnectedPerson[]): string | null {
+    const speaker = this.#speaker.now(people, performance.now());
+    let largest = { cuid: speaker, size: 0 };
+    this.#shown.forEach(({ cuid, source, element }) => {
+      const size = element.clientWidth * element.clientHeight * (cuid === speaker ? 1.1 : 1);
+      if (source === 'camera' && size > largest.size && !this.#person(cuid)?.isLocal) {
+        largest = { cuid, size };
+      }
+    });
+    return largest.cuid;
   }
 
   /**
@@ -310,6 +449,10 @@ export class LiveKitConnection extends WatchedConnection implements RoomConnecti
     return localParticipant.identity === cuid ? localParticipant : remoteParticipants.get(cuid);
   }
 
+  #isStopped(one: Participant): boolean {
+    return one.isLocal ? this.#stops >= 4 : !this.#comes(one, 'camera') || this.#motions.get(one.identity)?.isStill === true;
+  }
+
   #look(): void {
     if (this.#room.state === MediaState.Disconnected || this.#room.state === MediaState.Connecting) {
       return;
@@ -317,12 +460,14 @@ export class LiveKitConnection extends WatchedConnection implements RoomConnecti
     const others = [...this.#room.remoteParticipants.values()].toSorted(
       (a, b) => (a.joinedAt?.getTime() ?? 0) - (b.joinedAt?.getTime() ?? 0),
     );
-    this.set({ people: [this.#room.localParticipant, ...others].map(asPerson), mark: this.#room.metadata ?? '' });
+    const all = [this.#room.localParticipant, ...others];
+    this.set({ people: all.map((one) => asPerson(one, this.#isStopped(one))), mark: this.#room.metadata ?? '' });
+    this.#pausesOwn();
     this.#shown.forEach((picture) => this.#attach(picture));
   }
 }
 
-function asPerson(one: Participant): ConnectedPerson {
+function asPerson(one: Participant, isStopped: boolean): ConnectedPerson {
   const sends = (source: RoomSource): boolean => {
     const publication = one.getTrackPublication(SOURCES[source]);
     // A picture counts when it is here. A microphone counts at once
@@ -336,6 +481,7 @@ function asPerson(one: Participant): ConnectedPerson {
     screen: sends('screen'),
     speaking: one.isSpeaking,
     weak: one.connectionQuality === ConnectionQuality.Poor || one.connectionQuality === ConnectionQuality.Lost,
+    stopped: isStopped && sends('camera'),
     hand: Number(one.attributes[HAND_ATTRIBUTE] ?? '') || null,
   };
 }

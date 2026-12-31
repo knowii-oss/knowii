@@ -32,6 +32,11 @@ export interface ConnectedPerson {
   speaking: boolean;
   weak: boolean;
   /**
+   * Their camera is on, and no picture of it comes: the page stopped it (`takes`), or the line is too weak for it (#1934). The page shows
+   * the avatar then, and never a picture that stands still
+   */
+  stopped: boolean;
+  /**
    * Since when their hand is up, in milliseconds since 1970, by the clock of our server (#1935). Null: it is down
    */
   hand: number | null;
@@ -50,7 +55,13 @@ export type ClosedBecause = 'left' | 'over' | 'out' | 'elsewhere' | 'lost';
 export type NoWay = 'place' | 'network' | 'browser';
 
 export class CannotConnect extends Error {
-  constructor(readonly why: NoWay) {
+  /**
+   * @param isReached With `network`: the media server answered, and then no sound and no picture came through
+   */
+  constructor(
+    readonly why: NoWay,
+    readonly isReached = false,
+  ) {
     super(why);
     this.name = 'CannotConnect';
   }
@@ -65,6 +76,14 @@ export class NotAllowed extends Error {
     this.name = 'NotAllowed';
   }
 }
+
+/**
+ * Which pictures are stopped, in the order in which they stop (rooms design 6.10). Each word has the ones before it. `small`: those of the
+ * others, without the largest one. `people`: all of the others. `screen`: the shared screen of somebody else. `own`: the camera of this
+ * person
+ */
+export const STOPS = ['nothing', 'small', 'people', 'screen', 'own'] as const;
+export type Stops = (typeof STOPS)[number];
 
 export interface ConnectionState {
   /**
@@ -111,6 +130,15 @@ export interface RoomConnection {
    * Shows the picture of a person in this element, also when a new one takes its place, until the returned stop
    */
   show: (cuid: string, source: 'camera' | 'screen', element: HTMLVideoElement) => () => void;
+  /**
+   * Which pictures come and go from now on, also those of people who come later
+   */
+  stops: (what: Stops) => void;
+  /**
+   * The part of the sound that the browser had to invent since the last question, because it did not arrive in time: from 0 to 1, of the
+   * voice that came worst. 0 also when nobody else is there, or when the browser does not know
+   */
+  invented: () => Promise<number>;
   /**
    * Also while `connect` is on its way: it ends then. The media server can hear of it some seconds later, so our server takes the person
    * out (RoomSession)

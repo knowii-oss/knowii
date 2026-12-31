@@ -1,0 +1,308 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, screen, within } from '@testing-library/react';
+import { EVENT_END } from '@/test-utils/events';
+import { falseTrack } from '@/test-utils/false-devices';
+import type { RoomWorld } from '@/test-utils/room-page';
+import { CHAT_IDS, ROOM_TIMES, endRoomWorld, passes, show, startRoomWorld } from '@/test-utils/room-page';
+import type { ConnectedPerson, Stops } from './connection';
+import { Motion, WeakLine } from './room-line';
+import { RoomFrame } from './RoomFrame';
+
+vi.mock('@inertiajs/react', () => ({ router: { on: vi.fn() } }));
+
+const WEAK = 'Your connection is weak. We stopped the pictures to keep the sound.';
+const GOOD = 'Your connection is good again. The pictures are back.';
+const WHOLE = 0;
+const BROKEN = 0.4;
+
+const person = (cuid: string, more: Partial<ConnectedPerson> = {}): ConnectedPerson => ({
+  cuid,
+  isMe: cuid === 'me',
+  microphone: true,
+  camera: true,
+  screen: false,
+  speaking: false,
+  weak: false,
+  stopped: false,
+  hand: null,
+  ...more,
+});
+const EVERYBODY = [person('me'), person('a'), person('b', { screen: true })];
+
+/**
+ * A line, and what it says second by second: each stop with the second in which it came
+ */
+function hears(sound: (second: number, stops: Stops) => number, seconds: number, people = EVERYBODY): [number, Stops][] {
+  const line = new WeakLine();
+  // It is connected for some seconds
+  line.connects(-5000);
+  const seen: [number, Stops][] = [];
+  for (let second = 1; second <= seconds; second += 1) {
+    const before = line.stops;
+    const now = line.hears(sound(second, before), people, second * 1000);
+    if (now !== before) {
+      seen.push([second, now]);
+    }
+  }
+  return seen;
+}
+const order = (seen: [number, Stops][]) => seen.map(([, stops]) => stops);
+
+describe('what stops for the sound, and what comes back (#1934, rooms design 6.10)', () => {
+  it('stops the small pictures, then the speaker, then the shared screen, and the own picture last', () => {
+    const seen = hears(() => BROKEN, 60);
+    expect(order(seen)).toEqual(['small', 'people', 'screen', 'own']);
+    // Nobody waits long for a whole sentence
+    expect(seen.at(-1)?.[0]).toBeLessThanOrEqual(15);
+  });
+
+  it('brings them back in the other order, one at a time', () => {
+    const seen = hears((second) => (second < 15 ? BROKEN : WHOLE), 120);
+    expect(order(seen).slice(4)).toEqual(['screen', 'people', 'small', 'nothing']);
+    const times = seen.slice(4).map(([second]) => second);
+    times.slice(1).forEach((second, at) => expect(second - (times[at] ?? 0)).toBeGreaterThanOrEqual(10));
+  });
+
+  it('stops where the sound is whole', () => {
+    expect(order(hears((_second, stops) => (stops === 'nothing' ? BROKEN : WHOLE), 9))).toEqual(['small']);
+  });
+
+  it('waits twice as long after each return that broke the sound again', () => {
+    // The line has no room for the small pictures, for ten minutes
+    const seen = hears((_second, stops) => (stops === 'nothing' ? BROKEN : WHOLE), 600);
+    const returns = seen.filter(([, stops]) => stops === 'nothing').map(([second]) => second);
+    const waits = returns.slice(1).map((second, at) => second - (returns[at] ?? 0));
+    expect(returns.length).toBeLessThanOrEqual(8);
+    expect(waits.every((wait, at) => at === 0 || wait >= (waits[at - 1] ?? 0))).toBe(true);
+    expect(waits.at(-1)).toBeGreaterThan(110);
+  });
+
+  it('gives up bringing them back while the line goes up and down each minute', () => {
+    const seen = hears((second) => (second % 60 < 15 ? BROKEN : WHOLE), 900, [person('me', { camera: false }), person('a')]);
+    // The first minutes try, and the rest stays as it is
+    expect(seen.filter(([, stops]) => stops === 'nothing').length).toBeLessThanOrEqual(4);
+    expect(seen.filter(([second]) => second > 300)).toEqual([]);
+  });
+
+  it('leaves out what has nothing to stop', () => {
+    const two = [person('me', { camera: false }), person('a')];
+    expect(order(hears(() => BROKEN, 60, two))).toEqual(['people']);
+    expect(hears(() => BROKEN, 60, [person('me', { camera: false }), person('a', { camera: false })])).toEqual([]);
+  });
+
+  it('does nothing for one bad second now and then, for a click, or for the first sound of a connection', () => {
+    expect(hears((second) => (second % 10 === 0 ? 0.6 : 0), 60)).toEqual([]);
+    const line = new WeakLine();
+    line.connects(0);
+    expect([1, 2, 3, 4, 5].map((second) => line.hears(second < 5 ? 0.6 : 0, EVERYBODY, second * 1000))).toEqual(Array(5).fill('nothing'));
+    expect(hears(() => 0.03, 60)).toEqual([]);
+  });
+});
+
+describe('a picture that stands still (#1934)', () => {
+  const motion = (each: number[]) => {
+    const one = new Motion();
+    let count = 0;
+    return each.map((came) => {
+      one.shows((count += came));
+      return one.isStill;
+    });
+  };
+
+  it('is still after three seconds, and moves again after two good ones', () => {
+    expect(motion([20, 20, 0, 1, 0, 0])).toEqual([false, false, false, false, true, true]);
+    expect(motion([0, 0, 0, 20, 20, 20])).toEqual([false, false, true, true, false, false]);
+  });
+
+  it('stays still while a picture comes now and then', () => {
+    expect(motion([0, 0, 0, 3, 0, 3, 20, 0]).slice(2)).toEqual([true, true, true, true, true, true]);
+  });
+});
+
+describe('a weak line in the room (#1934)', () => {
+  let world: RoomWorld;
+  let stop: () => void;
+  const me = { cuid: 'u1', name: 'Ada Lovelace', username: 'ada', avatar_url: null };
+  const press = async (name: string | RegExp) => {
+    fireEvent.click(screen.getByRole('button', { name }));
+    await passes(50);
+  };
+  const closes = async () => {
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await passes(1500);
+  };
+  const other = (cuid: string) => {
+    const connection = world.api.others.get(cuid);
+    if (!connection) throw new Error(`${cuid} is not there`);
+    return connection;
+  };
+  const tile = (name: string) => {
+    const one = within(screen.getByRole('list', { name: 'Who is here' }))
+      .getAllByRole('listitem')
+      .find((each) => each.textContent.includes(name));
+    if (!one) throw new Error(`${name} has no picture`);
+    return one;
+  };
+  const isSeen = (name: string) => tile(name).querySelector('video:not(.opacity-0)') !== null;
+  const sendsCamera = async (cuid: string) => {
+    world.api.media.allow(world.api.name, cuid, ['camera', 'screen']);
+    await other(cuid).send('camera', falseTrack('camera'));
+  };
+
+  beforeEach(async () => {
+    world = startRoomWorld();
+    world.api.openRoom();
+    for (const cuid of ['u2', 'u3']) {
+      await world.api.comesIn(cuid);
+      await sendsCamera(cuid);
+    }
+    stop = world.session.start(ROOM_TIMES);
+    await passes();
+    world.session.toDoor();
+    await show(
+      <RoomFrame
+        chatIds={CHAT_IDS}
+        session={world.session}
+        title="Review of the week"
+        when=""
+        endsAt={EVENT_END}
+        me={me}
+        hostName="Ben Host"
+      />,
+    );
+    await press('Join');
+    await press('Camera off');
+    await passes(5000);
+  });
+  afterEach(async () => {
+    stop();
+    await passes();
+    endRoomWorld();
+  });
+
+  it('shows who the others are in place of their pictures, and says why', async () => {
+    expect([isSeen('Ben Host'), isSeen('Cem Aksoy'), isSeen('You')]).toEqual([true, true, true]);
+    world.api.connection.misses = BROKEN;
+    await passes(20_000);
+    expect(screen.getByText(WEAK)).toBeVisible();
+    expect([isSeen('Ben Host'), isSeen('Cem Aksoy'), isSeen('You')]).toEqual([false, false, false]);
+    expect(tile('Ben Host')).toHaveTextContent('picture stopped');
+    // The others see that the camera of this person is off, and not a picture that stands still
+    expect(
+      other('u2')
+        .getState()
+        .people.find((one) => one.cuid === 'u1')?.camera,
+    ).toBe(false);
+  });
+
+  it('says it once while the line goes up and down, and once that the pictures are back', async () => {
+    const said: string[] = [];
+    const watch = new MutationObserver((changes) =>
+      changes.forEach(({ addedNodes }) => addedNodes.forEach((node) => said.push(node.textContent ?? ''))),
+    );
+    watch.observe(document.body, { childList: true, subtree: true });
+    const seen: boolean[] = [];
+    // The line has no room for the small picture, two times. Then it has
+    for (const [part, ms] of [
+      [BROKEN, 4000],
+      [WHOLE, 13_000],
+      [BROKEN, 4000],
+      [WHOLE, 23_000],
+    ] as const) {
+      world.api.connection.misses = part;
+      await passes(ms);
+      seen.push(isSeen('Cem Aksoy'));
+    }
+    expect(seen).toEqual([false, true, false, true]);
+    expect(screen.getByText(WEAK)).toBeVisible();
+    await passes(20_000);
+    watch.disconnect();
+    expect(screen.queryByText(WEAK)).not.toBeInTheDocument();
+    expect(said.filter((words) => words.includes(WEAK))).toHaveLength(1);
+    expect(said.filter((words) => words.includes(GOOD))).toHaveLength(1);
+  });
+
+  it('keeps what is stopped after "Connecting again"', async () => {
+    world.api.connection.misses = BROKEN;
+    await passes(20_000);
+    world.api.connection.misses = WHOLE;
+    const words = screen.getByText(WEAK);
+    world.api.connection.end('lost');
+    await passes(4000);
+    expect(screen.queryByText('Connecting again')).not.toBeInTheDocument();
+    // The same element: a screen reader does not say it again
+    expect(screen.getByText(WEAK)).toBe(words);
+    expect(isSeen('Ben Host')).toBe(false);
+  });
+
+  it('shows no picture that stands still, and says nothing about the line of this person', async () => {
+    other('u2').is({ stopped: true, weak: true });
+    await passes(3000);
+    expect(isSeen('Ben Host')).toBe(false);
+    expect(tile('Ben Host')).toHaveTextContent('weak connection');
+    expect(screen.queryByText(WEAK)).not.toBeInTheDocument();
+  });
+
+  it('shows words in place of a shared screen that stopped', async () => {
+    await other('u2').send('screen', falseTrack('camera'));
+    await passes(100);
+    const shared = () => screen.getByRole('region', { name: /Ben Host.* shares the screen/ });
+    expect(shared().querySelector('video')).not.toBeNull();
+    world.api.connection.misses = BROKEN;
+    await passes(20_000);
+    expect(shared().querySelector('video')).toBeNull();
+    expect(shared()).toHaveTextContent('We stopped this picture to keep the sound. It comes back by itself.');
+  });
+
+  it('ends the large view of a shared screen that stops, and does not open it again by itself', async () => {
+    await other('u2').send('screen', falseTrack('camera'));
+    await passes(100);
+    const enlarge = () => screen.getByRole('button', { name: /^Enlarge/ });
+    const isLarge = () => screen.queryByRole('button', { name: 'Back to the room' }) !== null;
+    for (const opens of [false, true]) {
+      if (opens) {
+        fireEvent.click(enlarge());
+        await passes(1500);
+      } else {
+        enlarge().focus();
+      }
+      expect(isLarge()).toBe(opens);
+      world.api.connection.misses = BROKEN;
+      await passes(20_000);
+      expect(isLarge()).toBe(false);
+      expect(screen.getByRole('heading', { name: 'Review of the week' })).toHaveFocus();
+      world.api.connection.misses = WHOLE;
+      await passes(60_000);
+      expect(isLarge()).toBe(false);
+      expect(enlarge()).toBeVisible();
+    }
+  });
+
+  it('stops every picture when the person wants it, until they turn it off', async () => {
+    const sends = () => (['camera', 'screen'] as const).filter((source) => world.api.connection.sent(source) !== undefined);
+    // One screen at a time: nobody else has the right to it
+    ['u2', 'u3'].forEach((cuid) => world.api.media.allow(world.api.name, cuid, ['camera']));
+    await press('Share screen');
+    expect(sends()).toEqual(['camera', 'screen']);
+    await press('More');
+    fireEvent.click(screen.getByRole('switch', { name: 'Stop the pictures' }));
+    await passes(2000);
+    expect(sends()).toEqual([]);
+    expect(screen.queryByRole('button', { name: 'Use my camera' })).not.toBeInTheDocument();
+    await closes();
+    expect([isSeen('Ben Host'), isSeen('Cem Aksoy')]).toEqual([false, false]);
+    expect(screen.queryByText(WEAK)).not.toBeInTheDocument();
+    // Neither a press nor a good line turns a picture on
+    await press('Camera off');
+    await press('Share screen');
+    expect(screen.getByText('You stopped the pictures. Turn them on again in "More" first.')).toBeVisible();
+    await passes(30_000);
+    expect(sends()).toEqual([]);
+    expect(isSeen('Ben Host')).toBe(false);
+    await press('More');
+    fireEvent.click(screen.getByRole('switch', { name: 'Stop the pictures' }));
+    await closes();
+    expect([isSeen('Ben Host'), isSeen('Cem Aksoy')]).toEqual([true, true]);
+    expect(sends()).toEqual([]);
+  });
+});

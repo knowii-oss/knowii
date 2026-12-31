@@ -400,6 +400,45 @@ describe('going in', () => {
     expect(state()).toMatchObject({ step: 'in', refusal: null });
   });
 
+  describe('when nothing comes through after "Join" (#1934)', () => {
+    const joinsBlocked = async (isReached: boolean) => {
+      session = new RoomSession(ROOM_IDS, async () =>
+        Object.assign(await api.makes(), { connect: () => Promise.reject(new CannotConnect('network', isReached)) }),
+      );
+      session.toDoor();
+      await settle();
+      void session.join();
+      await settle(1000);
+      return state().refusal;
+    };
+
+    it.each([
+      [true, 'We reached the rooms, and no sound and no picture came through.'],
+      [false, 'Our server reaches the rooms, and your browser does not.'],
+    ])('says that the network blocks it, and what the page tried (%s)', async (isReached, tried) => {
+      expect(await joinsBlocked(isReached)).toEqual({
+        text: 'Your network blocks the session. Try your phone with mobile data.',
+        againAt: null,
+        tried,
+      });
+    });
+
+    it('blames no network while the media server is away', async () => {
+      api.isAnswering = false;
+      const refusal = await joinsBlocked(false);
+      expect(refusal?.text).toBe('We could not join the room. Try again.');
+      expect(refusal?.tried).toBeUndefined();
+      expect(state().noAnswer).toBe(true);
+    });
+
+    it('blames no network when our server does not answer either', async () => {
+      const joining = joinsBlocked(false);
+      await settle(100);
+      api.isOffline = true;
+      expect((await joining)?.text).toBe('We could not join the room. Try again.');
+    });
+  });
+
   describe('without a network for a moment after "Join" (#1934)', () => {
     let isOnline: boolean;
     const network = (is: boolean) => {

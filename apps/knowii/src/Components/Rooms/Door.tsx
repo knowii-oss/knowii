@@ -106,6 +106,7 @@ export function Door({ session, me, hostName, endsAt }: DoorProps) {
               className={cn('rounded-lg border p-3', refusal.hasPlace ? 'border-success bg-success/10' : 'border-warning bg-warning/10')}
             >
               <p className="font-bold">{refusal.text}</p>
+              {refusal.tried !== undefined && <p className="text-sm">{refusal.tried}</p>}
               {refusal.againAt !== null && (
                 // Not read each second
                 <p aria-hidden="true" className="text-sm">
