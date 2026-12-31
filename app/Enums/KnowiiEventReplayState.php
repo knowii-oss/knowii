@@ -4,7 +4,7 @@ namespace App\Enums;
 
 /**
  * What the members read about the replay of an event (#1936, ADR 0096): Event::replayState() says it, and it is never
- * stored. A replay that is not published changes nothing here.
+ * stored. A replay that is not published changes nothing here, but for a planned one whose film failed.
  * WARNING: aligned with eventReplayStateSchema (event.schema.ts)
  */
 enum KnowiiEventReplayState: string
@@ -14,7 +14,7 @@ enum KnowiiEventReplayState: string
     case Again = 'again';
     // The host said that a replay will exist, and it is not late
     case Planned = 'planned';
-    // The team said that there is none, or the planned one did not come in time
+    // The team said that there is none, or the planned one did not come in time, or its film failed
     case Unavailable = 'unavailable';
     // Nobody spoke of a replay
     case Absent = 'absent';

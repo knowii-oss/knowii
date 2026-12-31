@@ -260,7 +260,8 @@ export const ROOM_WORDS = {
   // The people who run the event took this person out while they were recorded (#1941)
   takenOutByTeam: 'Somebody who runs this event took you out of the recording.',
   takenOutSoon: 'We tell the recorder now.',
-  takenOutWhat: 'Nothing more of you is recorded, and we delete what was recorded of you before.',
+  takenOutWhat:
+    'Nothing more of you is recorded, and we delete your voice, your camera and your screen from this recording. The page of this event says what happens with its replay.',
   // Only while there is a recording: without one, "More" has no such button
   takenOutAgain: 'To be in it again, use \u201cBe in the recording\u201d in \u201cMore\u201d.',
   answerIsLate: 'Your answer did not arrive yet. We try again.',

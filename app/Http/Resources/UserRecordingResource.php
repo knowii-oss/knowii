@@ -42,6 +42,8 @@ class UserRecordingResource extends AbstractKnowiiJsonResource
             'is_alone' => $own->isAlone,
             // You went out, and it could not be made again: the people who run the event still have the film that shows you
             'kept_by_team' => $own->isKeptByTeam,
+            // You run this event, so you can take its replay back and delete it yourself
+            'can_manage_replay' => $own->canManageReplay,
             // Nothing of you is in the raw files of the recordings
             'files_deleted' => $own->areFilesDeleted,
         ];

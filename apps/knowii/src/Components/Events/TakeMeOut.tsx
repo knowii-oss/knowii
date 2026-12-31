@@ -97,8 +97,7 @@ export function TakeMeOut({ own: given, look, onOut, onAsking, isMadeAgain = fal
         ) : own.replay === 'other' ? (
           <>
             {!own.files_deleted && `${WORDS.saidYesOnly} `}
-            {WORDS.isOther}
-            <OrWrite />
+            <Another own={own} />
           </>
         ) : own.files_deleted ? (
           WORDS.nothingStored
@@ -132,7 +131,7 @@ export function TakeMeOut({ own: given, look, onOut, onAsking, isMadeAgain = fal
         description={
           <>
             {whatFollows(own)}
-            <span className="mt-3 block">{WORDS.whatStays}</span>
+            <span className="mt-3 block">{WORDS.whatStays(own.can_manage_replay)}</span>
           </>
         }
         confirmLabel={WORDS.press}
@@ -154,7 +153,7 @@ export function TakeMeOut({ own: given, look, onOut, onAsking, isMadeAgain = fal
 
 function whatFollows(own: UserRecording): string {
   if (own.in_the_replay && own.can_be_made_again !== true) {
-    return WORDS.staysOffline(own.replay === 'published');
+    return WORDS.staysOffline(own.replay === 'published', own.can_manage_replay);
   }
   if (!own.in_the_replay || own.replay !== 'published') {
     return WORDS.notSeen;
@@ -170,20 +169,21 @@ function WhatIsTrueNow({ own }: { own: UserRecording }) {
       <strong>{WORDS.isOut}</strong> {own.taken_out_by_team ? WORDS.byTeam(day) : WORDS.byYou(day)}{' '}
       {own.kept_by_team ? (
         // Their files are gone, and the film that shows them is not: no word here says that they are deleted
-        WORDS.kept
+        WORDS.kept(own.can_manage_replay)
       ) : (
         <>
           {own.files_deleted ? WORDS.deleted : WORDS.beingDeleted}{' '}
           {own.replay === 'published' ? (
-            <>
-              {WORDS.notInIt}
-              <OrWrite />
-            </>
+            own.can_manage_replay ? (
+              WORDS.notInItTeam
+            ) : (
+              <>
+                {WORDS.notInIt}
+                <OrWrite />
+              </>
+            )
           ) : own.replay === 'other' ? (
-            <>
-              {WORDS.isOther}
-              <OrWrite />
-            </>
+            <Another own={own} />
           ) : own.replay === 'none' ? (
             WORDS.noReplay
           ) : (
@@ -191,6 +191,20 @@ function WhatIsTrueNow({ own }: { own: UserRecording }) {
           )}
         </>
       )}
+    </>
+  );
+}
+
+/**
+ * A link or a film that the people who run the event added: nobody knows who is in it. Whoever runs the event tells nobody, they do it
+ */
+function Another({ own }: { own: UserRecording }) {
+  return own.can_manage_replay ? (
+    WORDS.isOtherTeam
+  ) : (
+    <>
+      {WORDS.isOther}
+      <OrWrite />
     </>
   );
 }

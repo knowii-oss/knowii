@@ -378,7 +378,8 @@ class Event extends Model implements HoldsComments
 
     /**
      * What the members read about the replay (#1936, ADR 0096), worked out at each read. A replay that is not published
-     * changes nothing: the answer is the one of an event without a replay. A cancelled event gives no replay: its row stays
+     * changes nothing: the answer is the one of an event without a replay. Only a planned one is not planned any more when the film of the
+     * recording failed (#1941). A cancelled event gives no replay: its row stays
      * for the people who run it, and the members have it again when the event is back
      */
     final public function replayState(): KnowiiEventReplayState
@@ -391,6 +392,8 @@ class Event extends Model implements HoldsComments
             $replay?->source === KnowiiReplaySource::Recording && $replay->published_at !== null && in_array($replay->state, [KnowiiReplayState::Waiting, KnowiiReplayState::Making], true) => KnowiiEventReplayState::Again,
             $replay?->state === KnowiiReplayState::None => KnowiiEventReplayState::Unavailable,
             ! $this->replay_expected => KnowiiEventReplayState::Absent,
+            // Nobody makes the film of its recording any more, until the people who run the event try again or remove it
+            $replay?->source === KnowiiReplaySource::Recording && $replay->state === KnowiiReplayState::Failed => KnowiiEventReplayState::Unavailable,
             $this->replayPlannedUntil()->isFuture() => KnowiiEventReplayState::Planned,
             default => KnowiiEventReplayState::Unavailable,
         };

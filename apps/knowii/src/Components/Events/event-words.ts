@@ -349,8 +349,8 @@ export const EVENT_WORDS = {
     isOut: 'Taken out',
     question: (name: string) => `Take ${isolate(name)} out of this replay?`,
     asked: (name: string) => `Are you sure that ${isolate(name)} asked for this? Nothing puts a person back into a replay.`,
-    comesBack: (name: string) =>
-      `The replay goes offline now, for everybody. We make it again without the voice, the camera and the screen of ${isolate(name)}, and it is published again by itself. Everybody else stays in it.`,
+    comesBack: (name: string, hasUnwatched: boolean) =>
+      `The replay goes offline now, for everybody. We make it again without the voice, the camera and the screen of ${isolate(name)}${hasUnwatched ? '' : ', and it is published again by itself'}. Everybody else stays in it.`,
     comes: (name: string) =>
       `We make the replay again without the voice, the camera and the screen of ${isolate(name)}. Everybody else stays in it.`,
     afterPublish: 'Members see it only after you publish it.',
@@ -363,6 +363,9 @@ export const EVENT_WORDS = {
     news: 'Somebody was taken out of this replay.',
     madeAgain: 'Somebody was taken out of this replay, so we make it again without them. Everybody else stays in it.',
     byItself: 'When it is ready, it is published again by itself.',
+    // A session that could not be read before can be in it now. Then nobody has watched it, and the server publishes nothing
+    unwatched:
+      'This time, it can have a session that nobody has watched yet. Then you publish it when it is ready. If not, it is published again by itself.',
     notByItself: 'Do not publish it by itself',
     notByItselfDone: 'Saved. You publish the replay when it is ready.',
     publishedAgain: 'The replay is published again.',
@@ -390,27 +393,32 @@ export const EVENT_WORDS = {
     saidYesOnly: 'You said yes to this recording.',
     isOther:
       'The people who run this event added another replay. We do not know if you are in it. If you can be heard or seen in it and do not want that, tell the host',
+    isOtherTeam:
+      'Another replay was added to this event. We do not know if you are in it. If you can be heard or seen in it and do not want that, you can take it back or remove it.',
     nothingStored: 'You are not in a replay. Nothing that was recorded of you is stored any more.',
     press: 'Take me out',
     questionReplay: 'Take yourself out of this replay?',
     questionRecording: 'Take yourself out of this recording?',
     comesBack:
-      'It goes offline now, for everybody. We make it again without your voice, your camera and your screen, and the members can watch that one.',
+      'It goes offline now, for everybody. We make it again without your voice, your camera and your screen, and the members can watch that one when it is published.',
     isAlone: 'It goes offline now, for everybody. Nobody else is in it, so we delete it and it does not come back.',
-    staysOffline: (isPublished: boolean) =>
-      `${isPublished ? 'It goes offline now, and the members cannot watch it any more.' : 'The members cannot watch it, now or later.'} We cannot make it again without you, so the people who run this event still have it. You can ask them to delete it.`,
+    // `isTeam`: the person runs the event themselves, so nobody has to be asked or told
+    staysOffline: (isPublished: boolean, isTeam: boolean) =>
+      `${isPublished ? 'It goes offline now, and the members cannot watch it any more.' : 'The members cannot watch it, now or later.'} We cannot make it again without you, so ${isTeam ? 'everybody who runs this event still has it. You can delete it.' : 'the people who run this event still have it. You can ask them to delete it.'}`,
     notSeen: 'The members cannot see it now. We delete your voice, your camera and your screen. If a replay comes, you are not in it.',
-    whatStays:
-      'What others said or showed of you can stay. A copy that the host downloaded before stays with them. The host can see that you went out. We cannot put you back.',
+    whatStays: (isTeam: boolean) =>
+      `What others said or showed of you can stay. ${isTeam ? 'A copy that somebody downloaded before stays too. Everybody who runs this event can see that you went out.' : 'A copy that the host downloaded before stays with them. The host can see that you went out.'} We cannot put you back.`,
     isOut: 'You are out.',
     byYou: (day: string) => `You took yourself out on ${day}.`,
     byTeam: (day: string) => `The people who run this event took you out on ${day}.`,
     beingDeleted: 'Your voice, your camera and your screen are being deleted. You do not have to do anything.',
     deleted: 'Your voice, your camera and your screen are deleted. You do not have to do anything.',
-    kept: 'The members cannot watch this replay any more. We cannot make it again without you, so the people who run this event still have it. You can ask them to delete it.',
+    kept: (isTeam: boolean) =>
+      `The members cannot watch this replay any more. We cannot make it again without you, so ${isTeam ? 'everybody who runs this event still has it. You can delete it.' : 'the people who run this event still have it. You can ask them to delete it.'}`,
     notWatched: 'The members cannot watch the replay now. If it comes back, you are not in it.',
     noReplay: 'There is no replay of this event.',
     notInIt: 'You are not in this replay any more. Can you still be heard or seen in it? Tell the host',
+    notInItTeam: 'You are not in this replay any more. Can you still be heard or seen in it? You can take it back or delete it.',
     orWrite: 'write to us',
   },
   replayDownload: 'Download the film',

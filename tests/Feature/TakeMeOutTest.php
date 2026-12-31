@@ -161,7 +161,7 @@ test('a person takes themselves out by their own yes, whatever their access is n
         'recordings off' => config()->set('features.off', ['recordings', 'rooms']),
         default => null,
     };
-    expect(tmoMine('other'))->toMatchArray(['event' => $this->event->cuid, 'title' => $this->event->title, 'in_the_replay' => true, 'taken_out_at' => null, 'can_be_made_again' => $now !== 'recordings off', 'files_deleted' => false]);
+    expect(tmoMine('other'))->toMatchArray(['event' => $this->event->cuid, 'title' => $this->event->title, 'in_the_replay' => true, 'taken_out_at' => null, 'can_be_made_again' => $now !== 'recordings off', 'can_manage_replay' => $now === 'host', 'files_deleted' => false]);
 
     $first = tmoSelf('other')->assertOk();
     expect($first->json('data'))->toMatchArray(['event' => $this->event->cuid, 'in_the_replay' => false, 'taken_out_by_team' => false])->and($first->json('data.taken_out_at'))->not->toBeNull()
@@ -539,9 +539,17 @@ test('a session that nobody has watched is published by a person, also after som
     $film->update(['recordings' => [$this->recording->cuid => 0, $second->cuid => null], 'published_by_id' => $this->c['host']->id]);
     $this->event->update(['replay_notified_at' => now()]);
     Notification::query()->delete();
+    // The people who run the event read it before the press and after it, and in no list
+    $says = static fn (): array => tmoCall('GET', tmoEvent(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY), 'host')->json('data.team');
+    expect($says()['has_unwatched_session'])->toBeTrue()
+        ->and(tmoCall('GET', tmoEvent(ApiRoutes::COMMUNITY_SPACE_EVENTS).'?scope=past', 'host')->assertOk()->json('data.0.replay.team.has_unwatched_session'))->toBeFalse();
+    // Nothing of it is stored any more, so it can be in no film
+    $second->update(['size_bytes' => 0]);
+    expect($says()['has_unwatched_session'])->toBeFalse();
+    $second->update(['size_bytes' => 700]);
     $reads = static fn (): string => tmoCall('GET', tmoEvent(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY), 'moderator')->json('data.state');
     tmoSelf('other')->assertOk();
-    expect($reads())->toBe('again');
+    expect($reads())->toBe('again')->and($says())->toMatchArray(['is_made_again' => true, 'has_unwatched_session' => true]);
     ($this->made)();
     if ($isPressedAgain) {
         // In the middle: the film is made, and not stored
@@ -552,7 +560,7 @@ test('a session that nobody has watched is published by a person, also after som
 
     expect($film->refresh())->state->toBe(KnowiiReplayState::Ready)->published_at->toBeNull()->published_by_id->toBeNull()
         ->and($film->people()->pluck('user_id')->all())->toEqualCanonicalizing([$this->c['host']->id, ...($isPressedAgain ? [] : [$this->c['member']->id])])
-        ->and(tmoWatches())->toBeFalse()->and($reads())->toBe('absent');
+        ->and(tmoWatches())->toBeFalse()->and($reads())->toBe('absent')->and($says()['has_unwatched_session'])->toBeFalse();
     $line = Notification::query()->where('kind', KnowiiNotificationKind::EventRecording)->sole();
     expect($line->user_id)->toBe($this->c['host']->id)->and(FilmMessages::ofLine($line))->toBe("The film of \u{2068}{$this->event->title}\u{2069} is ready, and it waits for you to publish it");
     tmoCall('PATCH', tmoEvent(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY), 'host', input: ['published' => true])->assertOk();

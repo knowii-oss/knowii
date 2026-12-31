@@ -46,14 +46,15 @@ class EventReplayApiController extends Controller
      * Get the replay of an event, for the members of the community who can see the event (403 for a person who is not a
      * member). `state` is what the members read: `published`, `again` (it is
      * made again, and they have it when it is published), `planned` (a replay will exist), `unavailable` (the team
-     * said that there is none, or the planned one did not come in 7 days) or `absent`. `url`, `video`, `film`,
+     * said that there is none, the planned one did not come in 7 days, or its film failed) or `absent`. `url`, `video`, `film`,
      * `source` and `published_at` hold a published replay only. `video` is there for a link of one of the two video hosts of
      * lessons, `film` for a film of this server: ask its `url` for the bytes, part by part.
      * A cancelled event gives no replay (`absent`). `team` is for the host, the owner and the admins, null for the others: the
      * replay as it is, published or not, with its `version` for the next change. For the film of a recording it says what happens now
      * (#1940): `state` `waiting` or `making` with its `progress`, `failed` with its `reason`, how long the recording stays
      * (`recording_until`), and for a film that is ready the time in which something is missing (`missing_ms`) and who is in it
-     * (#1941): `people`, null for a token without `events:read` that changes the replay. `mine` is about you alone: your
+     * (#1941): `people`, null for a token without `events:read` that changes the replay. `has_unwatched_session` says that a session of the film could not be
+     * read: nobody has watched it, so a person publishes the film that is made again with it. `mine` is about you alone: your
      * row of `GET /user/recordings` when you went out, while the replay is made again, and when you are in it and it is published or you run the
      * event. Else null, and with a token without `user:read`.
      *

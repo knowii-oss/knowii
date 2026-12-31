@@ -312,7 +312,13 @@ describe('"Take out", for a person who asked for it (#1941)', () => {
   const OUT = EVENT_WORDS.replayOut;
 
   it.each<[string, EventReplayData['state'], Partial<Team>, string]>([
-    ['published', 'published', { can_be_made_again: true, people: [ADA, BOB] }, OUT.comesBack('Bob')],
+    ['published', 'published', { can_be_made_again: true, people: [ADA, BOB] }, OUT.comesBack('Bob', false)],
+    [
+      'a session of it was never watched: nobody promises that it is published by itself',
+      'published',
+      { can_be_made_again: true, has_unwatched_session: true, people: [ADA, BOB] },
+      'The replay goes offline now, for everybody. We make it again without the voice, the camera and the screen of Bob. Everybody else stays in it. This time, it can have a session that nobody has watched yet. Then you publish it when it is ready. If not, it is published again by itself.',
+    ],
     ['not published', 'planned', { can_be_made_again: true, people: [ADA, BOB] }, `${OUT.comes('Bob')} ${OUT.afterPublish}`],
     ['the only person who is left', 'published', { can_be_made_again: true, people: [BOB, GONE] }, OUT.isLast],
     ['it cannot be made again', 'published', { can_be_made_again: false, people: [ADA, BOB] }, OUT.staysOffline('Bob', true, false)],
@@ -382,7 +388,7 @@ describe('"Take out", for a person who asked for it (#1941)', () => {
       `${MADE_AGAIN} The replay is being made: 40 %. ${NO_WAIT} When it is ready, it is published again by itself.`,
     );
     expect(screen.getByText(/^Members read: /)).toHaveTextContent(
-      '\u201cWe are making this replay again. You can watch it here when it is ready.\u201d',
+      '\u201cWe are making this replay again. You can watch it here when it is published.\u201d',
     );
     expect(buttons()).toEqual(['Do not publish it by itself', 'Remove']);
     await userEvent.click(button('Do not publish it by itself'));
@@ -390,6 +396,14 @@ describe('"Take out", for a person who asked for it (#1941)', () => {
     await waitFor(() => expect(buttons()).toEqual(['Remove']));
     expect(screen.queryByText(/published again by itself/)).toBeNull();
     expect(screen.getByText(/^Somebody was taken out/)).toHaveTextContent(MADE_AGAIN);
+  });
+
+  it('says that a person publishes it when it can have a session that nobody has watched', () => {
+    mount({ ...on({ state: 'waiting', is_made_again: true, has_unwatched_session: true }), state: 'again' });
+    expect(screen.getByText(/^Somebody was taken out/)).toHaveTextContent(new RegExp(`${OUT.unwatched}$`));
+    expect(screen.queryByText(OUT.byItself, { exact: false })).toBeNull();
+    // Whoever wants to be sure can still say it
+    expect(buttons()).toEqual(['Do not publish it by itself', 'Remove']);
   });
 
   it.each<[Partial<Team>, string, string[]]>([

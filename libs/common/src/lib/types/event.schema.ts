@@ -68,6 +68,9 @@ export const eventReplaySchema = z.object({
       // It is made again without somebody who was taken out, or that failed; and when the film of now was stored after it
       is_made_again: z.boolean(),
       made_again_at: z.coerce.date().nullable(),
+      // A session of it could not be read, so nobody has watched it: when it is made again with that session, a person publishes it. Only in
+      // the read of one event
+      has_unwatched_session: z.boolean(),
       // What happens when somebody is taken out of it: it is made again without them, or it stays offline. Null as `people`
       can_be_made_again: z.boolean().nullable(),
       // Somebody took themselves out, and this film cannot be made again without them: since then only the team sees it, for good (#1941)

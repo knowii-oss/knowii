@@ -58,13 +58,13 @@ describe('before the press', () => {
   it.each<[string, Partial<UserRecording>, string, string | null, string]>([
     ['a replay that can be made again', {}, WORDS.isIn, WORDS.questionReplay, WORDS.comesBack],
     ['a replay of this person alone does not come back', { is_alone: true }, WORDS.isIn, WORDS.questionReplay, WORDS.isAlone],
-    ['one that cannot be made again', { can_be_made_again: false }, WORDS.isIn, WORDS.questionReplay, WORDS.staysOffline(true)],
+    ['one that cannot be made again', { can_be_made_again: false }, WORDS.isIn, WORDS.questionReplay, WORDS.staysOffline(true, false)],
     [
       'the same one before it is published',
       { ...UNSEEN, can_be_made_again: false },
       WORDS.isInUnseen,
       WORDS.questionReplay,
-      WORDS.staysOffline(false),
+      WORDS.staysOffline(false, false),
     ],
     // The files go after some days, and the film goes on: the way out stays
     [
@@ -72,10 +72,10 @@ describe('before the press', () => {
       { can_be_made_again: false, files_deleted: true },
       WORDS.isIn,
       WORDS.questionReplay,
-      WORDS.staysOffline(true),
+      WORDS.staysOffline(true, false),
     ],
     // Null is "nobody knows", and nobody promises then that it comes back
-    ['one of which nobody knows it', { can_be_made_again: null }, WORDS.isIn, WORDS.questionReplay, WORDS.staysOffline(true)],
+    ['one of which nobody knows it', { can_be_made_again: null }, WORDS.isIn, WORDS.questionReplay, WORDS.staysOffline(true, false)],
     ['a replay that is not published', UNSEEN, WORDS.isInUnseen, WORDS.questionReplay, WORDS.notSeen],
     ['a recording without a replay', NO_REPLAY, WORDS.saidYes, WORDS.questionRecording, WORDS.notSeen],
     [
@@ -97,7 +97,7 @@ describe('before the press', () => {
     }
     await userEvent.click(press() as HTMLElement);
     // What nobody can promise is there before the press, each time
-    expect(await screen.findByRole('dialog', { name: question })).toHaveAccessibleDescription(follows + WORDS.whatStays);
+    expect(await screen.findByRole('dialog', { name: question })).toHaveAccessibleDescription(follows + WORDS.whatStays(false));
   });
 });
 
@@ -190,6 +190,38 @@ describe('after the press', () => {
     );
   });
 
+  // Whoever runs the event asks and tells nobody: they do it themselves
+  it.each<[string, Partial<Record<keyof UserRecording, unknown>>, RegExp]>([
+    [
+      'the film is still there',
+      { kept_by_team: true, files_deleted: true },
+      /so everybody who runs this event still has it\. You can delete it\.$/,
+    ],
+    [
+      'the new replay is there',
+      { replay: 'published', files_deleted: true },
+      /You are not in this replay any more\. Can you still be heard or seen in it\? You can take it back or delete it\.$/,
+    ],
+    [
+      'another replay is there',
+      { replay: 'other', files_deleted: true },
+      /Another replay was added to this event\. We do not know if you are in it\. .* you can take it back or remove it\.$/,
+    ],
+  ])('says to a person who runs the event what they can do: %s', (_case, changes, words) => {
+    const { container } = mount({ ...OUT, ...changes, can_manage_replay: true });
+    expect(container.querySelector('p')).toHaveTextContent(words);
+    expect(container.querySelector('p')).not.toHaveTextContent(/host|ask|write to us/i);
+  });
+
+  it('says it to them in the question too', async () => {
+    mount({ can_be_made_again: false, can_manage_replay: true });
+    await userEvent.click(press() as HTMLElement);
+    expect(await screen.findByRole('dialog')).toHaveAccessibleDescription(
+      'It goes offline now, and the members cannot watch it any more. We cannot make it again without you, so everybody who runs this event still has it. You can delete it.' +
+        'What others said or showed of you can stay. A copy that somebody downloaded before stays too. Everybody who runs this event can see that you went out. We cannot put you back.',
+    );
+  });
+
   it('names no address to write to on an instance without one', () => {
     const { unmount } = mount({ ...OUT, replay: 'published', files_deleted: true });
     expect(screen.getByRole('link', { name: 'write to us' })).toHaveAttribute('href', '/contact');
@@ -244,7 +276,7 @@ describe('under a replay', () => {
 
     // The page brings the state of now, and the focus stays on the words. No message says that a replay went away
     rerender(at(replayFixture({ state: 'again', source: 'recording', mine: out })));
-    expect(screen.getByText('We are making this replay again. You can watch it here when it is ready.')).toBeInTheDocument();
+    expect(screen.getByText('We are making this replay again. You can watch it here when it is published.')).toBeInTheDocument();
     expect(screen.getByText(/You took yourself out/)).toHaveFocus();
     expect(screen.queryByText('The replay is not here any more.')).toBeNull();
     rerender(at(published(out)));
@@ -263,12 +295,12 @@ describe('under a replay', () => {
 
     it.each<[string, boolean, string]>([
       ['one that can be made again', true, WORDS.notSeen],
-      ['one that cannot', false, WORDS.staysOffline(false)],
+      ['one that cannot', false, WORDS.staysOffline(false, false)],
     ])('stays when the replay goes away under it, with what is true now: %s', async (_case, canBeMadeAgain, follows) => {
       const { rerender, dialog } = await ask(canBeMadeAgain);
       rerender(at(GONE));
       expect(dialog).toBeInTheDocument();
-      expect(dialog).toHaveAccessibleDescription(follows + WORDS.whatStays);
+      expect(dialog).toHaveAccessibleDescription(follows + WORDS.whatStays(false));
 
       const out = ownRecordingFixture({ ...OUT, files_deleted: true });
       vi.spyOn(recordings, 'takeOut').mockResolvedValue(fine(out));
@@ -368,11 +400,15 @@ describe('under a replay', () => {
     const { rerender } = render(at(replayFixture({ state: 'again', source: 'recording' })));
     // Not why, and not who
     expect(screen.getByRole('region').textContent).toBe(
-      'After the eventWe are making this replay again. You can watch it here when it is ready.',
+      'After the eventWe are making this replay again. You can watch it here when it is published.',
     );
     rerender(at(published(null)));
     expect(film()).not.toBeNull();
     expect(screen.getByText('You can watch the replay again.')).toHaveAttribute('role', 'status');
+    // A film that a person has to publish first is not back when it is ready
+    rerender(at(replayFixture({ state: 'again', source: 'recording' })));
+    rerender(at(replayFixture({ state: 'absent' })));
+    expect(screen.queryByText('You can watch the replay again.')).toBeNull();
     // The first time it is published, nothing is "again"
     rerender(at(replayFixture({ state: 'planned' })));
     rerender(at(published(null)));

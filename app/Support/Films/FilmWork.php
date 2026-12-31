@@ -55,6 +55,17 @@ final class FilmWork
     }
 
     /**
+     * Whether a session of this stored film could not be read, and still has files: nobody has watched it. When the film is made again it can
+     * be in it, and then a person publishes it (FinishFilms)
+     */
+    public static function hasUnwatched(Replay $film): bool
+    {
+        $names = array_keys($film->recordings ?? [], null, true);
+
+        return $names !== [] && self::recordingsWithFiles($film)->whereIn('cuid', $names)->exists();
+    }
+
+    /**
      * Whether files of this film are away for now (RecordingParts::areAway). It waits for all of them: a film of the rest would lose a session
      */
     public static function isAway(Replay $film): bool
