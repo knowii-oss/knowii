@@ -8,9 +8,12 @@ use App\Support\Sessions\SharedEncryptedStore;
 use App\Support\Sessions\SharedSessions;
 use App\Support\Sessions\SharedStore;
 use Illuminate\Session\Store;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\MessageBag;
 use Illuminate\Support\Str;
+use Illuminate\Support\ViewErrorBag;
 
 /*
  * The requests of one browser that run at the same time (#1391, ADR 0062): each one writes in the session only what it changed, so the
@@ -32,6 +35,11 @@ function sessionOfARequest(?string $id = null): Store
     $session->start();
 
     return $session;
+}
+
+function errorsOfAForm(): ViewErrorBag
+{
+    return (new ViewErrorBag)->put('default', new MessageBag(['name' => 'The name is needed.']));
 }
 
 /**
@@ -147,6 +155,32 @@ test('a second write of one request keeps what came between', function () {
     expect(sessionOfARequest()->only(['first', 'between', 'last']))->toBe(['first' => 1, 'between' => 2, 'last' => 3]);
 });
 
+test('a second write after a sign-in keeps what came between too', function () {
+    sessionHolds(['start' => 0]);
+    $signIn = sessionOfARequest();
+    $signIn->regenerate(true);
+    $signIn->save();
+    $between = sessionOfARequest($signIn->getId());
+    $between->put('between', 1);
+    $between->save();
+    $signIn->put('last', 2);
+    $signIn->save();
+
+    expect(sessionOfARequest($signIn->getId())->only(['start', 'between', 'last']))->toBe(['start' => 0, 'between' => 1, 'last' => 2]);
+});
+
+test('a value from before the start of the session, and one with the name of an enum, are changes of the request too', function () {
+    sessionHolds(['start' => 0]);
+    $request = (new SharedSessions(app()))->driver();
+    $request->setId($this->id);
+    $request->put('early', 1);
+    $request->start();
+    $request->put(KnowiiCommunityVisibility::Public, 2);
+    $request->save();
+
+    expect(sessionOfARequest()->only(['start', 'early', KnowiiCommunityVisibility::Public->value]))->toBe(['start' => 0, 'early' => 1, KnowiiCommunityVisibility::Public->value => 2]);
+});
+
 test('two first requests with one id make one session with both values', function () {
     $one = sessionOfARequest();
     $two = sessionOfARequest();
@@ -164,6 +198,86 @@ test('a session that is over gives nothing to a request that ends after it', fun
     sessionHolds(['mine' => 1]);
 
     expect(sessionOfARequest()->only(['url', 'mine']))->toBe(['mine' => 1]);
+});
+
+test('the same message once more waits for its page too, when another page took the first one away', function (Closure $say) {
+    $form = sessionOfARequest();
+    $form->flash('status', 'Saved');
+    $form->flash('errors', errorsOfAForm());
+    $form->save();
+    $page = sessionOfARequest();
+    $again = sessionOfARequest();
+    $page->save();
+    $say($again);
+    $again->save();
+
+    $next = sessionOfARequest();
+    expect($next->get('status'))->toBe('Saved')->and($next->get('errors')->first('name'))->toBe('The name is needed.');
+    $next->save();
+    expect(sessionOfARequest()->hasAny(['status', 'errors']))->toBeFalse();
+})->with([
+    'said again' => [function (Store $session): void {
+        $session->flash('status', 'Saved');
+        $session->flash('errors', errorsOfAForm());
+    }],
+    'keep' => [fn (Store $session) => $session->keep(['status', 'errors'])],
+    'reflash' => [fn (Store $session) => $session->reflash()],
+]);
+
+test('a kept message never takes the place of a newer one', function () {
+    sessionHolds([]);
+    $form = sessionOfARequest();
+    $form->flash('status', 'Saved');
+    $form->save();
+    $keeps = sessionOfARequest();
+    $other = sessionOfARequest();
+    $other->flash('status', 'Sent');
+    $other->save();
+    $keeps->keep(['status']);
+    $keeps->save();
+
+    expect(sessionOfARequest()->get('status'))->toBe('Sent');
+});
+
+test('a session whose time ends while a request runs goes on with that request', function () {
+    sessionHolds(['account' => 'ada']);
+    $this->travel(config()->integer('session.lifetime') * 60 - 1)->seconds();
+    $request = sessionOfARequest();
+    $this->travel(5)->seconds();
+    $request->put('mine', 1);
+    $request->save();
+
+    $now = sessionOfARequest();
+    expect($now->only(['account', 'mine']))->toBe(['account' => 'ada', 'mine' => 1])->and($now->token())->toBe($request->token());
+});
+
+test('a request of a sign-in that ended writes nothing in a new session with the same id', function () {
+    $account = Auth::guard('web')->getName();
+    sessionHolds([$account => 7]);
+    $late = sessionOfARequest();
+    $signOut = sessionOfARequest();
+    $signOut->invalidate();
+    $signOut->save();
+    sessionHolds(['visitor' => 1]);
+    $row = DB::table('sessions')->where('id', $this->id)->sole();
+
+    $late->put('mine', 1);
+    $late->save();
+    expect(DB::table('sessions')->where('id', $this->id)->sole())->toEqual($row);
+    $late->put('mine', 2);
+    $late->save();
+    expect(DB::table('sessions')->where('id', $this->id)->sole())->toEqual($row);
+});
+
+test('every method of the framework that changes the session is one that WritesOnlyItsChanges knows', function () {
+    $store = new ReflectionClass(Store::class);
+    $lines = file((string) $store->getFileName()) ?: [];
+    $writers = collect($store->getMethods())
+        ->filter(fn (ReflectionMethod $method): bool => $method->getFileName() === $store->getFileName() && str_contains(implode('', array_slice($lines, (int) $method->getStartLine() - 1, (int) $method->getEndLine() - (int) $method->getStartLine() + 1)), '$this->attributes'))
+        ->map(fn (ReflectionMethod $method): string => $method->getName())->sort()->values()->all();
+
+    // all, except, get, only and save read. A new name here: see whether WritesOnlyItsChanges has to notice its change
+    expect($writers)->toBe(['all', 'except', 'flush', 'forget', 'get', 'loadSession', 'only', 'prepareErrorBagForSerialization', 'pull', 'put', 'remove', 'save']);
 });
 
 test('a write waits for the write of another request, and keeps it', function () {

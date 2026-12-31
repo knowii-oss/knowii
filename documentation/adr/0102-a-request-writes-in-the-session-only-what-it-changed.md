@@ -1,0 +1,35 @@
+# 0102. A request writes in the session only what it changed
+
+- Status: Accepted
+- Date: 2026-12-31
+- Pull request: #2035
+
+## Context
+
+A page sends several requests at the same moment. Each request reads the session at its start and writes it at its end. The store of the framework writes the whole session, so the request that ends last puts back every value that it read at its start. What another request wrote meanwhile is gone.
+
+People saw this. A link of an invitation, opened directly after a sign-in, said "This invite link does not work" in 3 of 15 tries. The link was right: a request of the page before had ended later, and had written its older copy. The same can happen to the address after a sign-in, a step of a sign-in, and a message for the next page.
+
+The framework has a lock for a session (`Route::block()`). It keeps the second request waiting until the first one ends, and it is set for each route.
+
+## Decision
+
+1. **With the driver `database`, a request writes only the values that it changed.** At its end it locks the row of the session, reads the session of that moment, puts its own changes on it, and writes it. The row is locked for the write only, never while a request runs.
+2. For a value that two requests changed, the last one to write wins. A request removes only the value that it read, so it never removes a newer one.
+3. A message for the next page (`flash()`, `keep()`, `reflash()`, the errors and the old input of a form) is always a change, also when its words are the same as before.
+4. **A session that ended is not made again.** A request whose sign-in ended meanwhile writes nothing. A session whose time ends while a request runs stays for that request.
+5. A new session id (a sign-in, a sign-out) is a session of its own, and its first request writes all of it.
+6. The other drivers stay as the framework has them. `database` is the documented driver (`SELF_HOSTING.md`).
+
+## Consequences
+
+1. No page has to know which other requests run. A new value of the session needs nothing.
+2. Each web request makes two more queries in one short transaction. No difference in time was measured with 20 requests of one session at once.
+3. Two requests that both count a value up at the same moment still lose one step, as before. A count belongs in a table.
+4. The store notes the methods of the framework that change the session. `SharedSessionsTest` has the list of these methods, and fails when an update of the framework brings a new one.
+
+## Alternatives considered
+
+1. `Route::block()` for each route: a slow request keeps the whole page waiting, and a route without it brings the fault back.
+2. A repair of the page of an invite link only: every other value of the session keeps the fault.
+3. One row for each value: a new table and a new driver, for a gain that nobody needs.

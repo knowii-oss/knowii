@@ -683,6 +683,23 @@ describe.each(Object.entries(LONG_FORMS))('%s', (_name, { form, field: id, uploa
     await waitFor(() => expect(sent).toHaveBeenCalledOnce());
   });
 
+  it('a press that sends nothing never loads the page, and takes the words of the last answer away', async () => {
+    const isHeld: boolean[] = [];
+    const watch = (event: Event) => isHeld.push(event.defaultPrevented);
+    window.addEventListener('submit', watch);
+    const { field, box } = showLong();
+    const press = () => userEvent.click(screen.getByRole('button', { name: buttons[0]?.[0] ?? '' }));
+    await press();
+    expect(await screen.findByText('Not now')).toBeInTheDocument();
+    await addTo(field);
+    await press();
+    window.removeEventListener('submit', watch);
+    expect(isHeld).toEqual([true, true]);
+
+    await userEvent.click(box.getByRole('button', { name: 'Remove the image' }));
+    expect(screen.queryByText('Not now')).toBeNull();
+  });
+
   it('asks before a reload or a link of the page loses an image that waits, also when nothing else changed', async () => {
     const { field } = showLong();
     expect(asksBeforeReload()).toBe(false);

@@ -110,6 +110,18 @@ describe('an import of invitations (#1390)', () => {
     expect(screen.queryByText(message)).toBeNull();
   });
 
+  it('takes the words of a refusal away with the next press', async () => {
+    vi.spyOn(knowiiApiClient.communities.invitationImports, 'confirm')
+      .mockResolvedValueOnce({ ok: false, status: 500, message: 'The mails did not go out', errors: {} })
+      .mockReturnValue(new Promise(() => undefined));
+    renderPage(importOf({ counts: counts({ rows: 1, valid: 1 }) }));
+    const press = () => userEvent.click(screen.getByRole('button', { name: 'Send 1 invitation' }));
+    await press();
+    expect(await screen.findByText('The mails did not go out')).toBeInTheDocument();
+    await press();
+    expect(screen.queryByText('The mails did not go out')).toBeNull();
+  });
+
   it.each([
     ['the file', 'Send 1 invitation', importOf({ counts: counts({ rows: 1, valid: 1 }) }), 'confirm' as const],
     [
