@@ -32,6 +32,21 @@ type shot struct {
 	Boxes    []box
 }
 
+// several says whether more than one person has a picture in it.
+func (s shot) several() bool {
+	first := ""
+	for _, b := range s.Boxes {
+		switch {
+		case b.File == "" || b.Person == first:
+		case first == "":
+			first = b.Person
+		default:
+			return true
+		}
+	}
+	return false
+}
+
 // stretch is a part of a recording that is in the film: its pictures From to To begin at the picture At of the film. What no stretch
 // covers is the plain ground.
 type stretch struct{ Recording, From, To, At int }

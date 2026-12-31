@@ -132,14 +132,14 @@ func TestAFilm(t *testing.T) {
 	path := "/films/" + name
 	s.expect("GET", "/health", "", http.StatusOK, `{"version":"1.2.3","order_version":1,"free_bytes":1099511627776,"busy":"","disk_mark":"mark","recordings_mark":"other"}`)
 	// Its files are empty, so nothing can be made of it
-	s.expect("PUT", path, s.order, http.StatusCreated, `{"state":"making","done_ms":0,"length_ms":0}`)
+	s.expect("PUT", path, s.order, http.StatusCreated, `{"state":"making","order":"`)
 	for range 100 {
 		if _, body := s.call("GET", path, "Bearer "+secret, ""); !strings.Contains(body, "making") {
 			break
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	s.expect("GET", path, "", http.StatusOK, `{"state":"failed","code":"empty","done_ms":0,"length_ms":0}`)
+	s.expect("GET", path, "", http.StatusOK, `"code":"empty","done_ms":0,"length_ms":0}`)
 	s.expect("DELETE", path, "", http.StatusNoContent, "")
 	s.expect("GET", path, "", http.StatusNotFound, `"unknown"`)
 	s.expect("DELETE", path, "", http.StatusNoContent, "")

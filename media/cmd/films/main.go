@@ -50,7 +50,7 @@ func toItself() error {
 type settings struct{ secret, recordings, films string }
 
 func read(get func(string) string) (settings, error) {
-	s := settings{get("MEDIA_SECRET"), get("MEDIA_FOLDER"), get("FILMS_FOLDER")}
+	s := settings{get("FILMS_SECRET"), get("MEDIA_FOLDER"), get("FILMS_FOLDER")}
 	if s.recordings == "" {
 		s.recordings = "/media-work"
 	}
@@ -58,7 +58,7 @@ func read(get func(string) string) (settings, error) {
 		s.films = "/media-films"
 	}
 	if len(s.secret) < web.ShortestSecret {
-		return s, fmt.Errorf("MEDIA_SECRET needs %d characters or more", web.ShortestSecret)
+		return s, fmt.Errorf("FILMS_SECRET needs %d characters or more", web.ShortestSecret)
 	}
 	return s, nil
 }

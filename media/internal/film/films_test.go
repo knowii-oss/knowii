@@ -68,7 +68,8 @@ func TestAFilmFromItsOrderToItsEnd(t *testing.T) {
 		t.Errorf("before the order: %v", err)
 	}
 	state, created, err := f.Start(name, s.order)
-	if err != nil || !created || state.State != Making {
+	sum := s.order.sum()
+	if err != nil || !created || state.State != Making || state.Order != sum {
 		t.Fatalf("%+v %v %v", state, created, err)
 	}
 	if f.Busy() != name {
@@ -77,7 +78,7 @@ func TestAFilmFromItsOrderToItsEnd(t *testing.T) {
 	if _, created, err := f.Start(name, s.order); err != nil || created {
 		t.Errorf("the same order again: %v %v", created, err)
 	}
-	if state = f.wait(t, name); state.State != Done || state.DoneMs != 5000 || state.Length != 5000 || state.Bytes == 0 || !state.HasSound {
+	if state = f.wait(t, name); state.State != Done || state.Order != sum || state.DoneMs != 5000 || state.Length != 5000 || state.Bytes == 0 || !state.HasSound {
 		t.Fatalf("%+v", state)
 	}
 	if f.Busy() != "" {
@@ -90,15 +91,15 @@ func TestAFilmFromItsOrderToItsEnd(t *testing.T) {
 	// A new start of the program knows the film, and the same order makes nothing. Another one makes a new film.
 	again, _ := s.films(m)
 	s.make(m.Sweep())
-	if state, err := again.Get(name); err != nil || state.State != Done || state.LengthMs != 5000 {
+	if state, err := again.Get(name); err != nil || state.State != Done || state.Order != sum || state.LengthMs != 5000 {
 		t.Errorf("after a new start: %+v %v", state, err)
 	}
 	if state, created, err := again.Start(name, s.order); err != nil || created || state.State != Done || len(calls()) != 0 {
 		t.Errorf("the same order after a new start: %+v %v %v", state, created, err)
 	}
 	s.order.People[0].Name = "Another Name"
-	if _, created, err := again.Start(name, s.order); err != nil || !created {
-		t.Errorf("another order: %v %v", created, err)
+	if state, created, err := again.Start(name, s.order); err != nil || !created || state.Order == sum || state.Order != s.order.sum() {
+		t.Errorf("another order: %+v %v %v", state, created, err)
 	}
 	if state := again.wait(t, name); state.State != Done || pictures(calls()) == 0 {
 		t.Errorf("another order: %+v", state)

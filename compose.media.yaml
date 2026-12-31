@@ -90,7 +90,7 @@ services:
   # The recorder (media/, #1938, ADR 0094): stores the people of a live room who said yes, when the application asks for it. It has no
   # port and no way out of its network, and its log names nobody. The version is the one of media/VERSION
   recorder:
-    image: ghcr.io/knowii-oss/knowii-media:0.3.0
+    image: ghcr.io/knowii-oss/knowii-media:0.3.1
     profiles: [recordings]
     restart: unless-stopped
     logging: *logging
@@ -120,6 +120,36 @@ services:
       retries: 5
       start_period: 10s
 
+  # The film maker (#1939): it makes the film of a recorded session. It reads the recordings and cannot write them. It has the lowest
+  # weight, because a live room comes first
+  films:
+    image: ghcr.io/knowii-oss/knowii-media:0.3.1
+    entrypoint: ['/films']
+    profiles: [films]
+    restart: unless-stopped
+    logging: *logging
+    user: '1000:1000'
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    cpus: 1
+    cpu_shares: 2
+    mem_limit: 1g
+    memswap_limit: 1g
+    pids_limit: 1024
+    environment:
+      FILMS_SECRET: ${FILMS_SECRET:-}
+    volumes:
+      - media-work:/media-work:ro
+      - media-films:/media-films
+    networks: [media]
+    healthcheck:
+      test: ['CMD', '/films', 'health']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
 networks:
   # The network of the application: it reaches the media server as http://livekit:7880
   application:
@@ -134,4 +164,8 @@ volumes:
   # The files of the recordings. The application makes it, reads it and empties it
   media-work:
     name: ${KNOWII_PROJECT}_media-work
+    external: true
+  # The work on the films. The application makes it, reads it and empties it
+  media-films:
+    name: ${KNOWII_PROJECT}_media-films
     external: true

@@ -70,14 +70,15 @@ settings() {
 }
 
 # Without its settings a program stops, and says which one. With them it is ready, and says its version
+declare -A secret=([recorder]=MEDIA_SECRET [films]=FILMS_SECRET)
 for program in recorder films; do
   if message="$(docker run --rm --name "$name" --entrypoint "/$program" "$name:local" 2>&1)"; then
     fail "$program starts without a secret"
   fi
-  [[ "$message" == *MEDIA_SECRET* ]] || fail "$program does not name the setting: $message"
+  [[ "$message" == *"${secret[$program]}"* ]] || fail "$program does not name the setting: $message"
   docker run --detach --name "$name" --entrypoint "/$program" --network none --read-only --cap-drop ALL \
     --tmpfs /media-work:uid=1000,gid=1000 --tmpfs /media-films:uid=1000,gid=1000 \
-    --env MEDIA_SECRET="$(printf 'x%.0s' {1..32})" --env MEDIA_SERVER_URL=ws://livekit:7880 "$name:local" >/dev/null
+    --env "${secret[$program]}=$(printf 'x%.0s' {1..32})" --env MEDIA_SERVER_URL=ws://livekit:7880 "$name:local" >/dev/null
   for try in $(seq 1 20); do
     if docker exec "$name" "/$program" health; then
       break
@@ -87,7 +88,7 @@ for program in recorder films; do
   done
   if [ "$program" = films ]; then
     # FFmpeg runs as the same user. It can read its own settings, and not the ones of the film maker
-    [[ "$(settings self)" == *MEDIA_SECRET=x* ]] || fail 'FFmpeg does not read a file of /proc, so the next line says nothing'
+    [[ "$(settings self)" == *FILMS_SECRET=x* ]] || fail 'FFmpeg does not read a file of /proc, so the next line says nothing'
     [[ "$(settings 1)" == *'Permission denied'* ]] || fail 'the film maker does not keep its settings to itself'
   fi
   docker stop "$name" >/dev/null

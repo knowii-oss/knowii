@@ -2,7 +2,7 @@
 
 The film maker makes one MP4 of a recorded session, from the files of [the recorder](recorder.md) ([ADR 0094](../adr/0094-a-recording-stores-the-tracks-and-the-film-comes-after.md), the [design](../design/rooms/design.md), section 7.5). It is a program of ours in Go with FFmpeg, in `media/`, and it is the second program of the image `knowii-media`: its service has the entrypoint `/films` ([#1939](https://github.com/knowii-oss/knowii/issues/1939)).
 
-**Nothing in the application orders a film yet.** That comes with the next slices.
+**An instance has it only with recordings**: `FILMS_URL` and `FILMS_SECRET` stay empty until then, together with the settings of the recorder.
 
 This page is the contract between the film maker and the application. `media/internal/film/testdata/contract.json` holds the same contract as examples: a good order, the orders that are refused, the answers, and the refusals `busy`, `space` and `unknown`. The tests of both sides read this file.
 
@@ -14,7 +14,7 @@ This page is the contract between the film maker and the application. `media/int
 
 ## The calls
 
-HTTP and JSON on port 8091, inside the network `media` only. Every call needs `Authorization: Bearer <MEDIA_SECRET>`, but `GET /health/live`. `{name}` is the name of the film and of its folder in the volume `media-films`: 10 to 40 small letters and digits.
+HTTP and JSON on port 8091, inside the network `media` only. Every call needs `Authorization: Bearer <FILMS_SECRET>`, but `GET /health/live`. This secret is for the film maker alone: the recorder has another one, and the container of the film maker does not hold it. `{name}` is the name of the film and of its folder in the volume `media-films`: 10 to 40 small letters and digits.
 
 | Call                              | Answers                                                                                                                                                                                     |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -34,6 +34,7 @@ The state:
 | Field        | What it is                                                                                                                                                        |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `state`      | `making`, `done` or `failed`                                                                                                                                      |
+| `order`      | The sum of the order that this is about. The application keeps the one of the answer to its order, and takes no answer with another one for this film             |
 | `code`       | Only with `failed`: `disk` (too little space), `empty` (nothing that can be read, or less than 3 seconds) or `broken`: something failed, and another try can help |
 | `done_ms`    | How much of the pictures is made. The sound and the joining come after it, about 6 % of the work                                                                  |
 | `length_ms`  | How long the film is. 0 while the film maker still listens                                                                                                        |
@@ -73,7 +74,7 @@ All times are the milliseconds of the list. The application makes the order by t
 6. **It makes the sound** of the whole film, and joins the pieces.
 7. **It counts the pictures** of each piece and of the film, because FFmpeg can leave a piece out and end without an error.
 
-When a piece cannot be made two times, a card stands in place of the file that cannot be shown. A file that spoils three pieces is not tried any more. The limit of a piece is the time of the processor that it takes: a machine that is busy makes the film later, or `broken`, and never a card.
+When a piece cannot be made two times, the film maker tries each file of it alone. When each one is good, it tries the whole piece once more. After that, a card stands in place of the file that cannot be shown. A piece with several people in which nobody can be shown is `broken`: that is the machine, and no damaged file. A file that spoils three pieces is not tried any more. The limit of a piece is the time of the processor that it takes: a machine that is busy makes the film later, or `broken`, and never a card.
 
 Files that can be shown one by one can take too much memory together. Then the film maker leaves out the one for which FFmpeg took the most memory, and tries again, until the piece is made. So the others stay in the picture.
 

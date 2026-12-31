@@ -73,7 +73,7 @@ secret="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
 recorder_secret="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
 
 # The image of the recorder comes from this folder, under the name that the file asks for: its version can be a new one
-recorder_image="$(sed -n 's/^    image: \(ghcr.io\/knowii-oss\/knowii-media:.*\)$/\1/p' compose.media.yaml)"
+recorder_image="$(sed -n 's/^    image: \(ghcr.io\/knowii-oss\/knowii-media:.*\)$/\1/p' compose.media.yaml | sort -u)"
 docker image inspect "$recorder_image" >/dev/null 2>&1 || built="$recorder_image"
 docker build --quiet --tag "$recorder_image" media >/dev/null
 

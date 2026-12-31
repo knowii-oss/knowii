@@ -47,11 +47,11 @@ test('the media services are a project of their own, on the network of the appli
 });
 
 test('each media service has a profile, a weight, few rights and a fixed version (#1930)', function () {
-    expect(array_keys(mediaServices()))->toBe(['livekit', 'recorder']);
+    expect(array_keys(mediaServices()))->toBe(['livekit', 'recorder', 'films']);
     foreach (mediaServices() as $name => $service) {
         preg_match('/^    mem_limit: (.+)$/m', $service, $memory);
         // Our own image is published after its commit, so the file cannot know its digest. A version is never published twice
-        expect($service)->toMatch($name === 'recorder' ? '/^    image: \S+:\d+\.\d+\.\d+$/m' : '/^    image: \S+:v?\d+\.\d+\.\d+@sha256:[0-9a-f]{64}$/m')
+        expect($service)->toMatch($name !== 'livekit' ? '/^    image: \S+:\d+\.\d+\.\d+$/m' : '/^    image: \S+:v?\d+\.\d+\.\d+@sha256:[0-9a-f]{64}$/m')
             ->and($service)->toMatch('/^    profiles: \[[a-z, ]+\]$/m')
             ->and($service)->toMatch('/^    cpus: \d/m')
             ->and($service)->toMatch('/^    cpu_shares: \d+$/m')
@@ -65,7 +65,7 @@ test('each media service has a profile, a weight, few rights and a fixed version
                 "    cap_drop: [ALL]\n",
                 "    security_opt: ['no-new-privileges:true']\n",
             )
-            ->and($service)->toContain('    networks: ['.($name === 'recorder' ? 'media' : 'application, media')."]\n")
+            ->and($service)->toContain('    networks: ['.($name === 'livekit' ? 'application, media' : 'media')."]\n")
             ->and($service)->not->toContain('env_file')->not->toContain('privileged: true')->not->toContain('network_mode')->not->toContain('cap_add');
     }
     expect(mediaServices()['livekit'])->not->toContain('volumes:');
@@ -82,17 +82,30 @@ test('the recorder has no port, one volume, one network without a way out, and o
         ->and($settings[1] ?? '')->toBe("      MEDIA_SECRET: \${MEDIA_SECRET:-}\n      MEDIA_SERVER_URL: ws://livekit:7880\n      GOMEMLIMIT: 200MiB\n")
         ->and($volumes[1] ?? '')->toBe("      - media-work:/media-work\n")
         ->and(mediaServices()['livekit'])->toContain("          advertise_internal_ip: true\n")
-        ->and(mediaCompose())->toEndWith("  media:\n    name: \${KNOWII_PROJECT}_media\n    external: true\n\nvolumes:\n  # The files of the recordings. The application makes it, reads it and empties it\n  media-work:\n    name: \${KNOWII_PROJECT}_media-work\n    external: true\n");
+        ->and(mediaCompose())->toEndWith("  media:\n    name: \${KNOWII_PROJECT}_media\n    external: true\n\nvolumes:\n  # The files of the recordings. The application makes it, reads it and empties it\n  media-work:\n    name: \${KNOWII_PROJECT}_media-work\n    external: true\n"
+            ."  # The work on the films. The application makes it, reads it and empties it\n  media-films:\n    name: \${KNOWII_PROJECT}_media-films\n    external: true\n");
 });
 
-test('the application makes the network and the volume of the recorder, and only the services that ask it have them (#1938)', function () {
+test('the film maker is the program of the recorder with other rights: it only reads the recordings, and has one secret, its own (#1939)', function () {
+    $films = mediaServices()['films'];
+    preg_match('/^    environment:\n((?:      .+\n)+)/m', $films, $settings);
+    preg_match('/^    volumes:\n((?:      .+\n)+)/m', $films, $volumes);
+    preg_match('/^    image: .+$/m', mediaServices()['recorder'], $image);
+
+    expect($films)->toContain($image[0]."\n    entrypoint: ['/films']\n    profiles: [films]\n", "    user: '1000:1000'\n", "    cpus: 1\n    cpu_shares: 2\n    mem_limit: 1g\n", "test: ['CMD', '/films', 'health']")
+        ->and($films)->not->toContain('ports:')->not->toContain('expose:')->not->toContain('extra_hosts')->not->toContain('dns:')
+        ->and($settings[1] ?? '')->toBe("      FILMS_SECRET: \${FILMS_SECRET:-}\n")
+        ->and($volumes[1] ?? '')->toBe("      - media-work:/media-work:ro\n      - media-films:/media-films\n");
+});
+
+test('the application makes the network and the volumes of the recorder and the film maker, and only the services that ask it have them (#1938)', function () {
     $compose = (string) file_get_contents(dirname(__DIR__, 2).'/compose.production.yaml');
 
-    expect($compose)->toMatch('/^networks:\n(?:  #.*\n)*  media:\n    internal: true\n\nvolumes:\n  postgres-data:\n  storage:\n  media-work:\n/m')
+    expect($compose)->toMatch('/^networks:\n(?:  #.*\n)*  media:\n    internal: true\n\nvolumes:\n  postgres-data:\n  storage:\n  media-work:\n  media-films:\n/m')
         ->and($compose)->toContain("    volumes: &with-media-work\n      - storage:/app/storage/app\n")
         // Outside storage/app, the volume that the guide for backups names
-        ->and($compose)->toContain("\n      - media-work:/app/storage/media-work\n")
-        ->and((string) file_get_contents(dirname(__DIR__, 2).'/Dockerfile'))->toContain('mkdir -p storage/app/public storage/media-work ');
+        ->and($compose)->toContain("\n      - media-work:/app/storage/media-work\n", "\n      - media-films:/app/storage/media-films\n")
+        ->and((string) file_get_contents(dirname(__DIR__, 2).'/Dockerfile'))->toContain('mkdir -p storage/app/public storage/media-work storage/media-films ');
     foreach (composeServices($compose) as $name => $service) {
         $asks = in_array($name, ['app', 'queue', 'scheduler'], true);
         expect(str_contains($service, "    networks: [default, media]\n"))->toBe($asks, $name)
