@@ -302,6 +302,8 @@ export function EmojiPicker({
         'z-40 flex flex-col gap-2 rounded-xl border border-border bg-surface-elevated p-2 shadow-xl',
         // A sheet at the bottom of a phone, a popover under the button elsewhere
         'fixed inset-x-2 bottom-2 max-h-[70vh] sm:absolute sm:inset-x-auto sm:bottom-auto sm:top-full sm:left-0 sm:mt-1 sm:max-h-none sm:w-[22rem]',
+        // A phone on its side: it takes the height of the window
+        'sm:[@media(height<30rem)]:fixed sm:[@media(height<30rem)]:inset-y-2 sm:[@media(height<30rem)]:right-2 sm:[@media(height<30rem)]:left-auto sm:[@media(height<30rem)]:mt-0',
       )}
     >
       <input
@@ -342,7 +344,12 @@ export function EmojiPicker({
         </div>
       )}
 
-      <div role="listbox" id={`${baseId}-listbox`} aria-label="Emoji" className="h-64 overflow-y-auto overscroll-contain sm:h-72">
+      <div
+        role="listbox"
+        id={`${baseId}-listbox`}
+        aria-label="Emoji"
+        className="h-64 overflow-y-auto overscroll-contain sm:h-72 [@media(height<30rem)]:h-auto [@media(height<30rem)]:min-h-0 [@media(height<30rem)]:grow"
+      >
         {sections.map((section) => (
           <div key={section.key} role="group" aria-labelledby={`${baseId}-section-${section.key}`}>
             <p id={`${baseId}-section-${section.key}`} className="sticky top-0 bg-surface-elevated px-1 py-1 text-xs font-bold text-muted">

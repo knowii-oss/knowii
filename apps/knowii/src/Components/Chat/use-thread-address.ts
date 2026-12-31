@@ -25,11 +25,13 @@ const savePageInEntry = () =>
  * A thread that opens adds one entry to the browser history, so "Back" closes it. The next threads and a close change that
  * entry: "Back" never walks through every thread that the member read.
  *
+ * `isOn` is false in a live room (#1935): "Back" asks there whether the person leaves the session.
+ *
  * Between two entries of the page of the room, this hook answers "Back" in place of Inertia (history-moves.ts): the messages,
  * the place in the log and an open form stay. When the history of the tab was cleared, the server is asked for the page, as
  * Inertia does (history-spaces.ts).
  */
-export function useThreadAddress(onChange: (isLink: boolean) => void): (threadCuid: string | null) => void {
+export function useThreadAddress(onChange: (isLink: boolean) => void, isOn = true): (threadCuid: string | null) => void {
   const latestOnChange = useRef(onChange);
   // The path of the page of the room: the entries with another path are of other pages
   const path = useRef<string | null>(null);
@@ -45,6 +47,9 @@ export function useThreadAddress(onChange: (isLink: boolean) => void): (threadCu
   }, [onChange]);
 
   useEffect(() => {
+    if (!isOn) {
+      return undefined;
+    }
     path.current = window.location.pathname;
     readAddress.current = window.location.href;
     const isThisPage = () => window.location.pathname === path.current;
@@ -118,7 +123,7 @@ export function useThreadAddress(onChange: (isLink: boolean) => void): (threadCu
       window.removeEventListener('hashchange', onHashChange);
       stopNavigate();
     };
-  }, []);
+  }, [isOn]);
 
   return useCallback((threadCuid: string | null) => {
     // A question of the room can end after the room is gone (`onGone`): the address is the one of another page then

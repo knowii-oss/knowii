@@ -295,7 +295,8 @@ export function ChatComposer({
           className={cn(
             'col-span-2 -m-1 min-h-0 self-stretch overflow-y-auto p-1 compact-editor:col-start-1 compact-editor:row-start-1',
             // An edit has two buttons: the field keeps the whole row
-            !onCancel && 'compact-editor:col-span-1',
+            // With large text too: the button lies over the empty end of its last row
+            !onCancel && 'compact-editor:not-large-text:col-span-1',
           )}
         >
           <MarkdownEditor
@@ -346,7 +347,7 @@ export function ChatComposer({
         <span
           className={cn(
             'flex items-center gap-2 compact-editor:col-start-2',
-            onCancel ? 'compact-editor:row-start-3' : 'compact-editor:row-start-1 compact-editor:self-end',
+            onCancel ? 'compact-editor:row-start-3' : 'compact-editor:row-start-1 compact-editor:self-end large-text:z-10 large-text:m-1',
           )}
         >
           {onCancel && (

@@ -152,6 +152,10 @@ import {
   COMMUNITY_SPACE_POSTS_API_PATH,
   COMMUNITY_EVENTS_API_PATH,
   COMMUNITY_SPACE_EVENTS_API_PATH,
+  COMMUNITY_SPACE_EVENT_MESSAGES_API_PATH,
+  COMMUNITY_SPACE_EVENT_MESSAGE_API_PATH,
+  COMMUNITY_SPACE_EVENT_MESSAGE_REACTIONS_API_PATH,
+  COMMUNITY_SPACE_EVENT_MESSAGE_THREAD_API_PATH,
   COMMUNITY_SPACE_EVENT_API_PATH,
   COMMUNITY_SPACE_EVENT_STATE_API_PATH,
   COMMUNITY_SPACE_EVENT_DUPLICATE_API_PATH,
@@ -371,6 +375,8 @@ export type ReactionTarget =
   | { communityCuid: string; spaceCuid: string; pageCuid: string; commentCuid: string }
   // A chat message (#1185)
   | { communityCuid: string; spaceCuid: string; messageCuid: string; commentCuid?: undefined }
+  // A message of the chat of a live session (#1935)
+  | { communityCuid: string; spaceCuid: string; eventCuid: string; messageCuid: string; commentCuid?: undefined }
   // A direct message (#1186)
   | { communityCuid: string; conversationCuid: string; messageCuid: string; commentCuid?: undefined };
 
@@ -469,6 +475,21 @@ const pageListSchema = z.array(pageSchema);
 const hasMoreSchema = z.object({ has_more: z.boolean() });
 const messagesPath = (communityCuid: string, spaceCuid: string, messageCuid = '', path = COMMUNITY_SPACE_MESSAGES_API_PATH) =>
   apiPath(path, { [SPACE_API_PARAM_COMMUNITY]: communityCuid, [SPACE_API_PARAM_SPACE]: spaceCuid, [SPACE_API_PARAM_MESSAGE]: messageCuid });
+/**
+ * The event whose live sessions have a chat (#1935)
+ */
+export interface EventIds {
+  communityCuid: string;
+  spaceCuid: string;
+  eventCuid: string;
+}
+const sessionMessagesPath = (ids: EventIds, messageCuid = '', path = COMMUNITY_SPACE_EVENT_MESSAGES_API_PATH) =>
+  apiPath(path, {
+    [SPACE_API_PARAM_COMMUNITY]: ids.communityCuid,
+    [SPACE_API_PARAM_SPACE]: ids.spaceCuid,
+    [SPACE_API_PARAM_EVENT]: ids.eventCuid,
+    [SPACE_API_PARAM_MESSAGE]: messageCuid,
+  });
 const conversationPath = (communityCuid: string, conversationCuid: string, path = COMMUNITY_CONVERSATION_API_PATH, messageCuid = '') =>
   apiPath(path, {
     [SPACE_API_PARAM_COMMUNITY]: communityCuid,
@@ -479,7 +500,9 @@ const reactionsPath = (target: ReactionTarget) =>
   'conversationCuid' in target
     ? conversationPath(target.communityCuid, target.conversationCuid, COMMUNITY_CONVERSATION_MESSAGE_REACTIONS_API_PATH, target.messageCuid)
     : 'messageCuid' in target
-      ? messagesPath(target.communityCuid, target.spaceCuid, target.messageCuid, COMMUNITY_SPACE_MESSAGE_REACTIONS_API_PATH)
+      ? 'eventCuid' in target
+        ? sessionMessagesPath(target, target.messageCuid, COMMUNITY_SPACE_EVENT_MESSAGE_REACTIONS_API_PATH)
+        : messagesPath(target.communityCuid, target.spaceCuid, target.messageCuid, COMMUNITY_SPACE_MESSAGE_REACTIONS_API_PATH)
       : target.commentCuid
         ? `${commentsPath(target, target.commentCuid)}/reactions`
         : `${postsPath(target.communityCuid, target.spaceCuid, 'postCuid' in target ? target.postCuid : '', COMMUNITY_SPACE_POST_API_PATH)}/reactions`;
@@ -1046,6 +1069,51 @@ export const knowiiApiClient = {
             `${eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_REPLAY_API_PATH)}?expected_version=${encodeURIComponent(expectedVersion)}`,
             eventReplaySchema,
             couldNot('remove the replay'),
+          ),
+      },
+      /**
+       * The chat of the live sessions of an event (#1935, ADR 0103). The answers are the ones of a chat space, without what a person
+       * follows
+       */
+      chat: {
+        list: async (ids: EventIds, before?: string): Promise<ApiResult<{ messages: ChatMessage[]; hasMore: boolean }>> => {
+          const url = `${sessionMessagesPath(ids)}${before ? `?before=${encodeURIComponent(before)}` : ''}`;
+          const result = await apiRequestWith('get', url, z.array(chatMessageSchema), hasMoreSchema, couldNot('load the messages'));
+          return result.ok
+            ? { ok: true, message: result.message, data: { messages: result.data.data, hasMore: result.data.metadata.has_more } }
+            : result;
+        },
+        get: (ids: EventIds, messageCuid: string): Promise<ApiResult<ChatMessage>> =>
+          apiRequest(
+            'get',
+            sessionMessagesPath(ids, messageCuid, COMMUNITY_SPACE_EVENT_MESSAGE_API_PATH),
+            chatMessageSchema,
+            couldNot('load the message'),
+          ),
+        thread: (ids: EventIds, messageCuid: string): Promise<ApiResult<ChatThread>> =>
+          apiRequest(
+            'get',
+            sessionMessagesPath(ids, messageCuid, COMMUNITY_SPACE_EVENT_MESSAGE_THREAD_API_PATH),
+            chatThreadSchema,
+            couldNot('load the thread'),
+          ),
+        create: (ids: EventIds, input: ChatMessageForm & { parent_cuid?: string }): Promise<ApiResult<ChatMessage>> =>
+          apiRequest('post', sessionMessagesPath(ids), chatMessageSchema, couldNot('send the message'), input),
+        update: (ids: EventIds, messageCuid: string, input: ChatMessageForm): Promise<ApiResult<ChatMessage>> =>
+          apiRequest(
+            'patch',
+            sessionMessagesPath(ids, messageCuid, COMMUNITY_SPACE_EVENT_MESSAGE_API_PATH),
+            chatMessageSchema,
+            couldNot('save the message'),
+            input,
+          ),
+        delete: (ids: EventIds, messageCuid: string, reason: Partial<ContentRemovalInput> = {}): Promise<ApiResult<undefined>> =>
+          apiRequest(
+            'delete',
+            sessionMessagesPath(ids, messageCuid, COMMUNITY_SPACE_EVENT_MESSAGE_API_PATH),
+            null,
+            couldNot('delete the message'),
+            bodyOrNone(reason),
           ),
       },
       /**

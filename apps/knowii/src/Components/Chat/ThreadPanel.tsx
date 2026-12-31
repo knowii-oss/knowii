@@ -1,13 +1,13 @@
 import type { KeyboardEvent, ReactNode } from 'react';
 import { useEffect } from 'react';
-import { FaXmark } from 'react-icons/fa6';
+import { FaArrowLeft, FaXmark } from 'react-icons/fa6';
 import type { ChatMessage, PresenceMember } from '@knowii/common';
 import { UNDER_NAME } from '@/Components/Members/MemberIdentity';
 import { TypingIndicator } from '@/Components/Presence/TypingIndicator';
 import type { FollowSpace } from '@/Components/Notifications/thread-follow-words';
 import { ThreadFollowControl } from '@/Components/Notifications/ThreadFollowControl';
 import type { Readers } from '@/Components/Spaces/readers';
-import { Button, cn, Drawer, EmptyState, Spinner, useCoarsePointer } from '@/Components/ui';
+import { Badge, Button, cn, Drawer, EmptyState, Spinner, useCoarsePointer } from '@/Components/ui';
 import { ChatComposer } from './ChatComposer';
 import { ChatEditComposer } from './ChatEditComposer';
 import type { ChatMessageItemProps } from './ChatMessageItem';
@@ -38,6 +38,14 @@ interface ThreadContentProps {
    * A column beside the room (a large screen), else a drawer over it
    */
   asColumn: boolean;
+  /**
+   * In the place of the messages (#1935): the panel of a live room has no room for a column, and a drawer would stop the room
+   */
+  inPlace?: boolean;
+  /**
+   * How many messages came in the room since the thread opened. For `inPlace`, where the room is out of view
+   */
+  newInRoom?: number;
   thread: OpenThread;
   onClose: () => void;
   onRetry: () => void;
@@ -60,6 +68,10 @@ interface ThreadContentProps {
    * The text of the reply field of this thread
    */
   replyText: TypedText;
+  /**
+   * Why the last reply was not sent, beside its words. Absent: a message of the application says it
+   */
+  replyProblem?: ReactNode;
   onReply: (body: string) => Promise<boolean>;
   /**
    * The shared props of the message items (edit, delete, reactions)
@@ -103,6 +115,15 @@ export function ThreadPanel({ thread, ...props }: ThreadPanelProps) {
   // The key: another thread starts at its own newest reply, with its own text
   const content = thread && <ThreadContent key={thread.cuid} thread={thread} {...props} />;
 
+  if (props.inPlace) {
+    return (
+      content && (
+        <ThreadColumn onClose={props.onClose} inPlace first={thread.message} newInRoom={props.newInRoom ?? 0}>
+          {content}
+        </ThreadColumn>
+      )
+    );
+  }
   if (props.asColumn) {
     return content && <ThreadColumn onClose={props.onClose}>{content}</ThreadColumn>;
   }
@@ -113,7 +134,15 @@ export function ThreadPanel({ thread, ...props }: ThreadPanelProps) {
   );
 }
 
-function ThreadColumn({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+interface ThreadColumnProps {
+  onClose: () => void;
+  inPlace?: boolean;
+  first?: ChatMessage | null;
+  newInRoom?: number;
+  children: ReactNode;
+}
+
+function ThreadColumn({ onClose, inPlace = false, first = null, newInRoom = 0, children }: ThreadColumnProps) {
   // Escape closes the column when the focus is in it and nothing inside used the key (an edit, a list of mentions). React
   // also brings here the keys of a menu or of the image viewer, which are outside this element in the page: not for the column
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
@@ -122,6 +151,34 @@ function ThreadColumn({ onClose, children }: { onClose: () => void; children: Re
       onClose();
     }
   };
+
+  if (inPlace) {
+    return (
+      <section aria-labelledby={TITLE_ID} data-thread-column="" onKeyDown={onKeyDown} className="flex min-h-0 grow flex-col">
+        <div className="flex flex-col pb-1">
+          <button
+            id={CLOSE_ID}
+            type="button"
+            onClick={onClose}
+            className="flex min-h-11 shrink-0 cursor-pointer items-center gap-2 self-start rounded-lg px-2 text-sm font-bold hover:bg-overlay/10 md:min-h-8"
+          >
+            <FaArrowLeft aria-hidden="true" />
+            All messages
+            {newInRoom > 0 && <Badge>{newInRoom} new</Badge>}
+          </button>
+          <h3 id={TITLE_ID} tabIndex={-1} className="truncate border-b border-border px-2 pb-1 text-sm font-normal text-muted">
+            <span className="sr-only">Thread:</span> {/* The replies start at the last one: the question stays in view */}
+            {first && (
+              <>
+                <strong dir="auto">{first.author?.name ?? 'Deleted member'}</strong> <span dir="auto">{first.body}</span>
+              </>
+            )}
+          </h3>
+        </div>
+        {children}
+      </section>
+    );
+  }
 
   return (
     <section
@@ -162,6 +219,7 @@ function ThreadContent({
   canWrite,
   hasField,
   replyText,
+  replyProblem,
   onReply,
   item,
   edited,
@@ -278,7 +336,7 @@ function ThreadContent({
           )}
         </div>
       </div>
-      <TypingIndicator typists={typists} />
+      {onTypingChange && <TypingIndicator typists={typists} />}
       {parent.deleted_at && (
         <p className="rounded-lg border border-border bg-well p-3 text-sm text-muted">
           The first message was deleted. Nobody can reply in this thread.
@@ -308,6 +366,7 @@ function ThreadContent({
           onHold={(holds) => onHold('edit', holds)}
         />
       )}
+      {replyProblem}
       {hasField && (!parent.deleted_at || replyHolds) && (
         <ChatComposer
           // It keeps its text during an edit
