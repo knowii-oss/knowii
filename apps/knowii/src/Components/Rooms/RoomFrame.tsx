@@ -1,3 +1,4 @@
+import type { KeyboardEvent } from 'react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react';
 import type { Author, DateInput } from '@knowii/common';
@@ -44,12 +45,20 @@ export function RoomFrame({ session, title, when, endsAt, me, hostName }: RoomFr
     return () => window.removeEventListener('beforeunload', ask);
   }, [isIn]);
 
+  // Escape closes nothing in the room, but Headless UI takes the focus away before it asks. The windows of the room are children of it in
+  // React only, not in the document: Escape still closes them
+  const keepsFocus = (event: KeyboardEvent<HTMLElement>) => {
+    if (isIn && event.key === 'Escape' && event.target instanceof Node && event.currentTarget.contains(event.target)) {
+      event.preventDefault();
+    }
+  };
+
   if (step === 'page') {
     return null;
   }
   return (
     <Dialog open onClose={() => (isIn ? undefined : session.toPage())} initialFocus={heading} className="relative z-50">
-      <DialogPanel className="fixed inset-0 flex h-dvh flex-col bg-background text-primary">
+      <DialogPanel onKeyDown={keepsFocus} className="fixed inset-0 flex h-dvh flex-col bg-background text-primary">
         {isIn ? (
           <Room {...{ session, connection, title, endsAt, me, backPresses }} />
         ) : (

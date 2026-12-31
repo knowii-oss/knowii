@@ -17,6 +17,8 @@ const SECOND = 1000;
 export const COUNTDOWN_SECONDS = 5;
 // Until then, the page says nothing about an answer that is on its way
 const SAYS_AFTER_MS = 3 * SECOND;
+// How long everybody reads that the recording stopped
+const STOPPED_FOR_MS = 8 * SECOND;
 const AGAIN_MS = [1, 2, 3, 5].map((seconds) => seconds * SECOND);
 // The browser drew the page without the pictures. A hidden page draws nothing, and waits no longer than this
 const DRAWS_WITHIN_MS = 300;
@@ -71,6 +73,11 @@ export interface RoomRecordingState {
    */
   isCovered: boolean;
   /**
+   * The recording stopped a moment ago. `out`: this person had read that we could not take them out of it yet, and now they are. It
+   * stays until they close it. Null: nothing to say
+   */
+  ended: 'stopped' | 'out' | null;
+  /**
    * "Record" or "Stop recording" is on its way. Null: none of them
    */
   pressed: 'record' | 'stop' | null;
@@ -106,6 +113,7 @@ const NOTHING: RoomRecordingState = {
   isHeld: false,
   isAsked: false,
   isCovered: false,
+  ended: null,
   pressed: null,
 };
 
@@ -137,6 +145,9 @@ export class RoomRecording extends Watched<RoomRecordingState> {
   #opens: (() => void)[] = [];
   // A recording ran while our server had a yes of this person, or can have had one
   #wasIn = false;
+  // They read "We could not take you out of the recording yet" about the last recording
+  #wasLate = false;
+  #endedTimer: ReturnType<typeof setTimeout> | undefined;
   // The version of the notice that this person said yes to
   #version = '';
   // The no that is on its way is not a word of this person: they are asked again after it
@@ -229,6 +240,12 @@ export class RoomRecording extends Watched<RoomRecordingState> {
       ...(isNew ? { isAsked: said === null && step === 'still' } : mark === null ? { isAsked: false } : {}),
     });
     this.#notesIn();
+    if (mark === null && before?.state === 'running') {
+      this.#stopped();
+    } else if (isNew) {
+      this.#wasLate = false;
+      this.readsEnd();
+    }
     this.#covers();
     if (isNew && said === true && !this.#isClosed && this.#world.shares() !== null) {
       // A screen needs a word of its own for each recording
@@ -313,6 +330,14 @@ export class RoomRecording extends Watched<RoomRecordingState> {
   readonly ask = (): void => this.set({ isAsked: true });
 
   /**
+   * Nobody has to read any more that the recording stopped
+   */
+  readonly readsEnd = (): void => {
+    clearTimeout(this.#endedTimer);
+    this.set({ ended: null });
+  };
+
+  /**
    * Before a shared screen goes out: it waits for the gate, and the pictures of the others are closed when the recording can hold it
    */
   readonly coversFirst = async (): Promise<void> => {
@@ -352,7 +377,9 @@ export class RoomRecording extends Watched<RoomRecordingState> {
     this.#place = null;
     this.#canBeIn = false;
     this.#wasIn = false;
+    this.#wasLate = false;
     this.#asksAfter = false;
+    clearTimeout(this.#endedTimer);
     if (this.#isClosed) {
       this.#gate(false);
     }
@@ -420,7 +447,11 @@ export class RoomRecording extends Watched<RoomRecordingState> {
     const isAgain = recorded && !isPressed && this.getState().said === true;
     const isNow = () => turn === this.#turn;
     this.set({ step: recorded ? 'yes' : 'no', isLate: false });
-    const timer = setTimeout(() => isNow() && this.set({ isLate: true }), SAYS_AFTER_MS);
+    const isLate = () => {
+      this.#wasLate ||= this.#isClosed;
+      this.set({ isLate: true });
+    };
+    const timer = setTimeout(() => isNow() && isLate(), SAYS_AFTER_MS);
     try {
       for (let count = 0; isNow(); count += 1) {
         await this.#covers();
@@ -469,11 +500,26 @@ export class RoomRecording extends Watched<RoomRecordingState> {
           this.#world.says(answer.message);
           return;
         }
-        this.set({ isLate: true });
+        isLate();
         await wait(AGAIN_MS[Math.min(count, AGAIN_MS.length - 1)] ?? SECOND);
       }
     } finally {
       clearTimeout(timer);
+    }
+  }
+
+  /**
+   * The mark went: nothing is stored any more. While nothing of this person goes out, the line stays
+   */
+  #stopped(): void {
+    clearTimeout(this.#endedTimer);
+    const isOut = this.#wasLate && this.#wasIn && !this.#isClosed;
+    this.set({ ended: isOut ? 'out' : 'stopped' });
+    if (isOut) {
+      // The line says it all
+      this.#world.says(null);
+    } else if (!this.#isClosed) {
+      this.#endedTimer = setTimeout(this.readsEnd, STOPPED_FOR_MS);
     }
   }
 
@@ -499,6 +545,12 @@ export class RoomRecording extends Watched<RoomRecordingState> {
     this.#canBeIn = recorded;
     if (!recorded && this.#isClosed) {
       this.#gate(false);
+      if (this.getState().ended !== null) {
+        this.#stopped();
+      }
+      if (this.getState().ended === 'out') {
+        return;
+      }
       this.#world.says(this.#wasIn ? ROOM_WORDS.notRecordedAnyMore : ROOM_WORDS.willNotBeIn);
     } else if (recorded && said !== true && mark !== null) {
       this.#world.says(ROOM_WORDS.isIn);

@@ -181,7 +181,12 @@ describe('the question in the room (#1939)', () => {
     world.api.recordingIs(null);
     await passes(500);
     expect(screen.queryByText(/^Recorded/)).toBeNull();
-    expect(screen.getByText(ROOM_WORDS.recordingStopped)).toBeInTheDocument();
+    // One line to read for some seconds, and one to hear
+    const [line, heard] = screen.getAllByText(ROOM_WORDS.recordingStopped);
+    expect(line?.closest('[aria-hidden=true]')).not.toBeNull();
+    expect(heard).toHaveClass('sr-only');
+    await passes(9000);
+    expect(screen.getAllByText(ROOM_WORDS.recordingStopped)).toEqual([heard]);
   });
 
   it('counts from the first second at most when the clock goes back', async () => {
@@ -259,8 +264,7 @@ describe('the question in the room (#1939)', () => {
     );
     await goIn();
     const heard = (words: string) => {
-      const said = screen.getByText(words);
-      expect(said).toHaveAttribute('role', 'status');
+      const said = screen.getByText(words, { selector: '[role=status]' });
       // A dialog makes the room behind it inert
       expect(said.closest('[role=dialog]')).toBeNull();
       expect(said.closest('[inert], [aria-hidden=true]')).toBeNull();
@@ -351,6 +355,52 @@ describe('the question in the room (#1939)', () => {
     fireEvent.click(within(line.parentElement as HTMLElement).getByRole('button', { name: ROOM_WORDS.leave }));
     await passes(500);
     expect(world.session.getState().step).toBe('page');
+  });
+});
+
+describe('a no that the recorder did not take in time', () => {
+  const refuses = async () => {
+    world.api.records({ is_planned: true });
+    await goIn(ROOM_WORDS.joinRecorded);
+    await isRecorded();
+    world.api.isOffline = true;
+    await press(ROOM_WORDS.more, 300);
+    await press(ROOM_WORDS.stopRecordingMe, 4000);
+    expect(screen.getByText(ROOM_WORDS.notTakenOut, { exact: false })).toBeInTheDocument();
+  };
+  const line = () => screen.queryByText(ROOM_WORDS.stoppedAndOut)?.parentElement ?? null;
+
+  it('ends with a line that says what is true now, and stays until the person closes it', async () => {
+    await refuses();
+    world.api.recordingIs(null);
+    await passes(500);
+    // Nothing goes out before our server has the answer
+    expect(screen.queryByText(ROOM_WORDS.notTakenOut, { exact: false })).toBeNull();
+    expect(screen.getByText(ROOM_WORDS.stoppedWithoutAnswer).parentElement).toHaveTextContent(ROOM_WORDS.recordingStopped);
+    expect(button(ROOM_WORDS.tryAgain)).not.toBeNull();
+    expect(line()).toBeNull();
+    world.api.isOffline = false;
+    await passes(30_000);
+    expect(line()).toHaveTextContent(ROOM_WORDS.recordingStopped);
+    expect(screen.queryByText(ROOM_WORDS.stoppedWithoutAnswer)).toBeNull();
+    expect(screen.queryByText(ROOM_WORDS.notRecordedAnyMore)).toBeNull();
+    await press(ROOM_WORDS.close, 100);
+    expect(line()).toBeNull();
+    expect(document.getElementById('room-title')).toHaveFocus();
+  });
+
+  it('says it too when the answer came first, and the next recording takes it away', async () => {
+    await refuses();
+    world.api.isOffline = false;
+    await passes(6000);
+    expect(screen.getByText(ROOM_WORDS.notRecordedAnyMore)).toBeInTheDocument();
+    world.api.recordingIs(null);
+    await passes(500);
+    expect(screen.queryByText(ROOM_WORDS.notRecordedAnyMore)).toBeNull();
+    expect(line()).not.toBeNull();
+    world.api.recordingIs('running', 'r2');
+    await passes(500);
+    expect(line()).toBeNull();
   });
 });
 
