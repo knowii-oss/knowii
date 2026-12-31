@@ -444,6 +444,15 @@ describe('the section "New members" of the community settings (#1398, design 6.1
       expect(screen.queryByText('Transfer the ownership')).not.toBeInTheDocument();
     });
 
+    it('says that the community is deleted, before the page of the communities opens', () => {
+      membersOf(ursula);
+      render(settings({}));
+      live.left.mockClear();
+      act(() => live.handlers.get('.community.deleted')?.());
+      expect(screen.getByRole('region', { name: 'Status messages' })).toHaveTextContent('Atlas Garden is deleted.');
+      expect(live.left).toHaveBeenCalledOnce();
+    });
+
     it('says nothing when the owner takes the question back', () => {
       membersOf(ursula);
       const owner = { permissions: { ...permissions, canTransferOwnership: true } };

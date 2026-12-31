@@ -40,7 +40,7 @@ final class OwnedCommunities
     }
 
     /**
-     * The shared communities that the account owns now, by name, for the page that deletes the account (#1910, ADR 0024): they go with it,
+     * The shared communities that the account owns now, by name (2 before 10), for the page that deletes the account (#1910, ADR 0024): they go with it,
      * for every member. `asked` is the member who can still say yes to the question to become the owner
      *
      * @return list<array{cuid: string, name: string, slug: string, member_count: int, asked: ?string}>
@@ -49,7 +49,8 @@ final class OwnedCommunities
     {
         $asked = OwnershipOffers::askedBy($user);
 
-        return array_values(self::shared($user)->withCount('users')->orderBy('name')->orderBy('id')->get()
+        return array_values(self::shared($user)->withCount('users')->orderBy('id')->get()
+            ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)
             ->map(static fn (Community $community): array => [
                 'cuid' => $community->cuid,
                 'name' => $community->name,

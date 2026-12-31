@@ -19,6 +19,11 @@ export const HOME_LINES = [
 
 export const HOME_SIGN_UP = 'Sign up';
 
+/**
+ * The first page after a person deleted their account (#1910)
+ */
+export const HOME_ACCOUNT_DELETED = 'Your account is deleted.';
+
 export const HOME_SIGN_IN = 'Sign in';
 
 /**

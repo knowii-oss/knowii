@@ -194,7 +194,6 @@ export default function DeleteUserForm({ deletion, communities = [] }: Props) {
         className="mt-2"
         value={form.data.code}
         onChange={(e) => form.setData('code', e.target.value)}
-        autoFocus={proof !== 'password'}
         required
         inputMode="text"
         autoComplete="one-time-code"
@@ -205,7 +204,7 @@ export default function DeleteUserForm({ deletion, communities = [] }: Props) {
     </div>
   ) : null;
 
-  // With a large text, the names of the communities are above the screen when the first field has the focus: the button says it too
+  // The names of the communities can be above the screen when the person is at the button: it says it too
   const finalWords =
     communities.length === 0
       ? 'Delete my account'
@@ -226,7 +225,6 @@ export default function DeleteUserForm({ deletion, communities = [] }: Props) {
             icon={<FaLock />}
             value={form.data.password}
             onChange={(e) => form.setData('password', e.target.value)}
-            autoFocus
             required
             autoComplete="current-password"
             invalid={!!form.errors.password}
@@ -303,6 +301,8 @@ export default function DeleteUserForm({ deletion, communities = [] }: Props) {
         <Dialog
           open={confirmingUserDeletion}
           onClose={closeModal}
+          // The person reads what goes before the first field: a focus on it would take the start of a long text out of view
+          autoFocusClose={proof === 'password' || (confirmedUntil !== null && deletion?.two_factor === true)}
           title="Delete your account?"
           description={
             <>

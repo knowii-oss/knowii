@@ -214,7 +214,8 @@ describe('DeleteUserForm (#1344)', () => {
     await openDialog(deletionState({ proof: 'password', two_factor: true }));
 
     const password = screen.getByLabelText('Enter your password to confirm.');
-    expect(password).toHaveFocus();
+    // At the title: the person reads what goes first (#1910)
+    expect(dialog().getByRole('button', { name: 'Close' })).toHaveFocus();
     await userEvent.type(password, 'secret');
     await userEvent.type(screen.getByLabelText('Enter the code of your authenticator app or a recovery code.'), '123456');
     await userEvent.click(dialog().getByRole('button', { name: 'Delete my account' }));
@@ -382,7 +383,7 @@ describe('DeleteUserForm for an account without a password (#1521)', () => {
     render(<DeleteUserForm deletion={deletionState({ confirmed_until: UNTIL, status: UNTIL, two_factor: true })} />);
 
     const code = await screen.findByLabelText('Enter the code of your authenticator app or a recovery code.');
-    expect(code).toHaveFocus();
+    expect(dialog().getByRole('button', { name: 'Close' })).toHaveFocus();
     await userEvent.type(code, '123456');
     await userEvent.click(dialog().getByRole('button', { name: 'Delete my account' }));
 

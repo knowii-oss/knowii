@@ -40,6 +40,14 @@ describe('The home page (#1574)', () => {
     expect(document.title).toBe('');
   });
 
+  it('says to a person who deleted their account a moment ago that it is done, with the focus (#1910)', () => {
+    const { unmount } = render(<WelcomePage canLogin={true} canRegister={true} accountDeleted />);
+    expect(document.activeElement).toHaveTextContent('Your account is deleted.');
+    unmount();
+    render(<WelcomePage canLogin={true} canRegister={true} />);
+    expect(screen.queryByText(/is deleted/)).not.toBeInTheDocument();
+  });
+
   it('no waitlist, no "Coming soon", no emoji', () => {
     const { container } = render(<WelcomePage canLogin={true} canRegister={true} />);
     const text = container.textContent;

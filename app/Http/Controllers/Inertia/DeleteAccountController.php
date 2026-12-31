@@ -32,6 +32,11 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class DeleteAccountController extends Controller
 {
+    /**
+     * The mark of the session for the page after the deletion (`Welcome`)
+     */
+    public const string DELETED = 'account_deleted';
+
     final public function destroy(Request $request, StatefulGuard $guard): Response
     {
         $user = $request->user();
@@ -68,6 +73,8 @@ class DeleteAccountController extends Controller
         // The browser forgets the pages of the member that its history keeps, and its next account finds no words of a search
         BrowserHistory::clear($request);
         LandOnlyOnOwnHostNames::keepNoQuestion($request);
+        // The first page of the site says it, one time
+        $request->session()->flash(self::DELETED);
 
         return Inertia::location(url('/'));
     }
