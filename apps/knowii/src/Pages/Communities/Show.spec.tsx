@@ -34,7 +34,7 @@ vi.mock('@inertiajs/react', () => ({
     </a>
   ),
   router: { visit: vi.fn(), reload: vi.fn() },
-  usePage: () => ({ props: shared.props, url: '/community/knowii' }),
+  usePage: () => ({ props: { auth: { user: { cuid: 'u1' } }, ...shared.props }, url: '/community/knowii' }),
 }));
 vi.mock('ziggy-js', () => ({
   useRoute: () => (name: string, params: Record<string, string>) => `/${name}/${Object.values(params ?? {}).join('/')}`,
@@ -130,8 +130,10 @@ describe('the home of a community and the "Catch up" card (#1476)', () => {
 
     // The owner takes it back while this page is open
     vi.mocked(router.reload).mockReset();
-    act(() => emitSocketEvent(`community.${community.cuid}`, 'community.members.changed', { community_cuid: community.cuid }));
-    expect(router.reload).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ only: ['community', 'nextStep', 'ownershipOffer'] }));
+    act(() => emitSocketEvent('user.u1', 'ownership_offer.changed', { community_cuid: 'another' }));
+    expect(router.reload).not.toHaveBeenCalled();
+    act(() => emitSocketEvent('user.u1', 'ownership_offer.changed', { community_cuid: community.cuid }));
+    expect(router.reload).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ only: ['ownershipOffer'] }));
 
     // Each community has a card of its own: an answer that is under way in one does not close the buttons of the next one
     rerender(home({ ...community, cuid: 'another', name: 'Writers Club' }));
@@ -201,7 +203,6 @@ describe('the home of a community and the "Catch up" card (#1476)', () => {
       only: [
         'spaceGroups',
         'gettingStarted',
-        'ownershipOffer',
         'permissions',
         'recentResources',
         'nextEvents',
@@ -209,6 +210,7 @@ describe('the home of a community and the "Catch up" card (#1476)', () => {
         'closed_gates',
         'runningProgram',
         'afterProgram',
+        'ownershipOffer',
       ],
     });
     rerender(homeOf(community));
@@ -222,7 +224,7 @@ describe('the home of a community and the "Catch up" card (#1476)', () => {
     renderHome();
     expect(screen.getByTestId('shell')).toHaveAttribute(
       'data-tree-props',
-      'permissions,recentResources,nextEvents,nextStep,closed_gates,runningProgram,afterProgram',
+      'permissions,recentResources,nextEvents,nextStep,closed_gates,runningProgram,afterProgram,ownershipOffer',
     );
   });
 
@@ -684,7 +686,7 @@ describe('the first steps on the home (#1575)', () => {
 
     act(() => emitSocketEvent('community.c1', 'community.members.changed', { community_cuid: 'c1' }));
 
-    expect(router.reload).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ only: ['community', 'nextStep', 'ownershipOffer'] }));
+    expect(router.reload).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ only: ['community', 'nextStep'] }));
     // The home stays when the server refuses or does not answer
     const [options] = vi.mocked(router.reload).mock.calls[0] ?? [];
     expect([options?.onHttpException?.({} as never), options?.onNetworkError?.({} as never)]).toEqual([false, false]);

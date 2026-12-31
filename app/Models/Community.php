@@ -15,6 +15,7 @@ use App\Http\Resources\CommunityResource;
 use App\Support\AccessGroupMemberships;
 use App\Support\ContentFiles;
 use App\Support\Files\PlacesOfNewCommunities;
+use App\Support\OwnershipOffers;
 use App\Support\Rooms\RoomSessions;
 use App\Traits\GeneratesCuid;
 use Carbon\Carbon;
@@ -43,6 +44,7 @@ use Override;
  * @property array<string, bool> $moderator_permissions
  * @property bool $direct_messages_enabled The owner turns direct messages off (#1186)
  * @property KnowiiCommunityJoinPolicy $join_policy Who can join: by invitation or open (#1486)
+ * @property ?Carbon $owner_joined_at When an owner who was a member joined (ADR 0035). Null for the person who made the community
  * @property ?Carbon $joins_paused_until Until when nobody new can join by themselves (#1910). joinsPausedUntil() says whether it is over
  * @property bool $indexing_enabled Search engines may index the public spaces: off by default (#1487)
  * @property ?Carbon $dpa_accepted_at When the owner accepted the data processing agreement; null for a personal community (#1353), and when the instance had no agreement text (#1653)
@@ -139,6 +141,7 @@ class Community extends Model
         'invitations',
         'owner_id',
         'landing_space_id',
+        'owner_joined_at',
         'joins_paused_until',
         'plan_key',
         'kept_plan_key',
@@ -187,6 +190,7 @@ class Community extends Model
             'moderator_permissions' => 'array',
             'direct_messages_enabled' => 'boolean',
             'join_policy' => KnowiiCommunityJoinPolicy::class,
+            'owner_joined_at' => 'datetime',
             'joins_paused_until' => 'datetime',
             'indexing_enabled' => 'boolean',
             'dpa_accepted_at' => 'datetime',
@@ -542,7 +546,7 @@ class Community extends Model
                 ->whereIn('member_tag_id', $this->memberTags()->select('id'))
                 ->delete();
             // Nor the question to become its owner (#1910): after the membership, whose lock a new question takes
-            OwnershipOffer::query()->where('community_id', $this->id)->where('user_id', $user->id)->delete();
+            OwnershipOffers::endFor($user, $this);
             // Nor the record of a join through one of its invite links (#1391, ADR 0062): the count of the link stays
             DB::table('invite_link_uses')
                 ->where('user_id', $user->id)

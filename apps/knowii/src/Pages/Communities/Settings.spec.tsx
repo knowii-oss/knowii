@@ -8,6 +8,7 @@ import * as history from '@/history-moves';
 import { MODERATION_RULES, SPAM_RULE } from '@/test-utils/moderation-rules';
 import { sentenceText } from '@/test-utils/sentence-text';
 import { spaceGroupFixture } from '@/test-utils/spaces';
+import { Toaster } from '@/Components/ui';
 import CommunitySettingsPage from './Settings';
 import { INVITE_LINK_WORDS } from '@/Components/InviteLinks/invite-link-words';
 import { planOf } from '@/Components/Communities/plan-fixtures';
@@ -42,6 +43,7 @@ vi.mock('@inertiajs/react', () => ({
       }
     },
     reload: vi.fn(),
+    clearHistory: vi.fn(),
     on: (_type: string, callback: unknown) => {
       live.before.push(callback);
       return () => {
@@ -258,7 +260,9 @@ describe('the section "New members" of the community settings (#1398, design 6.1
     await waitFor(() => expect(screen.queryByText('Free tier')).toBeNull());
     // The spaces of the select too, and the rights of the reader
     expect(router.reload).toHaveBeenCalledWith(
-      expect.objectContaining({ only: ['community', 'permissions', 'currentRole', 'ownershipOffer', 'spaceGroups', 'closed_gates'] }),
+      expect.objectContaining({
+        only: ['community', 'permissions', 'currentRole', 'ownershipOffer', 'endedOwnershipOffer', 'spaceGroups', 'closed_gates'],
+      }),
     );
     // The box of the group that went is no change of this page any more
     expect(live.before).toHaveLength(0);
@@ -307,7 +311,7 @@ describe('the section "New members" of the community settings (#1398, design 6.1
     await userEvent.click(within(setting).getByRole('button', { name: 'Save' }));
 
     await within(setting).findByRole('alert');
-    expect(router.reload).toHaveBeenCalledWith({ only: ['spaceGroups', 'closed_gates'] });
+    expect(router.reload).toHaveBeenCalledWith(expect.objectContaining({ only: ['spaceGroups', 'closed_gates'] }));
   });
 
   describe('the question to a new owner (#1910)', () => {
@@ -321,7 +325,7 @@ describe('the section "New members" of the community settings (#1398, design 6.1
       created_at: '2026-12-30T09:00:00.000000Z',
       ends_at: '2027-01-06T09:00:00.000000Z',
     } as OwnershipOffer;
-    const RIGHTS = ['permissions', 'currentRole', 'ownershipOffer', 'closed_gates'];
+    const RIGHTS = ['permissions', 'currentRole', 'ownershipOffer', 'endedOwnershipOffer', 'closed_gates'];
     const membersOf = (person: typeof grace) =>
       vi.spyOn(knowiiApiClient.communities.members, 'list').mockResolvedValue({
         ok: true,
@@ -388,10 +392,65 @@ describe('the section "New members" of the community settings (#1398, design 6.1
         expect(options?.onHttpException?.({ status: 409, data: null } as never)).toBeUndefined();
         expect(live.left).not.toHaveBeenCalled();
         // A member does not open the settings. No question about a change that they cannot save any more
-        expect(options?.onHttpException?.({ status: 403, data: null } as never)).toBe(false);
-        expect(live.left).toHaveBeenCalledExactlyOnceWith('/communities.show/atlas');
+        let shown: unknown;
+        act(() => {
+          shown = options?.onHttpException?.({ status: 403, data: null } as never);
+        });
+        expect(shown).toBe(false);
+        if (ownershipOffer) {
+          // The page of a question that was open says who said yes, what the person is now, and where to go
+          expect(live.left).not.toHaveBeenCalled();
+          expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Ursula is the owner of Atlas Garden now');
+          expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+          expect(screen.getByText(/so you are a member now/)).toBeInTheDocument();
+          expect(screen.getByRole('link', { name: 'Go to Atlas Garden' })).toHaveAttribute('href', '/communities.show/atlas');
+          expect(screen.queryByRole('form')).not.toBeInTheDocument();
+        } else {
+          expect(live.left).toHaveBeenCalledExactlyOnceWith('/communities.show/atlas');
+        }
       },
     );
+
+    const settings = (props: Partial<React.ComponentProps<typeof CommunitySettingsPage>>) => (
+      <AppDataProvider>
+        <Toaster />
+        <CommunitySettingsPage community={community} spaceGroups={[]} permissions={permissions} currentRole="owner" {...props} />
+      </AppDataProvider>
+    );
+
+    it('says a no of the member, one time, and offers the next question', async () => {
+      membersOf(ursula);
+      const owner = { permissions: { ...permissions, canTransferOwnership: true } };
+      const { rerender } = render(settings({ ...owner, ownershipOffer: offer }));
+      const ended = { member: 'Ursula', said_no: true };
+      rerender(settings({ ...owner, ownershipOffer: null, endedOwnershipOffer: ended }));
+      const messages = screen.getByRole('region', { name: 'Status messages' });
+      expect(await within(messages).findByText(/said no to your question/)).toHaveTextContent('Ursula said no to your question.');
+      expect(screen.getByRole('button', { name: 'Ask a member' })).toBeInTheDocument();
+      rerender(settings({ ...owner, ownershipOffer: null, endedOwnershipOffer: { ...ended } }));
+      expect(within(messages).getAllByText(/said no/)).toHaveLength(1);
+    });
+
+    it('says after a yes who owns the community and that the person is an admin, with the focus of the button that is gone', async () => {
+      membersOf(ursula);
+      const { rerender } = render(settings({ permissions: { ...permissions, canTransferOwnership: true }, ownershipOffer: offer }));
+      screen.getByRole('button', { name: 'Take the question back' }).focus();
+      rerender(settings({ permissions, currentRole: 'admin', ownershipOffer: null }));
+
+      const words = 'Ursula is the owner of Atlas Garden now. You are an admin.';
+      const notice = within(screen.getByTestId('handover')).getByText(words);
+      expect(notice.closest('[data-focus-place]')).toHaveFocus();
+      expect(within(screen.getByRole('region', { name: 'Status messages' })).getByText(words)).toBeInTheDocument();
+      expect(screen.queryByText('Transfer the ownership')).not.toBeInTheDocument();
+    });
+
+    it('says nothing when the owner takes the question back', () => {
+      membersOf(ursula);
+      const owner = { permissions: { ...permissions, canTransferOwnership: true } };
+      const { rerender } = render(settings({ ...owner, ownershipOffer: offer }));
+      rerender(settings({ ...owner, ownershipOffer: null }));
+      expect(screen.queryByText(/is the owner of|said no|without an answer/)).not.toBeInTheDocument();
+    });
 
     it('reads the members again while the dialog is open', async () => {
       const list = membersOf(ursula);
@@ -510,7 +569,9 @@ it('loads the community again after a change of another manager', () => {
   vi.mocked(router.reload).mockClear();
   act(() => [...live.handlers].find(([event]) => event.endsWith('community.updated'))?.[1]());
 
-  expect(router.reload).toHaveBeenCalledExactlyOnceWith({ only: ['community', 'permissions', 'closed_gates'] });
+  expect(router.reload).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ only: ['community', 'permissions', 'closed_gates'], onHttpException: expect.any(Function) }),
+  );
 });
 
 describe('the storage in the community settings (#1909)', () => {
@@ -528,7 +589,7 @@ describe('the storage in the community settings (#1909)', () => {
 });
 
 describe('the settings after "Back" (#1575)', () => {
-  const READ_AGAIN = 'spaceGroups,closed_gates,permissions,currentRole,ownershipOffer';
+  const READ_AGAIN = 'spaceGroups,closed_gates,permissions,currentRole,ownershipOffer,endedOwnershipOffer';
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -592,7 +653,7 @@ describe('the plan in the community settings (#1910)', () => {
 
     vi.mocked(router.reload).mockClear();
     act(() => [...live.handlers].find(([event]) => event.endsWith('space_tree.changed'))?.[1]());
-    expect(router.reload).toHaveBeenCalledExactlyOnceWith({ only: ['spaceGroups', 'closed_gates'] });
+    expect(router.reload).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ only: ['spaceGroups', 'closed_gates'] }));
 
     // A place is free again, and an instance without plans
     for (const open of [null, undefined]) {

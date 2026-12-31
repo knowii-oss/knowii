@@ -176,6 +176,15 @@ export interface ReplayChangedPayload {
   event_cuid: string;
 }
 
+// The question about a new owner of a community came, got its answer or ended (#1910): each of its two people hears it on their own channel.
+// Identifiers only. WARNING: aligned with OwnershipOfferChanged.php
+export const OWNERSHIP_OFFER_EVENTS = ['ownership_offer.changed'] as const;
+export type OwnershipOfferEvent = (typeof OWNERSHIP_OFFER_EVENTS)[number];
+
+export interface OwnershipOfferChangedPayload {
+  community_cuid: string;
+}
+
 type CommunityEvent = (typeof CommunityEvents)[keyof typeof CommunityEvents];
 type ResourceEvent = (typeof ResourceEvents)[keyof typeof ResourceEvents];
 
@@ -192,7 +201,8 @@ type AllEvents =
   | NotificationEvent
   | InvitationImportEvent
   | ModerationCaseEvent
-  | ReplayEvent;
+  | ReplayEvent
+  | OwnershipOfferEvent;
 
 // Map events to their payload types
 type EventPayloadMap = {
@@ -222,6 +232,8 @@ type EventPayloadMap = {
   [K in ModerationCaseEvent]: ModerationCasesChangedPayload;
 } & {
   [K in ReplayEvent]: ReplayChangedPayload;
+} & {
+  [K in OwnershipOfferEvent]: OwnershipOfferChangedPayload;
 };
 
 // Define the hook options with improved type safety
@@ -230,7 +242,7 @@ type ChannelEvent<ChannelType extends Channel> = ChannelType['type'] extends 'co
   : ChannelType['type'] extends 'space'
     ? SpaceChannelEvent
     : ChannelType['type'] extends 'user'
-      ? ConversationEvent | NotificationEvent | InvitationImportEvent | ModerationCaseEvent | ReplayEvent
+      ? ConversationEvent | NotificationEvent | InvitationImportEvent | ModerationCaseEvent | ReplayEvent | OwnershipOfferEvent
       : ChannelType['type'] extends 'session'
         ? SessionChatEvent
         : ConversationEvent;

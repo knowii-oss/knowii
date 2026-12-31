@@ -176,6 +176,15 @@ export const ownershipOfferSchema = z.object({
 export type OwnershipOffer = z.infer<typeof ownershipOfferSchema>;
 
 /**
+ * How the last question of the owner ended, for their settings: a no, or no answer. `member` is null when this person deleted the account.
+ * WARNING: aligned with CommunityController::endedOwnershipOffer()
+ */
+export interface EndedOwnershipOffer {
+  member: string | null;
+  said_no: boolean;
+}
+
+/**
  * What a person who is not a member reads of an open community at its door (#1910, #1883): what "Join" needs, and nothing else.
  * No description: without a public page, the managers wrote it for the members.
  * WARNING: aligned with NoAccessException::joinShape()

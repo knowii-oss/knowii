@@ -2,6 +2,7 @@ import type { Notification } from '@knowii/common';
 import {
   COMMUNITY_ABOUT_URL,
   COMMUNITY_PLAN_URL,
+  COMMUNITY_SETTINGS_URL,
   COMMUNITY_STORAGE_URL,
   EVENT_URL,
   MODERATION_CASE_URL,
@@ -14,6 +15,7 @@ import {
   USER_REPORTS_URL,
   USER_REPORTS_VIEW_QUERY_PARAM,
 } from '@knowii/common';
+import { OWNER_SECTION_ID } from '@/Components/Communities/ownership-words';
 import { decisionAnchor, reportAnchor } from '@/Components/Reports/anchors';
 
 type RouteFn = (name: string, params: Record<string, string>) => string;
@@ -75,8 +77,9 @@ export const messageInAddress = (): string | null => itemInAddress(messageAnchor
  * 9. a full storage (#1909): the page "Storage" of the community, which needs no space
  * 10. the end of an access (#1452): "Your access" on the page about the community, which needs no space
  * 11. a community that is nearly full or full (#1910): its page "Plan", which needs no space
- * 12. a comment of a lesson or a page (#1440): its page with `#comment-{cuid}`
- * 13. a message of a session of an event (#1935): the event page with `#message-{cuid}`, also for a reply
+ * 12. a question about a new owner without an answer (#1910): the section of the settings, which needs no space
+ * 13. a comment of a lesson or a page (#1440): its page with `#comment-{cuid}`
+ * 14. a message of a session of an event (#1935): the event page with `#message-{cuid}`, also for a reply
  *
  * A new lesson (#1475) opens its page. A line that bundles several new lessons opens the course.
  *
@@ -105,6 +108,9 @@ export function notificationHref(
   }
   if (target.member_alert_cuid) {
     return route(COMMUNITY_PLAN_URL, { communitySlug: community.slug });
+  }
+  if (target.ownership_offer_cuid) {
+    return `${route(COMMUNITY_SETTINGS_URL, { communitySlug: community.slug })}#${OWNER_SECTION_ID}`;
   }
   if (target.access_group_cuid) {
     return `${route(COMMUNITY_ABOUT_URL, { communitySlug: community.slug })}#${YOUR_ACCESS_ANCHOR}`;

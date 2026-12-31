@@ -18,6 +18,7 @@ use App\Support\AccountDeletion;
 use App\Support\Files\FilePlaces;
 use App\Support\Files\LooseFiles;
 use App\Support\LiveConnections;
+use App\Support\OwnershipOffers;
 use App\Support\Rooms\RecordingParts;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -185,6 +186,9 @@ class DeleteUser implements DeletesAccounts, DeletesUsers
 
         // Its voice and its picture in the raw files of the recordings go too (#1939). The proof of the yes stays without the person
         RecordingParts::accountGoes($user);
+
+        // The owners who asked this person to become the owner hear that no answer comes (#1910)
+        OwnershipOffers::endFor($user);
 
         // Remove the user account, and its pictures once it is gone
         $user->delete();

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { router } from '@inertiajs/react';
 import { FaRightFromBracket } from 'react-icons/fa6';
-import { DASHBOARD_URL, knowiiApiClient, useAppData } from '@knowii/common';
+import { DASHBOARD_URL, isolate, knowiiApiClient, useAppData } from '@knowii/common';
 import { Button, ConfirmDialog, sentence } from '@/Components/ui';
 import { ACCESS_ONCE, LEAVE_GROUP_CONVERSATIONS } from './membership-texts';
 
@@ -16,6 +16,10 @@ interface Props {
    * The member has an access for a number of days, which a new join does not give again
    */
   hasAccessOnce: boolean;
+  /**
+   * The owner who asks this person to become the owner (#1910), or null
+   */
+  askedToOwnBy?: string | null | undefined;
   className?: string;
 }
 
@@ -23,7 +27,7 @@ interface Props {
  * A member leaves the community by themselves (#1338), after a confirmation. The owner never sees it: they ask a
  * member to become the owner first, or delete the community.
  */
-export default function LeaveCommunityButton({ communityCuid, communityName, comeBack, hasAccessOnce, className }: Props) {
+export default function LeaveCommunityButton({ communityCuid, communityName, comeBack, hasAccessOnce, askedToOwnBy, className }: Props) {
   const { showToast } = useAppData();
   const [confirming, setConfirming] = useState(false);
   // The member left, and the next page loads: the dialog stays busy
@@ -57,6 +61,7 @@ export default function LeaveCommunityButton({ communityCuid, communityName, com
           'What you wrote stays.',
           comeBack,
           hasAccessOnce ? ACCESS_ONCE : null,
+          askedToOwnBy ? `${isolate(askedToOwnBy)} asks you to become the owner. This question ends when you leave.` : null,
         ]
           .filter((line) => line !== null)
           .join(' ')}

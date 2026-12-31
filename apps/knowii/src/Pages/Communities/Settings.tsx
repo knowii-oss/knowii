@@ -1,5 +1,14 @@
 import AppLayout from '@/Layouts/AppLayout';
-import type { ClosedGates, Community, CommunityPermissions, CommunityRole, OwnershipOffer, Space, SpaceGroup } from '@knowii/common';
+import type {
+  ClosedGates,
+  Community,
+  CommunityPermissions,
+  CommunityRole,
+  EndedOwnershipOffer,
+  OwnershipOffer,
+  Space,
+  SpaceGroup,
+} from '@knowii/common';
 import {
   COMMUNITY_URL,
   DASHBOARD_URL,
@@ -19,6 +28,7 @@ import type { BreadcrumbItem } from '@/Components/ui';
 import { Divider, PageHeading } from '@/Components/ui';
 import { FaGear } from 'react-icons/fa6';
 import DeleteCommunityForm from '@/Pages/Communities/Partials/DeleteCommunityForm';
+import { GivenAway, HandoverNotice, useHandover } from '@/Pages/Communities/Partials/handover';
 import TransferOwnershipForm from '@/Pages/Communities/Partials/TransferOwnershipForm';
 import { SpaceTreeEditor } from '@/Components/Spaces/SpaceTreeEditor';
 import type { RefusedAnswer } from '@/Components/Spaces/refused-reload';
@@ -32,6 +42,7 @@ import { ModeratorPermissionsForm } from '@/Components/Communities/ModeratorPerm
 import { CommunityMembersManager } from '@/Components/Communities/CommunityMembersManager';
 import { InviteLinksManager } from '@/Components/Communities/InviteLinksManager';
 import { MemberTagsManager } from '@/Components/Communities/MemberTagsManager';
+import { useOwnershipOfferChanged } from '@/Components/Communities/use-ownership-offer-changed';
 import { PlanCard } from '@/Components/Communities/PlanCard';
 import { StorageCard } from '@/Components/Communities/StorageCard';
 import { UpdateCommunityForm } from '@/Components/Communities/UpdateCommunityForm';
@@ -47,16 +58,18 @@ interface Props {
   closed_gates?: ClosedGates;
   // The question of the owner to a member that is still open, or null (#1910)
   ownershipOffer?: OwnershipOffer | null;
+  // How the last question of the owner ended, or null
+  endedOwnershipOffer?: EndedOwnershipOffer | null;
 }
 
 // The spaces, and whether the plan of the community has a place for one more
 const TREE_PROPS = ['spaceGroups', 'closed_gates'];
 
 // What the server gives this page
-const EVERY_PROP = ['community', 'permissions', 'currentRole', 'ownershipOffer', ...TREE_PROPS];
+const EVERY_PROP = ['community', 'permissions', 'currentRole', 'ownershipOffer', 'endedOwnershipOffer', ...TREE_PROPS];
 
 // Who owns the community, and what this person can do in it
-const OWNER_PROPS = ['permissions', 'currentRole', 'ownershipOffer', 'closed_gates'];
+const OWNER_PROPS = ['permissions', 'currentRole', 'ownershipOffer', 'endedOwnershipOffer', 'closed_gates'];
 
 export default function CommunitySettingsPage(props: Props) {
   // The account of the page: the transfer of the ownership asks for the code of an owner with two-factor authentication
@@ -75,10 +88,6 @@ export default function CommunitySettingsPage(props: Props) {
     },
   });
 
-  const reloadSpaceTree = useCallback(() => {
-    router.reload({ only: TREE_PROPS });
-  }, []);
-
   // The server refused a choice that the page still offers: the page is older than the end of a plan (#1910)
   const readGatesAgain = () => router.reload({ only: ['closed_gates'], onHttpException: () => false, onNetworkError: () => false });
   // Somebody came or went. An instance without plans has no such prop, and no request for it
@@ -91,11 +100,16 @@ export default function CommunitySettingsPage(props: Props) {
   // An owner can be an admin after the yes of a member, or a member, who does not open the settings (#1910). By name and not the whole page,
   // so that nothing asks to discard a change
   const { slug } = props.community;
+  const handover = useHandover(props);
+  const { isOut, leave } = handover;
   const readAgain = useCallback(
     (only: string[], onFinish?: () => void) =>
       router.reload({
         only,
         onHttpException: (response: RefusedAnswer) => {
+          if (leave(response)) {
+            return false;
+          }
           if (isPlainRefusal(response)) {
             leaveWithoutQuestion(route(COMMUNITY_URL, { communitySlug: slug }));
             return false;
@@ -105,13 +119,15 @@ export default function CommunitySettingsPage(props: Props) {
         onNetworkError: () => false,
         ...(onFinish ? { onFinish } : {}),
       }),
-    [slug],
+    [slug, leave],
   );
+  useOwnershipOfferChanged(props.community.cuid, () => readAgain(OWNER_PROPS));
+  const reloadSpaceTree = useCallback(() => readAgain(TREE_PROPS), [readAgain]);
 
   // Since the tab kept this page, the person can have made the first space (#1575), or a member can have said yes
   useEffect(() => {
     if (cameFromHistory()) {
-      readAgain([...TREE_PROPS, 'permissions', 'currentRole', 'ownershipOffer']);
+      readAgain([...TREE_PROPS, 'permissions', 'currentRole', 'ownershipOffer', 'endedOwnershipOffer']);
     }
   }, [readAgain]);
 
@@ -137,7 +153,8 @@ export default function CommunitySettingsPage(props: Props) {
       communityCuid: props.community.cuid,
     },
     event: 'community.updated',
-    callback: () => router.reload({ only: ['community', 'permissions', 'closed_gates'] }),
+    // A yes of a member changes it too: whichever live event comes first, `readAgain` knows what to say
+    callback: () => readAgain(['community', 'permissions', 'closed_gates']),
   });
 
   // The members or the invitations changed (#1242): the member lists load again
@@ -200,14 +217,23 @@ export default function CommunitySettingsPage(props: Props) {
     { label: 'Settings', icon: <FaGear /> },
   ];
 
+  const layout = {
+    contentWidth: 'form',
+    browserPageTitle: `${props.community.name} - Settings`,
+    breadcrumbItems,
+    breadcrumbHome: breadcrumbHome(),
+    titleInContent: true,
+  } as const;
+  if (isOut && handover.newOwner !== null) {
+    return (
+      <AppLayout {...layout}>
+        <GivenAway newOwner={handover.newOwner} community={props.community} />
+      </AppLayout>
+    );
+  }
+
   return (
-    <AppLayout
-      contentWidth="form"
-      browserPageTitle={`${props.community.name} - Settings`}
-      breadcrumbItems={breadcrumbItems}
-      breadcrumbHome={breadcrumbHome()}
-      titleInContent
-    >
+    <AppLayout {...layout}>
       <PageHeading className="mb-6">Settings</PageHeading>
       {/* This page has no CommunityShell: the dialog that removes a member gets the rules here (#1480) */}
       <ModerationRulesProvider community={props.community}>
@@ -372,10 +398,18 @@ export default function CommunitySettingsPage(props: Props) {
               communityName={props.community.name}
               refreshKey={membersVersion}
               offer={props.ownershipOffer ?? null}
+              ended={props.endedOwnershipOffer ?? null}
               onChanged={() => readAgain(OWNER_PROPS)}
               twoFactor={secondFactorIsOn(page.props.auth.user)}
               hasPlans={props.closed_gates !== undefined}
             />
+          </>
+        )}
+
+        {handover.newOwner !== null && (
+          <>
+            <Divider className="my-10" />
+            <HandoverNotice newOwner={handover.newOwner} communityName={props.community.name} />
           </>
         )}
 

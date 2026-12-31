@@ -301,6 +301,22 @@ describe('notificationSentence (#1484)', () => {
     expect(notificationSchema.parse(resource).target).not.toHaveProperty('member_alert_cuid');
   });
 
+  it('has the words of the server for a question about a new owner without an answer (#1910)', () => {
+    const line = notificationSchema.parse({
+      ...resource,
+      kind: 'ownership_unanswered',
+      level: 1,
+      reason: 'manages_community',
+      message: 'Your question to Ada ended without an answer.',
+      space: null,
+      target: { ...resource.target, ownership_offer_cuid: 'q1' },
+    });
+
+    expect(notificationSentence(line)).toBe('Your question to Ada ended without an answer.');
+    expect(notificationSentence({ ...line, message: null })).toBe('Your question about a new owner ended without an answer');
+    expect(line.target.ownership_offer_cuid).toBe('q1');
+  });
+
   it('says the end of an access in the zone of the reader (#1452)', () => {
     vi.useFakeTimers({ now: new Date('2027-01-21T10:00:00Z') });
     const line = notificationSchema.parse({

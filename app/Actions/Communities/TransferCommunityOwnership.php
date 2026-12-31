@@ -159,8 +159,8 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
             if (self::lockMembership($locked, $member) === null) {
                 throw new BusinessException(self::NOT_A_MEMBER);
             }
-            // One row for a community: the one of a question that ended goes
-            OwnershipOffer::query()->where('community_id', $locked->id)->delete();
+            // One row for a community: the one of a question that ended goes, with its message
+            OwnershipOffers::forget($locked);
             $now = CarbonImmutable::now()->startOfSecond();
 
             $offer = OwnershipOffer::query()->create([
@@ -173,14 +173,16 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
                 'ends_at' => $now->addDays(Constants::OWNERSHIP_QUESTION_DAYS)->ceilMinute(),
             ]);
 
-            // The delivery row of each email is stored with its change: the two accounts are still there
-            return [$offer, [(new OwnershipAsked($member, $offer))->recordDelivery($member), (new OwnershipQuestionSent($user, $offer))->recordDelivery($user)]];
+            // The delivery row of each email is stored with its change: the two accounts are still there. The owner comes first: a queue that
+            // refuses the second email does not lose the one of the account that asked
+            return [$offer, [(new OwnershipQuestionSent($user, $offer))->recordDelivery($user), (new OwnershipAsked($member, $offer))->recordDelivery($member)]];
         }, self::ATTEMPTS);
 
         RateLimiter::hit($places, self::DAY_SECONDS);
         foreach ($emails as $email) {
             Mail::queue($email);
         }
+        OwnershipOffers::changed($offer, $community);
         Log::info('A member is asked to own the community', ['community' => $community->cuid, 'by' => $user->cuid, 'member' => $member->cuid]);
 
         return $offer;
@@ -201,7 +203,7 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
         Gate::forUser($user)->authorize('answerOwnershipOffer', $community);
         $question = self::questionOf($input);
 
-        [$transferred, $former, $formerRole, $toOwner, $toFormer] = DB::transaction(static function () use ($user, $community, $question): array {
+        [$transferred, $former, $formerRole, $toOwner, $toFormer, $offer] = DB::transaction(static function () use ($user, $community, $question): array {
             // The community before the memberships; `for no key update`, as the change of its owner takes it. Each attempt
             // changes the row that it read under the lock: a model that an undone attempt changed would hide its change
             $gate = PlanGate::lockToChange($community);
@@ -228,13 +230,16 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
             $formerRole = $keepsPlace ? KnowiiCommunityMemberRole::Admin : KnowiiCommunityMemberRole::Member;
             // The agreement is the one of the owner of now: the new owner accepts it with the yes, as at the create of a community
             $acceptsDpa = LegalPages::exists('dpa');
+            // Each of the two people keeps the date of their first join: an owner has no row, and an owner who made the community was there first
+            $joined = CommunityMember::query()->where('community_id', $locked->id)->where('user_id', $user->id)->sole()->created_at;
+            $formerJoined = $locked->owner_joined_at ?? $locked->created_at;
             $locked->users()->detach($user);
-            $locked->update([
+            $locked->forceFill(['owner_joined_at' => $joined])->update([
                 'owner_id' => $user->id,
                 'dpa_accepted_at' => $acceptsDpa ? now() : null,
                 'dpa_version' => $acceptsDpa ? LegalPages::updated('dpa') : null,
             ]);
-            $locked->users()->attach($former, ['role' => $formerRole]);
+            $locked->users()->attach($former, ['role' => $formerRole, 'created_at' => $formerJoined]);
             // An admin reads every space. A member reads what every new member reads: the owner had no access group (ADR 0083)
             if ($formerRole === KnowiiCommunityMemberRole::Member) {
                 JoinGrants::apply($locked, $former, NewMemberGrants::lockDefaults($locked), [], isNew: true);
@@ -245,6 +250,7 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
                 $locked, $former, $formerRole,
                 (new CommunityOwnershipTransferred($person, $locked, $former, $formerRole))->recordDelivery($person),
                 (new OwnershipAnswered($former, $locked, $person, $formerRole))->recordDelivery($former),
+                $offer,
             ];
         }, self::ATTEMPTS);
         // The model of the caller tells the new owner, and the role of this request is the one of now
@@ -256,6 +262,7 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
 
         Log::info('Community ownership transferred', ['community' => $community->cuid, 'from' => $former->cuid, 'to' => $user->cuid, 'former_owner_role' => $formerRole->value]);
         CommunityMembersChanged::dispatch($community->cuid);
+        OwnershipOffers::changed($offer, $community);
         // An admin reads every space, as the owner. A member does not: their live connections end (ADR 0075)
         if ($formerRole === KnowiiCommunityMemberRole::Member) {
             LiveConnections::endFor($former);
@@ -278,24 +285,29 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
         Gate::forUser($user)->authorize('answerOwnershipOffer', $community);
         $question = self::questionOf($input);
 
-        $no = DB::transaction(static function () use ($user, $community, $question): ?OwnershipAnswered {
+        [$offer, $no] = DB::transaction(static function () use ($user, $community, $question): array {
             $locked = PlanGate::lockToChange($community)->community;
             self::lockOwner($locked);
             $offer = OwnershipOffers::for($user, $locked);
             if ($offer?->cuid !== $question) {
                 throw new ConflictException(self::OVER);
             }
-            $offer->delete();
+            if ($offer->user_id !== $user->id) {
+                $offer->delete();
 
-            return $offer->user_id === $user->id ? (new OwnershipAnswered($offer->owner, $community, $user, null))->recordDelivery($offer->owner) : null;
+                return [$offer, null];
+            }
+            // The settings of the owner say it, also when they open them later
+            $offer->update(['ends_at' => now(), 'said_no' => true]);
+
+            return [$offer, (new OwnershipAnswered($offer->owner, $community, $user, null))->recordDelivery($offer->owner)];
         }, self::ATTEMPTS);
 
         $isNo = $no !== null;
         if ($isNo) {
             Mail::queue($no);
         }
-        // The page of the other person reads the question again
-        CommunityMembersChanged::dispatch($community->cuid);
+        OwnershipOffers::changed($offer, $community);
         Log::info($isNo ? 'A member does not want to own the community' : 'The owner took back the question to a member', ['community' => $community->cuid, 'by' => $user->cuid]);
     }
 

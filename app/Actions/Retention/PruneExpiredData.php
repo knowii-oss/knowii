@@ -2,6 +2,7 @@
 
 namespace App\Actions\Retention;
 
+use App\Constants;
 use App\Contracts\Reports\ClosesModerationCases;
 use App\Contracts\Retention\PrunesExpiredData;
 use App\Enums\KnowiiInvitationImportState;
@@ -128,8 +129,8 @@ final class PruneExpiredData implements PrunesExpiredData
                 InviteLinkUse::query()->where('created_at', '<', now()->subDays(Retention::inviteLinkUsesDays()))->toBase(),
                 $dryRun
             ),
-            // The question about a new owner that nobody answered (#1910, ADR 0035)
-            'ownership_offers' => $this->apply(OwnershipOffer::query()->where('ends_at', '<', now())->toBase(), $dryRun),
+            // The question about a new owner that ended (#1910, ADR 0035), with the message about it
+            'ownership_offers' => $this->apply(OwnershipOffer::query()->where('ends_at', '<', now()->subDays(Constants::OWNERSHIP_ENDS_DAYS))->toBase(), $dryRun),
             // The reasons for access groups that ended (#1452, ADR 0088). One that holds stays, and nobody leaves a group here
             'ended_grants' => $this->apply(
                 AccessGroupGrant::query()->where('ended_at', '<', now()->subDays(Retention::endedGrantsDays()))->toBase(),

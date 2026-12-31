@@ -169,7 +169,7 @@ final class CommunityMemberQuery
             ->joinSub($people, 'community_members', 'community_members.user_id', '=', 'users.id')
             ->select('users.*')
             ->selectRaw("case when users.id = ? then 'owner' else community_members.role end as community_role", [$community->owner_id])
-            ->selectRaw('coalesce(community_members.created_at, ?) as community_member_since', [$community->created_at])
+            ->selectRaw('coalesce(community_members.created_at, ?) as community_member_since', [$community->owner_joined_at ?? $community->created_at])
             // The team is always in the list; another person is when they chose it (#1466)
             ->selectRaw(
                 '(users.show_in_member_list or users.id = ? or coalesce(community_members.role in (?, ?), false)) as community_in_member_list',
@@ -186,7 +186,7 @@ final class CommunityMemberQuery
         $query = match ($sort) {
             KnowiiMemberSort::Role => $query->orderByRaw("case when users.id = ? then 0 when community_members.role = 'admin' then 1 when community_members.role = 'moderator' then 2 else 3 end", [$community->owner_id]),
             KnowiiMemberSort::Name => $query->orderByRaw('lower(users.name)'),
-            KnowiiMemberSort::Newest => $query->orderByRaw('coalesce(community_members.created_at, ?) desc', [$community->created_at]),
+            KnowiiMemberSort::Newest => $query->orderByRaw('coalesce(community_members.created_at, ?) desc', [$community->owner_joined_at ?? $community->created_at]),
         };
 
         return $query->orderBy('users.username');

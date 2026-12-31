@@ -57,6 +57,8 @@ enum KnowiiNotificationKind: string
     case AccessEnded = 'access_ended';
     // A community that the person manages is nearly full or full: the number of members of its plan (#1910, ADR 0090)
     case MemberPlaces = 'member_places';
+    // The question of the owner to a member about a new owner ended without an answer (#1910, ADR 0035)
+    case OwnershipUnanswered = 'ownership_unanswered';
 
     /**
      * 0 Account, 1 Needs you, 2 Following, 3 Around you (design 2.1).
@@ -65,7 +67,7 @@ enum KnowiiNotificationKind: string
     {
         return match ($this) {
             self::ModerationDecision, self::ReportResult, self::Storage => 0,
-            self::PostComment, self::CommentReply, self::Mention, self::EventComment, self::LessonComment, self::EventChanged, self::EventReminder24h, self::EventReminder1h, self::EventReplay, self::ReportNew, self::AccessEndsSoon, self::AccessEnded, self::MemberPlaces => 1,
+            self::PostComment, self::CommentReply, self::Mention, self::EventComment, self::LessonComment, self::EventChanged, self::EventReminder24h, self::EventReminder1h, self::EventReplay, self::ReportNew, self::AccessEndsSoon, self::AccessEnded, self::MemberPlaces, self::OwnershipUnanswered => 1,
             self::ThreadComment, self::ThreadReply, self::SpacePost, self::SpaceChat, self::LessonNew, self::EventNew, self::EventReplayYes => 2,
         };
     }
@@ -130,8 +132,8 @@ enum KnowiiNotificationKind: string
             self::ModerationDecision, self::ReportResult => 'reports:read',
             // The page of the case that the line opens
             self::ReportNew => 'moderation:read',
-            // The one of the page "Storage" and of the page "Plan", which the line opens
-            self::Storage, self::MemberPlaces => 'communities:read',
+            // The one of the page "Storage", of the page "Plan" and of the settings, which the line opens
+            self::Storage, self::MemberPlaces, self::OwnershipUnanswered => 'communities:read',
             self::PostComment, self::CommentReply, self::Mention, self::ThreadComment, self::ThreadReply, self::SpacePost, self::SpaceChat,
             self::LessonNew, self::EventNew, self::EventComment, self::LessonComment, self::EventChanged, self::EventReminder24h, self::EventReminder1h,
             self::EventReplay, self::EventReplayYes, self::AccessEndsSoon, self::AccessEnded => null,
@@ -159,7 +161,7 @@ enum KnowiiNotificationKind: string
             self::ModerationDecision => KnowiiNotificationReason::DecisionAboutYou,
             self::ReportResult => KnowiiNotificationReason::SentReport,
             self::ReportNew => KnowiiNotificationReason::ModeratesCommunity,
-            self::Storage, self::MemberPlaces => KnowiiNotificationReason::ManagesCommunity,
+            self::Storage, self::MemberPlaces, self::OwnershipUnanswered => KnowiiNotificationReason::ManagesCommunity,
             self::AccessEndsSoon, self::AccessEnded => KnowiiNotificationReason::HasAccess,
         };
     }

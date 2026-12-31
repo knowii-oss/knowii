@@ -190,6 +190,31 @@ describe('the question to a member who can become the owner (#1910)', () => {
     expect(within(card()).queryByRole('alert')).not.toBeInTheDocument();
   });
 
+  it('says that the question came and that it is over, when both happen while the page is open', () => {
+    const screenOf = render(view(null));
+    const status = () => within(document.body).getAllByRole('status')[0];
+    expect(status()).toBeEmptyDOMElement();
+    screenOf.rerender(view(offerOf()));
+    expect(status()).toHaveTextContent('Olivia asks you to become the owner of Atlas Garden.');
+    expect(card()).toBeInTheDocument();
+    screenOf.rerender(view(null));
+    expect(status()).toHaveTextContent('The question of Olivia is over. You do not need to answer it.');
+    expect(status()).not.toHaveClass('sr-only');
+    // And the next one
+    screenOf.rerender(view(offerOf({ cuid: 'q2' })));
+    expect(status()).toHaveTextContent(/^Olivia asks you/);
+  });
+
+  it('says nothing about a question that this page answers, also when the live update comes before the answer of the server', async () => {
+    let done: (result: { ok: true; message: string; data: null }) => void = () => undefined;
+    vi.spyOn(knowiiApiClient.communities, 'endOwnershipOffer').mockReturnValue(new Promise((resolve) => (done = resolve)) as never);
+    const screenOf = render(view(offerOf()));
+    await userEvent.click(within(card()).getByRole('button', { name: 'No, thank you' }));
+    screenOf.rerender(view(null));
+    await act(async () => done({ ok: true, message: '', data: null }));
+    expect(screen.queryByText(/is over/)).not.toBeInTheDocument();
+  });
+
   it('moves the focus only when the card had it', () => {
     // A page without a question
     const none = render(view(null));

@@ -1,7 +1,7 @@
 import type { FormEventHandler } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FaLock } from 'react-icons/fa';
-import type { OwnershipOffer } from '@knowii/common';
+import type { EndedOwnershipOffer, OwnershipOffer } from '@knowii/common';
 import { COMMUNITY_ROLE_LABELS, formatEventStart, knowiiApiClient, useAppData } from '@knowii/common';
 import ActionSection from '@/Components/ActionSection';
 import type { ComboboxOption } from '@/Components/ui';
@@ -21,7 +21,7 @@ import {
   LoadError,
   useAccountTimeZone,
 } from '@/Components/ui';
-import { OWNER_SECTION_ID, QUESTION_OVER, roleAfterTheYes } from '@/Components/Communities/ownership-words';
+import { endedQuestion, OWNER_SECTION_ID, QUESTION_OVER, roleAfterTheYes } from '@/Components/Communities/ownership-words';
 import { wordsBesideFields } from '@/refusal-words';
 import { useMembersToChoose } from './use-members-to-choose';
 
@@ -36,6 +36,10 @@ interface Props {
    * The question to a member that is still open, or null
    */
   offer: OwnershipOffer | null;
+  /**
+   * How the last question ended, when it was a no or had no answer
+   */
+  ended?: EndedOwnershipOffer | null;
   /**
    * The owner asked, took the question back, or heard that it is over: the page reads it again, with the rights of the person
    */
@@ -65,6 +69,7 @@ export default function TransferOwnershipForm({
   communityName,
   refreshKey = 0,
   offer,
+  ended = null,
   onChanged,
   twoFactor = false,
   hasPlans = false,
@@ -249,11 +254,14 @@ export default function TransferOwnershipForm({
       {/* The button that opened the dialog leaves with the question: this place then gets the focus */}
       <div ref={content} data-focus-place tabIndex={-1} className={cn('max-w-xl text-sm wrap-anywhere', focusTargetClasses)}>
         {offer === null ? (
-          <p className="text-muted">
-            You ask a member, who reads the question on the home of the community and in an email. Nothing changes before this person says
-            yes. The new owner can change the details of the community, choose its admins and delete it. You stay in the community. Only the
-            new owner can give it back to you.
-          </p>
+          <>
+            {ended !== null && <p className="mb-2 font-medium">{endedQuestion(ended)} You can ask again.</p>}
+            <p className="text-muted">
+              You ask a member, who reads the question on the home of the community and in an email. Nothing changes before this person says
+              yes. The new owner can change the details of the community, choose its admins and delete it. You stay in the community. Only
+              the new owner can give it back to you.
+            </p>
+          </>
         ) : (
           <>
             <p>

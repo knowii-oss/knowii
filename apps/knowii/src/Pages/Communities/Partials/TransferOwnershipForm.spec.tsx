@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
-import type { CommunityMember, CommunityRole, OwnershipOffer, Paginated } from '@knowii/common';
+import type { CommunityMember, CommunityRole, EndedOwnershipOffer, OwnershipOffer, Paginated } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient, secondFactorIsOn } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
 import TransferOwnershipForm from './TransferOwnershipForm';
@@ -56,6 +56,7 @@ interface FormProps {
   twoFactor?: boolean;
   hasPlans?: boolean;
   offer?: OwnershipOffer | null;
+  ended?: EndedOwnershipOffer | null;
 }
 
 const form = (props: FormProps = {}) => (
@@ -242,6 +243,16 @@ describe('TransferOwnershipForm', () => {
 
     await waitFor(() => expect(screen.getByRole('region', { name: 'Status messages' })).toHaveTextContent(message));
     expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [{ member: 'Ursula', said_no: true }, 'Ursula said no to your question. You can ask again.'],
+    [{ member: 'Ursula', said_no: false }, 'Your question to Ursula ended without an answer. You can ask again.'],
+    [{ member: null, said_no: false }, 'Your last question ended without an answer. You can ask again.'],
+  ])('says how the last question ended, beside the button for the next one (%o)', (ended, words) => {
+    renderForm({ ended });
+    expect(screen.getByText(/You can ask again/)).toHaveTextContent(words);
+    expect(screen.getByRole('button', { name: 'Ask a member' })).toBeInTheDocument();
   });
 
   describe('while a question is open', () => {

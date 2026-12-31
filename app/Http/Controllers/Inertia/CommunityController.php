@@ -206,6 +206,8 @@ class CommunityController extends Controller
             'team' => $this->team($request, $community)->toResourceCollection(MemberWithRoleResource::class),
             'permissions' => $this->getCommunityPermissions($community),
             'currentRole' => $this->currentRole($request, $community),
+            // Who asks the reader to become the owner (#1910), or null: the question ends with a leave
+            'askedToOwnBy' => static fn (): ?string => ($offer = self::ownershipOffer($request, $community)) !== null && $offer->user_id === $request->user()?->id ? $offer->owner->name : null,
             // Whether a person who leaves can come back by themselves (#1910)
             ...JoinDoor::placesAfterALeave($community, $request->user()),
             // "Your access": the access groups of the reader, and why they have each one (#1452). Only their own
@@ -258,10 +260,25 @@ class CommunityController extends Controller
             ],
             // The member management screen offers only the roles below this one (#1242)
             'currentRole' => $this->currentRole($request, $community),
+            // How the last question of the owner ended: a no, or no answer (#1910). Null after a yes, while one is open, and for everybody else
+            'endedOwnershipOffer' => static fn (): ?array => $permissions['canTransferOwnership'] ? self::endedOwnershipOffer($request, $community) : null,
             // The question of the owner to a member that is still open (#1910), or null
             'ownershipOffer' => static fn (): ?OwnershipOfferResource => $permissions['canTransferOwnership'] && ($offer = self::ownershipOffer($request, $community)) !== null ? OwnershipOfferResource::make($offer) : null,
             ...PlanGate::closed($community, $request->user(), KnowiiPlanGate::Private, KnowiiPlanGate::Invitation, KnowiiPlanGate::Spaces, KnowiiPlanGate::Members, KnowiiPlanGate::Team),
         ]);
+    }
+
+    /**
+     * WARNING: aligned with EndedOwnershipOffer (community.schema.ts)
+     *
+     * @return ?array{member: ?string, said_no: bool}
+     */
+    private static function endedOwnershipOffer(Request $request, Community $community): ?array
+    {
+        $user = $request->user();
+        $offer = $user instanceof User ? OwnershipOffers::ended($user, $community) : null;
+
+        return $offer === null ? null : ['member' => $offer->member?->name, 'said_no' => $offer->said_no];
     }
 
     private static function ownershipOffer(Request $request, Community $community): ?OwnershipOffer

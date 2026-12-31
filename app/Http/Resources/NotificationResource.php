@@ -13,6 +13,7 @@ use App\Models\Post;
 use App\Support\ContentPreview;
 use App\Support\MemberAlertMessages;
 use App\Support\ModerationMessages;
+use App\Support\OwnershipOffers;
 use App\Support\Rooms\RoomSessions;
 use App\Support\StorageMessages;
 use Illuminate\Http\Request;
@@ -81,12 +82,12 @@ class NotificationResource extends AbstractKnowiiJsonResource
     }
 
     /**
-     * The whole line, for a line about a report or a decision on a report (#1480), a full storage (#1909) and a full community (#1910): the
+     * The whole line, for a line about a report or a decision on a report (#1480), a full storage (#1909), a full community and a question without an answer (#1910): the
      * client writes no sentence of its own. Null for the other kinds. Also used by the "Catch up" lines
      */
     public static function messageOf(Notification $notification): ?string
     {
-        return ModerationMessages::ofLine($notification) ?? StorageMessages::ofLine($notification) ?? MemberAlertMessages::ofLine($notification);
+        return ModerationMessages::ofLine($notification) ?? StorageMessages::ofLine($notification) ?? MemberAlertMessages::ofLine($notification) ?? OwnershipOffers::messageOf($notification);
     }
 
     /**
@@ -120,7 +121,7 @@ class NotificationResource extends AbstractKnowiiJsonResource
     /**
      * What the client needs to open the exact item (also used by the "Catch up" lines, #1476)
      *
-     * @return array{post_slug: ?string, post_cuid: ?string, comment_cuid: ?string, chat_message_cuid: ?string, thread_cuid: ?string, resource_cuid: ?string, resource_slug: ?string, page_slug: ?string, event_cuid: ?string, event_slug: ?string, report_cuid: ?string, decision_cuid: ?string, moderation_case_cuid: ?string, storage_alert_cuid: ?string, access_group_cuid: ?string, member_alert_cuid?: string}
+     * @return array{post_slug: ?string, post_cuid: ?string, comment_cuid: ?string, chat_message_cuid: ?string, thread_cuid: ?string, resource_cuid: ?string, resource_slug: ?string, page_slug: ?string, event_cuid: ?string, event_slug: ?string, report_cuid: ?string, decision_cuid: ?string, moderation_case_cuid: ?string, storage_alert_cuid: ?string, access_group_cuid: ?string, member_alert_cuid?: string, ownership_offer_cuid?: string}
      */
     public static function targetOf(Notification $notification): array
     {
@@ -156,6 +157,8 @@ class NotificationResource extends AbstractKnowiiJsonResource
             'access_group_cuid' => $notification->accessGroupGrant?->accessGroup->cuid,
             // A message about the members of the community (#1910): its page "Plan" opens it. Only a line of this kind has the key
             ...$notification->memberAlert === null ? [] : ['member_alert_cuid' => $notification->memberAlert->cuid],
+            // A question about a new owner (#1910): its section of the settings opens it. Only a line of this kind has the key
+            ...$notification->ownershipOffer === null ? [] : ['ownership_offer_cuid' => $notification->ownershipOffer->cuid],
         ];
     }
 
