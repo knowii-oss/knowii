@@ -10,8 +10,8 @@ use App\Models\InvitationImport;
 use App\Models\InvitationImportRow;
 use App\Models\InviteLink;
 use App\Models\MemberAlert;
-use App\Models\OwnershipOffer;
 use App\Models\User;
+use App\Support\OwnershipOffers;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\Process\Process;
 
@@ -311,7 +311,7 @@ test('a member says yes while the owner takes the question back, or while they l
             $name = "round {$round}: {$first} | {$second}";
             $newOwner = $community->fresh()->owner_id;
             expect(DB::table('community_members')->where('community_id', $community->id)->where('user_id', $newOwner)->exists())->toBeFalse($name)
-                ->and([$first, $second])->toContain('done')->and(OwnershipOffer::query()->where('community_id', $community->id)->exists())->toBeFalse($name);
+                ->and([$first, $second])->toContain('done')->and(OwnershipOffers::open($community->fresh()))->toBeNull($name);
             if ($round % 2 === 0) {
                 // The other one finds no question, and changes nothing
                 expect(array_values(array_diff([$first, $second], ['done'])))->toBe([TransferCommunityOwnership::OVER], $name)

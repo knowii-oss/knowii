@@ -309,7 +309,7 @@ test('the DPA tells that Knowii records the acceptance date, and how to ask for 
 });
 
 test('the privacy policy tells about the question to become the owner of a community (#1910)', function () {
-    $this->get('/privacy-policy')->assertInertia(fn ($page) => $page->where('html', fn (string $html) => str_contains($html, 'When the owner of a community asks you to become its owner, or when you ask somebody, we keep who asked whom, and until when. We delete it with the answer, or within a day after its end.')));
+    $this->get('/privacy-policy')->assertInertia(fn ($page) => $page->where('html', fn (string $html) => str_contains($html, 'When the owner of a community asks you to become its owner, or when you ask somebody, we keep who asked whom, and until when. We delete it with a yes, and when the owner takes it back. After a no, or without an answer, it stays for the owner for at most 31 days.')));
 });
 
 test('the privacy policy tells that the communities of an account go with it (#1910)', function () {
