@@ -2,12 +2,17 @@
 
 use App\Actions\Communities\ExportCommunity;
 use App\Actions\Users\ExportUser;
+use App\Contracts\Files\SettlesFiles;
+use App\Exceptions\BusinessException;
 use App\Support\ExportFolder;
+use App\Support\Films\MediaDisk;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Tests\HookedDisk;
 
 /**
  * The work folder of an export: only the user of the application opens it, it stays as long as the export works, and it goes after a stop
@@ -79,6 +84,8 @@ function exportsOfEachKind(): array
 
 beforeEach(fn () => Storage::fake(ExportFolder::DISK));
 
+afterEach(fn () => HookedDisk::forget());
+
 test('the files of an export that was stopped go', function (string $what, int $signal, string $by) {
     withoutTestTransaction(function () use ($what, $signal, $by): void {
         $c = communityWithMembers();
@@ -111,7 +118,7 @@ test('an export that still works keeps its files, however long it takes', functi
             expect(pcntl_wifstopped($status))->toBeTrue();
             [$folder] = glob(exportWork('/*'));
             $files = glob($folder.'/*');
-            exec('touch -d "3 days ago" '.escapeshellarg($folder).' '.implode(' ', array_map(escapeshellarg(...), $files)));
+            exec('touch -d "30 days ago" '.escapeshellarg($folder).' '.implode(' ', array_map(escapeshellarg(...), $files)));
 
             Artisan::call('storage:settle');
             Artisan::call('retention:prune');
@@ -151,6 +158,100 @@ test('a folder that has no lock yet, or whose lock somebody deleted, goes too', 
 
     expect(ExportFolder::deleteStopped())->toBe(1)->and(exportFiles())->toBe([])->and(ExportFolder::deleteStopped())->toBe(0);
 });
+
+test('a cleaner that comes while an export takes its lock costs this export nothing', function () {
+    $disk = HookedDisk::use(ExportFolder::DISK);
+    $times = 0;
+    HookedDisk::$beforeALock = static function (string $lock) use (&$times): bool {
+        // Another process had the lock for a moment, and took the folder away
+        $times++ === 0 && File::deleteDirectory(dirname($lock));
+
+        return true;
+    };
+    $folder = ExportFolder::open();
+    expect($times)->toBe(2)->and(is_dir($folder->path))->toBeTrue()->and(ExportFolder::deleteStopped())->toBe(0);
+    $folder->close();
+    expect($disk->allFiles())->toBe([]);
+});
+
+test('a disk without locks takes no export, and keeps no folder of it', function () {
+    $disk = HookedDisk::use(ExportFolder::DISK);
+    HookedDisk::$beforeALock = static fn (): bool => false;
+
+    expect(fn () => ExportFolder::open())->toThrow(RuntimeException::class, 'have locks (flock)')->and($disk->allDirectories())->toBe(['exports', 'exports/work']);
+});
+
+test('an export that ends well is never one that stopped', function () {
+    $disk = HookedDisk::use(ExportFolder::DISK);
+    $folder = ExportFolder::open();
+    file_put_contents($folder->path.'/posts.json', 'x');
+    $stopped = null;
+    HookedDisk::$afterADelete = static function (string $path) use (&$stopped): void {
+        if (basename($path) === '.lock') {
+            HookedDisk::$afterADelete = null;
+            $stopped = ExportFolder::deleteStopped();
+        }
+    };
+    $folder->close();
+
+    expect($stopped)->toBe(0)->and($disk->allDirectories('exports/work'))->toBe([]);
+});
+
+test('the archive leaves its folder when it is whole, and nobody else can read it before', function () {
+    $folder = ExportFolder::open();
+    expect(dirname($folder->archive()))->toBe($folder->path);
+    file_put_contents($folder->archive(), 'zip');
+    chmod($folder->archive(), 0644);
+    expect(fn () => $folder->finish('no-folder/a.zip'))->toThrow(Exception::class)
+        ->and(exportMode($folder->archive()))->toBe('600')->and(Storage::disk(ExportFolder::DISK)->files(ExportFolder::DIRECTORY))->toBe([]);
+    $folder->finish('a.zip');
+    $folder->close();
+    expect(exportFiles())->toBe(['exports/a.zip']);
+});
+
+test('a folder that does not open stops no export and no storage:settle, and the ones after it go', function () {
+    Log::spy();
+    foreach (['aaa', 'bbb'] as $name) {
+        mkdir(exportWork('/'.$name), 0700, true);
+        touch(exportWork('/'.$name.'/posts.json'));
+    }
+    chmod(exportWork('/aaa'), 0);
+    try {
+        ExportFolder::open()->close();
+        expect(is_dir(exportWork('/bbb')))->toBeFalse()->and(is_dir(exportWork('/aaa')))->toBeTrue();
+        $this->artisan('storage:settle')->assertSuccessful();
+        Log::shouldHaveReceived('error')->withArgs(fn (string $words, array $what): bool => str_starts_with($words, 'The files of an export that stopped do not go') && $what['folder'] === exportWork('/aaa'))->once();
+
+        // Not even the list of the folders
+        chmod(exportWork(), 0300);
+        ExportFolder::open()->close();
+        $this->artisan('storage:settle')->assertSuccessful();
+    } finally {
+        chmod(exportWork(), 0700);
+        chmod(exportWork('/aaa'), 0700);
+    }
+})->skip(fn (): bool => posix_geteuid() === 0, 'The user root can read each folder');
+
+test('the files of a stopped export go although storage:settle has no database', function () {
+    mkdir(exportWork('/abc'), 0700, true);
+    touch(exportWork('/abc/posts.json'));
+    $this->mock(SettlesFiles::class, fn ($settles) => $settles->shouldReceive('settle')->andThrow(new RuntimeException('The database went away')));
+
+    expect(fn () => Artisan::call('storage:settle'))->toThrow(RuntimeException::class, 'The database went away')->and(exportFiles())->toBe([]);
+});
+
+test('an export with films asks for the space after the files of a stopped one went', function () {
+    $c = communityWithMembers();
+    mkdir(exportWork('/abc'), 0700, true);
+    touch(exportWork('/abc/archive.zip'));
+    $this->partialMock(MediaDisk::class, fn ($disk) => $disk->shouldReceive('freeBytes')->andReturnUsing(fn (): int => MediaDisk::MIN_FREE_BYTES - (is_dir(exportWork('/abc')) ? 1 : 0)));
+
+    expect(app(ExportCommunity::class)->export($c['community']->fresh(), withFilms: true))->toEndWith('.zip');
+});
+
+test('root makes no export for the user of the application', function () {
+    expect(fn () => ExportFolder::open(user: 0))->toThrow(BusinessException::class, "sudo -u '#".fileowner(Storage::disk(ExportFolder::DISK)->path(''))."'")->and(exportFiles())->toBe([]);
+})->skip(fn (): bool => posix_geteuid() === 0, 'The user of the application is root here');
 
 test('an export says where it cannot make its folder', function () {
     Storage::disk(ExportFolder::DISK)->makeDirectory(ExportFolder::DIRECTORY.'/work');

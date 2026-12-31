@@ -1446,6 +1446,8 @@ The export commands write their archive to `storage/app/exports`, in the `storag
 docker compose -f compose.production.yaml cp app:/app/storage/app/exports/<archive> .
 ```
 
+Without Docker, run the export commands as the user of PHP-FPM, for example `sudo -u www-data php artisan communities:export <community-slug>`, and copy the archive with `sudo cp`. They refuse root. The disk of `storage/app` needs file locks (`flock`): a local disk of Linux has them, some network disks do not.
+
 ### Backup
 
 Back up the two named volumes: the database (`<project>_postgres-data`) and the files (`<project>_storage`, where `<project>` is `COMPOSE_PROJECT_NAME`). For the database, a dump is safer than a copy of the files of a running server:

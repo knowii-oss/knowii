@@ -111,19 +111,20 @@ final class ExportCommunity implements ExportsCommunities
 
     final public function export(Community $community, bool $withDirectMessages = false, bool $withFilms = false): string
     {
-        if ($withFilms) {
-            $films = Replay::query()->where('community_id', $community->id)->whereNotNull('path');
-            app(MediaDisk::class)->assertRoom((int) $films->sum('size_bytes'));
-            // Each film stays open until the file is written (`zip`)
-            app(OpenFiles::class)->assertRoom($films->count());
-        }
         $this->withFilms = $withFilms;
         $this->withPlans = CommunityPlan::isInTheExportOf($community);
         $archive = 'community-'.$community->slug.'-'.now()->format('Ymd-His').'.zip';
         $this->files = $this->films = $this->missingFilms = [];
+        // The files of an export that stopped go here, before somebody asks for the space
         $this->folder = ExportFolder::open();
 
         try {
+            if ($withFilms) {
+                $films = Replay::query()->where('community_id', $community->id)->whereNotNull('path');
+                app(MediaDisk::class)->assertRoom((int) $films->sum('size_bytes'));
+                // Each film stays open until the file is written (`zip`)
+                app(OpenFiles::class)->assertRoom($films->count());
+            }
             $this->memberIds = [$community->owner_id => true];
             foreach (CommunityMember::query()->where('community_id', $community->id)->get(['user_id']) as $member) {
                 $this->memberIds[$member->user_id] = true;
