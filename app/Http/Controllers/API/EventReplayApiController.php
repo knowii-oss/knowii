@@ -47,7 +47,9 @@ class EventReplayApiController extends Controller
      * `source` and `published_at` hold a published replay only. `video` is there for a link of one of the two video hosts of
      * lessons, `film` for a film of this server: ask its `url` for the bytes, part by part.
      * A cancelled event gives no replay (`absent`). `team` is for the host, the owner and the admins, null for the others: the
-     * replay as it is, published or not, with its `version` for the next change.
+     * replay as it is, published or not, with its `version` for the next change. For the film of a recording it says what happens now
+     * (#1940): `state` `waiting` or `making` with its `progress`, `failed` with its `reason`, how long the recording stays
+     * (`recording_until`), and for a film that is ready the time in which something is missing (`missing_ms`).
      *
      * @throws AuthenticationException
      */
@@ -57,7 +59,7 @@ class EventReplayApiController extends Controller
         EventPublication::assertVisible($user, $event);
         Gate::forUser($user)->authorize('viewReplay', $event);
 
-        return self::success(self::MESSAGE, null, $event->toResource(EventReplayResource::class));
+        return self::success(self::MESSAGE, null, self::whole($event));
     }
 
     /**
@@ -102,16 +104,17 @@ class EventReplayApiController extends Controller
      * of the link keeps it as it is, published or not. A stored film is published once it is ready (400 before). `published` false takes the replay back at any time: its link stays
      * for the people who run the event. The members who answered Yes or Replay only are told at the first publication,
      * once. Send the `team.version` that you read as `expected_version`: of two people who act at the same moment, the second
-     * one gets a 409 with the replay of now, and decides again.
+     * one gets a 409 with the replay of now, and decides again. `state` `waiting` tries again to make the film of a recording that
+     * could not be made (`team.can_try_again`), at any time while its recording is there.
      *
      * @throws AuthenticationException
      */
     #[BodyParameter('url', description: 'The link of the replay: an absolute http or https address (up to 2048 characters). The members who can see the event read it once it is published, never a visitor. The server never opens it', required: false, type: 'string', format: 'uri', example: 'https://video.example.com/office-hour')]
     #[BodyParameter('published', description: 'true: the members have the replay. false: only the people who run the event see it. Default for a new link: true', required: false, type: 'bool', example: true)]
-    #[BodyParameter('state', description: 'none: there is no replay. Without `url` and `published`, and only while there is no link', required: false, type: 'string')]
+    #[BodyParameter('state', description: 'none: there is no replay, only while there is none. waiting: try to make the film again. Without `url` and `published`', required: false, type: 'string')]
     #[BodyParameter('expected_version', description: self::EXPECTED_VERSION, required: false, type: 'string', example: '3f1c9a0b7d52e846')]
     #[OpenApiResponse(409, self::CONFLICT, type: 'array{message: string, data: '.EventReplayResource::class.'}')]
-    #[OpenApiResponse(422, '`state` none while there is a replay: "Remove the replay first."', type: 'array{message: string}')]
+    #[OpenApiResponse(422, '`state` none while there is a replay: "Remove the replay first." `state` waiting without a film that can be made again: the message says why', type: 'array{message: string}')]
     final public function update(Request $request, Community $community, Space $space, Event $event): JsonResponse
     {
         $user = $request->user() ?? throw new AuthenticationException;
@@ -121,12 +124,13 @@ class EventReplayApiController extends Controller
             return self::changedMeanwhile($e, $event);
         }
 
-        return self::success(self::MESSAGE, null, $event->toResource(EventReplayResource::class));
+        return self::success(self::MESSAGE, null, self::whole($event));
     }
 
     /**
      * Remove the replay of an event, or take "there is no replay" back: the host, the owner and the admins, at any time. A
-     * stored film is deleted for good: to hide it, send `published` false to the change of the replay. It
+     * stored film is deleted for good, and the replay of a recording takes its recording with it, whether its film is there or
+     * not: to hide a film, send `published` false to the change of the replay. It
      * answers 204 also when there is nothing to remove. With `expected_version`, only the replay that you read goes.
      *
      * @throws AuthenticationException
@@ -150,6 +154,11 @@ class EventReplayApiController extends Controller
      */
     private static function changedMeanwhile(ConflictException $e, Event $event): JsonResponse
     {
-        return self::conflictIssue($e->getMessage(), data: $event->refresh()->toResource(EventReplayResource::class));
+        return self::conflictIssue($e->getMessage(), data: self::whole($event->refresh()));
+    }
+
+    private static function whole(Event $event): EventReplayResource
+    {
+        return $event->toResource(EventReplayResource::class)->withLargeFields();
     }
 }

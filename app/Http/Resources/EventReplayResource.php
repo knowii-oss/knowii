@@ -4,10 +4,14 @@ namespace App\Http\Resources;
 
 use App\ApiRoutes;
 use App\Enums\KnowiiEventReplayState;
+use App\Enums\KnowiiFilmProblem;
+use App\Enums\KnowiiReplaySource;
 use App\Enums\KnowiiReplayState;
 use App\Models\Event;
 use App\Models\Replay;
+use App\Support\Films\FilmMaking;
 use App\Support\Films\FilmResponse;
+use App\Support\Rooms\RecordingParts;
 use App\Support\VideoEmbed;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -19,6 +23,9 @@ use Illuminate\Support\Facades\Gate;
  *
  * `video` is the click-to-load player of a lesson, for a link of its two video hosts (VideoEmbed::parse), else null. `film` is a
  * film of this server that can be watched, else null.
+ *
+ * Where the film of a recording is, and why there is none (#1940), is in `team` only: `progress`, `reason`, `can_try_again`,
+ * `recording_until` and `missing_ms`. `recording_until` is a large field: a list would ask for it event by event.
  *
  * WARNING: aligned with eventReplaySchema (event.schema.ts)
  *
@@ -51,6 +58,9 @@ class EventReplayResource extends AbstractKnowiiJsonResource
                 // The row, published or not: uploading, waiting, making, ready or failed for a film, ready for a link, none
                 // ("there is no replay"). Null: nothing yet
                 'state' => $event->replay?->state->value,
+                // recording, file or link. Null: nothing yet, or "there is no replay"
+                'source' => $event->replay?->source?->value,
+                ...$this->making($event->replay),
                 ...self::media($event->replay),
                 'film' => $event->replay === null || ! self::isFilm($event->replay) ? null : [
                     'url' => self::filmUrl($event, $event->replay),
@@ -73,6 +83,37 @@ class EventReplayResource extends AbstractKnowiiJsonResource
     private static function media(?Replay $replay): array
     {
         return ['url' => $replay?->url, 'video' => VideoEmbed::parse($replay?->url)];
+    }
+
+    /**
+     * What happens with the film of a recording. Everything is null for another replay
+     *
+     * @return array{progress: ?int, reason: ?string, can_try_again: bool, recording_until: ?\DateTimeInterface, missing_ms: ?int}
+     */
+    private function making(?Replay $replay): array
+    {
+        $film = $replay?->source === KnowiiReplaySource::Recording ? $replay : null;
+        $isOnItsWay = in_array($film?->state, [KnowiiReplayState::Waiting, KnowiiReplayState::Making], true);
+
+        return [
+            // In percent, while the film is made. 100: it is made, and not stored yet
+            'progress' => $film?->state === KnowiiReplayState::Making ? $film->progress : null,
+            // Why it waits: incomplete (something was missing, so it is made once more), no_space, no_answer, no_place or broken. Why there
+            // is no film: broken, empty or expired
+            'reason' => match (true) {
+                $film === null => null,
+                // Nobody works on it: the recordings are off, or the film maker is not set any more
+                $isOnItsWay && ! FilmMaking::isOn() => KnowiiFilmProblem::NoAnswer->value,
+                $film->state === KnowiiReplayState::Waiting && $film->failed_reason === null && $film->missing_ms !== null => 'incomplete',
+                default => $film->failed_reason?->value,
+            },
+            // `state` waiting in a change of the replay (SaveReplay)
+            'can_try_again' => $film?->state === KnowiiReplayState::Failed && $film->failed_reason === KnowiiFilmProblem::Broken && FilmMaking::isOn(),
+            // The recording is deleted then, with a film or without one. Null in a list
+            'recording_until' => $this->serializeLargeFields && ($isOnItsWay || $film?->state === KnowiiReplayState::Failed) ? RecordingParts::lastDayOf($film->event_id) : null,
+            // The time in which a voice or a picture is not in the film. Only of a film that can be watched
+            'missing_ms' => $film?->state === KnowiiReplayState::Ready ? (int) $film->missing_ms : null,
+        ];
     }
 
     private static function isFilm(Replay $replay): bool

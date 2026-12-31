@@ -5,12 +5,15 @@ namespace App\Actions\Events;
 use App\Constants;
 use App\Contracts\Events\SavesReplays;
 use App\Enums\KnowiiEventState;
+use App\Enums\KnowiiFilmProblem;
 use App\Enums\KnowiiReplaySource;
 use App\Enums\KnowiiReplayState;
 use App\Exceptions\BusinessException;
 use App\Models\Event;
 use App\Models\Replay;
 use App\Models\User;
+use App\Support\Films\FilmMaking;
+use App\Support\Films\FilmWork;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
@@ -24,6 +27,7 @@ use Illuminate\Validation\ValidationException;
  * A new link is published unless the request says no. A change of a link keeps it as it is, published or not. A link, a
  * publication and "there is no replay" need a published event that is over. To take a replay back is possible at any time.
  * A film (#1937) is published once it is ready, so the person who publishes it can watch it first.
+ * A film that could not be made is tried again when they ask for it (#1940), as long as its recording is there.
  * With `expected_version`, only the replay that the person saw is changed (ReplayChange).
  * The server never opens the link.
  */
@@ -37,6 +41,12 @@ class SaveReplay implements SavesReplays
 
     public const string REMOVE_FIRST_MESSAGE = 'Remove the replay first.';
 
+    public const string NOTHING_TO_MAKE_MESSAGE = 'There is no replay to make again.';
+
+    public const string NEVER_A_FILM_MESSAGE = 'This recording cannot become a replay.';
+
+    public const string NO_FILMS_HERE_MESSAGE = 'This server does not make replays at the moment.';
+
     final public function save(User $user, Event $event, array $input): Event
     {
         EventPublication::assertVisible($user, $event);
@@ -47,8 +57,8 @@ class SaveReplay implements SavesReplays
         $validated = Validator::make($input, [
             'url' => ['sometimes', 'required', 'string', Constants::RULE_WEB_ADDRESS, 'max:'.Constants::MAX_LENGTH_EVENT_REPLAY_URL],
             'published' => ['sometimes', 'required', 'boolean'],
-            // "There is no replay" goes alone
-            'state' => ['sometimes', 'required', Rule::in([KnowiiReplayState::None->value]), 'prohibits:url,published'],
+            // "There is no replay" and "Try again" go alone
+            'state' => ['sometimes', 'required', Rule::in([KnowiiReplayState::None->value, KnowiiReplayState::Waiting->value]), 'prohibits:url,published'],
             ReplayChange::FIELD_EXPECTED_VERSION => ReplayChange::EXPECTED_VERSION_RULES,
         ])->validate();
         $url = $validated['url'] ?? null;
@@ -56,6 +66,7 @@ class SaveReplay implements SavesReplays
         $seen = $validated['expected_version'] ?? null;
 
         return match (true) {
+            ($validated['state'] ?? null) === KnowiiReplayState::Waiting->value => self::tryAgain($user, $event, $seen),
             isset($validated['state']) => self::sayNone($user, $event, $seen),
             $url !== null => self::link($user, $event, $seen, $url, $published),
             $published === true => self::publish($user, $event, $seen),
@@ -74,6 +85,25 @@ class SaveReplay implements SavesReplays
             if ($replay === null) {
                 $locked->replay()->create(['community_id' => $locked->community_id, 'state' => KnowiiReplayState::None]);
             }
+        });
+    }
+
+    /**
+     * The film has its three tries again (FilmMaking). Not for a recording where nothing can be read, and not without its files
+     */
+    private static function tryAgain(User $user, Event $event, ?string $seen): Event
+    {
+        return ReplayChange::of($user, $event, $seen, static function (Event $locked, ?Replay $replay): void {
+            if ($replay?->source !== KnowiiReplaySource::Recording || $replay->state !== KnowiiReplayState::Failed) {
+                throw new BusinessException(self::NOTHING_TO_MAKE_MESSAGE);
+            }
+            if ($replay->failed_reason !== KnowiiFilmProblem::Broken || FilmWork::recordingsOf($locked->id)->doesntExist()) {
+                throw new BusinessException(self::NEVER_A_FILM_MESSAGE);
+            }
+            if (! FilmMaking::isOn()) {
+                throw new BusinessException(self::NO_FILMS_HERE_MESSAGE);
+            }
+            $replay->update(FilmMaking::fromTheStart());
         });
     }
 

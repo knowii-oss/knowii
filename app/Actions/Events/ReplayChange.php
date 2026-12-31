@@ -4,6 +4,7 @@ namespace App\Actions\Events;
 
 use App\Contracts\Notifications\Notifies;
 use App\Enums\KnowiiEventNotice;
+use App\Enums\KnowiiReplaySource;
 use App\Enums\KnowiiReplayState;
 use App\Events\Events\ReplayChanged;
 use App\Events\Spaces\SpaceContentChanged;
@@ -36,6 +37,11 @@ final class ReplayChange
     public const string CHANGED_MEANWHILE = 'The replay was changed in another place, and nothing was saved.';
 
     /**
+     * A film comes by itself (#1940): nobody changed it
+     */
+    public const string FILM_CAME_MEANWHILE = 'The replay changed meanwhile, and nothing was saved.';
+
+    /**
      * @param  ?string  $expectedVersion  The version that the person saw; null: none was sent
      * @param  Closure(Event, ?Replay): void  $write  Gets the locked event and its replay of now
      *
@@ -46,7 +52,7 @@ final class ReplayChange
         [$isRead, $isChanged, $isFirst] = DB::transaction(static function () use ($event, $expectedVersion, $write): array {
             $locked = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
             if ($expectedVersion !== null && ! hash_equals($locked->replayVersion(), $expectedVersion)) {
-                throw new ConflictException(self::CHANGED_MEANWHILE.' '.self::whatIsThere($locked->replay));
+                throw new ConflictException(self::whatIsThere($locked->replay));
             }
             $before = self::whatMembersRead($locked);
             $versionBefore = $locked->replayVersion();
@@ -82,7 +88,15 @@ final class ReplayChange
      */
     private static function whatIsThere(?Replay $replay): string
     {
-        return match (true) {
+        if ($replay?->source === KnowiiReplaySource::Recording && $replay->published_at === null) {
+            return self::FILM_CAME_MEANWHILE.' '.match ($replay->state) {
+                KnowiiReplayState::Ready => 'It is ready to check, and not published.',
+                KnowiiReplayState::Failed => 'It could not be made.',
+                default => 'We are making it.',
+            };
+        }
+
+        return self::CHANGED_MEANWHILE.' '.match (true) {
             $replay === null => 'There is no replay yet.',
             $replay->state === KnowiiReplayState::None => 'It says now that there will be no replay.',
             $replay->published_at !== null => 'It is published now.',

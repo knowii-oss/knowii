@@ -114,7 +114,7 @@ class EventResource extends AbstractKnowiiJsonResource
             // A mention is a link for a member of the community only (MentionLinks)
             'body_html' => $this->serializeLargeFields ? MentionLinks::forReader($event->body_html, $request, $event->community_id) : null,
             // After the event (#1516): the replay for the members who can see the event. Null for the others
-            'replay' => Gate::forUser($user)->check('viewReplay', $event) ? $event->toResource(EventReplayResource::class)->toArray($request) : null,
+            'replay' => Gate::forUser($user)->check('viewReplay', $event) ? $event->toResource(EventReplayResource::class)->withLargeFields($this->serializeLargeFields)->toArray($request) : null,
             // For every reader of the event, with the description. Empty: no notes
             'notes' => $this->sendsSource($request, $event->community_id) ? $event->notes : null,
             'notes_html' => $this->serializeLargeFields ? MentionLinks::forReader($event->notes_html, $request, $event->community_id) : null,

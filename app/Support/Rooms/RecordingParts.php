@@ -12,6 +12,7 @@ use App\Models\RecordingPerson;
 use App\Models\RecordingTrack;
 use App\Models\User;
 use App\Support\Films\FilmMaking;
+use App\Support\Films\FilmWork;
 use App\Support\Retention;
 use App\Support\StorageUse;
 use Carbon\CarbonImmutable;
@@ -172,6 +173,14 @@ final class RecordingParts
         if ($recordings->isNotEmpty()) {
             FilmMaking::holdBackNow();
         }
+    }
+
+    /**
+     * When the first files of the recordings of this event go by themselves (`prune`). Null: there are none
+     */
+    public static function lastDayOf(int $event): ?CarbonInterface
+    {
+        return FilmWork::recordingsOf($event)->whereNotNull('ended_at')->reorder('ended_at')->first(['ended_at'])?->ended_at?->addDays(Retention::recordingPartsDays());
     }
 
     /**
