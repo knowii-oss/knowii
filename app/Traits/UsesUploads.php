@@ -26,7 +26,8 @@ trait UsesUploads
     /**
      * Record the uploads that the body uses, so that `uploads:prune` keeps them. Only an upload of the community of the
      * item counts: an uploaded image lives as long as content of its own community shows it. A text that holds the path
-     * of an upload of another community shows the image while it exists, and records nothing.
+     * of an upload of another community shows the image while it exists, and records nothing. Call it in a transaction: for a moment, no
+     * image of this item is in use.
      */
     final public function syncUploadUsages(string $body): void
     {
@@ -37,7 +38,8 @@ trait UsesUploads
             return;
         }
 
-        foreach (Upload::query()->where('community_id', $this->community_id)->whereIn('cuid', $cuids)->pluck('id') as $uploadId) {
+        // `uploads:prune` waits for this item, or this item waits for it and does not find the image that went
+        foreach (Upload::query()->where('community_id', $this->community_id)->whereIn('cuid', $cuids)->orderBy('id')->lock('for key share')->pluck('id') as $uploadId) {
             $this->uploadUsages()->create(['upload_id' => $uploadId]);
         }
     }
