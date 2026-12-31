@@ -37,7 +37,7 @@ test('CI tests the recorder, and asks for a new version when the image changes (
 
     expect($job)->toContain('git diff --quiet "$base" HEAD -- media tools/test/recorder.sh .github/workflows/rooms.yml', '-- media/VERSION; then', "run: bash tools/test/recorder.sh\n")
         ->and(mediaImageFile('.github/workflows/ci.yml'))->toContain(' tools/test/recorder.sh ')
-        ->and(mediaImageFile('tools/test/recorder.sh'))->toContain('gofmt -l', 'go vet ./...', 'go test -race ./...', 'govulncheck@v')
+        ->and(mediaImageFile('tools/test/recorder.sh'))->toContain('gofmt -l', 'go vet ./...', 'go test -race -timeout 20m ./...', 'govulncheck@v')
         ->and(mediaImageFile('.github/dependabot.yml'))->toContain("package-ecosystem: 'gomod'\n    directory: '/media'", "package-ecosystem: 'docker'\n    directory: '/media'");
 });
 
