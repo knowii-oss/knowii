@@ -364,9 +364,8 @@ function signInWithFormBeforeSecondFactor(User $user, string $action): array
     $response = test()->post('/two-factor-challenge', ['code' => (new Google2FA)->getCurrentOtp($secret)]);
     $response->assertRedirect();
     test()->assertAuthenticatedAs($user);
-    $name = config()->string('session.cookie');
 
-    return [$name => (string) $response->getCookie($name)?->getValue()];
+    return sessionCookieOf($response);
 }
 
 test('the "Remember me" cookie of the present browser ends with the others, and its session goes on', function (string $change) {

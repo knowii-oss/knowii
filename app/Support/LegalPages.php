@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Enums\KnowiiFeature;
+use App\Support\Sessions\SharedSessions;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -22,9 +23,9 @@ use stdClass;
  * - `{{retention.<period>}}` shows a retention period of App\Support\Retention (ADR 0030) and `{{subprocessors}}`
  *   the table of `subprocessors.json`, so the text never drifts from the code. `{{subprocessors.community}}` shows only
  *   the sub-processors that receive the data of a community: the list of the DPA (#1352). `{{sign_in_provider}}` shows
- *   the label of the sign-in provider (#1643). `{{cookies.session}}` shows the name of the session cookie of the
- *   instance (#1342). `{{operator}}`, `{{contact}}` and `{{site}}` show who runs the instance, its contact address and
- *   the host of its address (#1653).
+ *   the label of the sign-in provider (#1643). `{{cookies.session}}` and `{{cookies.account}}` show the names of the two
+ *   session cookies of the instance (#1342), of a visitor and of a sign-in. `{{operator}}`, `{{contact}}` and `{{site}}` show
+ *   who runs the instance, its contact address and the host of its address (#1653).
  * - `{{#feature programs}}...{{/feature}}` shows its words only on an instance that has the feature (#1908): featureBlocks().
  */
 final class LegalPages
@@ -189,6 +190,7 @@ final class LegalPages
         $site = is_string($appUrl) ? parse_url($appUrl, PHP_URL_HOST) : null;
         $values = [
             'cookies.session' => is_string($sessionCookie) ? $sessionCookie : '',
+            'cookies.account' => is_string($sessionCookie) ? SharedSessions::accountCookie() : '',
             // The name of the sign-in provider of this instance (#1643), or a plain statement when there is none
             'sign_in_provider' => OpenIdConnect::enabled() ? OpenIdConnect::label() : 'none on this site',
             // The values of the instance (#1653): who runs it, its contact address, and the host of its address

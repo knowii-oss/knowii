@@ -11,6 +11,15 @@ use Illuminate\Session\Store;
  */
 class SharedSessions extends SessionManager
 {
+    /**
+     * The name of the cookie of a session with a sign-in: the one of a visitor (SESSION_COOKIE) with this end, so that both have the same
+     * prefix. The answer to a visitor never writes it
+     */
+    public static function accountCookie(): string
+    {
+        return config()->string('session.cookie').'_account';
+    }
+
     protected function createDatabaseDriver(): Store
     {
         $handler = new SharedSessionHandler(

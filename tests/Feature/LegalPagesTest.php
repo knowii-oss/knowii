@@ -268,11 +268,11 @@ test('a text shows the retention periods of the configuration (ADR 0030)', funct
         ->where('html', fn (string $html) => str_contains($html, 'valid for 15 minutes and work once') && str_contains($html, 'expire after 90 days by default')));
 });
 
-test('a text shows the session cookie of the configuration (#1342)', function () {
+test('a text shows the two session cookies of the configuration (#1342)', function () {
     config(['session.cookie' => 'example_session']);
 
     $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
-        ->where('html', fn (string $html) => str_contains($html, '<td><code>example_session</code></td>')));
+        ->where('html', fn (string $html) => str_contains($html, '<td><code>example_session</code></td>') && str_contains($html, '<td><code>example_session_account</code></td>')));
 });
 
 test('a text names the sign-in provider of the instance, or says that there is none (#1643)', function () {
@@ -286,7 +286,7 @@ test('a text names the sign-in provider of the instance, or says that there is n
 });
 
 test('every known placeholder is filled', function () {
-    $names = ['subprocessors', 'subprocessors.community', 'cookies.session', 'sign_in_provider', 'operator', 'contact', 'site'];
+    $names = ['subprocessors', 'subprocessors.community', 'cookies.session', 'cookies.account', 'sign_in_provider', 'operator', 'contact', 'site'];
     foreach (array_keys(Retention::periods()) as $period) {
         $names[] = 'retention.'.$period;
     }

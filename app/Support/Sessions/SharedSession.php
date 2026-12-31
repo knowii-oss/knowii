@@ -27,4 +27,10 @@ interface SharedSession
      * Writes the changes before the end of the request, in the transaction that is open, and the request goes on
      */
     public function saveNow(): void;
+
+    /**
+     * Whether a person is signed in with this session, or is at a step of a sign-in: its cookie then has the name of
+     * SharedSessions::accountCookie()
+     */
+    public function signsIn(): bool;
 }

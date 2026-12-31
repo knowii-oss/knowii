@@ -37,7 +37,7 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class OpenIdConnectController extends Controller
 {
-    private const string SESSION_KEY = 'oidc.flow';
+    public const string SESSION_KEY = 'oidc.flow';
 
     /**
      * The purpose of a flow. A flow without a purpose (started before #1521) is a sign-in or a connection, as before.

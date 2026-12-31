@@ -345,8 +345,7 @@ test('the session of the person who uses the sign-in link stays, and the session
         ->and($sessions)->not->toContain(FIRST_PROOF_SESSION);
 
     // Without the cookie of the session, nobody is signed in
-    $name = config()->string('session.cookie');
-    $cookie = [$name => (string) $response->getCookie($name)?->getValue()];
+    $cookie = sessionCookieOf($response);
     firstProofNewBrowser();
     $this->get('/dashboard')->assertRedirect(route('login'));
     $this->assertGuest();
@@ -716,8 +715,7 @@ test('a challenge of the second factor that started before the takeover ends on 
     // The first browser: the password, then the challenge
     firstProofNewBrowser();
     $response = $this->post('/login', ['email' => FIRST_PROOF_EMAIL, 'password' => FIRST_PROOF_PASSWORD, 'remember' => 'on'])->assertRedirect(route('two-factor.login'));
-    $name = config()->string('session.cookie');
-    $cookie = [$name => (string) $response->getCookie($name)?->getValue()];
+    $cookie = sessionCookieOf($response);
 
     // The owner of the address uses a sign-in link in another browser
     firstProofNewBrowser();

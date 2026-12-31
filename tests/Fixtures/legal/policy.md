@@ -41,3 +41,4 @@ The sign-in provider of this site: {{sign_in_provider}}.
 | Name                  | Duration                                       |
 | --------------------- | ---------------------------------------------- |
 | `{{cookies.session}}` | {{retention.session}} after your last activity |
+| `{{cookies.account}}` | {{retention.session}} after your last activity |

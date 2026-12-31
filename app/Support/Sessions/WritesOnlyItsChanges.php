@@ -2,6 +2,7 @@
 
 namespace App\Support\Sessions;
 
+use App\Http\Controllers\Inertia\OpenIdConnectController;
 use App\Http\Middleware\EndOutdatedSessions;
 use Illuminate\Support\Arr;
 use stdClass;
@@ -20,6 +21,11 @@ use stdClass;
 trait WritesOnlyItsChanges
 {
     private const array FLASH_LISTS = ['_flash.old', '_flash.new'];
+
+    /**
+     * What the session keeps between two steps of a sign-in: before the second factor, and while the person is at the provider
+     */
+    private const array SIGN_IN_STEPS = ['login.id', OpenIdConnectController::SESSION_KEY];
 
     /**
      * The session as it was stored when this request read it
@@ -78,6 +84,11 @@ trait WritesOnlyItsChanges
         $version = parent::readFromHandler()[EndOutdatedSessions::SESSION_KEY] ?? 0;
 
         return is_numeric($version) ? (int) $version : 0;
+    }
+
+    public function signsIn(): bool
+    {
+        return self::accountOf($this->attributes) !== null || Arr::hasAny($this->attributes, self::SIGN_IN_STEPS);
     }
 
     public function save(): void

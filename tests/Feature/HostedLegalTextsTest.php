@@ -195,12 +195,13 @@ test('no legal page names a data protection officer (#1355)', function (string $
     $this->get($url)->assertInertia(fn ($page) => $page->where('html', fn (string $html) => ! str_contains(strtolower($html), 'data protection officer')));
 })->with('hosted legal pages');
 
-test('the privacy policy lists the cookies and the browser storage, with the session cookie of the configuration (#1342)', function () {
+test('the privacy policy lists the cookies and the browser storage, with the two session cookies of the configuration (#1342)', function () {
     config(['session.cookie' => 'example_session', 'session.lifetime' => 120]);
 
     $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
         ->where('html', fn (string $html) => str_contains($html, 'Knowii uses only the cookies and the browser storage that the service needs, so there is no consent banner.')
             && str_contains($html, '<td><code>example_session</code></td>')
+            && str_contains($html, '<td><code>example_session_account</code></td>')
             && str_contains($html, '<td>2 hours after your last activity</td>')
             && str_contains($html, '<td><code>XSRF-TOKEN</code></td>')
             && str_contains($html, '<td><code>remember_web_*</code></td>')

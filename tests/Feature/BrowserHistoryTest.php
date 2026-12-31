@@ -176,8 +176,7 @@ test('the sign-in page after the end of a session tells the browser to forget th
 
     $ended = browserWith($other)->get('/dashboard');
     $ended->assertRedirect(route('login'));
-    $name = config()->string('session.cookie');
-    $next = [$name => (string) $ended->getCookie($name)?->getValue()];
+    $next = sessionCookieOf($ended);
 
     expect(browserHistoryPage(browserWith($next)->get('/login')))->toHaveKey('clearHistory', true);
     // The session that changed the password keeps its pages
