@@ -64,7 +64,7 @@ The Processor notifies the Controller without undue delay, and at most 48 hours 
 
 ## 9. End of the processing
 
-When the Controller deletes its community, the Processor deletes its data at once, including the uploaded files. Copies in backups are deleted when the backup is deleted, at most {{retention.backups_longest}} later. The Controller can ask for an export of its data before the deletion: write to {{contact}}.
+When the Controller deletes its community, the Processor deletes its data at once, including the uploaded files. When the storage of some files is away or refuses at that moment, the Processor tries again until these files are gone. Copies in backups are deleted when the backup is deleted, at most {{retention.backups_longest}} later. The Controller can ask for an export of its data before the deletion: write to {{contact}}.
 
 ## 10. Applicable law
 

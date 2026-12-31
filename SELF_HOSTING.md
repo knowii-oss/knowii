@@ -609,8 +609,9 @@ The scheduled tasks:
 9. `access:compare`, every day at 02:50 (#1452): compares the access of each member with its reasons. It repairs a difference and writes an error in the log. There is no difference when everything works.
 10. `access:remind`, every 5 minutes (#1452): the reminder before the end of an access, in the application and by email, at 08:00 in the time zone of the member. Each reminder goes once for each end, and none goes for an end that passed. The email needs the worker of the queue `mail`.
 11. `plans:settle`, every day at 00:10 (#1910): ends the plans whose last day is over, and gives each community the plan of its reasons ([Plans](#plans)). Without plans it does nothing.
-12. `storage:compare`, every day at 04:10 (#1909): compares the files of the communities with their rows in the database, and logs how many files are missing, have no row or have another size, with the first 10 paths of each. It leaves out what is younger than one day, and it changes nothing. Run `php artisan storage:compare` to see the numbers. With [another disk](#another-disk-for-the-files), it also names the files without a row there, and it exits with 1 when a disk is away: it was not compared.
+12. `storage:compare`, every day at 04:10 (#1909): compares the files of the communities with their rows in the database, and logs how many files are missing, have no row or have another size, with the first 10 paths of each. It leaves out what is younger than one day and the deleted files that wait, and it changes nothing. Run `php artisan storage:compare` to see the numbers. With [another disk](#another-disk-for-the-files), it also names the files without a row there, and it exits with 1 when a disk is away: it was not compared.
 13. `search:build`, every hour (#123): writes the words of the names that the lists of members search, and the words of the posts, the lessons, the pages and the comments, for the ones that do not have them (after an update). It works in small parts, and a run that stops goes on at the next hour. Until it is done, at most about an hour after the update, a search of the members finds a name only as it is written, with its accents. The first run after the update takes some seconds on a usual instance, and some minutes for 200,000 texts. A run with nothing to do takes some seconds at most. Run `php artisan search:build` to do it at once.
+14. `storage:settle`, every minute (#1943): deletes the files of deleted content that are still there, because a disk was away or refused, because there were many, or because the server stopped in the middle of a delete. It asks again an hour after a file went, for an upload that ended late. It also deletes what is stored of a web page that no community shares any more: its title, its cover and its icon. It leaves a file alone that something still names. `app:health` names the files that wait for longer than a day, or that the disk refused four times.
 
 The periods come from `config/retention.php` (see step 4).
 
@@ -1061,7 +1062,7 @@ Every service of `compose.production.yaml` writes its log with the `local` drive
 
 ### Health checks
 
-`/up` answers without touching the database: Docker and the proxy use it. `php artisan app:health` is the deep check: it tests the database, the migrations, the cache, the queue connection, the mail worker (`mail-queue`, with the `database` queue only: it fails when a job of the mail queue waits for more than 10 minutes and the worker ended no job of that queue in the same time, so a long backlog behind the rate limit is not a failure) and Reverb, prints one line per check and exits with 1 when one fails. With [live rooms](#live-rooms), it also tests the media server: a problem there is a line `WARN` and leaves the exit code alone, because the application works without it (`--only=rooms` exits with 1). Without live rooms there is no such line, and `--only=rooms` says that they are not set. The line `storage` warns in the same way about [another disk](#another-disk-for-the-files) that is away, wrong or nearly full, and an instance without one has no such line. The line `media` warns in the same way, about what your instance has: the disk of the [films](#films-of-replays), when it stores one, and the [recorder](#recordings-of-live-rooms), when it is set. An instance with neither has no such line. With [plans](#plans), the line `plans` warns when the file has no plan that a community needs, or when `plans:settle` did not end for 26 hours. `--json` prints one JSON object with the same results. It runs only on the command line, so it shows no detail to the internet.
+`/up` answers without touching the database: Docker and the proxy use it. `php artisan app:health` is the deep check: it tests the database, the migrations, the cache, the queue connection, the mail worker (`mail-queue`, with the `database` queue only: it fails when a job of the mail queue waits for more than 10 minutes and the worker ended no job of that queue in the same time, so a long backlog behind the rate limit is not a failure) and Reverb, prints one line per check and exits with 1 when one fails. With [live rooms](#live-rooms), it also tests the media server: a problem there is a line `WARN` and leaves the exit code alone, because the application works without it (`--only=rooms` exits with 1). Without live rooms there is no such line, and `--only=rooms` says that they are not set. The line `storage` warns in the same way about [another disk](#another-disk-for-the-files) that is away, wrong or nearly full, about deleted files that do not go, and about folders of `storage/app/public` that are not of Knowii. An instance with nothing to say about them has no such line. The line `media` warns in the same way, about what your instance has: the disk of the [films](#films-of-replays), when it stores one, and the [recorder](#recordings-of-live-rooms), when it is set. An instance with neither has no such line. With [plans](#plans), the line `plans` warns when the file has no plan that a community needs, or when `plans:settle` did not end for 26 hours. `--json` prints one JSON object with the same results. It runs only on the command line, so it shows no detail to the internet.
 
 ### Live rooms
 
@@ -1342,6 +1343,8 @@ The list shows `disk2` as `open`, with `new ones (STORAGE_COURSE_FILES), new one
 
 **6. Add the disk to your backup** (below). The archive of the volume `storage` does not hold it.
 
+**From here, do not go back to a version of Knowii that is older than the one with which you added the disk.** It does not know the disk: people could not open its files, and a delete would leave them there.
+
 #### When the disk is away
 
 The site goes on, and nothing is written into the empty folder. Each added disk holds a small file, `.knowii-place.json`: its mark. Its words are also in the database, so the instance knows when another disk is there, or none. Never delete or copy this file by hand.
@@ -1350,13 +1353,13 @@ The site goes on, and nothing is written into the empty folder. Each added disk 
 | ------------------------------------ | --------------------------------------------------------------------------------------------------------- |
 | A person who adds a file to a course | Reads "We cannot store files at the moment. Your text is safe. Try again in a few minutes."               |
 | A person who opens a file or a film  | The answer 503, "We cannot open this file at the moment", and never "not found"                           |
-| A person who deletes something       | It is gone from the site. Its file stays on the disk                                                      |
+| A person who deletes something       | It is gone from the site. Its file goes from the disk by itself when the disk is back                     |
 | A person who makes a community       | It works. Its files belong on the disk, so its courses take no file until the disk is back                |
 | `app:health`                         | A line `WARN storage` with the reason. It never stops a start or an update. `--only=storage` exits with 1 |
 | `storage:compare`, each night        | "Not compared", with exit code 1                                                                          |
 | `communities:export`                 | Stops, names the place and says what to do                                                                |
 
-**A disk with an error, or a full one,** refuses new files in the same way. The files on it still open, and a delete makes room. The reason is in the log of the application, in a line "A place did not take or give a file".
+**A disk with an error, or a full one,** refuses new files in the same way. The files on it still open, and on a full disk a delete makes room. A disk with an error can refuse a delete too: the file waits, and it is tried again each hour. The reason is in the log of the application, in a line "A place did not take or give a file".
 
 **Mount the disk again, or take it out.** A container keeps the folders that it saw at its start, and `up` alone does nothing here. So stop the containers first, and start them when the disk is there:
 
@@ -1370,16 +1373,11 @@ docker compose -f compose.production.yaml exec app php artisan storage:check dis
 
 To take the disk out, `sudo umount /srv/knowii-places/disk2` in place of the second and third command. The site works without it, as in the table. To send new communities to the disk of the server until it is back, empty `STORAGE_COURSE_FILES` and `STORAGE_FILMS`.
 
-**After a disk was away, or after `--take` for a new `APP_URL`** (below), look for files that somebody deleted on the site while the disk could not follow, and delete them. The comparison leaves out what is younger than one day, so do it the next day:
+**What people deleted while the disk was away** goes by itself when it is back: `storage:settle` looks each minute, and you do nothing. A file that the disk refused can take an hour more. To see the end, run `php artisan storage:settle`: it says `Still to go: 0.`
 
-```bash
-docker compose -f compose.production.yaml exec app php artisan storage:compare
-sudo rm /srv/knowii-places/disk2/<a path under "Files without a row at the place disk2">
-```
+**When the disk never comes back,** put a new and empty one in its place (the row "A new and empty disk" [below](#the-backup-of-the-disk)). Without an archive, run `storage:check disk2 --take` at the end. The deleted files that waited are done then too. The broken disk still has them: erase it, or destroy it.
 
-Only then: after an older database came back, the same list has the files that people added after the dump.
-
-**A new address of the instance (`APP_URL`).** The file on the disk names the address, so that a copy of your instance on another server deletes nothing of the first one. After a change, the disk is only read until you say that it is yours. The list says `only reads`, people open their files, and nobody adds one:
+**A new address of the instance (`APP_URL`).** The file on the disk names the address, so that a copy of your instance on another server deletes nothing of the first one. After a change, the disk is only read until you say that it is yours. The list says `only reads`, people open their files, nobody adds one, and deleted files wait:
 
 ```bash
 docker compose -f compose.production.yaml exec app php artisan storage:check disk2 --take
@@ -1407,6 +1405,12 @@ The archive has the files of your members: keep it on another machine, and let o
 | A server with one disk only             | Unpack the archive with its `.knowii-place.json` at `/srv/knowii-places/disk2`. It works, and `app:health` says that the files are on the disk of the server                                                                                                                                                                                         |
 
 Files that people added after the archive are lost: "not found" is the answer for them. The day after, `storage:compare` lists them under "Rows without a file". Ask their owners to add them again.
+
+An archive also brings back files that people deleted after it. The day after, `storage:compare` lists them under "Files without a row at the place disk2": delete them. After an older database, the same list has the files that people added after the dump, so look first.
+
+```bash
+sudo rm /srv/knowii-places/disk2/<a path of the list>
+```
 
 #### Without Docker
 
