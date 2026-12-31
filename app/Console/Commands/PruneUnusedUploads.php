@@ -3,10 +3,13 @@
 namespace App\Console\Commands;
 
 use App\Models\Upload;
+use App\Support\Files\LooseFiles;
 use App\Support\Retention;
+use App\Support\UploadFiles;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -38,11 +41,9 @@ class PruneUnusedUploads extends Command
 
                         continue;
                     }
-                    // Its row stays with a file that stays, so the next run tries again
-                    if (! $upload->deleteFiles()) {
+                    if (! self::delete($upload->id)) {
                         continue;
                     }
-                    $upload->delete();
                     $count++;
                     Log::info('Unused upload deleted', ['upload' => $upload->cuid, 'path' => $upload->path]);
                 }
@@ -51,5 +52,23 @@ class PruneUnusedUploads extends Command
         $this->info(($dryRun ? 'Unused uploads found: ' : 'Unused uploads deleted: ').$count);
 
         return self::SUCCESS;
+    }
+
+    /**
+     * One transaction for each image: a stop leaves the others as they are
+     */
+    private static function delete(int $id): bool
+    {
+        return DB::transaction(static function () use ($id): bool {
+            // Asked again under the lock: a post that takes the image at this moment ends first and keeps it, or waits and finds none
+            $upload = Upload::query()->whereKey($id)->lockForUpdate()->first();
+            if ($upload === null || $upload->usages()->exists()) {
+                return false;
+            }
+            $upload->delete();
+            LooseFiles::going([$upload->disk => UploadFiles::paths($upload->path, $upload->sizes)]);
+
+            return true;
+        });
     }
 }

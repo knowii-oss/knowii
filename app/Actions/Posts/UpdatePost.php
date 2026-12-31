@@ -35,11 +35,13 @@ class UpdatePost implements UpdatesPosts
         if (array_key_exists('body', $validated)) {
             $changes['body'] = $validated['body'];
             $changes['body_html'] = $post->renderBodyAndSyncMentions($validated['body'], $post->author);
-            $post->syncUploadUsages($validated['body']);
         }
 
         if ($changes !== []) {
             DB::transaction(static function () use ($post, $changes): void {
+                if (array_key_exists('body', $changes)) {
+                    $post->syncUploadUsages($changes['body']);
+                }
                 $post->update([...$changes, 'edited_at' => now()]);
                 SearchIndex::put($post);
             });
