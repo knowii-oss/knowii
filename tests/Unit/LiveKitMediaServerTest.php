@@ -80,12 +80,15 @@ test('each call asks for one thing, with the one right that it needs', function 
     'people' => [static fn (MediaServer $server) => $server->people('a'), '{"participants":[]}', ['ListParticipants', '{"room":"a"}', ['roomAdmin' => true, 'room' => 'a']]],
     'remove' => [static fn (MediaServer $server) => $server->removePerson('a', 'p'), '{}', ['RemoveParticipant', '{"room":"a","identity":"p","revoke_token_ts":SOON}', ['roomAdmin' => true, 'room' => 'a']]],
     'what a person may send' => [static fn (MediaServer $server) => $server->allow(new MediaPlace('a', 'p', [KnowiiMediaSource::Microphone, KnowiiMediaSource::ScreenSound])), '{"identity":"p"}', ['UpdateParticipant', '{"room":"a","identity":"p","permission":{"can_subscribe":true,"can_publish":true,"can_publish_sources":["MICROPHONE","SCREEN_SHARE_AUDIO"],"can_publish_data":false,"can_update_metadata":false}}', ['roomAdmin' => true, 'room' => 'a']]],
+    'a hand that is up' => [static fn (MediaServer $server) => $server->showHand('a', 'p', 1_767_000_000_001), '{"identity":"p"}', ['UpdateParticipant', '{"room":"a","identity":"p","attributes":{"hand":"1767000000001"}}', ['roomAdmin' => true, 'room' => 'a']]],
+    'a hand that is down' => [static fn (MediaServer $server) => $server->showHand('a', 'p', null), '{"identity":"p"}', ['UpdateParticipant', '{"room":"a","identity":"p","attributes":{"hand":""}}', ['roomAdmin' => true, 'room' => 'a']]],
     'a person who only looks' => [static fn (MediaServer $server) => $server->allow(new MediaPlace('a', 'p', [])), '{"identity":"p"}', ['UpdateParticipant', '{"room":"a","identity":"p","permission":{"can_subscribe":true,"can_publish":false,"can_publish_sources":[],"can_publish_data":false,"can_update_metadata":false}}', ['roomAdmin' => true, 'room' => 'a']]],
 ]);
 
 test('a place with a name carries it, and the person cannot change it (#1939)', function () {
-    $claims = mediaClaims(mediaServer()->signPlace(new MediaPlace('a-room', 'a-person', [], 'a-place')));
+    $claims = mediaClaims(mediaServer()->signPlace(new MediaPlace('a-room', 'a-person', [], 'a-place', 1_767_000_000_001)));
     expect($claims['metadata'])->toBe('a-place')
+        ->and((array) $claims['attributes'])->toBe(['hand' => '1767000000001'])
         ->and($claims['video']['canUpdateOwnMetadata'])->toBeFalse();
 });
 
@@ -185,7 +188,8 @@ test('what is gone already is not an error', function () {
     mediaServer()->removePerson('a', 'p');
 
     expect(mediaServer()->people('a'))->toBe([])
-        ->and(mediaServer()->allow(new MediaPlace('a', 'p', [])))->toBeFalse();
+        ->and(mediaServer()->allow(new MediaPlace('a', 'p', [])))->toBeFalse()
+        ->and(mediaServer()->showHand('a', 'p', 1))->toBeFalse();
 });
 
 test('an answer that is no answer is an error', function (int $status, string $body) {

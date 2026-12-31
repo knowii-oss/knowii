@@ -47,6 +47,11 @@ final readonly class LiveKitMediaServer implements MediaServer
      */
     private const int REMOVAL_SECONDS = 10;
 
+    /**
+     * The attribute of a person that says since when their hand is up. WARNING: aligned with HAND_ATTRIBUTE in livekit-connection.ts
+     */
+    private const string HAND = 'hand';
+
     public function __construct(
         private Factory $http,
         private string $apiUrl,
@@ -107,6 +112,7 @@ final readonly class LiveKitMediaServer implements MediaServer
                 $permission instanceof stdClass && ($permission->hidden ?? false) === true,
                 self::sourcesOf($permission instanceof stdClass ? $permission : new stdClass),
                 self::text($row, 'metadata'),
+                self::handIn($row),
             );
         }
 
@@ -160,6 +166,15 @@ final readonly class LiveKitMediaServer implements MediaServer
         ]]) !== null;
     }
 
+    public function showHand(string $room, string $identity, ?int $raisedAt): bool
+    {
+        MediaRoom::checkName($room);
+        MediaPerson::checkIdentity($identity);
+
+        // An empty text takes the attribute away. What is not here stays: the permission and the name of the place
+        return $this->askAbout($room, 'UpdateParticipant', ['identity' => $identity, 'attributes' => (object) [self::HAND => (string) $raisedAt]]) !== null;
+    }
+
     public function markRoom(string $room, string $mark): bool
     {
         MediaRoom::checkName($room);
@@ -178,7 +193,7 @@ final readonly class LiveKitMediaServer implements MediaServer
             'canSubscribe' => true,
             'canPublishData' => false,
             'canUpdateOwnMetadata' => false,
-        ], MediaPlace::SECONDS, $place->identity, $place->id);
+        ], MediaPlace::SECONDS, $place->identity, $place->id, $place->hand);
     }
 
     public function signRecorder(string $room, string $identity): string
@@ -313,7 +328,7 @@ final readonly class LiveKitMediaServer implements MediaServer
     /**
      * @param  array<string, string|bool|list<string>>  $rights
      */
-    private function sign(array $rights, int $seconds, ?string $identity = null, string $metadata = ''): string
+    private function sign(array $rights, int $seconds, ?string $identity = null, string $metadata = '', ?int $hand = null): string
     {
         $now = now()->getTimestamp();
 
@@ -321,6 +336,7 @@ final readonly class LiveKitMediaServer implements MediaServer
             'iss' => $this->apiKey,
             ...($identity === null ? [] : ['sub' => $identity]),
             ...($metadata === '' ? [] : ['metadata' => $metadata]),
+            ...($hand === null ? [] : ['attributes' => [self::HAND => (string) $hand]]),
             'nbf' => $now,
             'exp' => $now + $seconds,
             'video' => $rights,
@@ -378,6 +394,14 @@ final readonly class LiveKitMediaServer implements MediaServer
         return $names === []
             ? KnowiiMediaSource::cases()
             : array_values(array_filter(KnowiiMediaSource::cases(), static fn (KnowiiMediaSource $source): bool => in_array(strtoupper($source->value), $names, true)));
+    }
+
+    private static function handIn(stdClass $row): ?int
+    {
+        $attributes = $row->attributes ?? null;
+        $hand = $attributes instanceof stdClass ? self::text($attributes, self::HAND) : '';
+
+        return ctype_digit($hand) ? (int) $hand : null;
     }
 
     private static function text(stdClass $row, string $name): string

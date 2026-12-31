@@ -23,10 +23,11 @@ final readonly class MediaPlace
     /**
      * @param  list<KnowiiMediaSource>  $sources  What the person may send. Empty: they only see and hear
      * @param  string  $id  The name of this place (#1939): the media server gives it back with the person, and the page cannot change it. "": it has none
+     * @param  int|null  $hand  Since when the hand of the person is up (#1935), in milliseconds since 1970. Null: it is down
      *
      * @throws InvalidArgumentException
      */
-    public function __construct(public string $room, public string $identity, public array $sources, public string $id = '')
+    public function __construct(public string $room, public string $identity, public array $sources, public string $id = '', public ?int $hand = null)
     {
         MediaRoom::checkName($room);
         MediaPerson::checkIdentity($identity);

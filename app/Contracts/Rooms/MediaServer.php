@@ -80,6 +80,18 @@ interface MediaServer
     public function allow(MediaPlace $place): bool;
 
     /**
+     * Show everybody in the room since when the hand of a person is up (#1935): the pages that are there get it at once, and the next
+     * ones when they come in. It changes nothing else about the person, and it goes with their connection: the next one has what its
+     * place says
+     *
+     * @param  int|null  $raisedAt  In milliseconds since 1970. Null: the hand is down
+     * @return bool False when the person is not there
+     *
+     * @throws MediaServerException|InvalidArgumentException
+     */
+    public function showHand(string $room, string $identity, ?int $raisedAt): bool;
+
+    /**
      * Write what everybody in the room reads about it (#1939): the pages that are there get it at once, and the next ones when they
      * come in. An empty text takes it away
      *

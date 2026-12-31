@@ -380,6 +380,34 @@ test('a person has the name of their place, whatever changes about them, and the
     $server->endRoom($room);
 })->with('media servers');
 
+test('a hand is up until our server takes it down, whatever else changes, and the next place says it for itself (#1935)', function (MediaServer $server) {
+    $room = newRoomName();
+    $server->makeRoom($room, 5);
+    $first = static fn (): ?MediaPerson => $server->people($room)[0] ?? null;
+    $entersWith = static function (?int $hand, string $id) use ($server, $room, $first): void {
+        expect(enterRoom($server, $server->signPlace(new MediaPlace($room, 'first', [KnowiiMediaSource::Microphone], $id, $hand))))->toBe(101)
+            ->and(waitUntil(static fn (): bool => $first()?->place === $id))->toBeTrue()
+            ->and($first()?->hand)->toBe($hand);
+    };
+    expect($server->showHand($room, 'first', 1_767_000_000_001))->toBeFalse()
+        ->and($server->showHand(newRoomName(), 'first', null))->toBeFalse();
+
+    // At once, and it leaves the rights and the name of the place as they are. A change of the rights leaves the hand
+    $entersWith(null, 'one');
+    expect($server->showHand($room, 'first', 1_767_000_000_001))->toBeTrue()
+        ->and([$first()?->hand, $first()?->sources, $first()?->place])->toBe([1_767_000_000_001, [KnowiiMediaSource::Microphone], 'one'])
+        ->and($server->allow(new MediaPlace($room, 'first', [KnowiiMediaSource::Microphone, KnowiiMediaSource::Camera])))->toBeTrue()
+        ->and($first()?->hand)->toBe(1_767_000_000_001)
+        ->and($server->showHand($room, 'first', null))->toBeTrue()
+        ->and($first()?->hand)->toBeNull();
+
+    // A place brings its own hand, also in the place of a connection that had one
+    $entersWith(1_767_000_000_002, 'two');
+    $entersWith(null, 'three');
+
+    $server->endRoom($room);
+})->with('media servers');
+
 test('a room has a mark until our server takes it away, and a room that is gone takes none (#1939)', function (MediaServer $server) {
     $server->makeRoom($room = newRoomName(), 5);
     $mark = static fn (): ?string => array_find($server->rooms(), static fn (MediaRoom $one): bool => $one->name === $room)?->mark;
