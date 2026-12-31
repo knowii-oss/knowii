@@ -80,6 +80,21 @@ const FULL = 'Harbour of Links is full at the moment. You can join when there is
 const REFUSED = FULL.replace('Harbour of Links', '\u2068Harbour of Links\u2069');
 
 describe('The page of an invite link of a full community (#1910)', () => {
+  it('loads again when the time of a pause of the joins is over', () => {
+    vi.useFakeTimers();
+    page.user = { cuid: 'u1' };
+    router.reload.mockReset();
+    render(
+      <AppDataProvider>
+        <InviteLinkPage community={community} state="join" joins_paused_until={new Date(Date.now() + 10_000).toISOString()} />
+      </AppDataProvider>,
+    );
+    expect(router.reload).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(30_000);
+    vi.useRealTimers();
+    expect(router.reload).toHaveBeenCalledOnce();
+  });
+
   it('a visitor reads why, with no way to make an account for nothing, and a member signs in', () => {
     renderPage('join', false, {}, true);
 

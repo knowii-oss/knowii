@@ -134,6 +134,15 @@ describe('JoinCommunity (#1486)', () => {
     expect(document.body).toHaveFocus();
   });
 
+  it('loads the page again when the time of a pause is over (#1910)', () => {
+    vi.useFakeTimers();
+    renderJoin({ community: community({ joins_paused_until: new Date(Date.now() + 10_000).toISOString() }) });
+    expect(router.reload).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(30_000);
+    vi.useRealTimers();
+    expect(router.reload).toHaveBeenCalledOnce();
+  });
+
   it('a pause started while the page was open: its end stands in the place of the button, in the time zone of the account (#1910)', async () => {
     page.user = { cuid: 'u9' };
     vi.spyOn(knowiiApiClient.communities.members, 'join').mockResolvedValue({

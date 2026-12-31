@@ -12,19 +12,27 @@ use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiNotificationKind;
 use App\Events\Communities\OwnershipOfferChanged;
 use App\Events\CommunityMembers\CommunityMembersChanged;
+use App\Events\Notifications\NotificationsChanged;
 use App\Exceptions\BusinessException;
 use App\Exceptions\ConflictException;
 use App\Jobs\EndLiveConnections;
+use App\Jobs\TellAboutOwnershipOffer;
 use App\Mail\CommunityOwnershipTransferred;
 use App\Mail\OwnershipAnswered;
 use App\Mail\OwnershipAsked;
 use App\Mail\OwnershipQuestionSent;
 use App\Models\AccessGroup;
 use App\Models\Community;
+use App\Models\Notification;
 use App\Models\OwnershipOffer;
+use App\Models\Space;
+use App\Models\SpaceGroup;
 use App\Models\User;
 use App\Support\NotificationMailGate;
 use App\Support\OwnershipOffers;
+use App\Support\SpaceTree;
+use Illuminate\Console\Scheduling\Event as ScheduledEvent;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Artisan;
@@ -34,6 +42,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
@@ -141,7 +150,7 @@ test('the owner asks a member: both read the question, the member gets an email,
     Event::assertNotDispatched(CommunityMembersChanged::class);
     Mail::assertQueued(OwnershipAsked::class, fn (OwnershipAsked $mail): bool => $mail->reader->is($this->c['member']) && $mail->owner->is($this->c['owner']));
     // The owner hears of a question that is asked with their account
-    Mail::assertQueued(OwnershipQuestionSent::class, fn (OwnershipQuestionSent $mail): bool => $mail->reader->is($this->c['owner']) && $mail->member->is($this->c['member']));
+    Mail::assertQueued(OwnershipQuestionSent::class, fn (OwnershipQuestionSent $mail): bool => $mail->reader->is($this->c['owner']) && $mail->member === $this->c['member']->cuid);
     Mail::assertQueuedCount(2);
     // The log of the emails has it
     expect(DB::table('mail_deliveries')->pluck('user_id')->all())->toBe([$this->c['owner']->id, $this->c['member']->id]);
@@ -269,6 +278,55 @@ test('a question that ends without an answer gives the owner one message, and no
     expect($ended('owner'))->toBeNull()->and(unansweredLines($this->c['owner']))->toBe([]);
 })->with(['time', 'leaves', 'account', 'change', 'reset']);
 
+test('the message comes once and the open pages hear it, also when the job runs again, and a new question takes it from them', function () {
+    ownerQuestion('asks', $this->c['owner'])->assertCreated();
+    $this->travel(8)->days();
+    Event::fake([OwnershipOfferChanged::class, NotificationsChanged::class]);
+    $question = OwnershipOffer::query()->sole()->id;
+    expect(OwnershipOffers::tell($question))->toBeTrue()->and(OwnershipOffers::tell($question))->toBeFalse();
+    (new TellAboutOwnershipOffer($question))->handle();
+
+    $line = Notification::query()->sole();
+    $heard = fn () => Event::dispatched(NotificationsChanged::class)->flatten(1)->map(fn (NotificationsChanged $event): array => [$event->userCuid, $event->notificationCuid])->all();
+    expect($heard())->toBe([[$this->c['owner']->cuid, $line->cuid]]);
+    Event::assertDispatchedTimes(OwnershipOfferChanged::class, 2);
+
+    // The list and the card "Catch up" have the whole sentence, and the question that the line is about
+    newBrowser();
+    $this->actingAs($this->c['owner']->fresh());
+    $words = "Your question to \u{2068}Ada Lind\u{2069} about a new owner of \u{2068}Writers Club\u{2069} ended without an answer. You can ask again.";
+    $catchUp = $this->getJson(ApiRoutes::path(ApiRoutes::COMMUNITY_CATCH_UP, [ApiRoutes::PARAM_COMMUNITY => $this->community->cuid]).'?since='.now()->subDay()->toDateString())->assertOk()->json('data.lines');
+    expect(collect($catchUp)->firstWhere('kind', 'needs_you'))->toMatchArray(['message' => $words, 'title' => null, 'author' => null])
+        ->and($this->getJson(ApiRoutes::path(ApiRoutes::NOTIFICATIONS))->json('data.0.target.ownership_offer_cuid'))->toBe($line->ownershipOffer->cuid);
+
+    // The line goes: the list reads itself again, and nothing is new in it
+    ownerQuestion('asks', $this->c['owner'])->assertCreated();
+    expect($heard())->toBe([[$this->c['owner']->cuid, $line->cuid], [$this->c['owner']->cuid, null]]);
+});
+
+test('the end of a question is looked at every 5 minutes, on one server', function () {
+    $event = collect(app(Schedule::class)->events())->sole(fn (ScheduledEvent $event): bool => str_contains((string) $event->command, 'ownership:settle'));
+    expect([$event->expression, $event->withoutOverlapping, $event->onOneServer])->toBe(['*/5 * * * *', true, true]);
+});
+
+test('one run tells every owner whose question is over', function () {
+    foreach ([$this->c, communityWithMembers()] as $c) {
+        transferAsked($c['owner'], $c['community'], $c['member']);
+    }
+    $this->travel(8)->days();
+    $this->artisan('ownership:settle')->expectsOutput('Questions about a new owner that ended without an answer: 2')->assertSuccessful();
+});
+
+test('a token reads the message with the ability of the communities only', function (array $abilities, int $count) {
+    ownerQuestion('asks', $this->c['owner'])->assertCreated();
+    $this->travel(8)->days();
+    $this->artisan('ownership:settle')->assertSuccessful();
+    newBrowser();
+    Sanctum::actingAs($this->c['owner']->fresh(), $abilities);
+
+    expect($this->getJson(ApiRoutes::path(ApiRoutes::NOTIFICATIONS))->assertOk()->json('data'))->toHaveCount($count);
+})->with(['without it' => [['notifications:read'], 0], 'with it' => [['notifications:read', 'communities:read'], 1]]);
+
 test('an answer and a question that is taken back give no message, and the settings say a no only', function (string $act, string $who, ?array $ended) {
     ownerQuestion('asks', $this->c['owner'])->assertCreated();
     ownerQuestion($act, $this->c[$who])->assertSuccessful();
@@ -303,6 +361,17 @@ test('each owner of a community keeps the day of their first join', function () 
 
     transferAsked($this->c['owner'], $this->community, $this->c['member'])();
     expect($days())->toBe(['2025-02-03', '2026-05-06']);
+    // In the order of the list, and in the navigation: content from before the first join is not new for the owner of now
+    newBrowser();
+    $newest = $this->actingAs($this->c['member']->fresh())->getJson(ApiRoutes::path(ApiRoutes::COMMUNITY_MEMBERS, [ApiRoutes::PARAM_COMMUNITY => $this->community->cuid]).'?sort=newest')->assertOk()->json('data.*.username');
+    expect(array_values(array_intersect($newest, [$this->c['owner']->username, $this->c['member']->username])))->toBe([$this->c['member']->username, $this->c['owner']->username]);
+    $space = Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $this->community->id]))->create();
+    $isNew = function (string $day) use ($space): bool {
+        $space->forceFill(['last_content_at' => $day])->save();
+
+        return SpaceTree::for($this->community->fresh(), $this->c['member']->fresh())->flatMap->spaces->sole('id', $space->id)->getAttribute('has_new');
+    };
+    expect($isNew('2026-01-02 08:00:00'))->toBeFalse()->and($isNew('2026-07-02 08:00:00'))->toBeTrue();
     // And when the community comes back
     transferAsked($this->c['member']->fresh(), $this->community->fresh(), $this->c['owner']->fresh())();
     expect($days())->toBe(['2025-02-03', '2026-05-06']);
@@ -651,7 +720,7 @@ test('the email of the question says who asks, what it means and until when, and
 test('the email to the owner says whom they asked and how to take it back, and does not go when the question is over', function () {
     transferAsked($this->c['owner'], $this->community, $this->c['member']);
     $owner = $this->c['owner']->fresh();
-    $mail = new OwnershipQuestionSent($owner, OwnershipOffer::query()->sole());
+    $mail = new OwnershipQuestionSent($owner, OwnershipOffer::query()->sole(), $this->c['member']);
     $mail->assertHasSubject('You asked Ada Lind to become the owner of Writers Club');
     $mail->assertSeeInOrderInText([
         'You asked Ada Lind to become the owner of Writers Club.',
@@ -663,7 +732,7 @@ test('the email to the owner says whom they asked and how to take it back, and d
     ]);
     $mail->assertSeeInHtml(route('communities.settings', ['communitySlug' => $this->community->slug]).'#owner');
     // The end is in the time zone of the owner
-    (new OwnershipQuestionSent($owner->fresh()->forceFill(['time_zone' => 'Asia/Tokyo']), OwnershipOffer::query()->sole()))->assertSeeInText('The question ends on 6 January 2027, 23:06.');
+    (new OwnershipQuestionSent($owner->fresh()->forceFill(['time_zone' => 'Asia/Tokyo']), OwnershipOffer::query()->sole(), $this->c['member']))->assertSeeInText('The question ends on 6 January 2027, 23:06.');
     expect($mail->refusal($owner))->toBeNull();
     $owner->forceFill(['email_verified_at' => null]);
     expect($mail->refusal($owner))->toBe(NotificationMailGate::ADDRESS_NOT_VERIFIED);
@@ -726,6 +795,24 @@ test('the delivery of an email about a question that is gone says so', function 
         ->and(unserialize(serialize($mail))->question)->toBe($mail->question);
 });
 
+test('when the account of the person who is asked goes while the owner reads the question, there is no question', function (string $page) {
+    ownerQuestion('asks', $this->c['owner'])->assertCreated();
+    $goes = true;
+    OwnershipOffer::retrieved(function (OwnershipOffer $offer) use (&$goes): void {
+        if ($goes) {
+            $goes = false;
+            DB::table('users')->where('id', $offer->user_id)->delete();
+        }
+    });
+    if ($page === 'api') {
+        ownerQuestion('reads', $this->c['owner'])->assertNotFound();
+    } else {
+        $props = $this->actingAs($this->c['owner'])->get(route('communities.settings', ['communitySlug' => $this->community->slug]))->assertOk()->viewData('page')['props'];
+        expect($props['ownershipOffer'])->toBeNull();
+    }
+    expect($goes)->toBeFalse();
+})->with(['api', 'settings']);
+
 test('the table holds one question for a community, and a question goes with each of the two accounts', function (string $who) {
     $row = static fn (Community $community, User $owner, User $member): OwnershipOffer => OwnershipOffer::query()->create(
         ['community_id' => $community->id, 'owner_id' => $owner->id, 'user_id' => $member->id, 'accept_member_role' => false, 'created_at' => now(), 'ends_at' => now()->addDays(7)]
@@ -738,6 +825,26 @@ test('the table holds one question for a community, and a question goes with eac
     DB::table('users')->where('id', $this->c[$who]->id)->delete();
     expect(OwnershipOffer::query()->count())->toBe($who === 'member' ? 1 : 0)->and(openQuestions()->count())->toBe(0)->and($this->community->fresh())->not->toBeNull();
 })->with(['who asked' => 'admin', 'who was asked' => 'member']);
+
+test('the way back of the migration keeps an open question and no other, and the way forward gives its columns again', function () {
+    $of = fn (array $c): object => tap($c, fn () => transferAsked($c['owner'], $c['community'], $c['member']))['community'];
+    [$open, $over, $gone] = [$of($this->c), $of(communityWithMembers()), $of(communityWithMembers())];
+    DB::table('ownership_offers')->where('community_id', $over->id)->update(['ends_at' => now()->subMinute()]);
+    DB::table('ownership_offers')->where('community_id', $gone->id)->update(['user_id' => null]);
+    $this->artisan('ownership:settle')->assertSuccessful();
+    expect(Notification::query()->count())->toBe(2);
+
+    $migration = require database_path('migrations/2027_01_14_100000_tell_the_owner_about_a_question_without_an_answer.php');
+    $migration->down();
+    expect(DB::table('ownership_offers')->pluck('community_id')->all())->toBe([$open->id])
+        ->and(DB::table('notifications')->count())->toBe(0)
+        ->and(Schema::hasColumn('ownership_offers', 'said_no'))->toBeFalse()
+        ->and(Schema::hasColumn('communities', 'owner_joined_at'))->toBeFalse();
+    $migration->up();
+    expect(OwnershipOffers::open($open->fresh())?->user_id)->toBe($this->c['member']->id)
+        ->and(OwnershipOffer::query()->sole()->told_at)->toBeNull()
+        ->and($open->fresh()->owner_joined_at)->toBeNull();
+});
 
 test('the exports of the two people and of the community have the open question', function () {
     Storage::fake('local');
@@ -760,6 +867,10 @@ test('the exports of the two people and of the community have the open question'
     expect($read('users:export', ['email' => $this->c['admin']->email], 'memberships.json')['ownership_offers'])->toBe([])
         ->and($read('communities:export', ['slug' => $this->community->slug], 'community.json')['community']['ownership_offer'])->toMatchArray($question);
     expect($read('communities:export', ['slug' => $this->community->slug], 'community.json')['readme'])->toContain('the open question to a member about a new owner (`ownership_offer`)');
+    // The owner is the first person of the list, with the day of their first join
+    expect($read('communities:export', ['slug' => $this->community->slug], 'community.json')['members'][0]['joined_at'])->toBe($this->community->fresh()->created_at->toIso8601String());
+    DB::table('communities')->where('id', $this->community->id)->update(['owner_joined_at' => '2026-05-06 09:00:00']);
+    expect($read('communities:export', ['slug' => $this->community->slug], 'community.json')['members'][0]['joined_at'])->toBe('2026-05-06T09:00:00+00:00');
     // A question that ended waits for the daily deletion
     $this->travel(8)->days();
     expect($read('users:export', ['email' => $this->c['member']->email], 'memberships.json')['ownership_offers'])->toBe([]);
@@ -828,6 +939,16 @@ test('of a new password and an act at the same moment, the second one finds what
     ['yes', 'new password', '/from "users" .* for update$/', 'done', 'member'],
     ['asks', 'new password', '/from "users" .* for update$/', 'done', 'owner'],
 ]);
+
+test('of two runs at the same moment, one tells the owner', function () {
+    questionRace(function (array $c): void {
+        DB::table('ownership_offers')->update(['ends_at' => now()->subMinute()]);
+        $question = OwnershipOffer::query()->sole()->id;
+        $tells = static fn (): bool => OwnershipOffers::tell($question);
+        expect(changesAtTheSameMoment($tells, $tells, '/from "users" .* for no key update$/'))->toBeFalse()
+            ->and(Notification::query()->pluck('user_id')->all())->toBe([$c['owner']->id]);
+    });
+});
 
 test('a second question that waits for the first one is refused, and one that waits for a yes has no right any more', function () {
     questionRace(function (array $c, Closure $act): void {

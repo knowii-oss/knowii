@@ -136,6 +136,8 @@ export function MarkdownContent({ html, className, id, videoRenderer }: Markdown
         dir="auto"
         className={cn(
           'prose max-w-none text-primary dark:prose-invert',
+          // A long address, a long line of code or a wide table stays in its place: the page is never wider than the window
+          'break-words prose-pre:overflow-x-auto prose-table:block prose-table:overflow-x-auto',
           'prose-a:text-secondary-text prose-a:underline-offset-2 prose-code:before:content-none prose-code:after:content-none',
           // The typography has no style for the lowest levels: a text with a main title uses them (ADR 0013, point 7)
           'prose-h5:mt-6 prose-h5:mb-2 prose-h5:font-semibold prose-h6:mt-6 prose-h6:mb-2 prose-h6:font-semibold',

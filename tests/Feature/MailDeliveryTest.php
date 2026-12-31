@@ -33,6 +33,7 @@ use App\Models\NotificationEmailSetting;
 use App\Models\User;
 use App\Notifications\VerifyEmailAddress;
 use App\Support\MailKinds;
+use App\Support\MailSettings;
 use App\Support\MailStopLink;
 use App\Support\NotificationMailGate;
 use Carbon\Carbon;
@@ -53,6 +54,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\RateLimiter;
+use Laravel\Jetstream\Contracts\DeletesUsers;
 use Resend\Client as ResendClient;
 use Resend\Transporters\HttpTransporter;
 use Resend\ValueObjects\ApiKey;
@@ -193,11 +195,24 @@ test('the mails about a new owner get a row of the account that reads each one, 
 
     givesCommunity($c['owner'], $c['community'], $c['admin']);
 
-    // The two emails with the question, "you are the owner now", and the answer to the owner before
+    // The question to the owner and to the member, "you are the owner now", and the answer to the owner before
     expect(MailDelivery::query()->orderBy('id')->get()->map->only(['kind', 'user_id'])->all())->toBe(array_map(
         static fn (User $person): array => ['kind' => KnowiiMailKind::Account, 'user_id' => $person->id],
-        [$c['admin'], $c['owner'], $c['admin'], $c['owner']],
+        [$c['owner'], $c['admin'], $c['admin'], $c['owner']],
     ));
+});
+
+test('the email to an owner about a question whose member deleted the account does not go, and its row says so (#1910)', function () {
+    $c = communityWithMembers();
+    config(['queue.default' => 'database']);
+    transferAsked($c['owner'], $c['community'], $c['member']);
+    app(DeletesUsers::class)->delete($c['member']->fresh());
+    $states = static fn (): array => MailDelivery::query()->where('user_id', $c['owner']->id)->get()->map(static fn (MailDelivery $row): string => $row->status->value)->all();
+    expect($states())->toBe(['queued']);
+
+    Artisan::call('queue:work', ['connection' => 'database', '--stop-when-empty' => true, '--memory' => 0, '--queue' => MailSettings::queue(), '--sleep' => 0, '--tries' => 3]);
+    expect($states())->toBe(['skipped'])->and(mdSent())->toHaveCount(0)
+        ->and(DB::table('failed_jobs')->count())->toBe(0)->and(DB::table('jobs')->where('queue', MailSettings::queue())->count())->toBe(0);
 });
 
 test('a change of the address: the confirmation is asked_for, the notice to the address of before is account, both of the account (#1478)', function () {

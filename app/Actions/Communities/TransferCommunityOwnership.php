@@ -171,10 +171,10 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
                 'created_at' => $now,
                 // Each text says the minute of the end
                 'ends_at' => $now->addDays(Constants::OWNERSHIP_QUESTION_DAYS)->ceilMinute(),
-            ]);
+            ])->setRelation('owner', $user)->setRelation('member', $member);
 
             // The delivery row of each email is stored with its change. The owner comes first: a queue that refuses one does not lose theirs
-            return [$offer, [(new OwnershipQuestionSent($user, $offer))->recordDelivery($user), (new OwnershipAsked($member, $offer))->recordDelivery($member)]];
+            return [$offer, [(new OwnershipQuestionSent($user, $offer, $member))->recordDelivery($user), (new OwnershipAsked($member, $offer))->recordDelivery($member)]];
         }, self::ATTEMPTS);
 
         RateLimiter::hit($places, self::DAY_SECONDS);

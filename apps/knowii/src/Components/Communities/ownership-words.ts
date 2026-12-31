@@ -24,7 +24,7 @@ export const QUESTION_OVER = 'This question is over.';
  */
 export const endedQuestion = ({ member, said_no: saidNo }: EndedOwnershipOffer): ReactNode => {
   if (member === null) {
-    return 'Your last question ended without an answer.';
+    return saidNo ? 'The member said no to your last question.' : 'Your last question ended without an answer.';
   }
   return saidNo ? sentence`${member} said no to your question.` : sentence`Your question to ${member} ended without an answer.`;
 };

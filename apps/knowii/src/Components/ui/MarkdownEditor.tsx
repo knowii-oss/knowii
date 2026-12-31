@@ -875,7 +875,7 @@ export function MarkdownEditor({
       className={cn('rounded-lg border bg-well', invalid ? 'border-danger' : 'border-border', hasRow && '@container')}
     >
       <div id={toolsId} className={cn('flex flex-wrap items-center justify-between gap-2 border-b border-border px-2 pt-1', foldedClass)}>
-        <div role="tablist" aria-label="Editor mode" className="flex gap-1">
+        <div role="tablist" aria-label="Editor mode" className="flex gap-1 large-text:flex-wrap">
           <button
             ref={writeTabRef}
             id={writeTabId}

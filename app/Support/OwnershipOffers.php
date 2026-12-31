@@ -64,13 +64,17 @@ final class OwnershipOffers
     }
 
     /**
-     * The open question for a reader: the owner who asks, or the person who is asked
+     * The open question for a reader, with its two people: the owner who asks, or the person who is asked. When the account of the person who is
+     * asked goes at this moment, there is no question any more
      */
     public static function for(User $reader, Community $community): ?OwnershipOffer
     {
         $offer = self::open($community);
+        if ($offer === null || ! in_array($reader->id, [$offer->owner_id, $offer->user_id], true)) {
+            return null;
+        }
 
-        return $offer !== null && in_array($reader->id, [$offer->owner_id, $offer->user_id], true) ? $offer : null;
+        return $offer->loadMissing(['owner', 'member'])->member === null ? null : $offer;
     }
 
     /**

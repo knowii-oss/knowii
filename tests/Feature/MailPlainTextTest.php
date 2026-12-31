@@ -152,10 +152,10 @@ function mailPlainTextCase(string $class): array
         case OwnershipQuestionSent::class:
             $owner = $person();
             $community = Community::factory()->create(['owner_id' => $owner->id, 'name' => MAIL_PLAIN_TEXT_TYPED, 'slug' => 'notes', 'visibility' => KnowiiCommunityVisibility::Private]);
-            $offer = OwnershipOffer::query()->create(['community_id' => $community->id, 'owner_id' => $owner->id, 'user_id' => $person()->id, 'ends_at' => now()->addDay()]);
+            $offer = OwnershipOffer::query()->create(['community_id' => $community->id, 'owner_id' => $owner->id, 'user_id' => ($member = $person())->id, 'ends_at' => now()->addDay()]);
 
             return [
-                'send' => $to(new OwnershipQuestionSent($owner, $offer)),
+                'send' => $to(new OwnershipQuestionSent($owner, $offer, $member)),
                 // The first two sentences
                 'values' => 2,
                 'subject' => 'You asked '.MAIL_PLAIN_TEXT_PRINTED.' to become the owner of '.MAIL_PLAIN_TEXT_PRINTED,

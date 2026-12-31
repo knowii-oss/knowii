@@ -247,6 +247,37 @@ describe('the line about a full community, for the people who manage it (#1910)'
   });
 });
 
+describe('the line about a question to a new owner that ended without an answer (#1910)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('shows the words of the server, names nobody, and has no setting', async () => {
+    const text = 'Your question to Ursula about a new owner of Knowii ended without an answer. You can ask again.';
+    spyOnNotificationApi().list.mockResolvedValue(
+      page([
+        decisionLine('a', {
+          kind: 'ownership_unanswered',
+          level: 1,
+          reason: 'manages_community',
+          message: text,
+          target: { ...decisionLine('a', {}).target, decision_cuid: null, ownership_offer_cuid: 'q1' },
+        }),
+      ]),
+    );
+    const user = userEvent.setup();
+    renderBell();
+    await user.click(screen.getByRole('button', { name: /^Notifications/ }));
+
+    expect(await within(panel()).findByRole('link', { name: new RegExp(text) })).toHaveAttribute('href', expect.stringMatching(/#owner$/));
+    expect(lineOf(text).querySelector('[data-line-icon="access"]')).toHaveAttribute('aria-hidden', 'true');
+    expect(lineOf(text)).not.toHaveTextContent('Deleted member');
+    await user.click(within(lineOf(text)).getByRole('button', { name: `More for: ${text}` }));
+    await user.click(screen.getByRole('menuitem', { name: 'Why did I get this?' }));
+    expect(within(lineOf(text)).queryByRole('link', { name: /settings/ })).not.toBeInTheDocument();
+  });
+});
+
 describe('the line about the end of an access (#1452)', () => {
   beforeEach(() => {
     spyOnNotificationApi().list.mockResolvedValue(

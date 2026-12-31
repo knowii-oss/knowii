@@ -166,9 +166,9 @@ final class SpaceTree
 
         $ids = $spaces->map(fn (Space $space) => $space->id)->all();
         $visits = SpaceVisit::query()->where('user_id', $user->id)->whereIn('space_id', $ids)->get()->keyBy(fn (SpaceVisit $visit) => $visit->space_id);
-        // The day the member joined: content from before it gives no dot (the owner is not in the pivot: the community date)
+        // The day the member joined: content from before it gives no dot (the owner is not in the pivot: the day of their join, or the community date)
         $joinedAt = DB::table('community_members')->where('community_id', $community->id)->where('user_id', $user->id)->value('created_at');
-        $joined = is_string($joinedAt) ? Carbon::parse($joinedAt) : $community->created_at;
+        $joined = is_string($joinedAt) ? Carbon::parse($joinedAt) : $community->owner_joined_at ?? $community->created_at;
         $levels = SpaceNotificationLevels::levelsForSpaces($user, $community, $spaces);
 
         foreach ($spaces as $space) {

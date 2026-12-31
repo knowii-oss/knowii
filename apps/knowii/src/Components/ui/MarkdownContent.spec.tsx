@@ -26,6 +26,14 @@ describe('MarkdownContent, the headings (#1889)', () => {
   });
 });
 
+describe('MarkdownContent, wide content', () => {
+  // The long word is a case of tools/test/large-text.mjs
+  it('keeps a long address, a long line of code and a wide table in its place', () => {
+    render(<MarkdownContent html="<p>Words</p>" />);
+    expect(screen.getByText('Words').parentElement).toHaveClass('break-words', 'prose-pre:overflow-x-auto', 'prose-table:overflow-x-auto');
+  });
+});
+
 describe('MarkdownContent videos (#1206)', () => {
   it('turns a video block into the click-to-load player: nothing loads before Play', async () => {
     const url = 'https://youtu.be/dQw4w9WgXcQ';

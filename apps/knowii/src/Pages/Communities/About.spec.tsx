@@ -10,7 +10,7 @@ import { gettingStartedFixture } from '@/test-utils/getting-started';
 import { TEAM_SECTION_ID } from '@/Components/Communities/membership-texts';
 import CommunityAboutPage from './About';
 
-const shared = vi.hoisted(() => ({ features: ['programs'], auth: { user: null as { time_zone: string } | null } }));
+const shared = vi.hoisted(() => ({ features: ['programs'], auth: { user: null as { cuid?: string; time_zone: string } | null } }));
 vi.mock('@inertiajs/react', () => ({
   usePage: () => ({ props: shared }),
   Link: ({ children, href, ...props }: { children: React.ReactNode; href: string }) => (
@@ -161,6 +161,15 @@ describe('CommunityAboutPage', () => {
     const { container } = renderPage('member', {}, { join_policy: 'open' }, null, [], false, '2031-01-06T13:05:27Z');
     shared.auth.user = null;
     expect(container).toHaveTextContent('Nobody new can join until Mon 6 Jan 2031, 22:05 Japan Standard Time.');
+  });
+
+  it('reads the end of a pause again when its time is over (#1910)', () => {
+    vi.useFakeTimers();
+    renderPage('member', {}, { join_policy: 'open' }, null, [], false, new Date(Date.now() + 10_000).toISOString());
+    vi.mocked(router.reload).mockClear();
+    vi.advanceTimersByTime(30_000);
+    vi.useRealTimers();
+    expect(router.reload).toHaveBeenCalledExactlyOnceWith({ only: ['is_full', 'joins_paused_until'] });
   });
 
   it.each([
@@ -392,6 +401,16 @@ describe('CommunityAboutPage', () => {
     const options = vi.mocked(router.visit).mock.lastCall?.[1] as { onFinish: () => void };
     act(() => options.onFinish());
     expect(button).not.toHaveAttribute('aria-busy', 'true');
+  });
+
+  it('reads the question to this person again when it changes (#1910)', () => {
+    shared.auth.user = { cuid: 'u1', time_zone: 'UTC' };
+    renderPage('member');
+    shared.auth.user = null;
+    vi.mocked(router.reload).mockClear();
+    const changed = [...listeners].find(([name]) => name.endsWith('ownership_offer.changed'))?.[1] as (payload: object) => void;
+    changed({ community_cuid: community.cuid });
+    expect(router.reload).toHaveBeenCalledExactlyOnceWith({ only: ['askedToOwnBy'] });
   });
 
   it.each([null, 'Olivia'])('names the question that ends with the leave (#1910): %s', async (askedToOwnBy) => {

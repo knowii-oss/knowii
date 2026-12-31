@@ -70,7 +70,7 @@ const TREE_PROPS = ['spaceGroups', 'closed_gates'];
 const EVERY_PROP = ['community', 'permissions', 'currentRole', 'ownershipOffer', 'endedOwnershipOffer', ...TREE_PROPS];
 
 // Who owns the community, and what this person can do in it
-const OWNER_PROPS = ['permissions', 'currentRole', 'ownershipOffer', 'endedOwnershipOffer', 'closed_gates'];
+const OWNER_PROPS = ['community', 'permissions', 'currentRole', 'ownershipOffer', 'endedOwnershipOffer', 'closed_gates'];
 
 export default function CommunitySettingsPage(props: Props) {
   // The account of the page: the transfer of the ownership asks for the code of an owner with two-factor authentication
@@ -90,7 +90,7 @@ export default function CommunitySettingsPage(props: Props) {
   // so that nothing asks to discard a change
   const { slug } = props.community;
   const handover = useHandover(props);
-  const { isOut, leave } = handover;
+  const { leave } = handover;
   const readAgain = useCallback(
     (only: string[], onFinish?: () => void) =>
       router.reload({
@@ -117,7 +117,8 @@ export default function CommunitySettingsPage(props: Props) {
   // Since the tab kept this page, the person can have made the first space (#1575), or a member can have said yes
   useEffect(() => {
     if (cameFromHistory()) {
-      readAgain([...TREE_PROPS, 'permissions', 'currentRole', 'ownershipOffer', 'endedOwnershipOffer']);
+      // With the community: it says who the owner is now
+      readAgain(EVERY_PROP);
     }
   }, [readAgain]);
 
@@ -384,7 +385,7 @@ export default function CommunitySettingsPage(props: Props) {
         {handover.newOwner !== null && (
           <>
             <Divider className="my-10" />
-            <HandoverNotice newOwner={handover.newOwner} communityName={props.community.name} />
+            <HandoverNotice newOwner={handover.newOwner} communityName={props.community.name} role={props.currentRole} />
           </>
         )}
 
@@ -410,7 +411,7 @@ export default function CommunitySettingsPage(props: Props) {
       breadcrumbHome={breadcrumbHome()}
       titleInContent
     >
-      {isOut && handover.newOwner !== null ? <GivenAway newOwner={handover.newOwner} community={props.community} /> : settings}
+      {handover.ownerOfMember !== null ? <GivenAway newOwner={handover.ownerOfMember} community={props.community} /> : settings}
     </AppLayout>
   );
 }
