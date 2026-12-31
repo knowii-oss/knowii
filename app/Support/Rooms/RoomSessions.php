@@ -24,6 +24,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
@@ -74,6 +75,34 @@ final class RoomSessions
     public static function lastEndedOf(Event $event): ?RoomSession
     {
         return RoomSession::query()->where('event_id', $event->id)->whereNotNull('ended_at')->orderByDesc('ended_at')->orderByDesc('id')->first();
+    }
+
+    /**
+     * What the live room says about "Happening now" to this member of the community. True: the room is open, for a person who may know it
+     * (design 4). False: a session ended after the start, and nothing more is planned. Null: the planned time says it. An open room
+     * changes nothing for a member who may not join it
+     */
+    public static function happening(User $reader, Event $event): ?bool
+    {
+        if ($event->state !== KnowiiEventState::Published || ! self::isInRoom($event)) {
+            return null;
+        }
+        $sessions = $event->roomSessions;
+        if ($sessions->contains(static fn (RoomSession $session): bool => $session->ended_at === null) && Gate::forUser($reader)->any(['joinRoom', 'runRoom'], $event)) {
+            return true;
+        }
+
+        return $sessions->contains(static fn (RoomSession $session): bool => $session->ended_at !== null && $session->ended_at >= $event->starts_at) ? false : null;
+    }
+
+    /**
+     * The sessions of the events of a list, with one query
+     *
+     * @param  Collection<int, Event>  $events
+     */
+    public static function preload(Collection $events): void
+    {
+        $events->filter(self::isInRoom(...))->loadMissing('roomSessions');
     }
 
     /**

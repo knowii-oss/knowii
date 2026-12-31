@@ -7,6 +7,7 @@ use App\Models\Community;
 use App\Models\Event;
 use App\Models\EventAnswer;
 use App\Models\User;
+use App\Support\Rooms\RoomSessions;
 use Closure;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -28,6 +29,7 @@ final class EventAnswers
             return;
         }
 
+        RoomSessions::preload($events);
         $mine = EventAnswer::query()->where('user_id', $user->id)->whereIn('event_id', $events->modelKeys())->pluck('answer', 'event_id');
         // Only an event with a limit shows its places. Only the Yes answers of the members who can read the space of
         // their event today take a place (EventAnswer::scopeOfReaders): the database counts them, for the whole list
