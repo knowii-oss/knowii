@@ -407,7 +407,8 @@ describe('under a replay', () => {
     expect(screen.getByText('You can watch the replay again.')).toHaveAttribute('role', 'status');
     // A film that a person has to publish first is not back when it is ready
     rerender(at(replayFixture({ state: 'again', source: 'recording' })));
-    rerender(at(replayFixture({ state: 'absent' })));
+    rerender(at(replayFixture({ state: 'planned' })));
+    expect(screen.getByText(EVENT_WORDS.replayPlanned)).toBeInTheDocument();
     expect(screen.queryByText('You can watch the replay again.')).toBeNull();
     // The first time it is published, nothing is "again"
     rerender(at(replayFixture({ state: 'planned' })));
