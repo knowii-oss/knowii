@@ -10,6 +10,8 @@ namespace App\Enums;
 enum KnowiiEventReplayState: string
 {
     case Published = 'published';
+    // The members had it, and it is made again (#1941): it comes back by itself
+    case Again = 'again';
     // The host said that a replay will exist, and it is not late
     case Planned = 'planned';
     // The team said that there is none, or the planned one did not come in time

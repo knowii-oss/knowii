@@ -105,7 +105,7 @@ export function whenOf(step: Pick<ProgramStep, 'event' | 'minutes'>, { now, zone
     case 'now':
       return PROGRAM_WORDS.nowUntil(hourText(step.event?.ends_at ?? '', zone));
     case 'over':
-      return step.event?.replay === 'planned' ? PROGRAM_WORDS.overNotYet : PROGRAM_WORDS.over;
+      return ['planned', 'again'].includes(step.event?.replay ?? '') ? PROGRAM_WORDS.overNotYet : PROGRAM_WORDS.over;
     case 'replay':
       return [PROGRAM_WORDS.replay, ...time].join(', ');
     case 'to come': {

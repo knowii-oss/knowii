@@ -160,6 +160,7 @@ export function EventAfter({ communityCuid, spaceCuid, event, canUpdate, editHre
       ) : (
         <>
           {watched}
+          {replay?.state === 'again' && <p className="text-muted">{EVENT_WORDS.replayAgain}</p>}
           {replay?.state === 'planned' && <p className="text-muted">{EVENT_WORDS.replayPlanned}</p>}
           {replay?.state === 'unavailable' && <p className="text-muted">{EVENT_WORDS.replayUnavailable}</p>}
         </>

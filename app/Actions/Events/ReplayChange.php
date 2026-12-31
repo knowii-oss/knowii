@@ -119,10 +119,12 @@ final readonly class ReplayChange
      */
     private static function whatIsThere(?Replay $replay): string
     {
-        if ($replay?->source === KnowiiReplaySource::Recording && $replay->published_at === null) {
-            return self::FILM_CAME_MEANWHILE.' '.match ($replay->state) {
-                KnowiiReplayState::Ready => 'It is ready to check, and not published.',
-                KnowiiReplayState::Failed => 'It could not be made.',
+        if ($replay?->source === KnowiiReplaySource::Recording && ($replay->published_at === null || $replay->state !== KnowiiReplayState::Ready)) {
+            return self::FILM_CAME_MEANWHILE.' '.match (true) {
+                // It shows somebody who went out (#1941)
+                $replay->taken_out_at !== null => 'A person went out of it, and it cannot be published any more.',
+                $replay->state === KnowiiReplayState::Ready => 'It is ready to check, and not published.',
+                $replay->state === KnowiiReplayState::Failed => 'It could not be made.',
                 default => 'We are making it.',
             };
         }

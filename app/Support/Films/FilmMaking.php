@@ -20,6 +20,7 @@ use App\Models\Event;
 use App\Models\Recording;
 use App\Models\Replay;
 use App\Models\RoomSession;
+use App\Support\Rooms\RecordingParts;
 use App\Support\Rooms\Recordings;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -82,6 +83,21 @@ final class FilmMaking
     public static function isOn(): bool
     {
         return FilmSettings::areSet() && Recordings::exist();
+    }
+
+    /**
+     * Whether this stored film can be made again without somebody (#1941): this server makes films now, and each recording of the film has
+     * its files on the disk at this moment, for a day more at least. With one recording gone, the film would lose that session. One where
+     * nothing is stored any more loses nothing (FilmWork::recordingsWithFiles): its last day does not count
+     */
+    public static function canMakeAgain(Replay $film): bool
+    {
+        $names = array_keys($film->recordings ?? []);
+
+        return self::isOn() && $names !== []
+            && FilmWork::recordingsOf($film)->whereNotNull('ended_at')->count() === count($names)
+            && RecordingParts::lastDayOf($film)?->gt(now()->addDay()) === true
+            && array_all($names, RecordingParts::isThere(...));
     }
 
     /**

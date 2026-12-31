@@ -1,0 +1,33 @@
+<?php
+
+namespace App\Contracts\Events;
+
+use App\Exceptions\ConflictException;
+use App\Exceptions\MediaServerException;
+use App\Models\Event;
+use App\Models\User;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+
+interface TakesPeopleOut
+{
+    /**
+     * This person takes themselves out of every recording and of the replay of an event (#1941). Their own yes is the right: they need no
+     * access to the event any more. A second time changes nothing.
+     *
+     * @param  string  $event  The cuid of the event
+     *
+     * @throws ModelNotFoundException<Event> They said yes to no recording of it, or there is no such event
+     * @throws ConflictException They are recorded at this moment
+     * @throws MediaServerException|LockTimeoutException Nobody can say whether they are recorded now
+     */
+    public function takeOutOneself(User $user, string $event): void;
+
+    /**
+     * The people who run the event take somebody out who asked them. Only a person who is in the replay.
+     *
+     * @throws ModelNotFoundException<User> This person is not in the replay
+     * @throws LockTimeoutException
+     */
+    public function takeOut(User $user, Event $event, string $personCuid): Event;
+}

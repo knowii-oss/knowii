@@ -327,6 +327,11 @@ describe('the page of an event (#1865)', () => {
       eventAt(-3, -2, { replay: 'planned' }, { counts: false }),
       'It is over and has no replay yet. Were you there? Then mark it. If not, your program does not wait for it.',
     ],
+    [
+      'over, with a replay that is made again',
+      eventAt(-3, -2, { replay: 'again' }),
+      'We are making its replay again. Mark it when you were there, or when you watched the replay.',
+    ],
   ])('is marked by the person alone when it is %s', async (_when, step, words) => {
     showEvent([FIRST, step, LAST]);
     expect(within(end()).getByText(words)).toBeInTheDocument();

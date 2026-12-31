@@ -555,7 +555,11 @@ export const counts = (step: EditStep): boolean => step.required && !step.gone &
  * a course without a lesson. WARNING: aligned with StepsOnHold.php
  */
 export const isOnHold = (step: Pick<EditStep, 'event' | 'lessons'>): boolean =>
-  step.lessons === 0 || step.event?.state === 'draft' || ['cancelled', 'over'].includes(eventState(step) ?? '');
+  step.lessons === 0 ||
+  step.event?.state === 'draft' ||
+  eventState(step) === 'cancelled' ||
+  // A replay that is made again comes back by itself (#1941)
+  (eventState(step) === 'over' && step.event?.replay !== 'again');
 
 /**
  * Why nobody can do the step now, and what the members see of it

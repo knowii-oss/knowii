@@ -69,6 +69,8 @@ test('only these classes see the row of a replay', function () {
         'app/Actions/Events/RemoveReplay.php',
         'app/Actions/Events/ReplayChange.php',
         'app/Actions/Events/SaveReplay.php',
+        // Whoever is in the film can go out of it (#1941)
+        'app/Actions/Events/TakePeopleOut.php',
         // An event that is over and has a replay, published or not, does not move to a later time
         'app/Actions/Events/UpdateEvent.php',
         // The film of a recording becomes the replay (#1939)
@@ -85,6 +87,8 @@ test('only these classes see the row of a replay', function () {
         'app/Http/Controllers/API/EventReplayApiController.php',
         // What the people who run the event get beside the answer for the members
         'app/Http/Resources/EventReplayResource.php',
+        // What a person reads about the recordings that they said yes to (#1941), with OwnRecordings
+        'app/Http/Resources/UserRecordingResource.php',
         // The one place
         'app/Models/Event.php',
         // Who is in a film (#1941)
@@ -112,6 +116,7 @@ test('only these classes see the row of a replay', function () {
         'app/Support/Films/MediaDisk.php',
         'app/Support/LargestFiles.php',
         // When the files that a film is made from go (#1939)
+        'app/Support/Rooms/OwnRecordings.php',
         'app/Support/Rooms/RecordingParts.php',
         'app/Support/StorageMessages.php',
         'app/Support/StorageUse.php',
@@ -129,6 +134,8 @@ test('a class that loads the replay with its events is a list of events, a path 
         'app/Support/ProgramPaths.php',
         'app/Support/ProgramTargets.php',
         'app/Support/ReportableItems.php',
+        // The recordings of a person, each with its event (#1941)
+        'app/Support/Rooms/OwnRecordings.php',
         'app/Support/UpcomingEvents.php',
     ]);
 });

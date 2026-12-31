@@ -75,6 +75,7 @@ use App\Http\Controllers\API\UserEntitlementApiController;
 use App\Http\Controllers\API\UserEventApiController;
 use App\Http\Controllers\API\UserIdentityApiController;
 use App\Http\Controllers\API\UserProgramApiController;
+use App\Http\Controllers\API\UserRecordingApiController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix(ApiRoutes::VERSION)->group(function () {
@@ -154,6 +155,9 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
         // The change itself is asked in the profile form, and its link opens in a browser. The limiter of the web buttons
         Route::delete(ApiRoutes::USER_EMAIL_CHANGE, [UserApiController::class, 'cancelEmailChange'])->middleware('ability:user:write')->middleware('throttle:email-changes');
         Route::post(ApiRoutes::USER_EMAIL_CHANGE_RESEND, [UserApiController::class, 'resendEmailChange'])->middleware('ability:user:write')->middleware('throttle:email-changes');
+        // The own yes to a recording and the way out (#1941): also while the recordings are off, and without access to the event
+        Route::get(ApiRoutes::USER_RECORDINGS, [UserRecordingApiController::class, 'index'])->middleware('ability:user:read');
+        Route::delete(ApiRoutes::USER_RECORDING, [UserRecordingApiController::class, 'destroy'])->middleware('ability:user:write');
         // The provider accounts that the member connected (#1385, ADR 0045). Own rows only: the row of another member gives a
         // 404. The abilities are not in the default set of a new token. A disconnection asks for the proof of the sensitive
         // actions of the account (ADR 0078): a session confirms it, a token of an account without a password is sent to the page
@@ -313,6 +317,7 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
             Route::get(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY_FILM, [EventReplayApiController::class, 'film'])->middleware('ability:events:read');
             Route::patch(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY, [EventReplayApiController::class, 'update'])->middleware('ability:events:write');
             Route::delete(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY, [EventReplayApiController::class, 'destroy'])->middleware('ability:events:write');
+            Route::delete(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY_PERSON, [EventReplayApiController::class, 'takeOut'])->middleware('ability:events:write');
             // The live room of an event (#1931, ADR 0092 and 0093). `rooms:join` never runs a room, and `rooms:run` gives no place
             Route::middleware('feature:rooms')->group(static function (): void {
                 Route::get(ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM, [EventRoomApiController::class, 'show'])->middleware('ability:events:read');

@@ -27,7 +27,8 @@ use Visus\Cuid2\Cuid2;
  * owner and the admins. Nobody who muted the space.
  *
  * The line waits for a decision, so it stands as long as there is one to make: until the replay is published, removed or tried again. It
- * holds no words: they are the ones of the replay of now.
+ * holds no words: they are the ones of the replay of now. A replay that could not be made again after somebody went out (#1941) waits too:
+ * the members cannot watch it, and only the team can try again.
  */
 final class FilmMessages
 {
@@ -66,7 +67,14 @@ final class FilmMessages
         }
         $title = "\u{2068}{$notification->event->title}\u{2069}";
 
-        return $notification->event->replay?->state === KnowiiReplayState::Failed ? "There is no film of {$title}" : "The film of {$title} is ready";
+        $film = $notification->event->replay;
+
+        return match (true) {
+            $film?->state !== KnowiiReplayState::Failed => "The film of {$title} is ready",
+            // The members had it: it was made again without a person (#1941)
+            $film->published_at !== null => "The replay of {$title} could not be made again",
+            default => "There is no film of {$title}",
+        };
     }
 
     /**
@@ -117,7 +125,8 @@ final class FilmMessages
     {
         $film = $event->replay;
 
-        return $film?->source === KnowiiReplaySource::Recording && $film->published_at === null && in_array($film->state, [KnowiiReplayState::Ready, KnowiiReplayState::Failed], true);
+        return $film?->source === KnowiiReplaySource::Recording
+            && ($film->state === KnowiiReplayState::Failed || ($film->state === KnowiiReplayState::Ready && $film->published_at === null && $film->taken_out_at === null));
     }
 
     /**

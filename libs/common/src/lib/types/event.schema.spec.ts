@@ -142,6 +142,7 @@ describe('eventSchema (#1513)', () => {
             { cuid: 'ada', name: 'Ada' },
             { cuid: null, name: null },
           ],
+          taken_out_at: '2026-11-20T09:00:00.000000Z',
           url: player.url,
           video: player,
           film: null,
@@ -155,6 +156,7 @@ describe('eventSchema (#1513)', () => {
     expect(member.replay?.video?.provider).toBe('youtube');
     expect(member.replay?.published_at).toEqual(new Date('2026-11-19T09:00:00Z'));
     expect(member.replay?.team?.members_told).toBe(true);
+    expect(member.replay?.team?.taken_out_at).toEqual(new Date('2026-11-20T09:00:00Z'));
     expect(member.notes_html).toContain('<strong>slides</strong>');
 
     const visitor = eventSchema.parse({ ...fromServer, replay: null, notes: 'The slides' });

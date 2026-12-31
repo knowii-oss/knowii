@@ -25,6 +25,7 @@ use App\Support\Features;
 use App\Support\Films\MediaDisk;
 use App\Support\PlanGate;
 use App\Support\StorageUse;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Eloquent\Builder;
@@ -422,6 +423,30 @@ final class Recordings
     {
         return RoomSession::query()->where('event_id', $event->id)->whereIn('id', Recording::query()->active()->where('event_id', $event->id)->select('room_session_id'))->get()
             ->every(static fn (RoomSession $session): bool => self::confirmNo($session, $saidAt));
+    }
+
+    /**
+     * This person is out from now on, and not by a word of theirs in the room: they were taken out of the event (#1941), or the host removed
+     * them. Whatever they said is a no now, and the recorder gets a list without them. Without an answer of it, the next look sends the list
+     * again: what the recorder stores until then has no yes that counts
+     *
+     * @return CarbonImmutable|null When they said the last yes that ends here
+     *
+     * @throws LockTimeoutException
+     */
+    public static function drop(RoomSession $session, string $cuid): ?CarbonImmutable
+    {
+        $saidAt = RoomAnswers::end($session, $cuid);
+        $recording = self::activeOf($session);
+        if (self::exist() && $recording?->first_list !== null && $recording->stop_reason === null) {
+            try {
+                RecorderList::send($recording, $session);
+            } catch (RecorderException) {
+                // `settle`, within a minute
+            }
+        }
+
+        return $saidAt;
     }
 
     /**

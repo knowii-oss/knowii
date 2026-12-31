@@ -6,6 +6,7 @@ use App\Actions\Events\EventPublication;
 use App\Actions\Events\ReplayChange;
 use App\Contracts\Events\RemovesReplays;
 use App\Contracts\Events\SavesReplays;
+use App\Contracts\Events\TakesPeopleOut;
 use App\Enums\KnowiiReplayState;
 use App\Exceptions\ConflictException;
 use App\Http\Controllers\Controller;
@@ -20,6 +21,7 @@ use Dedoc\Scramble\Attributes\QueryParameter;
 use Dedoc\Scramble\Attributes\Response as OpenApiResponse;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -42,7 +44,8 @@ class EventReplayApiController extends Controller
 
     /**
      * Get the replay of an event, for the members of the community who can see the event (403 for a person who is not a
-     * member). `state` is what the members read: `published`, `planned` (a replay will exist), `unavailable` (the team
+     * member). `state` is what the members read: `published`, `again` (it is
+     * made again, and comes back by itself), `planned` (a replay will exist), `unavailable` (the team
      * said that there is none, or the planned one did not come in 7 days) or `absent`. `url`, `video`, `film`,
      * `source` and `published_at` hold a published replay only. `video` is there for a link of one of the two video hosts of
      * lessons, `film` for a film of this server: ask its `url` for the bytes, part by part.
@@ -148,6 +151,28 @@ class EventReplayApiController extends Controller
         }
 
         return self::deleted();
+    }
+
+    /**
+     * Take a person out of the replay who asked you to (#1941): the host, the owner and the admins. The person is one of `team.people`. The
+     * replay goes offline at once. It is made again without their microphone, their camera and their shared screen when its recording is
+     * there, and comes back by itself. When not, it stays offline: `team.taken_out_at` says since when, and it cannot be published any more.
+     * The person reads in their own list that the team took them out. Nobody can undo it.
+     *
+     * @throws AuthenticationException
+     */
+    #[OpenApiResponse(404, 'This person is not in the replay', type: 'array{message: string}')]
+    #[OpenApiResponse(503, 'The live room of this event does not answer. Ask again', type: 'array{message: string}')]
+    final public function takeOut(Request $request, Community $community, Space $space, Event $event, string $userCuid): JsonResponse
+    {
+        $user = $request->user() ?? throw new AuthenticationException;
+        try {
+            $event = app(TakesPeopleOut::class)->takeOut($user, $event, $userCuid);
+        } catch (LockTimeoutException) {
+            return self::httpIssue(Response::HTTP_SERVICE_UNAVAILABLE, [], EventRoomApiController::NO_ANSWER_MESSAGE);
+        }
+
+        return self::success(self::MESSAGE, null, self::whole($event));
     }
 
     /**

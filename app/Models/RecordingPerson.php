@@ -24,6 +24,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $notice_version
  * @property int $first_list
  * @property int $last_list
+ * @property ?Carbon $taken_out_at The person was taken out (#1941): this yes does not count any more, and the row stays
+ * @property bool $taken_out_by_team False: they did it themselves
  * @property ?Carbon $created_at
  * @property ?Carbon $updated_at
  * @property-read Recording $recording
@@ -63,6 +65,8 @@ class RecordingPerson extends Model
         'user_id',
         'first_list',
         'last_list',
+        'taken_out_at',
+        'taken_out_by_team',
     ];
 
     /**
@@ -70,7 +74,7 @@ class RecordingPerson extends Model
      */
     final public function casts(): array
     {
-        return ['agreed_at' => 'datetime'];
+        return ['agreed_at' => 'datetime', 'taken_out_at' => 'datetime', 'taken_out_by_team' => 'boolean'];
     }
 
     /**

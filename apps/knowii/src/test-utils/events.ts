@@ -41,6 +41,7 @@ const NO_FILM = {
   recording_until: null,
   missing_ms: null,
   people: null,
+  taken_out_at: null,
 };
 
 /**

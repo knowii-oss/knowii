@@ -1,0 +1,31 @@
+<?php
+
+namespace App\Support\Rooms;
+
+use App\Models\Event;
+use Carbon\CarbonInterface;
+
+/**
+ * One event where a person said yes to a recording, for this person alone (OwnRecordings)
+ */
+final readonly class OwnRecording
+{
+    /**
+     * @param  CarbonInterface|null  $agreedAt  The last yes
+     * @param  CarbonInterface|null  $takenOutAt  Null: a yes of them counts
+     * @param  bool  $isInReplay  The replay of now shows them. False also when they went out of one that cannot be made again
+     * @param  'published'|'not_published'|'none'  $replay  What the members have. `not_published`: also one that is made again, or that failed
+     * @param  bool|null  $canBeMadeAgain  Whether their replay can be made again without them. Null: they are in none
+     * @param  bool  $areFilesDeleted  Nothing of them is in the raw files
+     */
+    public function __construct(
+        public Event $event,
+        public ?CarbonInterface $agreedAt,
+        public ?CarbonInterface $takenOutAt,
+        public bool $isTakenOutByTeam,
+        public bool $isInReplay,
+        public string $replay,
+        public ?bool $canBeMadeAgain,
+        public bool $areFilesDeleted,
+    ) {}
+}

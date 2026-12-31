@@ -11,6 +11,7 @@ use App\Models\RoomSession;
 use App\Models\RoomSessionRemoval;
 use App\Models\User;
 use App\Support\Rooms\MediaPerson;
+use App\Support\Rooms\Recordings;
 use App\Support\Rooms\RoomHands;
 use App\Support\Rooms\RoomNote;
 use App\Support\Rooms\RoomPlaces;
@@ -101,6 +102,8 @@ class ModerateRoom implements ModeratesRooms
             RoomSessionRemoval::query()->createOrFirst(['room_session_id' => $session->id, 'user_id' => $person->id], ['community_id' => $event->community_id]);
             RoomPlaces::checkOf($event, $person);
         });
+        // Nothing of them is recorded from now on, whatever they said before (#1941). After the commit: the lock of an answer can be a row
+        Recordings::drop($session, $person->cuid);
         Log::info('A person was removed from a room session', ['event' => $event->cuid, 'session' => $session->cuid]);
     }
 

@@ -20,9 +20,10 @@ export const eventLocationVisibilitySchema = z.enum(EVENT_LOCATION_VISIBILITIES)
 export type EventLocationVisibility = z.infer<typeof eventLocationVisibilitySchema>;
 
 /**
- * What the members read about the replay of an event (#1936, ADR 0096). WARNING: aligned with KnowiiEventReplayState.php
+ * What the members read about the replay of an event (#1936, ADR 0096). `again`: it is made again without a person who took themselves
+ * out, and it comes back by itself (#1941). WARNING: aligned with KnowiiEventReplayState.php
  */
-export const eventReplayStateSchema = z.enum(['published', 'planned', 'unavailable', 'absent']);
+export const eventReplayStateSchema = z.enum(['published', 'again', 'planned', 'unavailable', 'absent']);
 export type EventReplayState = z.infer<typeof eventReplayStateSchema>;
 
 /**
@@ -61,6 +62,8 @@ export const eventReplaySchema = z.object({
       // Who is in the film (#1941), once it is ready: both are null for an account that was deleted. Null in a list, and for a token that
       // cannot read events
       people: z.array(z.object({ cuid: z.string().nullable(), name: z.string().nullable() })).nullable(),
+      // Somebody took themselves out, and this film cannot be made again without them: since then only the team sees it, for good (#1941)
+      taken_out_at: z.coerce.date().nullable(),
       url: z.string().nullable(),
       video: pageVideoSchema.nullable(),
       // Only a film that can be watched, published or not

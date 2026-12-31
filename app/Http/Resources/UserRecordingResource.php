@@ -1,0 +1,43 @@
+<?php
+
+namespace App\Http\Resources;
+
+use App\Support\Rooms\OwnRecording;
+use Illuminate\Http\Request;
+
+/**
+ * An event where the current user said yes to a recording (#1941). Only this person reads it.
+ *
+ * @mixin OwnRecording
+ */
+class UserRecordingResource extends AbstractKnowiiJsonResource
+{
+    /**
+     * @return array<string, mixed>
+     */
+    final public function toArray(Request $request): array
+    {
+        /** @var OwnRecording $own */
+        $own = $this->resource;
+
+        return [
+            // The cuid of the event: the address of "Take me out"
+            'event' => $own->event->cuid,
+            'title' => $own->event->title,
+            'starts_at' => $own->event->starts_at,
+            'community' => ['cuid' => $own->event->community->cuid, 'name' => $own->event->community->name],
+            // The last yes
+            'agreed_at' => $own->agreedAt,
+            // Null: your yes counts
+            'taken_out_at' => $own->takenOutAt,
+            'taken_out_by_team' => $own->isTakenOutByTeam,
+            // published, not_published or none
+            'replay' => $own->replay,
+            'in_the_replay' => $own->isInReplay,
+            // Whether the replay can be made again without you. Null: you are in none
+            'can_be_made_again' => $own->canBeMadeAgain,
+            // Nothing of you is in the raw files of the recordings
+            'files_deleted' => $own->areFilesDeleted,
+        ];
+    }
+}

@@ -637,6 +637,7 @@ describe('every kind of target (#1865)', () => {
   it.each<[string, Partial<EditStep>, boolean]>([
     ['an event with a replay', { event }, false],
     ['an event over without a replay', { event: { ...event, has_replay: false, replay: 'absent' } }, true],
+    ['an event whose replay is made again', { event: { ...event, has_replay: false, replay: 'again' } }, false],
     ['a cancelled event', { event: { ...event, state: 'cancelled' } }, true],
     ['a course with lessons', { lessons: 1 }, false],
     ['a course without a lesson', { lessons: 0 }, true],

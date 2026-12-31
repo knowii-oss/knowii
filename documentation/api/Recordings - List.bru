@@ -1,0 +1,24 @@
+meta {
+  name: Recordings - List
+  type: http
+  seq: 348
+}
+
+get {
+  url: {{BASE_URL}}/api/v1/user/recordings?limit=20&offset=0
+  body: none
+  auth: none
+}
+
+params:query {
+  limit: 20
+  offset: 0
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  The events where you said yes to a recording (#1941), the newest first, also of a community that you left. taken_out_at is null while your yes counts. replay is published, not_published or none, in_the_replay says whether it shows you now, and can_be_made_again whether it can be made again without you. files_deleted: nothing of you is in the raw files any more. Offset pagination. Ability user:read.
+}

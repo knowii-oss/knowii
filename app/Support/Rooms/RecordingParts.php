@@ -12,6 +12,7 @@ use App\Models\Recording;
 use App\Models\RecordingPerson;
 use App\Models\RecordingTrack;
 use App\Models\Replay;
+use App\Models\ReplayPerson;
 use App\Models\User;
 use App\Support\Films\FilmMaking;
 use App\Support\Films\FilmWork;
@@ -76,7 +77,7 @@ final class RecordingParts
         RecordingList::keepOnly($recording->cuid, array_column($parts, 'toMs', 'file'));
 
         $isWhole = false;
-        StorageUse::record($recording->community, static function () use ($recording, $parts, $disk, $folder, $list, $noes, &$isWhole): ?Recording {
+        StorageUse::record($recording->community, static function () use ($recording, $parts, $proofs, $disk, $folder, $list, $noes, &$isWhole): ?Recording {
             if (Recording::query()->whereKey($recording->id)->whereNull('parts_deleted_at')->lockForUpdate()->doesntExist()) {
                 // The replay was removed meanwhile, with these files
                 $isWhole = true;
@@ -86,7 +87,8 @@ final class RecordingParts
             $people = array_values(array_unique(array_column($parts, 'person')));
             // An account that goes at this moment comes before this lock, or after it
             $users = User::query()->whereIn('cuid', $people)->orderBy('id')->lock('for key share')->pluck('id', 'cuid');
-            $isWhole = $users->count() === count($people);
+            // Somebody can be taken out while the files were compared (#1941): the next check deletes theirs
+            $isWhole = $users->count() === count($people) && RecorderList::proofsOf($recording) === $proofs;
             $recording->tracks()->delete();
             $bytes = 0;
             foreach ($parts as $part) {
@@ -106,8 +108,10 @@ final class RecordingParts
                     'size_bytes' => $size,
                 ]);
             }
-            // Nothing of them is stored, so there is nothing to prove
-            RecordingPerson::query()->where('recording_id', $recording->id)->whereNotNull('user_id')->whereNotIn('user_id', $users->values())->delete();
+            // Nothing of them is stored, so there is nothing to prove. The yes of who was taken out stays, and of who is in the film: these
+            // people read about it in their list
+            RecordingPerson::query()->where('recording_id', $recording->id)->whereNotNull('user_id')->whereNull('taken_out_at')->whereNotIn('user_id', $users->values())
+                ->whereNotIn('user_id', ReplayPerson::query()->whereNotNull('user_id')->whereIn('replay_id', Replay::query()->where('event_id', $recording->event_id)->select('id'))->select('user_id'))->delete();
             $recording->update([
                 'size_bytes' => $bytes, 'parts_checked_at' => $isWhole ? now() : null,
                 'noes' => null, 'unconfirmed_at' => self::unconfirmedAt($recording, $noes, $list->startedAt !== null),
@@ -169,8 +173,18 @@ final class RecordingParts
      */
     public static function accountGoes(User $user): void
     {
-        $recordings = Recording::query()->whereNotNull('ended_at')->whereNull('parts_deleted_at')
-            ->whereIn('id', RecordingPerson::query()->where('user_id', $user->id)->select('recording_id'))->orderBy('id')->get();
+        self::checkAgain(RecordingPerson::query()->where('user_id', $user->id));
+    }
+
+    /**
+     * Somebody does not count any more in these recordings, in the transaction of the caller: their files go after the commit. The check of
+     * a recording that is not over comes with its end
+     *
+     * @param  Builder<RecordingPerson>  $yeses  Their yes to these recordings
+     */
+    public static function checkAgain(Builder $yeses): void
+    {
+        $recordings = Recording::query()->whereIn('id', $yeses->select('recording_id'))->whereNotNull('ended_at')->whereNull('parts_deleted_at')->orderBy('id')->get();
         foreach ($recordings as $recording) {
             $recording->update(['parts_checked_at' => null]);
             CheckRecordingParts::dispatch($recording->cuid);
@@ -222,6 +236,14 @@ final class RecordingParts
         // The rows are gone: an error here is no error of the delete, and `rooms:settle` takes a folder that stays (tidy)
         DB::afterCommit(static fn () => array_map(static fn (string $name) => rescue(static fn () => self::deleteFolder($name)), $names));
         FilmMaking::holdBackNow();
+    }
+
+    /**
+     * Whether the files of this recording are on the disk now, whatever its row says: no backup has them
+     */
+    public static function isThere(string $name): bool
+    {
+        return self::disk()->exists(self::folder($name).'/'.RecordingList::NAME);
     }
 
     public static function deleteFolder(string $name): void

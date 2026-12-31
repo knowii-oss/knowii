@@ -26,7 +26,7 @@ use Illuminate\Support\Facades\Gate;
  * film of this server that can be watched, else null.
  *
  * Where the film of a recording is, and why there is none (#1940), is in `team` only: `progress`, `reason`, `is_recorded`,
- * `can_try_again`, `recording_until`, `missing_ms` and `people`, who is in it (#1941). `is_recorded`, `recording_until` and `people` are large
+ * `can_try_again`, `recording_until`, `missing_ms`, `taken_out_at` and `people`, who is in it (#1941). `is_recorded`, `recording_until` and `people` are large
  * fields: a list would ask event by event. The names also need the ability `events:read`: a token that only writes gets this answer too.
  *
  * WARNING: aligned with eventReplaySchema (event.schema.ts)
@@ -47,7 +47,7 @@ class EventReplayResource extends AbstractKnowiiJsonResource
         $user = $request->user();
 
         return [
-            // published, planned, unavailable or absent
+            // published, again, planned, unavailable or absent
             'state' => $state->value,
             // recording, file or link. Null: no published replay
             'source' => $published?->source?->value,
@@ -91,7 +91,7 @@ class EventReplayResource extends AbstractKnowiiJsonResource
     /**
      * What happens with the film of a recording. Everything is null for a link
      *
-     * @return array{progress: ?int, reason: ?string, is_recorded: bool, can_try_again: bool, recording_until: ?\DateTimeInterface, missing_ms: ?int, people: list<array{cuid: ?string, name: ?string}>|null}
+     * @return array{progress: ?int, reason: ?string, is_recorded: bool, can_try_again: bool, recording_until: ?\DateTimeInterface, missing_ms: ?int, taken_out_at: ?\DateTimeInterface, people: list<array{cuid: ?string, name: ?string}>|null}
      */
     private function making(?Replay $replay, int $eventId, bool $readsNames): array
     {
@@ -119,6 +119,8 @@ class EventReplayResource extends AbstractKnowiiJsonResource
             'recording_until' => $this->serializeLargeFields && $film !== null && ($isOnItsWay || $film->state === KnowiiReplayState::Failed) ? RecordingParts::lastDayOf($film) : null,
             // The time in which a voice or a picture is not in the film. Only of a film that can be watched
             'missing_ms' => $film?->state === KnowiiReplayState::Ready ? (int) $film->missing_ms : null,
+            // Since when it cannot be published any more: it shows somebody who went out, and it cannot be made again (#1941)
+            'taken_out_at' => $film?->taken_out_at,
             // Who is in it, before it is published and after it. Null in a list, and for a token that cannot read events
             'people' => $readsNames && $this->serializeLargeFields && $film?->state === KnowiiReplayState::Ready ? self::peopleIn($film) : null,
         ];

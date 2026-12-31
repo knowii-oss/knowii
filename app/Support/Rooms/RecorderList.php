@@ -11,6 +11,8 @@ use App\Exceptions\RecorderRejectedException;
 use App\Models\Recording;
 use App\Models\RecordingPerson;
 use App\Models\RoomSession;
+use App\Models\RoomSessionRemoval;
+use App\Models\User;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Visus\Cuid2\Cuid2;
@@ -152,10 +154,12 @@ final class RecorderList
         }
         $people = self::people($recording);
         $answers = RoomAnswers::ofAll($session, array_column($people, 'identity'));
+        // Whoever the host removed, whatever they say at the same moment
+        $removed = User::query()->whereIn('id', RoomSessionRemoval::query()->where('room_session_id', $session->id)->select('user_id'))->pluck('cuid')->all();
         $allowed = [];
         foreach ($people as $person) {
             $answer = ($answers[$person->identity] ?? null)?->for($person->place);
-            if ($answer?->mayBeRecorded() === true) {
+            if ($answer?->mayBeRecorded() === true && ! in_array($person->identity, $removed, true)) {
                 $allowed[] = ['person' => $person, 'answer' => $answer];
             }
         }
@@ -189,7 +193,8 @@ final class RecorderList
     }
 
     /**
-     * The proofs of a recording: for which lists each account had said yes
+     * The proofs of a recording: for which lists each account had said yes. Not a yes from before the person was taken out of the event
+     * (#1941). The list that holds it can be written after that moment, so the time of the yes decides, and not only the mark of its row
      *
      * @return array<string, list<array{int, int}>> By the account, the first and the last list of each yes
      */
@@ -197,7 +202,9 @@ final class RecorderList
     {
         $proofs = [];
         /** @var list<object{cuid: string, first_list: int, last_list: int}> $rows */
-        $rows = DB::select('SELECT users.cuid, first_list, last_list FROM recording_people JOIN users ON users.id = recording_people.user_id WHERE recording_id = ? AND first_list > 0', [$recording->id]);
+        $rows = DB::select('SELECT users.cuid, first_list, last_list FROM recording_people JOIN users ON users.id = recording_people.user_id WHERE recording_id = ? AND first_list > 0 '
+            .'AND NOT EXISTS (SELECT 1 FROM recording_people AS out JOIN recordings ON recordings.id = out.recording_id WHERE recordings.event_id = ? AND out.user_id = users.id AND out.taken_out_at >= recording_people.agreed_at) '
+            .'ORDER BY recording_people.id', [$recording->id, $recording->event_id]);
         foreach ($rows as $row) {
             $proofs[$row->cuid][] = [$row->first_list, $row->last_list];
         }
@@ -218,7 +225,7 @@ final class RecorderList
     /**
      * @return positive-int
      */
-    private static function nextNumber(): int
+    public static function nextNumber(): int
     {
         /** @var object{number: positive-int} $row */
         $row = DB::selectOne("SELECT nextval('recording_list_numbers') AS number");
