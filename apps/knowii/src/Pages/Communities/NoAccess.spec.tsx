@@ -213,7 +213,8 @@ describe('The door of a public and open community (#1910)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'You cannot join this community by yourself. Ask the team for an invitation.',
     );
-    expect(router.reload).not.toHaveBeenCalled();
+    // The page loads again under the message: it says what is true by now
+    expect(router.reload).toHaveBeenCalledTimes(1);
     expect(router.visit).not.toHaveBeenCalled();
   });
 
@@ -301,7 +302,7 @@ describe('The page of a link to a program of an open community (#1883)', () => {
       'You cannot join this community by yourself. Ask the team for an invitation.',
     );
     expect(screen.getByRole('heading', { level: 1, name: TITLE })).toBeInTheDocument();
-    expect(router.reload).not.toHaveBeenCalled();
+    expect(router.reload).toHaveBeenCalledTimes(1);
     expect(router.visit).not.toHaveBeenCalled();
   });
 

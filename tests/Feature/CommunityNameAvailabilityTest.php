@@ -145,6 +145,23 @@ test('renaming a shared community to a taken name fails, a change of case of its
     $this->actingAs($this->c['owner'])->patchJson($path, ['description' => 'Only the description'])->assertOk();
 });
 
+test('of two people who take the same name at the same moment, the second one reads that it is taken', function (string $how) {
+    $mine = Community::factory()->create(['owner_id' => $this->c['owner']->id, 'name' => 'Second Garden', 'visibility' => KnowiiCommunityVisibility::Public]);
+    // The other one saves between the rule of the name and the write of this request
+    Community::saving(static function (Community $community): void {
+        if ($community->slug !== 'first-come') {
+            Community::withoutEvents(static fn () => Community::factory()->create(['cuid' => 'first1', 'slug' => 'first-come', 'name' => 'New Harbour', 'visibility' => KnowiiCommunityVisibility::Public]));
+        }
+    });
+    $this->actingAs($this->c['owner']);
+
+    $answer = $how === 'a new name'
+        ? $this->patchJson(ApiRoutes::path(ApiRoutes::COMMUNITY, [ApiRoutes::PARAM_COMMUNITY => $mine->cuid]), ['name' => 'New Harbour'])
+        : nameCheckCreate($this->c['owner'], 'New Harbour');
+
+    $answer->assertStatus(400)->assertJsonPath('errors.name.0', 'The name is already taken.');
+})->with(['a new name', 'a new community']);
+
 test('the database refuses two shared communities with the same name, not two personal ones (#1136)', function () {
     // A savepoint: the failed insert must not abort the transaction of the test
     expect(fn () => DB::transaction(fn () => DB::table('communities')->insert([

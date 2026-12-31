@@ -23,7 +23,8 @@ use Illuminate\Support\Facades\URL;
  *
  * A landing is never a full address and never a text that the application received. It is a path that the router of this
  * instance gives to one of the routes of ROUTES or of JOIN_ROUTES, and the code builds it again from the name of the route and its
- * parameters. The host, the scheme, the query and the fragment of the text are never used. A text that fails a check
+ * parameters. The host, the scheme, the query and the fragment of the text are never used (after a join only, the question of the
+ * search and of the members goes along, see QUESTION_ROUTES). A text that fails a check
  * gives null, without an error: the person then lands as before (the address of the session, else the dashboard).
  *
  * The class holds no state and writes to no table. It chooses an address only: the page answers with its own rules, and
@@ -50,6 +51,17 @@ final class Landing
      * An allow list of its own: a visitor cannot open these pages, so they are not in the group `auth.optional`.
      */
     public const array JOIN_ROUTES = [self::PROGRAM_ROUTE];
+
+    /**
+     * The pages for the members that a person opens with a question (`?query=`). A join from such a link goes on to the answer
+     * (afterJoin()). An allow list of its own: a landing in a link of an email or in the session has no question
+     */
+    public const array QUESTION_ROUTES = ['members.index', 'search.index'];
+
+    /**
+     * The question of a page of QUESTION_ROUTES in its address
+     */
+    private const string QUESTION_PARAMETER = 'query';
 
     /**
      * The home of a community: the landing when the page of the link is not for this person
@@ -142,9 +154,10 @@ final class Landing
      *    the home, the space is not a link space, and the member now reads that space (`SpacePolicy::view`). The space is
      *    checked, not the item: the page answers with its own rules. Or a page of JOIN_ROUTES: a program of this community that
      *    the member now sees (`ProgramPolicy::view`). A draft and an address of nothing give the next point (#1883).
-     * 2. The landing space of the community, when it is a space of this community, not a link space, and the member
+     * 2. A page of QUESTION_ROUTES of this community, when the link has a question: the search or the members, with that question.
+     * 3. The landing space of the community, when it is a space of this community, not a link space, and the member
      *    reads it.
-     * 3. The home of the community.
+     * 4. The home of the community.
      *
      * It asks `view` only: a member never lands on a page without access or on a lock page. The memberships and the access
      * groups of the account are read again first, so the groups that the join gave count. It writes nothing.
@@ -173,6 +186,11 @@ final class Landing
             if ($space !== null && $space->type !== KnowiiSpaceType::Link && $gate->allows('view', $space)) {
                 return route($page['name'], $page['parameters'], false);
             }
+        }
+
+        $asked = self::questionPageOf($from, $community);
+        if ($asked !== null && $gate->allows('view', $community)) {
+            return $asked;
         }
 
         $landing = self::landingSpaceOf($member, $community);
@@ -404,6 +422,27 @@ final class Landing
         }
 
         return ['name' => $name, 'parameters' => $parameters];
+    }
+
+    /**
+     * The page of a link with a question, in this community: the search or the members, with that question and nothing else of the
+     * address. Null for another page, and for a link without a question
+     */
+    private static function questionPageOf(?string $address, Community $community): ?string
+    {
+        $route = self::routeOf($address);
+        $name = $route?->getName();
+        if ($route === null || $name === null || ! in_array($name, self::QUESTION_ROUTES, true) || $route->parameter(self::COMMUNITY_PARAMETER) !== $community->slug) {
+            return null;
+        }
+
+        parse_str((string) parse_url((string) $address, PHP_URL_QUERY), $values);
+        $question = $values[self::QUESTION_PARAMETER] ?? null;
+        if (! is_string($question) || ! mb_check_encoding($question, 'UTF-8') || trim($question) === '') {
+            return null;
+        }
+
+        return route($name, [self::COMMUNITY_PARAMETER => $community->slug, self::QUESTION_PARAMETER => $question], false);
     }
 
     /**

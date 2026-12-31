@@ -18,6 +18,7 @@ use App\Support\PersonalCommunities;
 use App\Support\PlainText;
 use App\Support\PlanGate;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -111,6 +112,10 @@ class CreateCommunity implements CreatesCommunities
 
                 return $retVal;
             } catch (\Exception $e) {
+                // Another community took the name after the rule above read it
+                if ($shared && $e instanceof UniqueConstraintViolationException) {
+                    throw ValidationException::withMessages(['name' => AvailableCommunityName::MESSAGE]);
+                }
                 Log::warning('Failed to create the community', ['exception' => $e]);
                 throw new TechnicalException('We could not create the community', null, $e);
             }

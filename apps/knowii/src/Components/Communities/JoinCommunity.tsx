@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
 import type { Community, JoinableCommunity, ToastMessage } from '@knowii/common';
-import { knowiiApiClient, LOGIN_URL, REGISTER_URL, USER_PROFILE_URL, useAppData, useTypedPage } from '@knowii/common';
+import { HttpStatus, knowiiApiClient, LOGIN_URL, REGISTER_URL, USER_PROFILE_URL, useAppData, useTypedPage } from '@knowii/common';
 import { FaDoorOpen } from 'react-icons/fa6';
 import { isPlainRefusal, isServerFailure } from '@/Components/Spaces/refused-reload';
 import { Button, cn, focusInView, LinkButton, Spinner, useAccountTimeZone } from '@/Components/ui';
@@ -23,6 +23,32 @@ import { NO_ACCESS_BY_INVITATION, PROGRAM_LINK_NOT_FOUND } from './no-access-tex
 const WRAPPING_LABEL = 'h-auto min-h-10 max-w-full py-2 text-left whitespace-normal wrap-anywhere';
 // The sentence in the place of "Join" holds the name of the community, which can be one long word
 const CLOSED_SENTENCE = 'text-sm wrap-anywhere';
+
+// The server refuses a longer `from` (`Landing::MAX_LENGTH`)
+const MAX_LENGTH_FROM = 2048;
+
+const pathOfPage = () => window.location.pathname.replace(/(?<=.)\/+$/, '');
+
+/**
+ * The page where the person presses "Join", with the question of a link to the search or to the members
+ */
+function pageWithQuestion(): string {
+  const question = new URLSearchParams(window.location.search).get('query');
+  const address = question === null ? '' : `${pathOfPage()}?query=${encodeURIComponent(question)}`;
+  return address === '' || address.length > MAX_LENGTH_FROM ? pathOfPage() : address;
+}
+
+/**
+ * Loads the page again, without a word when that fails: the page then says what is true by now
+ */
+function loadAgain(onSuccess: () => void) {
+  router.reload({
+    onSuccess,
+    // The page without access is a 403 answer too: the router takes it, and only a plain error changes nothing
+    onHttpException: (response) => (isPlainRefusal(response) || isServerFailure(response) ? false : undefined),
+    onNetworkError: () => false,
+  });
+}
 
 export interface JoinCommunityProps {
   community: Community | JoinableCommunity;
@@ -64,7 +90,8 @@ function joinToast(communityName: string, hidden: boolean, programNotFound: bool
  * is not there anymore.
  *
  * When the plan of the community has no free place any more, or when nobody new can join for some days (#1910), `onClosed` gets the
- * sentence for the place of the button.
+ * sentence for the place of the button. After another refusal the page loads again under the message, so it never says "Anyone can
+ * join" above "by invitation only".
  *
  * The button stays enabled while it works (aria-busy and a guard): a disabled button loses the keyboard focus.
  */
@@ -94,28 +121,38 @@ function JoinButton({
     setError(null);
     // The page of the person: the server answers it as the page after the join when the member now reads it (#1398). The
     // answer has no slash at its end, but for "/"
-    const from = window.location.pathname.replace(/(?<=.)\/+$/, '');
-    const result = await knowiiApiClient.communities.members.join(community.cuid, from);
+    const result = await knowiiApiClient.communities.members.join(community.cuid, pageWithQuestion());
     running.current = false;
     setBusy(false);
     // The answer of a join can get lost: the next press learns that the person is a member, and goes on as after a join (#1883)
     if (!result.ok && !('landing' in result)) {
       if ('pausedUntil' in result) {
         onClosed(pausedInWords(community.name, result.pausedUntil, zone));
+      } else if (result.isOfPlan) {
+        onClosed(result.message);
       } else {
-        (result.isOfPlan ? onClosed : setError)(result.message);
+        setError(result.message);
+        if (result.status === HttpStatus.FORBIDDEN || result.status === HttpStatus.UNPROCESSABLE_ENTITY) {
+          // The community can be by invitation by now: the page then says so in the place of "Join" and of this message
+          loadAgain(() => {
+            if (document.activeElement === document.body) {
+              pageTitle()?.focus();
+            }
+          });
+        }
       }
       return;
     }
     const { landing, hidden_from_member_list: hidden } = result.ok
       ? result.data.metadata
       : { landing: result.landing, hidden_from_member_list: false };
-    showToast(joinToast(community.name, hidden, fromProgramLink && landing !== from));
+    const isSamePage = landing.split('?')[0] === pathOfPage();
+    showToast(joinToast(community.name, hidden, fromProgramLink && !isSamePage));
     // The page after the join (#1398). The same page: it loads again as the member view, with the spaces of the members,
     // and the focus goes to the element that the page chooses. Another page (the landing space or the community home):
     // a visit, and the focus goes to its title. Inertia shows the new page before onSuccess, so the element to focus is
     // there. The toast stays during the visit: the toaster is outside the pages.
-    if (landing === from) {
+    if (isSamePage) {
       router.reload({
         onSuccess: () => {
           const target = focusAfterJoin?.() ?? pageTitle();
@@ -217,13 +254,8 @@ export function JoinCommunity({ community, label, focusAfterJoin, fromProgramLin
 
   const showAsClosed = (words: string) => {
     setRefusal(words);
-    router.reload({
-      // The page knows more now, also that people can join again
-      onSuccess: () => setRefusal(null),
-      // The page without access is a 403 answer too: the router takes it, and only a plain error changes nothing
-      onHttpException: (response) => (isPlainRefusal(response) || isServerFailure(response) ? false : undefined),
-      onNetworkError: () => false,
-    });
+    // The page knows more now, also that people can join again
+    loadAgain(() => setRefusal(null));
   };
 
   return (

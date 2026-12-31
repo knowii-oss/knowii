@@ -268,6 +268,66 @@ describe('JoinCommunity (#1486)', () => {
     await waitFor(() => expect(button).toHaveAttribute('aria-busy', 'false'));
   });
 
+  it.each([
+    ['the search', '?kind=posts&query=atomic%20notes%20%26%20more', '?query=atomic%20notes%20%26%20more'],
+    ['the members', '?query=ada', '?query=ada'],
+    ['a page without a question', '?kind=posts', ''],
+    ['a question that is too long to go along', `?query=${'%C3%A9'.repeat(400)}`, ''],
+  ])('takes the question of the link along: %s', async (_, address, sent) => {
+    page.user = { cuid: 'u9' };
+    const search = '/community/atlas-garden/search';
+    window.history.replaceState({}, '', `${search}${address}`);
+    const join = vi.spyOn(knowiiApiClient.communities.members, 'join').mockResolvedValue({
+      ok: true,
+      message: '',
+      data: { community: community(), metadata: { hidden_from_member_list: false, landing: `${search}?query=atomic+notes` } },
+    });
+    renderJoin();
+    await userEvent.click(screen.getByRole('button', { name: 'Join Atlas Garden' }));
+
+    await waitFor(() => expect(join).toHaveBeenCalledWith('c1', `${search}${sent}`));
+    // The same page: it loads again, with all that its address says
+    await waitFor(() => expect(router.reload).toHaveBeenCalledTimes(1));
+    expect(router.visit).not.toHaveBeenCalled();
+  });
+
+  it('after a community closed, the page loads again: the button goes, no sentence says the opposite, and the title has the focus', async () => {
+    page.user = { cuid: 'u9' };
+    vi.spyOn(knowiiApiClient.communities.members, 'join').mockResolvedValue({
+      ok: false,
+      status: 422,
+      message: 'This community is by invitation only.',
+      errors: {},
+    });
+    const { rerender } = renderJoin();
+    await userEvent.click(screen.getByRole('button', { name: 'Join Atlas Garden' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('This community is by invitation only.');
+    expect(router.reload).toHaveBeenCalledTimes(1);
+    expect(router.reload.mock.calls[0]![0].onNetworkError()).toBe(false);
+    rerender(pageOf({ community: community({ join_policy: 'invitation' }) }));
+    act(() => reloadOptions().onSuccess?.());
+    expect(screen.getByText(BY_INVITATION)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Join Atlas Garden' })).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('heading', { level: 1, name: 'The page' })).toHaveFocus();
+  });
+
+  it('a refusal that says nothing of the community keeps the page as it is', async () => {
+    page.user = { cuid: 'u9' };
+    vi.spyOn(knowiiApiClient.communities.members, 'join').mockResolvedValue({
+      ok: false,
+      status: 429,
+      message: 'Too many requests',
+      errors: {},
+    });
+    renderJoin();
+    await userEvent.click(screen.getByRole('button', { name: 'Join Atlas Garden' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Too many requests');
+    expect(router.reload).not.toHaveBeenCalled();
+  });
+
   it('shows the message of the refusal, tied to the button, and stays', async () => {
     page.user = { cuid: 'u9' };
     vi.spyOn(knowiiApiClient.communities.members, 'join').mockResolvedValue({
@@ -285,7 +345,10 @@ describe('JoinCommunity (#1486)', () => {
     expect(screen.getByRole('button', { name: 'Join Atlas Garden' })).toHaveAccessibleDescription(
       `${JOIN_NOTE} You cannot join this community by yourself. Ask the team for an invitation.`,
     );
-    expect(router.reload).not.toHaveBeenCalled();
+    // The page of now offers "Join" still: the message and the focus stay
+    act(() => reloadOptions().onSuccess?.());
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Join Atlas Garden' })).toHaveFocus();
   });
 });
 
