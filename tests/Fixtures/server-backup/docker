@@ -27,29 +27,40 @@ case "$1 ${2:-}" in
     exit 0
     ;;
 'volume rm') exit 0 ;;
+'image inspect')
+    # With a format: the digests of an image that runs. Without one: is it on this server?
+    if [ "$3" = --format ]; then printf 'example/knowii@sha256:abc\n\n'; exit 0; fi
+    ! grep -qxF -- "$3" "$f/no-images" 2>/dev/null
+    exit
+    ;;
+'pull '*) exit 1 ;;
 'ps '* | 'rm '* | 'inspect '*)
-    [ "$1" != inspect ] || echo 'example/knowii@sha256:abc'
+    [ "$1" != inspect ] || echo 'example/knowii:main'
     [[ "$*" != *label=knowii-backup=* ]] || answer containers
+    [[ "$*" != *working_dir* ]] || answer working-dirs
     exit 0
     ;;
 esac
 
 args=" $* "
 if [ "$1" = compose ]; then
+    [ -z "${COMPOSE_FILE:-}${COMPOSE_PROFILES:-}" ] || echo 'the settings of the shell' >>"$f/calls"
     case "$args" in
     *' psql '*)
         said="$(cat)"
         printf '%s\n' "$said" >>"$f/sql"
+        if [[ "$said" == *'CREATE DATABASE'* ]]; then exit_with create; fi
         case "$said" in
-        *pg_database_size*) echo 1000 ;;
+        *pg_database_size*) if [ -f "$f/database-size" ]; then cat "$f/database-size"; else echo 1000; fi ;;
         *pg_dump*)
             [ ! -f "$f/dump-fails" ] || { echo 'pg_dump: error: the disk is broken' >&2; exit 3; }
             echo 'the dump'
-            printf 'posts|3\nusers|2\ncomplete\n' >&2
+            [ -f "$f/no-rows" ] || printf 'posts|3\nusers|2\n' >&2
+            echo complete >&2
             ;;
         *'DELETE FROM jobs'*)
             echo 'the emails are deleted' >>"$f/calls"
-            echo '7|5'
+            printf '7\n5\n'
             exit_with jobs
             ;;
         *'count(*)'*) answer rows-after ;;
@@ -62,10 +73,30 @@ if [ "$1" = compose ]; then
         cat >/dev/null
         exit_with pg_restore
         ;;
-    *' config ') answer config ;;
+    *' config ')
+        answer config
+        printf '%s %s %s %s\n' "$COMPOSE_PROJECT_NAME" "$KNOWII_PLACES_DIR" "$KNOWII_APP_PORT" "$KNOWII_REVERB_PORT" >"$f/test-values"
+        ;;
     *' config --services '*) printf 'app\npostgres\nqueue\n' ;;
     *' ps --all --quiet app '*) echo c-app ;;
-    *' access:remind '*) exit_with remind ;;
+    *' access:remind '*)
+        # The command line of the container, with a php that says what it was asked
+        # shellcheck disable=SC2317,SC2329 # the command line calls it
+        php() {
+            printf 'php %s\n' "$*" >>"$FAKE/calls"
+            case "$*" in
+            'artisan list --raw')
+                [ ! -f "$FAKE/list-exit" ] || return "$(cat "$FAKE/list-exit")"
+                if [ -f "$FAKE/commands" ]; then cat "$FAKE/commands"; else echo 'access:remind  Reminds'; fi
+                ;;
+            'artisan access:remind') return "$(cat "$FAKE/remind-exit" 2>/dev/null || echo 0)" ;;
+            esac
+        }
+        export -f php
+        bash -c "${!#}"
+        exit
+        ;;
+    *' pg_isready '*) exit_with ready ;;
     *' app:health '*) exit_with health ;;
     *' app sh -s '*) exit_with sign-in ;;
     esac
@@ -89,12 +120,22 @@ esac
 [ "${RESTIC_PASSWORD:-}" = "$(cat "$f/password")" ] || exit 12
 case "$args" in
 *' backup '*)
+    cp "$(grep -oE '[^ ]+:/knowii/settings:ro' <<<"$args" | sed 's|:/knowii/settings:ro||')/image" "$f/sent-image"
+    cp "$(grep -oE '[^ ]+:/knowii/database:ro' <<<"$args" | sed 's|:/knowii/database:ro||')/rows" "$f/sent-rows"
     printf '{"message_type":"summary","snapshot_id":"%s"}\n' "$(printf 'a%.0s' {1..64})"
     exit_with backup
     ;;
 *' snapshots '*)
-    if [[ "$args" == *' --json '* && ! -f "$f/no-snapshot" ]]; then
-        printf '[{"time":"%s","id":"%s","short_id":"aaaaaaaa"}]\n' "$(answer newest)" "$(printf 'a%.0s' {1..64})"
+    if [[ -f "$f/no-snapshot" && "$args" != *' --host '* ]]; then
+        printf '[{"time":"%s","hostname":"other","id":"c"}]\n' "$(answer newest)"
+    elif [[ "$args" == *' --json '* && ! -f "$f/no-snapshot" ]]; then
+        # More snapshots, one line each: <time> <id> <tag>. The arguments ask for some tags, or for one ID
+        while read -r time id tag; do
+            if [[ "$args" == *"knowii,$tag "* || "$args" == *"--tag knowii "* || "$args" == *" $id "* ]]; then
+                more+=",{\"time\":\"$time\",\"hostname\":\"other\",\"tags\":[\"knowii\",\"$tag\"],\"id\":\"$id\",\"short_id\":\"$id\"}"
+            fi
+        done < <(answer more-snapshots)
+        printf '[{"time":"%s","id":"%s","short_id":"aaaaaaaa"}%s]\n' "$(answer newest)" "$(printf 'a%.0s' {1..64})" "${more:-}"
     fi
     exit_with snapshots
     ;;
@@ -104,14 +145,15 @@ case "$args" in
     if [[ "$args" == *'/knowii/settings '* ]]; then
         cp "$f/snapshot.env" "${work%:/target }/settings/.env"
         cp "$f/snapshot.yaml" "${work%:/target }/settings/compose.production.yaml"
-        echo 'example/knowii@sha256:abc' >"${work%:/target }/settings/image"
+        if [ -f "$f/snapshot-image" ]; then cat "$f/snapshot-image"; else echo 'example/knowii@sha256:abc'; fi >"${work%:/target }/settings/image"
     elif [[ "$args" == *'/knowii/database '* ]]; then
         echo 'the dump' >"${work%:/target }/database/knowii.dump"
         printf 'posts|3\nusers|2\n' >"${work%:/target }/database/rows"
     fi
     ;;
 *' ls '*)
-    printf '/knowii/storage\n/knowii/places\n'
+    printf '/knowii/storage\n/knowii/places\n/knowii/places/disk2\n'
+    for one in "$f"/places-of-*; do [[ "$args" != *" ${one##*-of-} "* ]] || cat "$one"; done
     exit_with ls
     ;;
 *' cat config '*) exit_with cat ;;
