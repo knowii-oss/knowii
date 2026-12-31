@@ -32,7 +32,8 @@ use Laravel\Sanctum\TransientToken;
  * an API token, `capacity` also needs the ability that reads the answers (`event-answers:read`), as the list of the
  * answers does: a token without it reads what a member reads. A visitor and a person who is not a member get null,
  * false, null and null. No field names another member or counts answers. `has_room` (#1931) says that the event takes place in a
- * live room, for a member who can see it: null for a visitor and a person who is not a member.
+ * live room, for a member who can see it: null for a visitor and a person who is not a member. `is_happening` (#1935) is false after a
+ * session that ended early, and true while the room is open, for the people who may join or run it. Null: the planned time says it.
  *
  * After the event (#1516): `replay` (#1936, EventReplayResource) is for the readers who pass EventPolicy::viewReplay. A
  * visitor and a person who is not a member get null, and nothing that says whether a replay exists. `notes` and `notes_html` are large fields, for every reader of the event.
@@ -86,6 +87,8 @@ class EventResource extends AbstractKnowiiJsonResource
             // The event takes place in a live room (#1931): for a member who can see the event. Whether the room is open, and who
             // is there, is in GET /room only. False on an instance without live rooms
             'has_room' => $member === null ? null : RoomSessions::isInRoom($event),
+            // What its live room says about "Happening now" (RoomSessions::happening): true, false, or null for the planned time
+            'is_happening' => $member === null ? null : RoomSessions::happening($member, $event),
             // yes, replay or no: the answer of the reader. Null: no answer, a visitor, a person who is not a member
             'my_answer' => $member === null ? null : $event->answerOf($member),
             'can_answer' => $member !== null && Gate::forUser($member)->check('answer', $event),

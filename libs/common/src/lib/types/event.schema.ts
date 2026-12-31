@@ -101,6 +101,9 @@ export const eventSchema = z.object({
   // The event takes place in a live room of the platform (#1931), in place of a meeting address. Null for a visitor and a person who
   // is not a member
   has_room: z.boolean().nullable(),
+  // What its live room says about "Happening now" (#1935). True: it is open, for a person who may know it. False: a session ended after the
+  // start. Null: the planned time says it
+  is_happening: z.boolean().nullish(),
   // The answer of the reader. Null: no answer, a visitor, a person who is not a member
   my_answer: eventAnswerValueSchema.nullable(),
   // A member who can see the event, while it is published and not over

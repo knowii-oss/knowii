@@ -261,7 +261,7 @@ The same moment: Tuesday 18 November 2026, 16:00 UTC = 17:00 in Brussels, 11:00 
 
 1. A new branch in `Show.tsx` for `space.type === 'events'`, with `events: Paginated<Event>` like `posts` and `resources`, and a new `EMPTY_STATES` entry.
 2. Two links "Upcoming" and "Past" with `aria-current="page"` (rules.md, Front-end rule 10), the URL `?scope=past`, `preserveState`. They are links, not an ARIA tab widget, because each loads a list.
-3. "Upcoming": `ends_at` now or later, by start. An event in progress is first, labelled "Happening now". Cancelled ones carry "Cancelled". "Past": the rest, newest first, 20 per page, "Load older".
+3. "Upcoming": `ends_at` now or later, by start. An event in progress is first, labelled "Happening now". For an event in a live room, the room says it better than the plan (`is_happening`): an open room is happening, early and late too, for the people who may join it, and an event whose session ended early is not. Cancelled ones carry "Cancelled". "Past": the rest, newest first, 20 per page, "Load older".
 4. A card: cover, title as the link, date and time in the member's zone, the host, "N places left" only when a limit exists, "You said Yes" for a member who answered.
 5. "New event" shows to those who may create (7.2). Drafts show to their host and managers, labelled "Draft", first.
 6. The list reloads from the space channel `community.{c}.space.{s}` (identifiers only; rules.md rule 8, ADR 0015 point 8).

@@ -233,6 +233,24 @@ describe('the list of an events space (#1514, design 6.1 and 11.3)', () => {
       renderList({ events: [eventFixture('e5', 'Cancelled and running', { ...running, state: 'cancelled' })] });
       expect(within(card('Cancelled and running')).queryByText('Happening now')).toBeNull();
     });
+
+    it('believes the live room before the planned time (#1935)', () => {
+      const minutes = (from: number, to: number) => ({
+        starts_at: new Date(EVENT_TEST_NOW.getTime() + from * 60_000),
+        ends_at: new Date(EVENT_TEST_NOW.getTime() + to * 60_000),
+      });
+      renderList({
+        events: [
+          eventFixture('e1', 'Ended early', { ...minutes(-10, 50), is_happening: false }),
+          eventFixture('e2', 'Opened early', { ...minutes(10, 50), is_happening: true }),
+          eventFixture('e3', 'Runs late', { ...minutes(-90, -10), is_happening: true }),
+          // The page is old: no room is open two hours after the end
+          eventFixture('e4', 'Yesterday', { ...minutes(-900, -800), is_happening: true }),
+        ],
+      });
+      const said = screen.getAllByRole('article').map((one) => within(one).queryByText('Happening now') !== null);
+      expect(said).toEqual([false, true, true, false]);
+    });
   });
 
   describe('the times (rule 11)', () => {

@@ -227,6 +227,22 @@ describe('the page of an event (#1514, design 6.2)', () => {
       expect(screen.getByRole('region', { name: 'Live room' })).toBe(block);
     });
 
+    it('says "Happening now" as the room says it, and never beside "This session is over" (#1935)', async () => {
+      const passes = (minutes: number) => act(async () => void (await vi.advanceTimersByTimeAsync(minutes * 60_000)));
+      const states = () => document.querySelector('[data-slot="event-state"]')?.textContent ?? '';
+      vi.useFakeTimers({ now: new Date(EVENT_START).getTime() + 10 * 60_000, shouldAdvanceTime: true });
+      const api = new FalseRoomApi().install();
+      api.openRoom();
+      renderPage(inRoom({ is_past: true }));
+      await screen.findByRole('region', { name: 'The room is open' });
+      // Also when it runs late: the page does not say that the event is over
+      expect(states()).toBe('Happening now');
+      api.closeRoom();
+      await passes(1.1);
+      expect(screen.getByRole('region', { name: 'Live room' })).toHaveTextContent('This session is over.');
+      expect(states()).toBe('This event is over');
+    });
+
     it.each(['outsider', 'visitor'] as const)(
       'says nothing of the room to a person who is no member (%s), and asks for nothing',
       (reader) => {

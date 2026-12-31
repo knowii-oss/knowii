@@ -5,7 +5,7 @@ import { EVENT_STATE_BADGES } from './event-state-badges';
 import { EVENT_WORDS } from './event-words';
 
 export interface EventStateLineProps {
-  event: Pick<SpaceEvent, 'state' | 'is_past'> & { starts_at: DateInput; ends_at: DateInput };
+  event: Pick<SpaceEvent, 'state' | 'is_past' | 'is_happening'> & { starts_at: DateInput; ends_at: DateInput };
   now: Date;
 }
 
@@ -39,14 +39,16 @@ export function EventStateLine({ event, now }: EventStateLineProps) {
       </p>,
     );
   }
-  if (isHappeningNow(event, now)) {
+  const isHappening = isHappeningNow(event, now);
+  if (isHappening) {
     lines.push(
       <p key="now" className="flex">
         <Badge {...EVENT_STATE_BADGES.happeningNow} />
       </p>,
     );
   }
-  if (event.is_past) {
+  // A session can run late
+  if (event.is_past && !isHappening) {
     lines.push(
       <p key="over" className="text-sm font-bold text-muted">
         {EVENT_WORDS.over}

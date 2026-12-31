@@ -4,7 +4,7 @@ import { isHappeningNow } from './event-state';
 import { EVENT_STATE_BADGES } from './event-state-badges';
 
 export interface EventStateBadgesProps {
-  event: Pick<SpaceEvent, 'state'> & { starts_at: DateInput; ends_at: DateInput };
+  event: Pick<SpaceEvent, 'state' | 'is_happening'> & { starts_at: DateInput; ends_at: DateInput };
   now: Date;
 }
 

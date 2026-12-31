@@ -34,6 +34,22 @@ export interface EventRoomProps {
    * The block comes after "Try again": its title takes the focus that the button had
    */
   takesFocus?: boolean;
+  /**
+   * What the page around the block must know of the room
+   */
+  onNow?: (now: RoomNow) => void;
+}
+
+export interface RoomNow {
+  /**
+   * This tab is in the room
+   */
+  isIn: boolean;
+  isOpen: boolean;
+  /**
+   * As `is_happening` of the event, from the last answer about the room. Absent: no answer yet, or this reader may not know it
+   */
+  isHappening?: boolean | null;
 }
 
 const BACK_WORDS: Record<NonNullable<RoomSessionState['back']>, string> = {
@@ -49,7 +65,7 @@ const BACK_WORDS: Record<NonNullable<RoomSessionState['back']>, string> = {
  * changes by itself. The page can lose the room while the person is in it, for example when the event is cancelled: the block then stays
  * until it said what happened
  */
-export function EventRoom({ event, ids, now, makes = makesConnection, takesFocus = false }: EventRoomProps) {
+export function EventRoom({ event, ids, now, makes = makesConnection, takesFocus = false, onNow }: EventRoomProps) {
   const isHere = isInLiveRoom(event);
   const [session, setSession] = useState<RoomSession | null>(null);
   const { starts_at: startsAt, ends_at: endsAt } = event;
@@ -67,7 +83,7 @@ export function EventRoom({ event, ids, now, makes = makesConnection, takesFocus
     [session],
   );
 
-  return session === null ? null : <EventRoomBlock {...{ session, event, ids, now, isHere, takesFocus }} />;
+  return session === null ? null : <EventRoomBlock {...{ session, event, ids, now, isHere, takesFocus, onNow }} />;
 }
 
 interface EventRoomBlockProps {
@@ -77,11 +93,12 @@ interface EventRoomBlockProps {
   now: Date;
   isHere: boolean;
   takesFocus: boolean;
+  onNow: EventRoomProps['onNow'];
 }
 
 const hasNoFocus = (): boolean => document.activeElement === null || document.activeElement === document.body;
 
-function EventRoomBlock({ session, event, ids, now, isHere, takesFocus }: EventRoomBlockProps) {
+function EventRoomBlock({ session, event, ids, now, isHere, takesFocus, onNow }: EventRoomBlockProps) {
   const { room, isKnown, noAnswer, back, outWords, opening, step } = useSyncExternalStore(session.subscribe, session.getState);
   const user = useTypedPage().props.auth.user;
   const zone = useAccountTimeZone();
@@ -98,6 +115,11 @@ function EventRoomBlock({ session, event, ids, now, isHere, takesFocus }: EventR
   }, [takesFocus]);
 
   const chatIds = { communityCuid: ids[0], spaceCuid: ids[1], eventCuid: ids[2], communitySlug: event.community?.slug ?? '' };
+
+  const isOpen = isHere && room?.open === true;
+  const isIn = step === 'in';
+  const isHappening = isOpen ? true : isHere && room !== null ? (hasSessionEnded(room, event) ? false : null) : undefined;
+  useEffect(() => onNow?.({ isIn, isOpen, ...(isHappening === undefined ? {} : { isHappening }) }), [isIn, isOpen, isHappening, onNow]);
 
   // After the room, the focus and the eyes go to what happened. After the door, the button that opened it gets the focus from the
   // dialog; when that button is gone, the title gets it
@@ -163,7 +185,6 @@ function EventRoomBlock({ session, event, ids, now, isHere, takesFocus }: EventR
   const host = event.host?.name ?? null;
   const opensAt = room ? toDate(room.opens_at) : new Date(toDate(event.starts_at).getTime() - OPENS_BEFORE_MS);
   const isEarly = now < opensAt;
-  const isOpen = isHere && room?.open === true;
   const hasEnded = !isOpen && (!isHere || isOver(event, now) || (room !== null && hasSessionEnded(room, event)));
   // The room can open again: the page says that this session is over, and what comes
   const isOverEarly = !hasEnded && isHere && room !== null && hasEndedBeforeStart(room, event);

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
 import type {
   Comment,
@@ -44,6 +44,7 @@ import { useProgramBeside } from '@/Components/Programs/use-program-beside';
 import { WithProgram } from '@/Components/Programs/WithProgram';
 import { isInLiveRoom, isRoomFirst } from '@/Components/Rooms/live-room';
 import { LiveRoom } from '@/Components/Rooms/LiveRoom';
+import type { RoomNow } from '@/Components/Rooms/EventRoom';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 import { readersOf } from '@/Components/Spaces/readers';
 import { answersOfReload } from '@/Components/Spaces/refused-reload';
@@ -264,7 +265,12 @@ export default function EventPage({
   );
 
   // The key keeps the session of the reader when the block moves
-  const room = isMember && <LiveRoom key="room" event={event} ids={[community.cuid, space.cuid, event.cuid]} now={now} />;
+  const [roomNow, setRoomNow] = useState<RoomNow | null>(null);
+  const room = isMember && (
+    <LiveRoom key="room" event={event} ids={[community.cuid, space.cuid, event.cuid]} now={now} onNow={setRoomNow} />
+  );
+  // The block asks for the room again and again, so its answer is newer than the one of the page
+  const stated = roomNow?.isHappening === undefined ? event : { ...event, is_happening: roomNow.isHappening };
   const isRoomBeforeDetails = isRoomFirst(event, now);
 
   return (
@@ -294,7 +300,7 @@ export default function EventPage({
                   >
                     {event.title}
                   </h1>
-                  <EventStateLine event={event} now={now} />
+                  <EventStateLine event={stated} now={now} />
                   <EventActions
                     community={community}
                     space={space}
