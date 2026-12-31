@@ -1,6 +1,7 @@
 package film
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -472,6 +473,76 @@ func TestManySounds(t *testing.T) {
 		if f := heart(t, s.film()); got.MissingMs != 0 || len(f.heard["ben"]) < 40 {
 			t.Errorf("%d sounds: %+v, ben is heard for %d tenths", n, got, len(f.heard["ben"]))
 		}
+	}
+}
+
+// The sounds that are mixed before the last pass stay at their time and as loud as they are, whatever the order says first, and their files
+// are gone before the film needs the room.
+func TestTheSoundsThatAreMixedBefore(t *testing.T) {
+	t.Parallel()
+	loud := func(more int) float64 {
+		s := newSession(t, 12000)
+		// Ana comes last and is first in the order
+		for _, who := range []struct {
+			person   string
+			from, to int64
+		}{{"ana", 8000, 12000}, {"ben", 0, 5000}} {
+			f := File{Kind: track.Microphone, Codec: codec.Opus, From: who.from, To: who.to, Name: s.newTrack()}
+			s.sound(f.Name, f.From, f.To, func(at float64) float64 { return 0.0001 * math.Sin(2*math.Pi*300*at) }) // nobody hears it
+			quiet, _ := os.ReadFile(s.path(f.Name))
+			for range more {
+				f.Name = s.newTrack()
+				s.make(os.WriteFile(s.path(f.Name), quiet, 0o600))
+				s.add(who.person, f)
+			}
+			f.Name = s.newTrack() // after all that say nothing, so it is in the last file that is mixed before
+			s.sound(f.Name, f.From, f.To, func(at float64) float64 { return 0.03 * math.Sin(2*math.Pi*guests[who.person].tone*at) })
+			s.add(who.person, f)
+		}
+		m := s.maker()
+		calls := s.watched(m)
+		s.makes(m)
+		before := 0
+		for _, call := range calls() {
+			command, folder, _ := strings.Cut(call, "FOLDER")
+			if strings.Contains(command, "-c:a flac") {
+				before++
+			}
+			if strings.Contains(command, "-f concat") && strings.Contains(folder, ".flac") {
+				t.Errorf("when the film is joined, there is %s", folder)
+			}
+		}
+		if want := 2 * (more + 1) / mostVoices; before != want {
+			t.Errorf("%d files are mixed before, want %d", before, want)
+		}
+		heard := heart(t, s.film()).heard
+		if ana, ben := heard["ana"], heard["ben"]; len(ana) < 38 || ana[0] < 80 || len(ben) < 48 || ben[len(ben)-1] > 50 {
+			t.Errorf("with %d sounds, ana is heard at %v and ben at %v", more, ana, ben)
+		}
+		l, err := listen(bytes.NewReader(tool(t, "-i", s.film(), "-filter_complex", fmt.Sprintf("[0:a]atrim=start=9:end=11,aresample=%d,aformat=sample_fmts=flt:channel_layouts=mono[a]", hearRate), "-map", "[a]", "-f", "f32le", "/dev/stdout")))
+		s.make(err)
+		return decibel(l[10])
+	}
+	few, many := loud(0), loud(mostVoices+10)
+	t.Logf("%.1f dB, and with many sounds %.1f dB", few, many)
+	if few < -40 || math.Abs(few-many) > 1 {
+		t.Errorf("a voice has %.1f dB, and with many sounds %.1f dB", few, many)
+	}
+}
+
+// The files that are mixed before hold the shortest sounds, so they take little room.
+func TestTheLongSoundsWaitForTheLastPass(t *testing.T) {
+	var voices []voice
+	for i := range int64(mostVoices + 50) {
+		voices = append(voices, voice{path: fmt.Sprintf("short-%d", i), to: 1000, at: 1000 * i}, voice{path: fmt.Sprintf("long-%d", i), to: 3600000})
+	}
+	before, last, _ := sound(voices[:2*mostVoices], 3600000)
+	all := ""
+	for _, one := range before {
+		all += strings.Join(one, " ")
+	}
+	if short, long := strings.Count(all, "short-"), strings.Count(all, "long-"); len(before) != 2 || short != mostVoices || long != 2 || strings.Count(strings.Join(last, " "), "long-") != mostVoices-2 {
+		t.Errorf("in %d files: %d short sounds and %d long ones", len(before), short, long)
 	}
 }
 

@@ -101,6 +101,7 @@ func (f *Films) Start(name string, order Order) (state State, created bool, err 
 		}
 	}
 	if free, err := f.Maker.Free(); err != nil || free < order.MinFree {
+		_ = empty(filepath.Join(f.Maker.Films, name), func(string) bool { return false }) // its own pieces can be what holds the space
 		return state, false, ErrNoSpace
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -109,8 +110,9 @@ func (f *Films) Start(name string, order Order) (state State, created bool, err 
 	f.now = j
 	f.mu.Unlock()
 	f.Log(name, "start", "")
+	state = j.state // before the work writes it
 	go f.work(ctx, j, order)
-	return j.state, true, nil
+	return state, true, nil
 }
 
 func (f *Films) work(ctx context.Context, j *job, order Order) {

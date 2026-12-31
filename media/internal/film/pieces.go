@@ -2,6 +2,7 @@ package film
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -28,20 +29,32 @@ const (
 	longestPiece = 60 * fps
 	soundRate    = 48000
 	largestView  = "16000000" // points of one picture that is read: more than a screen has, and less than the memory holds
+
+	longPause = 10 * second // of a sound. FFmpeg holds a pause in its memory, so a longer one is never given to it
+	lastSound = 200         // ms: the last packet of a sound is not longer
+
+	mostWait = 6 // times the processor time that a run may take: a busy machine is no damaged file
 )
 
-// errDamaged says that FFmpeg could not make something from what it was given.
-var errDamaged = errors.New("damaged")
+// errDamaged says that FFmpeg could not make something from what it was given. errSlow says that it did not get the processor for it.
+var (
+	errDamaged = errors.New("damaged")
+	errSlow    = errors.New("slow")
+)
 
-// ffmpeg runs FFmpeg until its end, for so long at most. Its messages can quote what a browser sent, so only a test gets them.
+// ffmpeg runs FFmpeg until its end. longest is the time of the processor that it may take. Its messages can quote what a browser sent, so
+// only a test gets them.
 func (m *Maker) ffmpeg(ctx context.Context, longest time.Duration, folder string, out io.Writer, args ...string) error {
-	limited, cancel := context.WithTimeout(ctx, longest)
+	limited, cancel := context.WithTimeout(ctx, mostWait*longest)
 	defer cancel()
-	run := exec.CommandContext(limited, m.FFmpeg, append([]string{"-v", "error", "-nostdin", "-y", "-filter_complex_threads", "1"}, args...)...)
+	run := exec.CommandContext(limited, m.FFmpeg, append([]string{"-v", "error", "-nostdin", "-y", "-timelimit", strconv.Itoa(max(1, int(longest/time.Second))), "-filter_complex_threads", "1"}, args...)...)
 	run.Dir, run.Env, run.Stdout, run.Stderr, run.WaitDelay = folder, []string{}, out, m.said, 5*time.Second
 	err := run.Run()
 	if ctx.Err() != nil {
 		return ctx.Err()
+	}
+	if limited.Err() != nil {
+		return errSlow
 	}
 	if err != nil {
 		return errDamaged
@@ -142,7 +155,7 @@ func (s *studio) piece(r Recording, on *stage, part shot, without []string) piec
 			if b.Screen || f.Width < f.Height {
 				fit = fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=decrease:flags=bicubic,pad=%d:%d:-1:-1:color=%s", b.W, b.H, b.W, b.H, ground)
 			}
-			graph += fmt.Sprintf(";[%d:v]fps=%d:start_time=0,trim=end_frame=%d,%s,setsar=1", n, fps, p.frames, fit)
+			graph += fmt.Sprintf(";[%d:v]%s,setsar=1", n, fit)
 		}
 		line := ""
 		if !b.Screen {
@@ -155,6 +168,12 @@ func (s *studio) piece(r Recording, on *stage, part shot, without []string) piec
 				line = fmt.Sprintf(",drawbox=x=%d:y=%d:w=%d:h=%d:t=%d:color=white:enable='%s'", b.X, b.Y, b.W, b.H, max(2, s.order.Width/533), strings.Join(times, "+"))
 			}
 		}
+		if b.File != "" {
+			// For each picture of the film, overlay takes the last one that has come. The times go back by half a picture of the film, so
+			// that it is the nearest one, and the first one is there from the start. A camera can be silent for long, so nothing here
+			// repeats its last picture up to the next one (fps would): all the repetitions would wait in the memory at once
+			graph += fmt.Sprintf(",setpts='if(N,PTS-%d,min(PTS-%d,0))'", second/fps/2, second/fps/2)
+		}
 		graph += fmt.Sprintf("[p%d];[g%d][p%d]overlay=%d:%d:eof_action=repeat:format=yuv420%s[g%d]", n, n, n, b.X, b.Y, line, n+1)
 		n++
 	}
@@ -165,61 +184,91 @@ func (s *studio) piece(r Recording, on *stage, part shot, without []string) piec
 	return p
 }
 
-// voice is one sound of the film: where it is, how much louder it gets, and when it begins in the film.
+// voice is one sound of the film, without a long pause: where it is, how much louder it gets, and when it begins in the film.
 type voice struct {
 	path     string
 	from, to int64 // ms of the recording
 	at       int64 // ms of the film
 	gain     float64
+	mixed    bool // it is a file of sounds that were mixed before
 }
 
-const mostVoices = 150 // that are mixed at once: each one takes two threads of FFmpeg
+const (
+	mostVoices = 150 // that are mixed at once: each one takes two threads of FFmpeg
+	mixedDown  = 4   // times quieter: many sounds together can be louder than such a file holds
+)
+
+// opens gives the words that open a sound of a recording a moment before from. Its times stay the ones of the recording (-copyts).
+func opens(path string, from int64) []string {
+	return []string{"-noaccurate_seek", "-seek_timestamp", "1", "-ss", fmt.Sprintf("%.3f", float64(max(0, from-second))/second), "-f", "matroska", "-c:a", "opus", "-i", path}
+}
+
+// part cuts a sound to its times. The first cut comes before the times are filled, so that nothing fills a pause that is not in the part.
+// first_pts counts the samples that come in: Opus always gives 48,000 in a second, whatever goes out.
+func part(rate int, format string, from, to int64) string {
+	begin, end := float64(from)/second, float64(to)/second
+	return fmt.Sprintf("atrim=start=%.3f:end=%.3f,aresample=%d:async=1000:min_hard_comp=0.03:first_pts=%d,aformat=sample_fmts=%s:channel_layouts=mono,atrim=end=%.3f,asetpts=PTS-STARTPTS",
+		begin, end, rate, from*soundRate/second, format, end)
+}
 
 func mix(voices []voice) (args []string, graph string) {
 	args = []string{"-copyts"}
 	names := ""
 	for i, v := range voices {
-		args = append(args, "-f", "matroska", "-c:a", "opus", "-i", v.path)
-		graph += fmt.Sprintf("[%d:a]aresample=%d:async=1000:min_hard_comp=0.03:first_pts=%d,aformat=sample_fmts=fltp:channel_layouts=mono,atrim=end=%.3f,asetpts=PTS-STARTPTS,volume=%.1fdB,adelay=%dS:all=1[a%d];",
-			i, soundRate, v.from*soundRate/second, float64(v.to)/second, v.gain, v.at*soundRate/second, i)
+		cut := fmt.Sprintf("volume=%d", mixedDown)
+		if v.mixed {
+			args = append(args, "-f", "flac", "-i", v.path)
+		} else {
+			args = append(args, opens(v.path, v.from)...)
+			cut = fmt.Sprintf("%s,volume=%.1fdB", part(soundRate, "fltp", v.from, v.to), v.gain)
+		}
+		graph += fmt.Sprintf("[%d:a]%s,adelay=%dS:all=1[a%d];", i, cut, v.at*soundRate/second, i)
 		names += fmt.Sprintf("[a%d]", i)
 	}
 	return args, graph + fmt.Sprintf("%samix=inputs=%d:normalize=0:dropout_transition=0", names, len(voices))
 }
 
-// sound gives the commands that make the whole sound in one pass. Only a session with very many sounds needs more: each part is mixed
-// by itself, without a loss, and the last command brings them together.
-func sound(voices []voice, ms int64) (parts [][]string, last []string, name string) {
-	end := []string{"-map", "[a]", "-t", fmt.Sprintf("%.3f", float64(ms)/second)}
-	finish := func(graph string) []string {
-		return append(append([]string{"-filter_complex", graph + ",alimiter=limit=0.8:level=0:latency=1,apad[a]"}, end...), "-c:a", "aac", "-b:a", "96k", "-ar", strconv.Itoa(soundRate), "-f", "mp4")
+// sound gives the commands that make the whole sound in one pass. Only a session with very many sounds needs more: then the shortest ones
+// are mixed before, without a loss, and the last command adds the others. They follow the time of the film, and a file that was mixed before
+// holds its own time only: so these files stay small, and nothing is mixed for hours of silence.
+func sound(voices []voice, ms int64) (before [][]string, last []string, name string) {
+	voices = slices.Clone(voices)
+	files := 0
+	for len(voices)-files*mostVoices+files > mostVoices {
+		files++
 	}
-	switch {
-	case len(voices) == 0:
-		last = finish(fmt.Sprintf("anullsrc=r=%d:cl=mono", soundRate))
-	case len(voices) <= mostVoices:
-		args, graph := mix(voices)
-		last = append(args, finish(graph)...)
-	default:
-		graph := ""
-		for some := range slices.Chunk(voices, mostVoices) {
-			args, one := mix(some)
-			name := fmt.Sprintf("mix-%d.flac", len(parts))
-			parts = append(parts, append(append(append(args, "-filter_complex", one+",volume=0.25,apad[a]"), end...), "-c:a", "flac", "-sample_fmt", "s32", "-bits_per_raw_sample", "24", "-f", "flac", name))
-			last = append(last, "-f", "flac", "-i", name)
-			graph += fmt.Sprintf("[%d:a]", len(parts)-1)
+	var mixed []voice
+	if files > 0 {
+		slices.SortStableFunc(voices, func(a, b voice) int { return cmp.Compare(b.to-b.from, a.to-a.from) })
+		short := voices[mostVoices-files:]
+		voices = voices[:mostVoices-files]
+		slices.SortStableFunc(short, func(a, b voice) int { return cmp.Compare(a.at, b.at) })
+		for some := range slices.Chunk(short, mostVoices) {
+			one := voice{path: fmt.Sprintf("mix-%d.flac", len(mixed)), at: some[0].at, mixed: true}
+			for i := range some {
+				some[i].at -= one.at
+			}
+			args, graph := mix(some)
+			before = append(before, append(args, "-filter_complex", fmt.Sprintf("%s,volume=1/%d[a]", graph, mixedDown), "-map", "[a]",
+				"-c:a", "flac", "-sample_fmt", "s32", "-bits_per_raw_sample", "24", "-f", "flac", one.path))
+			mixed = append(mixed, one)
 		}
-		last = append(last, finish(graph+fmt.Sprintf("amix=inputs=%d:normalize=0,volume=4", len(parts)))...)
 	}
+	args, graph := mix(append(mixed, voices...))
+	if len(voices) == 0 {
+		args, graph = nil, fmt.Sprintf("anullsrc=r=%d:cl=mono", soundRate)
+	}
+	last = append(args, "-filter_complex", graph+",alimiter=limit=0.8:level=0:latency=1,apad[a]", "-map", "[a]", "-t", fmt.Sprintf("%.3f", float64(ms)/second),
+		"-c:a", "aac", "-b:a", "96k", "-ar", strconv.Itoa(soundRate), "-f", "mp4")
 	all := slices.Clone(last)
-	for _, part := range parts {
-		all = append(all, part...)
+	for _, one := range before {
+		all = append(all, one...)
 	}
-	return parts, last, "s" + digest(all...) + ".m4a"
+	return before, last, "s" + digest(all...) + ".m4a"
 }
 
-// hear decodes one sound of a recording, from its first moment that counts.
-func (m *Maker) hear(ctx context.Context, path string, f File) (loudness, error) {
+// hear decodes one part of a sound of a recording.
+func (m *Maker) hear(ctx context.Context, path string, in turn) (loudness, error) {
 	from, to := io.Pipe()
 	type heard struct {
 		loudness
@@ -231,9 +280,8 @@ func (m *Maker) hear(ctx context.Context, path string, f File) (loudness, error)
 		from.CloseWithError(err)
 		done <- heard{l, err}
 	}()
-	err := m.ffmpeg(ctx, m.limit(f.To-f.From), "/", to, "-copyts", "-f", "matroska", "-c:a", "opus", "-i", path, "-map", "0:a",
-		"-af", fmt.Sprintf("aresample=%d:async=1000:min_hard_comp=0.03:first_pts=%d,aformat=sample_fmts=flt:channel_layouts=mono,atrim=end=%.3f,asetpts=PTS-STARTPTS",
-			hearRate, f.From*hearRate/second, float64(f.To)/second), "-f", "f32le", "/dev/stdout")
+	args := append(append([]string{"-copyts"}, opens(path, in.From)...), "-map", "0:a", "-af", part(hearRate, "flt", in.From, in.To), "-f", "f32le", "/dev/stdout")
+	err := m.ffmpeg(ctx, m.limit(in.To-in.From), "/", to, args...)
 	to.Close()
 	got := <-done
 	return got.loudness, errors.Join(err, got.err)
