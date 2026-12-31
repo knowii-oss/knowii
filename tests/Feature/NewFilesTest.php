@@ -17,6 +17,7 @@ use App\Support\Files\PlacesInUse;
 use App\Support\Files\StoredFiles;
 use App\Support\UploadFiles;
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -597,6 +598,34 @@ test('the log has the reason when the disk of the server does not take a new fil
     Log::shouldHaveReceived('error')->withArgs(static fn (string $message, array $context): bool => $message === 'The disk of the server did not take a new file' && $context['place'] === 'public'
         && str_starts_with($context['path'], 'uploads/') && $context['problem'] === 'The disk did not take the whole file')->once();
 });
+
+test('a film goes to its disk in parts, and is whole there', function (int $bytes, bool $isInParts) {
+    $c = communityWithMembers();
+    $film = UploadedFile::fake()->createWithContent('film.mp4', random_bytes($bytes));
+    Storage::set('replays', $mock = Mockery::mock(Storage::disk('replays'))->makePartial());
+    $mock->shouldReceive('putFileAs')->times($isInParts ? 0 : 1)->passthru();
+
+    $new = FilePlaces::forNew($c['community'], KnowiiFileKind::Films, "films/{$c['community']->cuid}/a.mp4");
+    expect($new->write($film))->toBeTrue()->and(sha1_file(Storage::disk('replays')->path($new->path)))->toBe(sha1_file($film->getRealPath()))
+        ->and(Storage::disk('replays')->getVisibility($new->path))->toBe('private');
+    $new->giveUp();
+    expect(Storage::disk('replays')->allFiles())->toBe([]);
+})->with(['one part' => [16 * 1024 * 1024, false], 'one byte more' => [16 * 1024 * 1024 + 1, true], 'two whole parts' => [32 * 1024 * 1024, true], 'two parts and a rest' => [35_000_001, true]]);
+
+test('a disk that is full in the middle of a film, or cannot say that a part is safe, did not take it', function (string $device) {
+    $c = communityWithMembers();
+    $film = UploadedFile::fake()->createWithContent('film.mp4', random_bytes(17 * 1024 * 1024));
+    $disk = Storage::disk('replays');
+    Storage::set('replays', $mock = Mockery::mock($disk)->makePartial());
+    $new = FilePlaces::forNew($c['community'], KnowiiFileKind::Films, "films/{$c['community']->cuid}/a.mp4");
+    // On the first one every byte is one too many. The second one takes all, and has no disk under it
+    $mock->shouldReceive('path')->with($new->path)->andReturn($device);
+    $mock->shouldReceive('size')->andReturn($film->getSize());
+
+    expect($new->write($film))->toBeFalse();
+    $new->giveUp();
+    expect($disk->allFiles())->toBe([]);
+})->with(['/dev/full', '/dev/null']);
 
 test('a lock of another database on the same server says nothing about a writer here', function () {
     $line = LooseFile::query()->create(['place' => 'public', 'path' => 'avatars/a/b.webp', 'state' => LooseFile::NEW, 'next_try_at' => now()]);

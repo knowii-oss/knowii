@@ -24,6 +24,8 @@ use Throwable;
  */
 final readonly class NewFile
 {
+    private const int PART_BYTES = 16 * 1024 * 1024;
+
     /**
      * Only FilePlaces has the disk of a place, so nobody else makes a new file
      */
@@ -69,7 +71,7 @@ final readonly class NewFile
             $options = ['visibility' => $this->kind->isPrivate() ? 'private' : 'public'];
             $isWritten = is_string($contents)
                 ? $this->disk->put($this->path, $contents, $options) !== false && $this->disk->size($this->path) === strlen($contents)
-                : $this->disk->putFileAs(dirname($this->path), $contents, basename($this->path), $options) !== false && $this->disk->size($this->path) === filesize($contents->getRealPath());
+                : $this->copy($contents, $options) && $this->disk->size($this->path) === filesize($contents->getRealPath());
             $problem = match (true) {
                 ! $isWritten => 'The disk did not take the whole file',
                 // The system says "written" when the bytes are in its memory: a disk that died still takes them for a while
@@ -94,6 +96,36 @@ final readonly class NewFile
             $isAdded => throw StorageUnavailableException::toStore($this->place, $problem),
             default => false,
         };
+    }
+
+    /**
+     * A large file goes to a disk of this server in parts, and each part is on the disk before the next one is read. The small file of
+     * somebody else, which has to be on the same disk before its row, then waits for one part and never for a whole film
+     *
+     * @param  array{visibility: string}  $options
+     */
+    private function copy(File|UploadedFile $file, array $options): bool
+    {
+        if ($file->getSize() <= self::PART_BYTES || FilePlaces::folderOnThisServer($this->place) === null) {
+            return $this->disk->putFileAs(dirname($this->path), $file, basename($this->path), $options) !== false;
+        }
+        // The disk makes the file, with the rights of its kind
+        if ($this->disk->put($this->path, '', $options) === false) {
+            return false;
+        }
+        $from = @fopen($file->getRealPath(), 'rb');
+        $to = @fopen($this->disk->path($this->path), 'ab');
+        if ($from === false || $to === false) {
+            return false;
+        }
+        do {
+            $bytes = @stream_copy_to_stream($from, $to, self::PART_BYTES);
+            $isSafe = $bytes !== false && @fdatasync($to);
+        } while ($isSafe && $bytes === self::PART_BYTES);
+        fclose($from);
+        fclose($to);
+
+        return $isSafe;
     }
 
     /**
