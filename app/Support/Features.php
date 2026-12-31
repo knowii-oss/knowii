@@ -6,6 +6,7 @@ use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiFeature;
 use App\Enums\KnowiiLimit;
 use App\Models\Community;
+use App\Support\Films\FilmSettings;
 use App\Support\Plans\Plan;
 use App\Support\Plans\Plans;
 use App\Support\Rooms\RecorderSettings;
@@ -57,8 +58,8 @@ final class Features
     {
         return match ($feature) {
             KnowiiFeature::Rooms => RoomsSettings::areSet(),
-            // The recorder, in the live rooms (#1939). A film of another tool cannot be stored yet
-            KnowiiFeature::Recordings => RecorderSettings::areSet() && self::exists(KnowiiFeature::Rooms),
+            // The recorder and the film maker, in the live rooms (#1939). A film of another tool cannot be stored yet
+            KnowiiFeature::Recordings => RecorderSettings::areSet() && FilmSettings::areSet() && self::exists(KnowiiFeature::Rooms),
             // The file of the plans (#1910). Without one, a community has everything that is on
             KnowiiFeature::Plans => Plans::exist(),
             default => true,

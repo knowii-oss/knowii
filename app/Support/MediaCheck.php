@@ -2,12 +2,14 @@
 
 namespace App\Support;
 
+use App\Support\Films\FilmMakerCheck;
 use App\Support\Films\FilmsCheck;
+use App\Support\Films\FilmSettings;
 use App\Support\Rooms\RecorderCheck;
 use Throwable;
 
 /**
- * The check `media` of `app:health` (#1937, #1938): the films and the recorder. Each part runs on an instance that has it, and a problem
+ * The check `media` of `app:health` (#1937, #1938, #1939): the films, the recorder and the film maker. Each part runs on an instance that has it, and a problem
  * of one never hides the one of the other.
  */
 final class MediaCheck
@@ -27,6 +29,7 @@ final class MediaCheck
         $problems = [
             ...(FilmsCheck::applies() ? self::ask(static fn (): array => app(FilmsCheck::class)->problems()) : []),
             ...(RecorderCheck::applies() ? self::ask(static fn (): array => app(RecorderCheck::class)->problems()) : []),
+            ...(RecorderCheck::applies() && FilmSettings::areSet() ? self::ask(static fn (): array => app(FilmMakerCheck::class)->problems()) : []),
         ];
 
         $last = array_pop($problems);

@@ -2,6 +2,8 @@
 
 use App\Models\Replay;
 use App\Support\ByteSizes;
+use App\Support\Films\FilmMakerCheck;
+use App\Support\Films\FilmWork;
 use App\Support\Films\MediaDisk;
 use App\Support\Rooms\RecorderCheck;
 use App\Support\Rooms\RecordingList;
@@ -12,26 +14,31 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 
 /*
- * The check `media` of `app:health` (#1938, ADR 0094): what an operator reads about the recorder
+ * The check `media` of `app:health` (#1938, ADR 0094): what an operator reads about the recorder and the film maker (#1939)
  */
 
 const RECORDER_HEALTH_SECRET = 'a-secret-of-forty-characters-for-a-test-0';
+const FILMS_HEALTH_SECRET = 'another-one-of-forty-characters-for-it-01';
 
 /**
- * An instance whose recorder shares its volume and answers
+ * An instance whose recorder and film maker share their volumes and answer
  *
  * @param  array<string, string|int>  $changes  What the recorder says differently about itself
+ * @param  array<string, string|int>  $filmChanges  What the film maker says differently about itself
  */
-function instanceWithRecorder(array $changes = [], mixed $answer = null): void
+function instanceWithRecorder(array $changes = [], mixed $answer = null, array $filmChanges = [], mixed $filmAnswer = null): void
 {
     config()->set([
         'rooms' => ['url' => 'wss://rooms.example.com', 'api_url' => 'http://livekit:7880', 'api_key' => 'knowii-key', 'api_secret' => RECORDER_HEALTH_SECRET],
         'recorder' => ['url' => 'http://recorder:8090', 'secret' => RECORDER_HEALTH_SECRET, 'min_free_gb' => 5],
+        'films' => ['url' => 'http://films:8091', 'secret' => FILMS_HEALTH_SECRET],
     ]);
     Storage::fake(RecordingList::DISK)->put(RecorderCheck::MARK, "a-mark\n");
+    Storage::fake(FilmWork::DISK)->put(RecorderCheck::MARK, "b-mark\n");
     Http::preventStrayRequests();
     Http::fake([
         'recorder:8090/health' => $answer ?? Http::response([...['version' => '0.2.1', 'list_version' => 1, 'free_bytes' => 90_000_000_000, 'running' => 0, 'disk_mark' => 'a-mark'], ...$changes]),
+        'films:8091/health' => $filmAnswer ?? Http::response([...['version' => FilmMakerCheck::LEAST_VERSION, 'order_version' => 1, 'free_bytes' => 90_000_000_000, 'busy' => '', 'disk_mark' => 'b-mark', 'recordings_mark' => 'a-mark'], ...$filmChanges]),
         'livekit:7880*' => Http::response('{"rooms":[]}', 200, ['Date' => now()->toRfc7231String()]),
         'rooms.example.com/*' => Http::response('requested room does not exist', 404),
     ]);
@@ -120,7 +127,7 @@ test('each cause has a text that names what to look at, and no secret (#1938)', 
     expect($exitCode)->toBe(1)
         ->and($output)->toStartWith('FAIL media: ')
         ->and($output)->toContain($text)
-        ->and($output)->not->toContain(RECORDER_HEALTH_SECRET)->not->toContain('a-mark');
+        ->and($output)->not->toContain(RECORDER_HEALTH_SECRET)->not->toContain(FILMS_HEALTH_SECRET)->not->toContain('a-mark')->not->toContain('b-mark');
 })->with([
     'nothing answers' => [static fn () => instanceWithRecorder(answer: static fn () => throw new ConnectionException('cURL error 7')), 'no connection to RECORDER_URL. Is RECORDER_URL right, and does the media project run with the profile recordings?'],
     'another secret' => [static fn () => instanceWithRecorder(answer: Http::response('{"error":"secret"}', 401)), 'MEDIA_SECRET must be the same'],
@@ -132,6 +139,12 @@ test('each cause has a text that names what to look at, and no secret (#1938)', 
         instanceWithRecorder(['disk_mark' => '']);
         Storage::disk(RecordingList::DISK)->delete(RecorderCheck::MARK);
     }, 'do not share the volume media-work'],
+    'no film maker answers' => [static fn () => instanceWithRecorder(filmAnswer: static fn () => throw new ConnectionException('cURL error 7')), 'no connection to FILMS_URL. Is FILMS_URL right, and does the media project run with the profile films?'],
+    'another secret of the film maker' => [static fn () => instanceWithRecorder(filmAnswer: Http::response('{"error":"secret"}', 401)), 'FILMS_SECRET must be the same'],
+    'another version of the order' => [static fn () => instanceWithRecorder(filmChanges: ['version' => '9.9.9', 'order_version' => 2]), 'The film maker 9.9.9 takes orders of the version 2, and this application writes the version 1.'],
+    'a film maker that does not say its order' => [static fn () => instanceWithRecorder(filmChanges: ['version' => '0.3.0']), 'The film maker 0.3.0 is too old'],
+    'another volume of the films' => [static fn () => instanceWithRecorder(filmChanges: ['disk_mark' => 'a-mark']), 'do not share the volume media-films'],
+    'a film maker with another volume of the recordings' => [static fn () => instanceWithRecorder(filmChanges: ['recordings_mark' => 'b-mark']), 'The application and the film maker do not share the volume media-work'],
     'a disk that is almost full' => [static fn () => instanceWithRecorder(['free_bytes' => 15 * ByteSizes::GB - 1]), 'has 15.0 GB free, and 15 GB is the least'],
 ]);
 

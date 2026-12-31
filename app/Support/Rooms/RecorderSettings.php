@@ -14,7 +14,7 @@ use SensitiveParameter;
 final class RecorderSettings
 {
     /**
-     * The shortest secret that the recorder accepts too (media/cmd/recorder/main.go)
+     * The shortest secret that the programs accept too (media/internal/web/web.go)
      */
     public const int SECRET_MIN_LENGTH = 32;
 
@@ -29,7 +29,7 @@ final class RecorderSettings
      */
     private const int MOST_MIN_FREE_GB = MediaDisk::MIN_FREE_BYTES / ByteSizes::GB - 1;
 
-    private const string HELP = ' See SELF_HOSTING.md, section "Recordings of live rooms".';
+    public const string HELP = ' See SELF_HOSTING.md, section "Recordings of live rooms".';
 
     /**
      * @param  array{RECORDER_URL: string|bool|null, MEDIA_SECRET: string|bool|null, MEDIA_MIN_FREE_GB: string|bool|null, ROOMS_URL: string|bool|null}  $settings
@@ -57,15 +57,38 @@ final class RecorderSettings
             throw new InvalidArgumentException('Recordings need the live rooms, and ROOMS_URL is empty. Set the live rooms first, or empty RECORDER_URL and MEDIA_SECRET.'.self::HELP);
         }
 
-        $url = str_ends_with($values['RECORDER_URL'], '/') ? substr($values['RECORDER_URL'], 0, -1) : $values['RECORDER_URL'];
+        return [
+            'url' => self::address('RECORDER_URL', $values['RECORDER_URL'], 'the recorder', 'http://recorder:8090'),
+            'secret' => self::secret('MEDIA_SECRET', $values['MEDIA_SECRET']),
+            'min_free_gb' => (int) $free,
+        ];
+    }
+
+    /**
+     * The address of a program in the network of the media services, without its last "/"
+     *
+     * @throws InvalidArgumentException
+     */
+    public static function address(string $name, string $value, string $program, string $example): string
+    {
+        $url = str_ends_with($value, '/') ? substr($value, 0, -1) : $value;
         if (preg_match('~^https?://[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::[1-9]\d{0,4})?$~Di', $url) !== 1) {
-            throw new InvalidArgumentException('RECORDER_URL must be the address at which the application reaches the recorder: http:// or https:// and a host name, without a path, for example http://recorder:8090.'.self::HELP);
-        }
-        if (preg_match('/^[A-Za-z0-9_-]{'.self::SECRET_MIN_LENGTH.',256}$/D', $values['MEDIA_SECRET']) !== 1) {
-            throw new InvalidArgumentException('MEDIA_SECRET must have '.self::SECRET_MIN_LENGTH.' characters at least: letters, digits, "-" and "_". Make one with: openssl rand -hex 32.'.self::HELP);
+            throw new InvalidArgumentException("{$name} must be the address at which the application reaches {$program}: http:// or https:// and a host name, without a path, for example {$example}.".self::HELP);
         }
 
-        return ['url' => $url, 'secret' => $values['MEDIA_SECRET'], 'min_free_gb' => (int) $free];
+        return $url;
+    }
+
+    /**
+     * @throws InvalidArgumentException
+     */
+    public static function secret(string $name, #[SensitiveParameter] string $value): string
+    {
+        if (preg_match('/^[A-Za-z0-9_-]{'.self::SECRET_MIN_LENGTH.',256}$/D', $value) !== 1) {
+            throw new InvalidArgumentException("{$name} must have ".self::SECRET_MIN_LENGTH.' characters at least: letters, digits, "-" and "_". Make one with: openssl rand -hex 32.'.self::HELP);
+        }
+
+        return $value;
     }
 
     /**

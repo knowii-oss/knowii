@@ -1233,17 +1233,17 @@ This starts the media server again, so do it while no live room is open. **The l
 
 ### Recordings of live rooms
 
-Optional, and only with [live rooms](#live-rooms). A small program beside the media server, the recorder, stores the people of a live room who said yes ([its page](documentation/architecture/recorder.md)). **Leave `RECORDER_URL` empty in this version.** The notice that people read before they say yes names the replay, and that a person can take themselves out later. The film of a recording and "Take me out" come in a later version, so switch the recorder on only then. You can prepare your server with the steps 1, 2, 3 and 5.
+Optional, and only with [live rooms](#live-rooms). A small program beside the media server, the recorder, stores the people of a live room who said yes ([its page](documentation/architecture/recorder.md)). A second one, the film maker, makes the replay of it when no live room is open ([its page](documentation/architecture/film-maker.md)). **Leave `RECORDER_URL` and `FILMS_URL` empty in this version.** The notice that people read before they say yes names the replay, and that a person can take themselves out later. "Take me out" comes in a later version, so switch the recorder on only then. You can prepare your server with the steps 1, 2, 3 and 5.
 
-1. **Look at the disk.** An hour with ten cameras and a shared screen takes about 3.6 GB until its film is made. `df -h /var/lib/docker` must show 15 GB free or more. The recorder takes at most half a processor and 256 MB of memory.
-2. **The application first.** `compose.production.yaml` of this version makes the network `<project>_media` and the volume `<project>_media-work`, and the media project needs both, with recordings and without. So take the new `compose.production.yaml` and start the application with it before you take the new `compose.media.yaml`: `knowii-update.sh` changes the image, never this file. In the other order, Docker says `network <project>_media declared as external, but could not be found`, and the media server that runs goes on. With `knowii-update.sh`, delete the file `failed` in the state folder of the media project after you repaired the order.
-3. **The media project.** Write `MEDIA_SECRET` in `<media folder>/.env` (`openssl rand -hex 32` makes one), then start both services while no live room is open:
+1. **Look at the disk.** An hour with ten cameras and a shared screen takes about 3.6 GB until its film is made. `df -h /var/lib/docker` must show 15 GB free or more. The recorder takes at most half a processor and 256 MB of memory, and the film maker one processor and 1 GB. With the media server and the application, a server needs 4 GB of memory at least. An hour of a session takes about 20 to 40 minutes to become a film.
+2. **The application first.** `compose.production.yaml` of this version makes the network `<project>_media` and the volumes `<project>_media-work` and `<project>_media-films`, and the media project needs them, with recordings and without. So take the new `compose.production.yaml` and start the application with it before you take the new `compose.media.yaml`: `knowii-update.sh` changes the image, never this file. In the other order, Docker says `network <project>_media declared as external, but could not be found`, and the media server that runs goes on. With `knowii-update.sh`, delete the file `failed` in the state folder of the media project after you repaired the order.
+3. **The media project.** Write `MEDIA_SECRET` and `FILMS_SECRET` in `<media folder>/.env`. Each program has its own secret, so run `openssl rand -hex 32` two times. Then start the three services while no live room is open:
 
    ```bash
-   docker compose -f compose.media.yaml --profile rooms --profile recordings up -d --wait
+   docker compose -f compose.media.yaml --profile rooms --profile recordings --profile films up -d --wait
    ```
 
-   With `knowii-update.sh`, write `KNOWII_COMPOSE_PROFILES=rooms,recordings` in the settings of the media project.
+   With `knowii-update.sh`, write `KNOWII_COMPOSE_PROFILES=rooms,recordings,films` in the settings of the media project.
 
 4. **The application**, with the later version. Set these in its `.env`, then start it again:
 
@@ -1251,6 +1251,8 @@ Optional, and only with [live rooms](#live-rooms). A small program beside the me
    | ------------------- | ---------------------------------------------------------------------------------------------- |
    | `RECORDER_URL`      | `http://recorder:8090`                                                                         |
    | `MEDIA_SECRET`      | The same as in step 3                                                                          |
+   | `FILMS_URL`         | `http://films:8091`                                                                            |
+   | `FILMS_SECRET`      | The same as in step 3                                                                          |
    | `MEDIA_MIN_FREE_GB` | Optional: a recording that runs ends when the server has less than this free, 1 to 14 GB (`5`) |
 
    Two numbers protect the disk, because they answer two questions. Under **15 GB** nothing new begins: no film is made or accepted, and the health check warns you. This number is no setting. Under **`MEDIA_MIN_FREE_GB`** a recording that runs ends too. What is between them is for that recording, because a session does not take place again. So the warning always comes before a recording ends.
@@ -1265,13 +1267,13 @@ Optional, and only with [live rooms](#live-rooms). A small program beside the me
 
    The last one must say `Status: active`, with your rule as the first one. `ufw` keeps it after a restart of the server. When the first command prints two addresses (IPv4 and IPv6), write one rule for each. With another firewall, write the same rule for the incoming connections of the server (`INPUT`). The services go on reaching each other. When you delete the network and make it again, look at its addresses again.
 
-6. **Check it** with `docker compose -f compose.production.yaml exec -T app php artisan app:health --only=media`. `OK   media` says that the recorder answers, that both have the same secret and the same volume, and that 15 GB are free. Every other line names the cause.
+6. **Check it** with `docker compose -f compose.production.yaml exec -T app php artisan app:health --only=media`. `OK   media` says that the recorder and the film maker answer, that they have the same secrets and the same volumes as the application, and that 15 GB are free. Every other line names the cause.
 
-**Never put the volume `media-work` in a backup.** It holds the voices and the pictures of people for a short time only (`RETENTION_RECORDING_PARTS_DAYS`), and a copy would outlive their deletion. `php artisan backup:run` leaves the folder `storage/media-work` out by itself. So after a restore the raw files of the last days are not there. Within some minutes the application sees it: these recordings take no storage any more, and no film can be made of them.
+**Never put the volumes `media-work` and `media-films` in a backup.** They hold the voices and the pictures of people for a short time only (`RETENTION_RECORDING_PARTS_DAYS`), and a copy would outlive their deletion. `php artisan backup:run` leaves the folders `storage/media-work` and `storage/media-films` out by itself. So after a restore the raw files of the last days are not there. Within some minutes the application sees it: these recordings take no storage any more, and no film can be made of them.
 
 A recording holds the voices and the pictures of people. Before you set `RECORDER_URL`, read your privacy policy and your terms once more: the templates have the sentences.
 
-**Turn it off:** empty `RECORDER_URL` and `MEDIA_SECRET` in the `.env` of the application and start it again, then run `docker compose -f compose.media.yaml --profile recordings rm -sf recorder` in the media folder.
+**Turn it off:** empty `RECORDER_URL`, `MEDIA_SECRET`, `FILMS_URL` and `FILMS_SECRET` in the `.env` of the application and start it again, then run `docker compose -f compose.media.yaml --profile recordings --profile films rm -sf recorder films` in the media folder.
 
 ### Another disk for the files
 

@@ -4,6 +4,7 @@ use App\Actions\Resources\CaptureResourcePage;
 use App\ApiRoutes;
 use App\Contracts\Comments\CreatesComments;
 use App\Contracts\Communities\TransfersCommunityOwnership;
+use App\Contracts\Films\FilmMaker;
 use App\Contracts\Rooms\MediaServer;
 use App\Contracts\Rooms\Recorder;
 use App\Enums\KnowiiCommunityMemberRole;
@@ -36,6 +37,7 @@ use App\Models\Post;
 use App\Models\Quiz;
 use App\Models\QuizResult;
 use App\Models\Recording;
+use App\Models\RecordingPerson;
 use App\Models\RoomSession;
 use App\Models\Space;
 use App\Models\SpaceGroup;
@@ -44,11 +46,14 @@ use App\Models\UserIdentity;
 use App\Support\AccessGroupMemberships;
 use App\Support\AccessNotices;
 use App\Support\AccessReason;
+use App\Support\ByteSizes;
 use App\Support\Files\FilePlaces;
+use App\Support\Films\MediaDisk;
 use App\Support\NotificationMailWaits;
 use App\Support\Plans\PlansFile;
 use App\Support\Rooms\RecordingList;
 use App\Support\Rooms\RecordingNotice;
+use App\Support\Rooms\RecordingParts;
 use App\Support\Rooms\Recordings;
 use Carbon\CarbonImmutable;
 use Firebase\JWT\JWT;
@@ -74,6 +79,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Testing\Fakes\MailFake;
 use Illuminate\Testing\TestResponse;
+use Tests\Fakes\FakeFilmMaker;
 use Tests\Fakes\FakeMediaServer;
 use Tests\Fakes\FakeRecorder;
 use Tests\TestCase;
@@ -1318,13 +1324,16 @@ function roomsConfigured(): FakeMediaServer
 }
 
 /**
- * An instance that records its live rooms (#1939), with a recorder in memory in the rooms of the media server. The storage of the files is
- * a false one
+ * An instance that records its live rooms (#1939), with a recorder in memory in the rooms of the media server, and a film maker in memory. The
+ * storage of the files is a false one
  */
 function recorderConfigured(FakeMediaServer $media): FakeRecorder
 {
     config()->set('recorder', ['url' => 'http://recorder:8090', 'secret' => str_repeat('c3D4', 16), 'min_free_gb' => 5]);
+    config()->set('films', ['url' => 'http://films:8091', 'secret' => str_repeat('e5F6', 16)]);
     Storage::fake('media-work');
+    Storage::fake('media-films');
+    app()->instance(FilmMaker::class, new FakeFilmMaker);
     $recorder = new FakeRecorder($media);
     app()->instance(Recorder::class, $recorder);
 
@@ -1438,6 +1447,42 @@ function recordingFiles(Recording $recording, array $files): void
     $lines[] = ['type' => 'stored', 'at' => 8000, 'files' => array_map(static fn (int $at): array => ['file' => 't'.($at + 1).'-1.mkv', 'to' => 8000, 'bytes' => 90], array_keys($files))];
     $lines[] = ['type' => 'stop', 'at' => 10_000, 'why' => 'asked'];
     $disk->put($folder.RecordingList::NAME, implode('', array_map(static fn (array $line): string => json_encode($line, JSON_THROW_ON_ERROR)."\n", $lines)));
+}
+
+/**
+ * A recorded session of an event that is over, with checked files of these people: ten seconds, and each of them said yes
+ */
+function recordedSession(EventModel $event, string ...$people): Recording
+{
+    $recording = Recording::factory()->ended()->create(['room_session_id' => RoomSession::factory()->of($event)->ended()->create()->id]);
+    foreach ($people as $person) {
+        RecordingPerson::query()->forceCreate(['community_id' => $recording->community_id, 'recording_id' => $recording->id, 'user_id' => test()->c[$person]->id, 'agreed_at' => now(), 'notice_version' => 'v1', 'first_list' => 1, 'last_list' => 3]);
+    }
+    recordingFiles($recording, array_map(static fn (string $person): array => [$person, 1], $people));
+    RecordingParts::check($recording);
+
+    return $recording->refresh();
+}
+
+/**
+ * The disk of the server has so much room, whatever this machine has
+ */
+function serverHas(int $gigabytes): void
+{
+    test()->partialMock(MediaDisk::class, static fn ($disk) => $disk->shouldReceive('freeBytes')->andReturn($gigabytes * ByteSizes::GB));
+}
+
+/**
+ * An event with a recorded session, on an instance with a film maker in memory: `$this->films`
+ */
+function filmsSetUp(TestCase $test, string ...$people): Recording
+{
+    roomsSetUp($test);
+    $test->recorder = recorderConfigured($test->media);
+    $test->films = app(FilmMaker::class);
+    serverHas(90);
+
+    return recordedSession($test->event, ...$people);
 }
 
 /**
