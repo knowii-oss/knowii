@@ -1,10 +1,12 @@
 package film
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"math"
+	"math/bits"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -425,4 +427,56 @@ func TestTheNearestPicture(t *testing.T) {
 	if seen := heart(t, s.film()).seen; seen["ben"][0] != 0 || seen["ben"][len(seen["ben"])-1] != 29 || seen["ana"][0] != 30 {
 		t.Errorf("the first color is seen from %d to %d, and the second one from %d on", seen["ben"][0], seen["ben"][len(seen["ben"])-1], seen["ana"][0])
 	}
+}
+
+// The recording goes on after the end that the order gives, and the pictures before it are damaged. The next one that can be read is from
+// after a no: nobody sees it.
+func TestNoPictureFromAfterTheEnd(t *testing.T) {
+	t.Parallel()
+	s := newSession(t, 12000)
+	s.is("ben", 0, 12000)
+	f := File{Kind: track.Screen, Codec: codec.H264, Width: 640, Height: 360, From: 0, To: 6500, Name: s.newTrack()}
+	s.picture("first.mkv", guests["ana"].hue, 640, 360, 0, 80)
+	s.picture("after.mkv", guests["ana"].hue, 640, 360, 0, 1000)
+	list := filepath.Join(s.root, "list.txt")
+	s.make(os.WriteFile(list, []byte("file "+s.path("first.mkv")+"\nduration 10\nfile "+s.path("after.mkv")+"\n"), 0o600))
+	tool(t, "-f", "concat", "-safe", "0", "-i", list, "-c", "copy", "-f", "matroska", s.path(f.Name))
+	if at, last, err := matroska.Times(s.path(f.Name)); err != nil || at > 100 || last < 10500 {
+		t.Fatalf("the file goes from %d to %d: %v", at, last, err)
+	}
+	s.add("ana", f)
+	whole, _ := os.ReadFile(s.path(f.Name))
+	s.make(os.WriteFile(s.path(f.Name), spoilFirst(t, slices.Clone(whole)), 0o600))
+	s.makes(s.maker())
+	if seen := heart(t, s.film()).seen; len(seen["ana"]) != 0 || len(seen["ben"]) < 170 {
+		t.Errorf("a screen from after the end is in %d pictures, and ben in %d", len(seen["ana"]), len(seen["ben"]))
+	}
+}
+
+// spoilFirst makes the pictures of the first cluster of a file unreadable. The frame of the file stays good.
+func spoilFirst(t *testing.T, b []byte) []byte {
+	t.Helper()
+	size := func(at int) (n, next int) {
+		long := bits.LeadingZeros8(b[at]) + 1
+		n = int(b[at]) & (0xff >> long)
+		for _, x := range b[at+1 : at+long] {
+			n = n<<8 | int(x)
+		}
+		return n, at + long
+	}
+	at := bytes.Index(b, []byte{0x1f, 0x43, 0xb6, 0x75})
+	n, next := size(at + 4)
+	pictures := 0
+	for end := next + n; next < end; {
+		id := b[next]
+		n, content := size(next + 1)
+		if next = content + n; id == 0xa3 {
+			clear(b[content+8 : next]) // the head of the block stays, and the length of the first part of the picture
+			pictures++
+		}
+	}
+	if pictures == 0 {
+		t.Fatal("no picture in the first cluster")
+	}
+	return b
 }
