@@ -318,7 +318,7 @@ test('a file whose row is refused goes from the place of its community, with its
     $course = StorageFiles::space($this->garden['community'], KnowiiSpaceType::Course);
     DB::statement("ALTER TABLE {$table} ADD CONSTRAINT test_no_row CHECK (false) NOT VALID");
 
-    expect(fn () => DB::transaction(fn () => $make($this->garden, $course)))->toThrow(QueryException::class, 'test_no_row')
+    expect(fn () => $make($this->garden, $course))->toThrow(QueryException::class, 'test_no_row')
         ->and(filesByPlace())->toBe([])
         ->and(Storage::disk('gardenfiles')->allDirectories('course-materials/'.$this->garden['community']->cuid))->toBe([]);
 })->with([

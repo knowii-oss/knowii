@@ -4,13 +4,18 @@ namespace App\Actions\Files;
 
 use App\Contracts\Files\SettlesFiles;
 use App\Models\LooseFile;
+use App\Support\AdvisoryLocks;
 use App\Support\Files\FilePlaces;
 use App\Support\Files\LooseFiles;
+use App\Support\Files\NewLines;
 use App\Support\UnusedPages;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * The files that still have to go (#1943, ADR 0100). A run takes a line by moving its next try before it touches the file: another run
@@ -28,6 +33,8 @@ final class SettleFiles implements SettlesFiles
     final public function settle(int $seconds = self::SECONDS): array
     {
         $end = LooseFiles::in($seconds);
+        // Before the rest: what a writer left goes in this run
+        rescue(static fn () => self::endStoppedWriters());
         // First, for half of the time at most: a day with many files never keeps the pages waiting
         [$pages, $endOfPages] = [0, LooseFiles::in(intdiv($seconds, 2))];
         do {
@@ -56,6 +63,49 @@ final class SettleFiles implements SettlesFiles
         }
 
         return $result;
+    }
+
+    /**
+     * The new files whose writer is not alive any more, an hour after it began: they have to go. A writer that is alive holds the lock of its
+     * line. When its connection to the database was lost, the disk still takes its bytes.
+     */
+    private static function endStoppedWriters(): void
+    {
+        $lines = LooseFile::query()->where('state', LooseFile::NEW)->where('next_try_at', '<=', now())->whereNotIn(DB::raw('id % 2147483647'), static fn (QueryBuilder $locks): QueryBuilder => $locks->from('pg_locks')->selectRaw('objid::bigint')
+            ->where('locktype', 'advisory')->whereRaw('database = (SELECT oid FROM pg_database WHERE datname = current_database()) AND classid::bigint = ?', [AdvisoryLocks::NEW_FILE]))
+            ->orderBy('next_try_at')->limit(self::CHUNK)->get(['id', 'place', 'path', 'created_at']);
+        $stopped = [];
+        foreach ($lines as $line) {
+            $next = self::nextLook($line);
+            $next === null ? $stopped[] = $line->id : LooseFile::query()->whereKey($line->id)->where('state', LooseFile::NEW)->update(['next_try_at' => $next]);
+        }
+        if ($stopped !== []) {
+            // A line that somebody holds is for the next run
+            $lines = LooseFile::query()->whereKey($stopped)->where('state', LooseFile::NEW)->select('id')->lock('for update skip locked');
+            $count = LooseFile::query()->whereIn('id', $lines)->update(['state' => LooseFile::GOING, 'next_try_at' => now()]);
+            Log::info('Writers stopped before the row of their file was there', ['files' => $count]);
+        }
+    }
+
+    /**
+     * When somebody asks again whether the writer of this file is alive. Null: it is not
+     */
+    private static function nextLook(LooseFile $line): ?Carbon
+    {
+        try {
+            if (LooseFiles::isOpen($line->place)) {
+                $last = FilePlaces::lastByteAt($line->place, $line->path);
+                $age = $last === null ? null : now()->getTimestamp() - $last;
+
+                // The clock of another server can be a bit ahead. A time that is far ahead is no sign of life
+                return $age !== null && abs($age) < NewLines::MINUTES * 60 ? now()->addSeconds(NewLines::MINUTES * 60 - $age) : null;
+            }
+        } catch (Throwable) {
+            // Nobody knows its last byte now, as at a place that is closed
+        }
+
+        // After a day, the file waits for its place as each other one, and `app:health` names it
+        return $line->created_at->isAfter(now()->subDay()) && FilePlaces::has($line->place) ? now()->addMinutes(self::CLAIM_MINUTES) : null;
     }
 
     /**

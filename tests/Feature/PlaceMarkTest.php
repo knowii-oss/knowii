@@ -14,7 +14,6 @@ use App\Models\Space;
 use App\Models\StoragePlace;
 use App\Support\Files\FilePlaces;
 use App\Support\Files\LooseFiles;
-use App\Support\Files\NewFile;
 use App\Support\Files\PlacedFile;
 use App\Support\Files\PlaceFolder;
 use App\Support\Files\PlaceMark;
@@ -66,6 +65,7 @@ function placeFilm(Community $community): Replay
     $new = FilePlaces::forNew($community, KnowiiFileKind::Films, (string) $film->path);
     expect($new->write($bytes))->toBeTrue();
     $film->update(['disk' => $new->place]);
+    $new->named();
 
     return $film;
 }
@@ -588,27 +588,33 @@ test('a disk that comes back between two looks does not make a file missing', fu
     expect(fn () => FilePlaces::find('disk2', (string) $this->file->path))->toThrow(StorageUnavailableException::class);
 });
 
-test('a file that nobody can take back is in the log', function () {
-    // The disk says that the file is gone, and it is still there
-    $disk = Mockery::mock(Storage::disk('disk2'))->makePartial();
+test('a file that its writer cannot take back is in the log, and it has a line', function () {
+    // The disk does not take the whole file, says that the part is gone, and it is still there
+    Storage::set('disk2', $disk = Mockery::mock(Storage::disk('disk2'))->makePartial());
+    $disk->shouldReceive('size')->andReturn(1);
     $disk->shouldReceive('delete')->andReturnTrue();
+    $path = "films/{$this->c['community']->cuid}/half.mp4";
+    $new = FilePlaces::forNew($this->c['community'], KnowiiFileKind::Films, $path);
     Log::spy();
-    (new NewFile($disk, 'disk2', (string) $this->file->path, KnowiiFileKind::CourseFiles))->giveUp();
+    expect(fn () => $new->write('a film'))->toThrow(StorageUnavailableException::class);
 
-    Log::shouldHaveReceived('error')->once()->with('A file that no row names can still be at its place', ['place' => 'disk2', 'path' => $this->file->path]);
+    Log::shouldHaveReceived('error')->with('A file that no row names can still be at its place', ['place' => 'disk2', 'path' => $path])->once();
+    expect(LooseFile::query()->stillThere()->sole()->path)->toBe($path);
 });
 
-test('a refused file that stays on a disk that left is in the log', function () {
+test('a refused file that stays on a disk that left goes when the disk is back', function () {
     placeWhile('putFileAs', static fn () => OtherDisk::goAway());
     $before = OtherDisk::everythingIn(OtherDisk::root());
-    Log::spy();
 
     $this->post(placeMaterialPath($this->course), ['kind' => 'file', 'title' => 'New', 'file' => StorageFiles::pdf()], ['Accept' => 'application/json'])->assertStatus(503);
 
     OtherDisk::comeBack();
     $stays = array_values(array_filter(array_keys(array_diff_key(OtherDisk::everythingIn(OtherDisk::root()), $before)), static fn (string $path): bool => str_ends_with($path, '.pdf')));
-    expect($stays)->toHaveCount(1);
-    Log::shouldHaveReceived('error')->withArgs(static fn (string $message, array $context): bool => $message === 'A file that no row names can still be at its place' && $context === ['place' => 'disk2', 'path' => $stays[0]]);
+    expect($stays)->toHaveCount(1)->and(LooseFile::query()->stillThere()->sole()->path)->toBe(dirname($stays[0]).'/');
+
+    $this->travel(2)->minutes();
+    $this->artisan('storage:settle')->assertSuccessful();
+    expect(OtherDisk::everythingIn(OtherDisk::root()))->toEqual($before);
 });
 
 test('a file is stored when the disk itself says that it has it', function () {
@@ -616,11 +622,11 @@ test('a file is stored when the disk itself says that it has it', function () {
     placeWhile('size', fn () => array_map(unlink(...), array_diff(glob(OtherDisk::root().'/course-materials/'.$this->c['community']->cuid.'/*/*') ?: [], [OtherDisk::root().'/'.$this->file->path])));
     $this->post(placeMaterialPath($this->course), ['kind' => 'file', 'title' => 'New', 'file' => StorageFiles::pdf()], ['Accept' => 'application/json'])
         ->assertStatus(503)->assertJsonPath('message', StorageUnavailableException::CANNOT_STORE);
-    expect(CourseMaterial::query()->count())->toBe(2)->and(PlaceFolder::of('disk2')->keep((string) $this->file->path))->toBeTrue()->and(PlaceFolder::of('disk2')->keep('nothing'))->toBeFalse();
+    expect(CourseMaterial::query()->count())->toBe(2)->and(PlaceFolder::of('disk2')->keep((string) $this->file->path, true))->toBeTrue()->and(PlaceFolder::of('disk2')->keep('nothing', true))->toBeFalse();
 
     // The system opens and reads this file, and refuses to keep it on a disk
     config()->set('filesystems.disks.disk2.root', '/proc/self');
-    expect(PlaceFolder::of('disk2')->gives('status'))->toBeTrue()->and(PlaceFolder::of('disk2')->keep('status'))->toBeFalse();
+    expect(PlaceFolder::of('disk2')->gives('status'))->toBeTrue()->and(PlaceFolder::of('disk2')->keep('status', true))->toBeFalse();
 });
 
 test('a film whose disk goes away after its last byte is not stored', function () {

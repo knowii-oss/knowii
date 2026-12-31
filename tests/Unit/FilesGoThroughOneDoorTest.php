@@ -267,11 +267,63 @@ test('a file of the list keeps to its disks', function (string $line, string $sa
 ]);
 
 test('only the lines of a delete take the file of a row', function () {
-    $callers = array_keys(array_filter(oneDoorCode(), static fn (string $code): bool => preg_match('/\bFilePlaces::take(Back)?\(/', $code) === 1));
+    $callers = array_keys(array_filter(oneDoorCode(), static fn (string $code): bool => preg_match('/\bFilePlaces::take\(/', $code) === 1));
 
-    // A writer takes back its own file, which no row names yet
-    expect($callers)->toBe(['app/Actions/Uploads/UploadImage.php', 'app/Support/Files/LooseFiles.php', 'app/Support/Files/NewFile.php'],
+    expect($callers)->toBe(['app/Support/Files/LooseFiles.php'],
         'A delete never takes the file of a row by itself: call LooseFiles::going([$place => [$path]]) in the transaction of the delete, after the row. The file goes once it commits, also when its disk is away.');
+});
+
+/**
+ * The writers whose row is written by another class, which then calls `named`
+ */
+const ONE_DOOR_ROWS = ['app/Support/ArticleImages.php' => 'app/Actions/Resources/CaptureResourcePage.php'];
+
+/**
+ * The sentences for the developer, one for each writer that does not say how its new file ends
+ *
+ * @param  array<string, string>  $code
+ * @return list<string>
+ */
+function oneDoorOpenEnds(array $code): array
+{
+    $problems = [];
+    foreach ($code as $file => $text) {
+        if ($file === 'app/Support/Files/FilePlaces.php' || preg_match('/::(forNew|forNewPicture|beside)\(/', $text) !== 1) {
+            continue;
+        }
+        foreach (['named' => $code[ONE_DOOR_ROWS[$file] ?? $file] ?? '', 'giveUp' => $text] as $function => $where) {
+            if (preg_match('/->'.$function.'\(\)/', $where) !== 1) {
+                $problems[] = "{$file} adds a file of a member and never calls {$function}(): call \$new->named() in the transaction that writes its row, after the last write, and \$new->giveUp() when no row comes. Without them the file goes an hour later, or stays without a row.";
+            }
+        }
+    }
+
+    return $problems;
+}
+
+test('each writer says how its new file ends', function () {
+    $code = oneDoorCode();
+    $writers = array_keys(array_filter($code, static fn (string $text): bool => preg_match('/::(forNew|forNewPicture|beside)\(/', $text) === 1));
+
+    expect(oneDoorOpenEnds($code))->toBe([])->and($writers)->toBe([
+        'app/Actions/CourseMaterials/CreateCourseMaterial.php', 'app/Actions/Uploads/BuildUploadSizes.php', 'app/Actions/Uploads/UploadImage.php', 'app/Actions/Users/UpdateAvatar.php',
+        'app/Support/ArticleImages.php', 'app/Support/ResourceImages.php',
+    ], 'A new writer of files: add it here, and add it to the writers of NewFilesTest, which stops each one by force at each step.');
+});
+
+test('a new writer without an end reads one sentence that says what to do', function (string $lines, string $function) {
+    $problems = oneDoorOpenEnds(['app/Actions/Films/StoreFilm.php' => "<?php\nfinal class StoreFilm { public function store(\$community, \$file): void { {$lines} } }"]);
+
+    expect($problems)->toBe(["app/Actions/Films/StoreFilm.php adds a file of a member and never calls {$function}(): call \$new->named() in the transaction that writes its row, after the last write, and \$new->giveUp() when no row comes. Without them the file goes an hour later, or stays without a row."]);
+})->with([
+    'the row does not end the line' => ['$new = FilePlaces::forNew($community, $kind, $path); try { $new->write($file); } catch (Throwable $e) { $new->giveUp(); }', 'named'],
+    'an error leaves the file' => ['$new = FilePlaces::forNew($community, $kind, $path); $new->write($file); DB::transaction(fn () => $new->named());', 'giveUp'],
+]);
+
+test('only the door makes a new file and its lines', function () {
+    $makers = array_keys(array_filter(oneDoorCode(), static fn (string $code): bool => preg_match('/\bnew (NewFile|NewLines)\(/', $code) === 1));
+
+    expect($makers)->toBe(['app/Support/Files/FilePlaces.php'], 'Ask FilePlaces::forNew($community, $kind, $path): it says where the file goes, and gives it a line.');
 });
 
 test('the disk of the recordings is no place', function () {

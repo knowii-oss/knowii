@@ -62,7 +62,23 @@ final class LooseFiles
         foreach (array_chunk($rows, self::CHUNK) as $chunk) {
             LooseFile::query()->upsert($chunk, ['place', 'path'], ['state', 'gone_at', 'tries', 'problem', 'next_try_at']);
         }
+        // A writer that adds a file below a folder that goes, or one of these files at another place, gets no row for it
+        DB::update(<<<'SQL'
+            UPDATE loose_files SET state = ?, next_try_at = ? WHERE id IN (
+                SELECT l.id FROM loose_files l WHERE l.state = ? AND EXISTS (
+                    SELECT FROM json_array_elements_text(?::json) AS going (path) WHERE l.path = going.path OR (right(going.path, 1) = '/' AND starts_with(l.path, going.path))
+                ) ORDER BY l.place, l.path FOR UPDATE)
+            SQL, [LooseFile::GOING, $next, LooseFile::NEW, json_encode(array_column($rows, 'path'), JSON_THROW_ON_ERROR)]);
+        self::takeAfterCommit($files);
+    }
 
+    /**
+     * These files have their lines: they go once the transaction is over, in the time of the request (DeleteTime)
+     *
+     * @param  array<string, list<string>>  $files  The paths for each place
+     */
+    public static function takeAfterCommit(array $files): void
+    {
         // The rows are gone: an error here is no error of the delete
         DB::afterCommit(static fn () => rescue(static fn () => app(DeleteTime::class)->run(static function (int $end) use ($files): void {
             foreach ($files as $place => $paths) {
@@ -202,7 +218,8 @@ final class LooseFiles
     }
 
     /**
-     * The files that wait for longer than a day, or whose place refused them again and again: one sentence for each place
+     * The files that wait for longer than a day, or whose place refused them again and again: one sentence for each place. And the new ones
+     * that a process holds for longer than a day
      *
      * @return list<string>
      */
@@ -218,11 +235,12 @@ final class LooseFiles
             $problems[] = number_format($row->files).($row->files === 1 ? ' deleted file or folder is' : ' deleted files or folders are')." still at the place \"{$row->place}\", for example {$line->path} since {$line->created_at->toDateTimeString()}. ".match (true) {
                 $line->problem === null => 'Nothing to do when the place is open and the scheduler runs: storage:settle deletes what waits.',
                 str_starts_with($line->problem, self::ELSEWHERE) => $line->problem,
-                default => 'The last try said: '.rtrim($line->problem, '.').'. It is tried again each hour. Look at the disk with dmesg, and at the owner and the rights of the file and its folder.',
+                default => 'The last try said: '.rtrim($line->problem, '.').'. It is tried again each hour. Look at the disk with dmesg, and at the owner and the rights of the file and its folder. When the disk never gives it up: php artisan storage:settle --forget=\''.$line->place.':'.$line->path.'\'',
             };
         }
+        $new = LooseFile::query()->where('state', LooseFile::NEW)->where('created_at', '<', now()->subDay())->orderBy('id')->first();
 
-        return $problems;
+        return $new === null ? $problems : [...$problems, "The new file {$new->path} at the place \"{$new->place}\" has no row since {$new->created_at->toDateTimeString()}, and its process is alive. When nobody uploads and no film is made, restart the workers: the file goes then."];
     }
 
     /**

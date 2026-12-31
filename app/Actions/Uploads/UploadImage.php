@@ -14,7 +14,6 @@ use App\Support\Files\FilePlaces;
 use App\Support\ImageProcessor;
 use App\Support\PlainText;
 use App\Support\StorageUse;
-use App\Support\UploadFiles;
 use App\Support\UploadSizes;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Gate;
@@ -47,7 +46,8 @@ class UploadImage implements UploadsImages
         $image = ImageProcessor::process($validated['file']->getRealPath());
 
         $cuid = (new Cuid2)->toString();
-        $new = FilePlaces::forNew($community, KnowiiFileKind::Images, sprintf('uploads/%s/%s/%s.%s', $community->cuid, now()->format('Y/m'), $cuid, $image['extension']));
+        $path = sprintf('uploads/%s/%s/%s.%s', $community->cuid, now()->format('Y/m'), $cuid, $image['extension']);
+        $new = FilePlaces::forNew($community, KnowiiFileKind::Images, $path, ...UploadSizes::pathsFor($path, $image['width']));
 
         try {
             if (! $new->write($image['contents'])) {
@@ -57,25 +57,28 @@ class UploadImage implements UploadsImages
             $smaller = UploadSizes::store($new, $image['contents'], $image['width']);
             $bytes = strlen($image['contents']) + $smaller['bytes'];
 
-            $upload = StorageUse::reserve($community, $user, KnowiiStorageKind::Images, $bytes, static fn (): Upload => Upload::create([
-                'cuid' => $cuid,
-                'community_id' => $community->id,
-                'user_id' => $user->id,
-                'disk' => $new->place,
-                'path' => $new->path,
-                'mime_type' => $image['mime_type'],
-                'width' => $image['width'],
-                'height' => $image['height'],
-                'size_bytes' => strlen($image['contents']),
-                'stored_bytes' => $bytes,
-                'alt' => trim($validated['alt']),
-                'sizes' => $smaller['widths'],
-            ]));
+            $upload = StorageUse::reserve($community, $user, KnowiiStorageKind::Images, $bytes, static function () use ($cuid, $community, $user, $new, $image, $bytes, $validated, $smaller): Upload {
+                $upload = Upload::create([
+                    'cuid' => $cuid,
+                    'community_id' => $community->id,
+                    'user_id' => $user->id,
+                    'disk' => $new->place,
+                    'path' => $new->path,
+                    'mime_type' => $image['mime_type'],
+                    'width' => $image['width'],
+                    'height' => $image['height'],
+                    'size_bytes' => strlen($image['contents']),
+                    'stored_bytes' => $bytes,
+                    'alt' => trim($validated['alt']),
+                    'sizes' => $smaller['widths'],
+                ]);
+                $new->named();
+
+                return $upload;
+            });
         } catch (Throwable $e) {
             // No row holds these files: without room, or after an error, they go
-            foreach (UploadFiles::paths($new->path, null) as $path) {
-                FilePlaces::takeBack($new->place, $path);
-            }
+            $new->giveUp();
 
             throw $e;
         }

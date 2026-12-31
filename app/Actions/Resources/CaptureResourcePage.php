@@ -11,6 +11,7 @@ use App\Exceptions\CaptureFailedException;
 use App\Models\CommunityResource;
 use App\Models\ResourceCapture;
 use App\Support\ArticleImages;
+use App\Support\Files\NewFile;
 use App\Support\ResourceImages;
 use App\Support\ResourceTypeDetector;
 use App\Traits\FetchUrl;
@@ -96,12 +97,12 @@ class CaptureResourcePage implements CapturesResourcePages
         $effectiveType = $communityResource->type_chosen ? $communityResource->type : $type;
         $hasImages = $markdown !== null && $effectiveType === KnowiiResourceType::Article && ! $fromExtension;
         // The text that is stored at the end decides: the new images stay, or the ones of before when the capture stopped
-        ArticleImages::during($communityResource, function () use ($resource, $communityResource, $html, $title, $excerpt, $markdown, $type, $hasImages): void {
+        ArticleImages::during($communityResource, function (?NewFile &$images) use ($resource, $communityResource, $html, $title, $excerpt, $markdown, $type, $hasImages): void {
             if ($hasImages) {
-                $markdown = ArticleImages::store($communityResource, (string) $markdown, fn (string $imageUrl): ?string => $this->downloadImage($imageUrl));
+                $markdown = ArticleImages::store($communityResource, (string) $markdown, fn (string $imageUrl): ?string => $this->downloadImage($imageUrl), $images);
             }
 
-            DB::transaction(function () use ($resource, $communityResource, $html, $title, $excerpt, $markdown, $type) {
+            DB::transaction(function () use ($resource, $communityResource, $html, $title, $excerpt, $markdown, $type, $images) {
                 ArticleImages::assertAlone($communityResource);
                 $resource->update(array_filter([
                     'name' => $title,
@@ -138,6 +139,7 @@ class CaptureResourcePage implements CapturesResourcePages
                     ['community_resource_id' => $communityResource->id],
                     ['markdown' => $markdown, ...ResourceCapture::measure($markdown), 'source' => KnowiiCaptureSource::Server, 'captured_at' => now()],
                 );
+                $images?->named();
             });
         });
 

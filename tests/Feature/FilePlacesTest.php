@@ -620,7 +620,7 @@ test('a second capture of an article stops before its first write while another 
     });
 });
 
-test('a capture that loses its connection stores no text and deletes no image', function () {
+test('a capture that loses its connection stores no text, and only the image that it stored itself goes', function () {
     withoutTestTransaction(function (): void {
         $article = StorageFiles::article(StorageFiles::space(Community::factory()->create(), KnowiiSpaceType::Resources), 2);
         $article->update(['type_chosen' => true]);
@@ -635,7 +635,7 @@ test('a capture that loses its connection stores no text and deletes no image', 
         expect(fn () => fakeCapturer(placesPage(), more: [new Response(404), $image])->capture($article->fresh()))->toThrow(RuntimeException::class, 'The connection to the database changed');
 
         expect($article->capture()->first()->markdown)->toBe($text)
-            ->and(Storage::disk('public')->allFiles())->toContain(...$files)->toHaveCount(3);
+            ->and(Storage::disk('public')->allFiles())->toEqualCanonicalizing($files);
 
         // The next try does the rest
         placesCapture($article);
@@ -678,18 +678,15 @@ test('the room of a capture is the one of the stored images, also after a captur
         ->and(StorageUse::of($this->c['community']))->toBe(StorageFiles::bytesOnDisk());
 });
 
-test('a disk that is in the configuration and does not open is an error, and a delete writes it in the log', function (array $disk, string $reason) {
+test('a disk that is in the configuration and does not open is an error, and a delete says why', function (array $disk, string $reason) {
     config()->set('filesystems.disks.broken', $disk);
     config()->set('filesystems.places.broken', ['pictures']);
-    Log::spy();
 
     expect(fn () => FilePlaces::find('broken', 'resources/a/cover.webp'))->toThrow(InvalidArgumentException::class, $reason)
         ->and(fn () => FilePlaces::find('gone', 'resources/a/cover.webp'))->toThrow(StorageUnavailableException::class);
 
-    FilePlaces::takeBack('broken', 'resources/a/');
-    FilePlaces::takeBack('gone', 'resources/a/');
     foreach (['broken' => $reason, 'gone' => 'The place "gone" is not in the settings'] as $name => $why) {
-        Log::shouldHaveReceived('error')->withArgs(static fn (string $message, array $context): bool => ($context['disk'] ?? null) === $name && $context['path'] === 'resources/a/' && str_contains($context['reason'], $why))->once();
+        expect(FilePlaces::take($name, ['resources/a/'])['resources/a/'] ?? null)->toContain($why);
     }
 })->with([
     'no driver' => [['root' => '/tmp'], 'does not have a configured driver'],
@@ -715,9 +712,9 @@ test('a delete that the disk refuses is an error in the log', function () {
     Storage::set('public', $disk = Mockery::mock(Storage::disk('public'))->makePartial());
     $disk->shouldReceive('delete')->andReturnFalse();
 
-    FilePlaces::takeBack('public', 'avatars/a.webp');
+    LooseFiles::goingOne('public', 'avatars/a.webp');
 
-    Log::shouldHaveReceived('error')->with('Files that a delete could not take are still on their disk', ['disk' => 'public', 'path' => 'avatars/a.webp', 'reason' => 'The disk refused'])->once();
+    Log::shouldHaveReceived('error')->with('Files that a delete could not take are still on their disk', ['disk' => 'public', 'path' => 'avatars/a.webp', 'reason' => 'The disk refused', 'files' => 1])->once();
 });
 
 test('the migration stops before its first change when the configuration does not have the disk of the setting', function () {

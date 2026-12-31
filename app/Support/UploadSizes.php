@@ -21,7 +21,17 @@ final class UploadSizes
     }
 
     /**
-     * Write the versions of the image beside it.
+     * The paths of the versions that an image of this width gets, beside it: each new file has a line before its first byte (NewLines)
+     *
+     * @return list<string>
+     */
+    public static function pathsFor(string $path, int $imageWidth): array
+    {
+        return array_map(static fn (int $width): string => UploadFiles::sizePath($path, $width), self::widthsFor($imageWidth));
+    }
+
+    /**
+     * Write the versions of the image beside it. The caller says that the row names them (NewFile::named), or gives them up.
      *
      * @param  NewFile  $image  The original: a new one, or the one of a row (FilePlaces::beside)
      * @param  string  $contents  The original file, already processed

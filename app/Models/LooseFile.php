@@ -7,8 +7,8 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * A file that no row of the members names any more, and that has to go from its place (#1943, ADR 0100). Only
- * App\Support\Files\LooseFiles writes and ends a line.
+ * A file that no row of the members names: not yet, or not any more (#1943, ADR 0100). App\Support\Files\NewLines writes the line of a new
+ * file, App\Support\Files\LooseFiles the one of a file that has to go from its place.
  *
  * @property-read int $id
  * @property string $place
@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $state
  * @property ?Carbon $gone_at When the place said for the first time that the file is gone
  * @property int $tries The tries that failed
- * @property Carbon $next_try_at
+ * @property Carbon $next_try_at When somebody looks at the line again
  * @property ?string $problem What the last try that failed said
  * @property Carbon $created_at
  */
@@ -25,7 +25,12 @@ class LooseFile extends Model
     public const UPDATED_AT = null;
 
     /**
-     * A file that has to go: the one state of this version
+     * A file that somebody adds. Its row is not there yet
+     */
+    public const string NEW = 'new';
+
+    /**
+     * A file that has to go
      */
     public const string GOING = 'going';
 

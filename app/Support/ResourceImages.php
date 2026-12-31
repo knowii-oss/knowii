@@ -45,10 +45,11 @@ final class ResourceImages
             }
 
             DB::transaction(static function () use ($resource, $changes, $cover, $favicon): void {
-                // Asked after the files are written: when the page is deleted later than this, its deletion takes them
+                // The deletion of the page waits for this lock and then takes the files, or it ended first
                 $stored = Resource::query()->whereKey($resource->id)->lock('for no key update')->first(['id', ...self::COLUMNS]);
                 if ($stored === null) {
-                    LooseFiles::going(self::folders($resource));
+                    $cover?->giveUp();
+                    $favicon?->giveUp();
 
                     return;
                 }
@@ -60,6 +61,8 @@ final class ResourceImages
                 if ($favicon !== null) {
                     LooseFiles::goingOne($stored->favicon_disk, $stored->favicon_path);
                 }
+                $cover?->named();
+                $favicon?->named();
             });
         } catch (Throwable $e) {
             // No row holds these files

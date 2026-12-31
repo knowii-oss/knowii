@@ -4,7 +4,9 @@ namespace App\Support\Files;
 
 use App\Enums\KnowiiFileKind;
 use App\Exceptions\StorageUnavailableException;
+use App\Exceptions\TechnicalException;
 use Illuminate\Filesystem\FilesystemAdapter;
+use Illuminate\Http\File;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
@@ -12,26 +14,44 @@ use League\Flysystem\FilesystemException;
 use Throwable;
 
 /**
- * A file that a writer is about to add (#1943, ADR 0100). FilePlaces makes it and says where it goes. The writer keeps it until its row
- * is written, and writes `place` and `path` into the row.
+ * A file that a writer is about to add (#1943, ADR 0100). FilePlaces makes it, says where it goes, and gives it a line. The writer keeps it
+ * until its row is written, and writes `place` and `path` into the row:
+ *
+ * 1. `write`, outside the transaction of the row.
+ * 2. `named`, in that transaction, after the last write.
+ * 3. `giveUp`, after a refusal or an error.
  */
 final readonly class NewFile
 {
     /**
      * Only FilePlaces has the disk of a place, so nobody else makes a new file
      */
-    public function __construct(private FilesystemAdapter $disk, public string $place, public string $path, private KnowiiFileKind $kind) {}
+    public function __construct(private FilesystemAdapter $disk, public string $place, public string $path, private KnowiiFileKind $kind, private NewLines $lines) {}
 
     /**
-     * One more file that belongs to this one, at the same place and in the same folder: a smaller version of an image
+     * One more file that belongs to this one, at the same place and in the same folder: a smaller version of an image, another image of an
+     * article. `named` and `giveUp` of one are for all of them
      */
     public function also(string $path): self
     {
-        if (dirname($path) !== dirname($this->path)) {
-            throw new InvalidArgumentException("The file {$path} is not beside {$this->path}");
+        if (! $this->lines->has($path)) {
+            $this->announce($path);
         }
 
-        return new self($this->disk, $this->place, $path, $this->kind);
+        return new self($this->disk, $this->place, $path, $this->kind, $this->lines);
+    }
+
+    /**
+     * These files have a line from here, before their first byte. Only FilePlaces and `also` call it
+     */
+    public function announce(string ...$paths): void
+    {
+        foreach ($paths as $path) {
+            if (dirname($path) !== dirname($this->path)) {
+                throw new InvalidArgumentException("The file {$path} is not beside {$this->path}");
+            }
+        }
+        $this->lines->add(...array_map($this->line(...), array_values($paths)));
     }
 
     /**
@@ -40,7 +60,7 @@ final readonly class NewFile
      *
      * @throws StorageUnavailableException When an added place refuses, or when another folder is there after the last byte
      */
-    public function write(string|UploadedFile $contents): bool
+    public function write(string|File|UploadedFile $contents): bool
     {
         $isAdded = FilePlaces::isAdded($this->place);
         try {
@@ -51,16 +71,16 @@ final readonly class NewFile
             $problem = match (true) {
                 ! $isWritten => 'The disk did not take the whole file',
                 // The system says "written" when the bytes are in its memory: a disk that died still takes them for a while
-                $isAdded && PlaceFolder::of($this->place)?->keep($this->path) !== true => 'The disk does not say that it has the file. Look at it with dmesg.',
+                FilePlaces::folderOnThisServer($this->place)?->keep($this->path, $isAdded) === false => 'The disk does not say that it has the file. Look at it with dmesg.',
                 default => FilePlaces::whyNot($this->place, $this->path),
             };
         } catch (Throwable $e) {
-            $this->giveUp();
+            $this->takeBack();
 
             throw $isAdded && $e instanceof FilesystemException ? StorageUnavailableException::toStore($this->place, $e->getMessage()) : $e;
         }
         if ($problem !== null) {
-            $this->giveUp();
+            $this->takeBack();
         }
 
         return match (true) {
@@ -71,32 +91,49 @@ final readonly class NewFile
     }
 
     /**
-     * No row will name this file: it goes. A file of a course has a folder of its own, which goes with it
+     * The row names this file now, and the ones beside it. Call it in the transaction of the row, after its last write
+     *
+     * @throws TechnicalException When the file had to go in between, for example with its community: the row is refused
      */
-    public function giveUp(): void
+    public function named(): void
     {
-        if (FilePlaces::isAdded($this->place)) {
-            $this->takeBack();
-
-            return;
-        }
-        FilePlaces::takeBack($this->place, $this->kind === KnowiiFileKind::CourseFiles ? dirname($this->path).'/' : $this->path);
+        $this->lines->named();
     }
 
     /**
-     * At an added place, this process takes back what it wrote, whatever folder is there now: the name is new, so the file is its own. The
-     * folders that it made go too when they are empty, so nothing stays in the folder of a disk that is away
+     * No row will name this file, nor the ones beside it: they go. When the row was written after all, they stay
+     */
+    public function giveUp(): void
+    {
+        $this->lines->giveUp();
+    }
+
+    /**
+     * The writer still has this file for itself, so no row can name it: what it wrote goes, and its line says so.
+     *
+     * At an added place, this process deletes it itself first, whatever folder is there now: when the disk went away, a part of the file can
+     * be in the empty folder of the server, where nobody looks later. The folders that it made go too when they are empty
      */
     private function takeBack(): void
     {
-        // The disk says "deleted" also when it gives no answer
-        $isDeleted = rescue(fn (): bool => $this->disk->delete($this->path), false, false) && PlaceFolder::of($this->place)?->isWithout($this->path) === true;
-        for ($folder = dirname($this->path); $isDeleted && $folder !== '.' && @rmdir($this->disk->path($folder)); $folder = dirname($folder)) {
-            // The next one above it
+        if (FilePlaces::isAdded($this->place)) {
+            // The disk says "deleted" also when it gives no answer
+            $isDeleted = rescue(fn (): bool => $this->disk->delete($this->path), false, false) && PlaceFolder::of($this->place)?->isWithout($this->path) === true;
+            for ($folder = dirname($this->path); $isDeleted && $folder !== '.' && @rmdir($this->disk->path($folder)); $folder = dirname($folder)) {
+                // The next one above it
+            }
+            if (! $isDeleted) {
+                Log::error('A file that no row names can still be at its place', ['place' => $this->place, 'path' => $this->path]);
+            }
         }
-        // The empty folder of a disk that is away has nothing: the file can be on the disk
-        if (! $isDeleted || ! rescue(fn (): bool => PlaceState::of($this->place)->writes, false, false)) {
-            Log::error('A file that no row names can still be at its place', ['place' => $this->place, 'path' => $this->path]);
-        }
+        $this->lines->giveUp($this->line($this->path));
+    }
+
+    /**
+     * What the line of a file names: a file of a course has a folder of its own, which goes with it
+     */
+    private function line(string $path): string
+    {
+        return $this->kind === KnowiiFileKind::CourseFiles ? dirname($path).'/' : $path;
     }
 }

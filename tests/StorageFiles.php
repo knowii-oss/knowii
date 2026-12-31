@@ -20,6 +20,7 @@ use App\Models\SpaceGroup;
 use App\Models\Upload;
 use App\Models\User;
 use App\Support\ArticleImages;
+use App\Support\Files\NewFile;
 use App\Support\Films\MediaDisk;
 use App\Support\StorageUse;
 use Closure;
@@ -116,12 +117,13 @@ final class StorageFiles
         $markdown = implode("\n\n", array_map(static fn (int $i): string => "Text {$i} ![Chart {$i}](https://cdn.example.com/{$i}.png)", range(1, $images)));
 
         $text = '';
-        ArticleImages::during($resource, static function () use ($resource, $markdown, &$text): void {
-            $text = ArticleImages::store($resource, $markdown, static fn (): string => self::png());
+        ArticleImages::during($resource, static function (?NewFile &$stored) use ($resource, $markdown, &$text): void {
+            $text = ArticleImages::store($resource, $markdown, static fn (): string => self::png(), $stored);
             $before = ResourceCapture::query()->where('community_resource_id', $resource->id)->first();
             $before === null
                 ? ResourceCapture::factory()->create(['community_resource_id' => $resource->id, 'markdown' => $text])
                 : $before->update(['markdown' => $text]);
+            $stored?->named();
         });
 
         return $text;

@@ -119,7 +119,12 @@ class CreateCourseMaterial implements CreatesCourseMaterials
 
             return StorageUse::reserve(
                 $space->community, $user, KnowiiStorageKind::CourseFiles, $bytes,
-                static fn (): CourseMaterial => self::write([...$attributes, ...$stored], $space, $page),
+                static function () use ($attributes, $stored, $space, $page, $new): CourseMaterial {
+                    $material = self::write([...$attributes, ...$stored], $space, $page);
+                    $new->named();
+
+                    return $material;
+                },
             );
         } catch (Throwable $e) {
             $new->giveUp();

@@ -7,6 +7,7 @@ use App\Models\Upload;
 use App\Support\Files\FilePlaces;
 use App\Support\UploadSizes;
 use Closure;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -72,22 +73,34 @@ final class BuildUploadSizes implements BuildsUploadSizes
             return 'built';
         }
 
+        $new = null;
         try {
-            $stored = UploadSizes::store(FilePlaces::beside($upload->disk, $upload->path), $contents, $info[0]);
+            $new = FilePlaces::beside($upload->disk, $upload->path, ...UploadSizes::pathsFor($upload->path, $info[0]));
+            // Another run can have built them since this one read the row: asked after the lines are there, so no other one begins
+            if (Upload::query()->whereKey($upload->id)->whereNotNull('sizes')->exists()) {
+                $new->named();
+                $report("Skipped {$upload->path}: another run built its versions");
+
+                return 'skipped';
+            }
+            $stored = UploadSizes::store($new, $contents, $info[0]);
+            if ($stored['widths'] !== []) {
+                DB::transaction(static function () use ($upload, $new, $stored, $contents): void {
+                    // The image can be gone, or at another place, since then
+                    Upload::query()->whereKey($upload->id)->where('disk', $new->place)->lock('for no key update')->firstOrFail()
+                        ->update(['sizes' => $stored['widths'], ...self::sizeOnDisk($contents, $stored['bytes'])]);
+                    $new->named();
+                });
+
+                return 'built';
+            }
         } catch (Throwable $e) {
             Log::warning('Upload sizes: cannot write', ['upload' => $upload->cuid, 'error' => $e->getMessage()]);
-            $stored = ['widths' => [], 'bytes' => 0];
         }
+        $new?->giveUp();
+        $report("Skipped {$upload->path}: the versions could not be built");
 
-        if ($stored['widths'] === []) {
-            $report("Skipped {$upload->path}: the versions could not be built");
-
-            return 'skipped';
-        }
-
-        $upload->update(['sizes' => $stored['widths'], ...self::sizeOnDisk($contents, $stored['bytes'])]);
-
-        return 'built';
+        return 'skipped';
     }
 
     /**

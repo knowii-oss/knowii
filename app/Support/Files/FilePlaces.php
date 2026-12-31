@@ -7,7 +7,6 @@ use App\Exceptions\StorageUnavailableException;
 use App\Models\Community;
 use Generator;
 use Illuminate\Filesystem\FilesystemAdapter;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
 use League\Flysystem\FileAttributes;
@@ -51,18 +50,21 @@ final class FilePlaces
     private const string PLAIN_PATH = '~\A(?!\.{1,2}(/|\z))[^/\\\\\x00-\x1f]+(/(?!\.{1,2}(/|\z))[^/\\\\\x00-\x1f]+)*\z~';
 
     /**
-     * Where a new file of a community goes. Ask once, and keep the answer until the row of the file is written
+     * Where a new file of a community goes. Ask it before the transaction of the row, and keep the answer: the file has a line from here
+     * (NewLines). The writer calls `write`, then `named` in the transaction that writes the row, and `giveUp` when no row comes
+     *
+     * @param  string  ...$beside  The smaller versions of an image (NewFile::also): all the lines in one question
      *
      * @throws InvalidArgumentException When this kind cannot have the path, or when the place of the community does not hold this kind
      * @throws StorageUnavailableException When the place is closed. The file goes to no other one
      */
-    public static function forNew(Community $community, KnowiiFileKind $kind, string $path): NewFile
+    public static function forNew(Community $community, KnowiiFileKind $kind, string $path, string ...$beside): NewFile
     {
         $column = $kind->column() ?? throw new InvalidArgumentException('A picture belongs to the instance: ask forNewPicture');
         // Not the model of the caller: the place can be another one since it was read
         $place = Community::query()->whereKey($community->id)->valueOrFail($column);
 
-        return self::newFile(is_string($place) ? $place : '', $kind, $path, $community->cuid);
+        return self::newFile(is_string($place) ? $place : '', $kind, $path, $community->cuid, ...$beside);
     }
 
     /**
@@ -74,11 +76,11 @@ final class FilePlaces
     }
 
     /**
-     * An image that has its row: its smaller versions go where the row says that it is (NewFile::also)
+     * An image that has its row: its smaller versions, which are new, go where the row says that it is (NewFile::also)
      */
-    public static function beside(string $place, string $path): NewFile
+    public static function beside(string $place, string $path, string ...$new): NewFile
     {
-        return self::atPlace($place, KnowiiFileKind::Images, $path);
+        return self::atPlace($place, KnowiiFileKind::Images, $path, $new);
     }
 
     /**
@@ -91,16 +93,19 @@ final class FilePlaces
         return array_keys(array_filter(self::places(), static fn (array $kinds): bool => in_array($kind->value, $kinds, true)));
     }
 
-    private static function newFile(string $place, KnowiiFileKind $kind, string $path, ?string $community): NewFile
+    private static function newFile(string $place, KnowiiFileKind $kind, string $path, ?string $community, string ...$beside): NewFile
     {
         if (! $kind->takes($path, $community)) {
             throw new InvalidArgumentException("A new file of the kind {$kind->value} cannot have the path {$path}");
         }
 
-        return self::atPlace($place, $kind, $path);
+        return self::atPlace($place, $kind, $path, [$path, ...$beside]);
     }
 
-    private static function atPlace(string $place, KnowiiFileKind $kind, string $path): NewFile
+    /**
+     * @param  array<string>  $new  The files that have no row yet
+     */
+    private static function atPlace(string $place, KnowiiFileKind $kind, string $path, array $new): NewFile
     {
         // First: the settings of a place that is closed can say something else than what it holds
         $problem = self::whyNot($place, $path);
@@ -114,7 +119,10 @@ final class FilePlaces
             throw new InvalidArgumentException("The place \"{$place}\" does not hold files of the kind {$kind->value}");
         }
 
-        return new NewFile(Storage::disk($place), $place, $path, $kind);
+        $file = new NewFile(Storage::disk($place), $place, $path, $kind, new NewLines($place));
+        $file->announce(...$new);
+
+        return $file;
     }
 
     /**
@@ -310,19 +318,25 @@ final class FilePlaces
     }
 
     /**
-     * A writer takes back its own file, which no row names: a refusal, an error. The file of a row goes with a line of LooseFiles, never
-     * here. The log has the disk, the path and the reason when the file can still be there: nothing else says it
+     * When the disk took the last byte of a file, as seconds since 1970. For a folder, of the last one in it. Null: nothing is there
+     *
+     * @throws StorageUnavailableException When nobody knows it
      */
-    public static function takeBack(string $place, string $path): void
+    public static function lastByteAt(string $place, string $path): ?int
     {
-        $reason = self::take($place, [$path])[$path] ?? null;
-        if ($reason !== null) {
-            Log::error('Files that a delete could not take are still on their disk', ['disk' => $place, 'path' => $path, 'reason' => $reason]);
+        if (! str_ends_with($path, '/')) {
+            return self::find($place, $path) === null ? null : Storage::disk($place)->lastModified($path);
         }
+        $last = null;
+        foreach (self::files($place, substr($path, 0, -1)) as $file) {
+            $last = max($last, $file->lastModified());
+        }
+
+        return $last;
     }
 
     /**
-     * Take files away, and folders with all that is in them (a path that ends with "/"). Only LooseFiles and the writer of a file ask this
+     * Take files away, and folders with all that is in them (a path that ends with "/"). Only LooseFiles asks this
      *
      * @param  list<string>  $paths
      * @param  int  $end  When to stop (LooseFiles::in)
@@ -398,7 +412,7 @@ final class FilePlaces
     /**
      * The folder of any place that is on this server, as its disk has it
      */
-    private static function folderOnThisServer(string $place): ?PlaceFolder
+    public static function folderOnThisServer(string $place): ?PlaceFolder
     {
         return config("filesystems.disks.{$place}.driver") === 'local' ? PlaceFolder::of($place, Storage::disk($place)->path('')) : null;
     }

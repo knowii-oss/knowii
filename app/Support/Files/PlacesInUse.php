@@ -47,9 +47,9 @@ final class PlacesInUse
                 $add($row->place, $row->files, (int) $row->bytes, 0);
             }
         }
-        // A file that still has to go: nobody can delete it at a place that left the settings
+        // A file that still has to go, or that somebody adds: nobody can delete it at a place that left the settings
         /** @var object{place: string, files: int} $row */
-        foreach (LooseFile::query()->stillThere()->toBase()->groupBy('place')->selectRaw('place, count(*) as files')->get() as $row) {
+        foreach (LooseFile::query()->whereNull('gone_at')->toBase()->groupBy('place')->selectRaw('place, count(*) as files')->get() as $row) {
             $add($row->place, $row->files, 0, 0);
         }
         // One community counts once at a place, also when two of its kinds go there

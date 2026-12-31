@@ -37,6 +37,10 @@ class StoragePlacesCommand extends Command
             if ($waiting > 0) {
                 $this->line("Deleted files that wait at the place \"{$place['name']}\", counted above: ".number_format($waiting).'. They go by themselves (storage:settle).');
             }
+            $new = LooseFile::query()->where('state', LooseFile::NEW)->where('place', $place['name'])->count();
+            if ($new > 0) {
+                $this->line("Files that somebody adds now at the place \"{$place['name']}\", counted above: ".number_format($new).'. What a process left that stopped goes after an hour (storage:settle).');
+            }
             if ($place['canGo']) {
                 $this->line("Nothing names the place \"{$place['name']}\": no file, no community and no setting for new communities. When storage:compare lists no file there, its name can go out of STORAGE_PLACES.");
             }

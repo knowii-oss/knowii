@@ -17,9 +17,10 @@ test('each advisory lock has a number of its own, and no other class writes one'
             continue;
         }
         $callers[] = $file->getBasename('.php');
-        expect(preg_match_all('/pg_\w*advisory\w*\(/', $code))->toBe(preg_match_all('/pg_\w*advisory\w*\(\?, \?\)[^;]*?\[(?:AdvisoryLocks::[A-Z_]+|self::LOCK_\w+),/', $code), $file->getFilename())
+        // The number is a value of the statement, or it is in the text of a constant
+        expect(preg_match_all('/pg_\w*advisory\w*\(/', $code))->toBe(preg_match_all('/pg_\w*advisory\w*\(\'\.AdvisoryLocks::[A-Z_]+\.\', /', $code) + preg_match_all('/pg_\w*advisory\w*\(\?, \?\)[^;]*?\[(?:AdvisoryLocks::[A-Z_]+|self::LOCK_\w+),/', $code), $file->getFilename())
             ->and(preg_match('/const int LOCK_\w+ = (?!AdvisoryLocks::)/', str_replace(['const int LOCK_SECONDS', 'const int LOCK_WAIT_SECONDS'], '', $code)))->toBe(0, $file->getFilename());
     }
     sort($callers);
-    expect($callers)->toBe(['ArticleImages', 'BuildSearch', 'CheckPlace', 'ImportAudience', 'InvitationMailCaps', 'RoomSlots']);
+    expect($callers)->toBe(['ArticleImages', 'BuildSearch', 'CheckPlace', 'ImportAudience', 'InvitationMailCaps', 'NewLines', 'RoomSlots']);
 });

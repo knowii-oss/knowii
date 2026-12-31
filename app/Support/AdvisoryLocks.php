@@ -38,6 +38,11 @@ final class AdvisoryLocks
     public const int PLACE_CHECK = 1943_01;
 
     /**
+     * A writer adds this file now, and its process is alive (NewLines). The second key is the line of the file
+     */
+    public const int NEW_FILE = 1943_02;
+
+    /**
      * One run of the build of the search at a time (BuildSearch)
      */
     public const int SEARCH_BUILD = 123_01;
