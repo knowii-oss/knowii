@@ -63,6 +63,7 @@ import { daysError, daysOf } from './AccessEnd';
 import { PLAN_REFUSAL_WORDS, planNoticeOf } from './plan-refusal-words';
 import { PlanRefusalAlert, PlanRefusals } from './PlanRefusal';
 import { INVITATION_EMAIL_ID, INVITATION_WORDS } from './invitation-words';
+import { useFullQuestion } from './use-full-question';
 import { wordsBesideFields } from '@/refusal-words';
 
 export interface CommunityMembersManagerProps {
@@ -336,6 +337,7 @@ export function CommunityMembersManager({
     defaultValues: { email: '', role: 'member' },
   });
   const { errors } = form.formState;
+  const { ask, question } = useFullQuestion();
 
   const onInvite = form.handleSubmit(async (data) => {
     setTeamRefusal(null);
@@ -344,6 +346,15 @@ export function CommunityMembersManager({
     if (lengthProblem !== null) {
       return;
     }
+    if (full) {
+      // Empty for the next one, or with the reason of a refusal
+      ask({ label: INVITATION_WORDS.invite, send: () => invite(data), focusAfter: () => document.getElementById(INVITATION_EMAIL_ID) });
+      return;
+    }
+    await invite(data);
+  });
+
+  const invite = async (data: CommunityInvitationForm): Promise<void> => {
     const result = await knowiiApiClient.communities.invitations.create(communityCuid, {
       ...data,
       access_groups: grants.accessGroups,
@@ -376,7 +387,7 @@ export function CommunityMembersManager({
     setGrants(NO_INVITATION_GRANTS);
     showToast({ severity: 'success', summary: `Invitation sent to ${result.data.email}` });
     loadInvitations();
-  });
+  };
 
   // The team has more people than the plan has places (#1910): who loses the role cannot get it back. An admin who becomes a moderator
   // stays in the team
@@ -567,7 +578,7 @@ export function CommunityMembersManager({
                 }}
               />
               <Button type="submit" className="sm:mt-7" loading={form.formState.isSubmitting} leftIcon={<FaUserPlus aria-hidden="true" />}>
-                Invite
+                {INVITATION_WORDS.invite}
               </Button>
               {grantsError !== '' && <InputError className="basis-full" message={grantsError} />}
               {choicesError !== '' && (
@@ -862,6 +873,8 @@ export function CommunityMembersManager({
           }
         }}
       />
+
+      {question}
     </div>
   );
 }

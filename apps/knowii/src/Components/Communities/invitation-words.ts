@@ -49,6 +49,12 @@ export const INVITATION_WORDS = {
   noImportText: 'The files that the team uploads show here, with what happened to their rows.',
   // Over the list, when the community has no free place (#1910)
   pendingFull: 'Nobody can accept one at the moment. The first person who comes gets the next free place.',
+  // The button of one address
+  invite: 'Invite',
+  // Before invitations go out of a community without a free place: they go only after a yes
+  fullQuestion: 'Invite people to a full community?',
+  fullText:
+    'There is no free place at the moment, so nobody can join with an invitation yet. An invitation works for 7 days. You can also wait until there is a place.',
   // The same place, and at "Invite again", when the plan has no free place in the team: the invitations with a role stay
   fullTeam: 'The team has no free place at the moment. A person who was invited as an admin or a moderator joins as a member.',
   // At the role of a new invitation, when the box over the form says the number already

@@ -9,6 +9,7 @@ import { Button, ConfirmDialog, PageHeading, Stepper, useAccountTimeZone, useFoc
 import { INVITATION_WORDS } from '@/Components/Communities/invitation-words';
 import { InvitationImportRowList } from '@/Components/Communities/InvitationImportRowList';
 import { PlanRefusals } from '@/Components/Communities/PlanRefusal';
+import { useFullQuestion } from '@/Components/Communities/use-full-question';
 import { invitationImportCountsLine, invitationImportProgress } from '@/Components/Communities/invitation-import-text';
 import type { InvitationImportPageProps } from './Index';
 import { invitationImportBreadcrumb } from './Index';
@@ -74,35 +75,38 @@ export default function InvitationImportShowPage(props: Props) {
     },
   });
 
-  const send = async () => {
-    if (busy !== null) {
-      return;
-    }
-    setBusy('send');
-    setSendError('');
-    const result = await knowiiApiClient.communities.invitationImports.confirm(community.cuid, invitationImport.cuid);
-    setBusy(null);
+  const { ask, question } = useFullQuestion();
+
+  /**
+   * Sends the rows of the file, or again the ones of a set. A text is why they did not go
+   */
+  const send = async (rows: 'send' | InvitationImportResendSet): Promise<string | void> => {
+    const imports = knowiiApiClient.communities.invitationImports;
+    const result = await (rows === 'send'
+      ? imports.confirm(community.cuid, invitationImport.cuid)
+      : imports.resend(community.cuid, invitationImport.cuid, rows));
     if (!result.ok) {
-      setSendError(result.message);
-      return;
+      return result.message;
     }
     show(result.data, true);
-    focusAfterRender(() => summaryRef.current);
   };
 
-  const resend = async (rows: InvitationImportResendSet) => {
+  const press = async (rows: 'send' | InvitationImportResendSet, label: string) => {
     if (busy !== null) {
+      return;
+    }
+    setSendError('');
+    if (props.closed_gates?.members) {
+      ask({ label, send: () => send(rows), focusAfter: () => summaryRef.current });
       return;
     }
     setBusy(rows);
-    setSendError('');
-    const result = await knowiiApiClient.communities.invitationImports.resend(community.cuid, invitationImport.cuid, rows);
+    const problem = await send(rows);
     setBusy(null);
-    if (!result.ok) {
-      setSendError(result.message);
+    if (problem) {
+      setSendError(problem);
       return;
     }
-    show(result.data, true);
     focusAfterRender(() => summaryRef.current);
   };
 
@@ -174,7 +178,11 @@ export default function InvitationImportShowPage(props: Props) {
         {isPreview && (
           <div className="flex flex-wrap gap-3">
             {counts.valid > 0 && isUploader && (
-              <Button loading={busy === 'send'} leftIcon={<FaPaperPlane aria-hidden="true" />} onClick={() => void send()}>
+              <Button
+                loading={busy === 'send'}
+                leftIcon={<FaPaperPlane aria-hidden="true" />}
+                onClick={() => void press('send', INVITATION_WORDS.send(counts.valid))}
+              >
                 {INVITATION_WORDS.send(counts.valid)}
               </Button>
             )}
@@ -194,7 +202,7 @@ export default function InvitationImportShowPage(props: Props) {
                 <Button
                   className="h-auto max-w-full py-2 whitespace-normal"
                   loading={busy === 'not_sent'}
-                  onClick={() => void resend('not_sent')}
+                  onClick={() => void press('not_sent', INVITATION_WORDS.sendNotSent)}
                 >
                   {INVITATION_WORDS.sendNotSent}
                 </Button>
@@ -204,7 +212,7 @@ export default function InvitationImportShowPage(props: Props) {
                   className="h-auto max-w-full py-2 whitespace-normal"
                   variant="secondary"
                   loading={busy === 'not_joined'}
-                  onClick={() => void resend('not_joined')}
+                  onClick={() => void press('not_joined', INVITATION_WORDS.inviteAgain)}
                 >
                   {INVITATION_WORDS.inviteAgain}
                 </Button>
@@ -278,6 +286,7 @@ export default function InvitationImportShowPage(props: Props) {
         confirmLabel={asking === 'delete' ? INVITATION_WORDS.delete : INVITATION_WORDS.discard}
         onConfirm={remove}
       />
+      {question}
     </AppLayout>
   );
 }
