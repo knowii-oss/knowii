@@ -59,7 +59,7 @@ The state:
 All times are the milliseconds of the list. The application makes the order by these rules:
 
 1. A recording is over, and its files are checked. A file has a proof of the yes of its person, asked again now.
-2. `end_ms` is the end of the list, or an earlier moment when a no could not be confirmed.
+2. `end_ms` is the end of the list, or an earlier moment when a no could not be confirmed. A track that a no ended goes until the moment when the no came in, and not until the recorder had it: the check of the files writes this end into the list.
 3. **The last 0.5 seconds of each track are left out**, also at the end of the recording. A track is all files `t<n>-*.mkv` with one number: a new size of the picture begins a new file, and only the last files of a track lose this time. A file that has nothing left is not in the order.
 4. A file between two sizes can be empty (`from_ms` is `to_ms`), when somebody changes what they share. It can be in the order: the film maker passes over it.
 5. The limits of an order: 500 people, 20 recordings, 5,000 files and 20,000 times in all `off` together. A recording has 24 hours at most, a name 1,000 bytes, the letters 32 bytes, and a side of a picture 8,192 points. More is refused with `field`.
@@ -111,12 +111,12 @@ FFmpeg is under the GPL 3 in this build, because of x264. The folder `/licenses`
 
 `App\Support\Films\FilmMaking` orders the films, in `rooms:settle`, each minute. `films:finish` stores the ones that are done.
 
-1. **Who is in a film.** `FilmOrder` makes the order from the files that were checked, with the rules of version 1 above. Each file needs a proof of the yes of its person, asked again now. The row keeps `work_order`, the sum of the recordings and files that the order was made from. The transaction that stores the film computes it again under its locks. With another sum, the film is thrown away and made again.
+1. **Who is in a film.** `FilmOrder` makes the order from the files that were checked, with the rules of version 1 above. Each file needs a proof of the yes of its person, asked again now. The row keeps `work_order`, the sum of the recordings and files that the order was made from, from the moment before the order goes out. A folder without it goes in the next minute. The transaction that stores the film computes it again under its locks. With another sum, the film is thrown away and made again.
 2. **The live room comes first.** A session that opens anywhere on the instance stops the film. It goes on when no room is open. A film that waits for two hours is made beside the sessions, but never beside an open session of its own event.
-3. **The tries.** `broken`, a film maker that forgot the film, and a file that is not there count as a try. The second try comes in the next minute, the third one after ten minutes, and then the replay is `failed`. Too little space, a film maker that does not answer and a place of the films that is away count nothing: the film waits.
+3. **The tries.** `broken`, a film maker that forgot the film, and a file that is not there count as a try. The second try comes in the next minute, the third one after ten minutes, and then the replay is `failed`. Too little space, a film maker that does not answer and a place of the films that is away count nothing: the film waits. The same is true for a film maker that takes no order of this version. One that gives no answer is asked for one folder in a minute, and orders are given out for 20 seconds at most, because the live rooms wait for this step.
 4. **`done` alone does not say that everybody is there.** With `missing_ms` over 2 % of the film or over 30 seconds, the application deletes the folder and orders the film once more, ten minutes later. The second film is stored, and its replay keeps `missing_ms`.
 5. **The copy.** The film goes to its place in parts of 16 MB, and each part is on the disk before the next one is read. So an image that somebody adds at this moment does not wait for the whole film.
-6. **The delete.** A replay that is removed takes the files of its recordings and the folder of its film with it. A folder that no replay waits for goes in the next minute.
+6. **The delete.** A replay that is removed takes the files of its recordings and the folder of its film with it. A folder that no replay waits for goes in the next minute. Without the settings, every folder goes.
 
 ## Change it
 

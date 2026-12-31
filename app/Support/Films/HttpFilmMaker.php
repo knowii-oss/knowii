@@ -81,9 +81,12 @@ final readonly class HttpFilmMaker implements FilmMaker
         return $this->program->content($answer, static function (#[SensitiveParameter] string $word) use ($answer): FilmMakerException {
             $content = $answer->object();
 
-            return $answer->unauthorized()
-                ? new FilmMakerUnavailableException('FILMS_SECRET must be the same in the .env of the application and in the .env of the media project')
-                : new FilmMakerRejectedException(KnowiiFilmRefusal::tryFrom($word) ?? KnowiiFilmRefusal::Other, $content instanceof stdClass ? MediaProgram::text($content, 'film') ?: null : null);
+            return match (true) {
+                $answer->unauthorized() => new FilmMakerUnavailableException('FILMS_SECRET must be the same in the .env of the application and in the .env of the media project'),
+                // The media project has another version than the application for a while: no fault of a film
+                $word === 'version' => new FilmMakerUnavailableException('it takes no order of this version'),
+                default => new FilmMakerRejectedException(KnowiiFilmRefusal::tryFrom($word) ?? KnowiiFilmRefusal::Other, $content instanceof stdClass ? MediaProgram::text($content, 'film') ?: null : null),
+            };
         });
     }
 

@@ -9,6 +9,7 @@ use App\Exceptions\MediaServerException;
 use App\Exceptions\RecorderException;
 use App\Exceptions\RecorderRejectedException;
 use App\Models\Recording;
+use App\Models\RecordingPerson;
 use App\Models\RoomSession;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -20,6 +21,9 @@ use Visus\Cuid2\Cuid2;
  * The order of one list: the number, then the answers, then the proofs, then the call. The number comes from a sequence of the
  * database, which never goes back. So a no that was written before the number was taken is in this list and in every later one, and the
  * recorder takes the highest number, in whatever order the calls arrive.
+ *
+ * A yes after a no is another yes, and the list of the no can still be on its way. So a list without this person goes before the first one
+ * with the new yes: no track goes over a no.
  */
 final class RecorderList
 {
@@ -39,6 +43,32 @@ final class RecorderList
     {
         $number = self::nextNumber();
         $allowed = self::allowed($recording, $session);
+        $anew = self::withAnotherYes($recording, $allowed);
+        if ($anew !== []) {
+            try {
+                // Its number is taken after the new yes was read, so an older list says nothing after it
+                self::tell($recording, self::nextNumber(), array_filter($allowed, static fn (array $one): bool => ! in_array($one['person']->identity, $anew, true)));
+            } catch (RecorderRejectedException $refusal) {
+                // A newer list read the new yes too, and the same went before it
+                throw_if($refusal->reason !== KnowiiRecorderRefusal::Newer, $refusal);
+            }
+            // A no can have come meanwhile
+            $number = self::nextNumber();
+            $allowed = self::allowed($recording, $session);
+        }
+
+        return [$number, self::tell($recording, $number, $allowed)];
+    }
+
+    /**
+     * @param  int<1, max>  $number
+     * @param  array<array{person: MediaPerson, answer: RoomAnswer}>  $allowed
+     * @return list<string> The accounts that are in it
+     *
+     * @throws RecorderException
+     */
+    private static function tell(Recording $recording, int $number, array $allowed): array
+    {
         $withProof = array_flip(self::prove($recording, $number, $allowed));
         $allowed = array_values(array_filter($allowed, static fn (array $one): bool => isset($withProof[$one['person']->identity])));
         app(Recorder::class)->people($recording->cuid, $number, array_map(static fn (array $one): RecordedPerson => new RecordedPerson(
@@ -49,7 +79,28 @@ final class RecorderList
             screens: $one['answer']->screen?->recording === $recording->cuid ? $one['answer']->screen->tracks() : [],
         ), $allowed));
 
-        return [$number, array_map(static fn (array $one): string => $one['person']->identity, $allowed)];
+        return array_map(static fn (array $one): string => $one['person']->identity, $allowed);
+    }
+
+    /**
+     * The accounts whose yes is in no list of this recording yet, while another yes of them was
+     *
+     * @param  list<array{person: MediaPerson, answer: RoomAnswer}>  $allowed
+     * @return list<string>
+     */
+    private static function withAnotherYes(Recording $recording, array $allowed): array
+    {
+        $known = [];
+        $yeses = $allowed === [] ? [] : RecordingPerson::query()->where('recording_id', $recording->id)->join('users', 'users.id', '=', 'recording_people.user_id')
+            ->whereIn('users.cuid', array_map(static fn (array $one): string => $one['person']->identity, $allowed))->get(['users.cuid', 'recording_people.agreed_at']);
+        foreach ($yeses as $yes) {
+            $known[$yes->cuid][] = $yes->agreed_at->getTimestampMs();
+        }
+
+        return array_values(array_filter(
+            array_map(static fn (array $one): string => isset($known[$one['person']->identity]) && ! in_array($one['answer']->agreedAt?->getTimestampMs(), $known[$one['person']->identity], true) ? $one['person']->identity : '', $allowed),
+            static fn (string $cuid): bool => $cuid !== '',
+        ));
     }
 
     /**
@@ -116,7 +167,7 @@ final class RecorderList
      * One row for each yes, with the first and the last list that held it. A yes that was taken back never comes again: the next one is
      * another row. So the person had said yes for every list between the two. An account that is gone gets none, and is in no list
      *
-     * @param  list<array{person: MediaPerson, answer: RoomAnswer}>  $allowed
+     * @param  array<array{person: MediaPerson, answer: RoomAnswer}>  $allowed
      * @return list<string> The accounts with a proof
      */
     private static function prove(Recording $recording, int $number, array $allowed): array

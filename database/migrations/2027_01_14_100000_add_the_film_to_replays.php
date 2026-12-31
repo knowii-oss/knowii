@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * Where the film of a recorded session is, from the end of the session until it is stored (#1939): App\Support\Films\FilmMaking writes it.
- * And where each recording begins in the film
+ * And where each recording begins in the film, and when a no came in while it ran
  */
 return new class extends Migration
 {
@@ -37,13 +37,15 @@ return new class extends Migration
         }
         Schema::table('recordings', static function (Blueprint $table) {
             $table->unsignedBigInteger('film_from_ms')->nullable();
+            // When each no came in and when the recorder had it, until the files are checked. No name
+            $table->jsonb('noes')->nullable();
         });
     }
 
     public function down(): void
     {
         Schema::table('recordings', static function (Blueprint $table) {
-            $table->dropColumn('film_from_ms');
+            $table->dropColumn(['film_from_ms', 'noes']);
         });
         foreach (array_keys(self::CHECKS) as $name) {
             DB::statement("ALTER TABLE replays DROP CONSTRAINT replays_{$name}_check");

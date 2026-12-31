@@ -23,6 +23,7 @@ Two things are wanted: a person who says no gets a confirmation from the recorde
 7. The application decides the sentence "Some people chose not to be recorded." from its own answers. It is there when somebody was in the room while it recorded and had no yes at the end of their place. The application keeps one yes or no for the recording, without a name and without a number.
 8. A list never keeps a recording alive. Only the question for the state does, because it comes from the part that can stop it.
 9. **A no that nobody could confirm ends the recording.** Our server takes the recorder out of the room, and the row keeps the moment of the first such no, without a name (`recordings.unconfirmed_at`). The film ends at this moment (slice K2a). Until then, nothing uses the raw files.
+10. **A no counts from the moment when it comes in**, and not from the moment when the recorder has it. The row keeps both moments without a name until the files are checked (`recordings.noes`), and the check ends each track at the no. A yes after a no is another yes: a list without the person goes to the recorder before the first list with the new yes, so no track goes over a no.
 
 ## Consequences
 

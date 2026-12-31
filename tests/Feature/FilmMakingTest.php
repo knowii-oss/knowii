@@ -1,5 +1,6 @@
 <?php
 
+use App\Constants;
 use App\Contracts\Events\DeletesEvents;
 use App\Contracts\Events\RemovesReplays;
 use App\Contracts\Users\DeletesAccounts;
@@ -8,14 +9,17 @@ use App\Enums\KnowiiFilmRefusal;
 use App\Enums\KnowiiReplayState;
 use App\Events\Events\ReplayChanged;
 use App\Exceptions\FilmMakerUnavailableException;
+use App\Jobs\HoldFilmsBack;
 use App\Models\Event as EventModel;
 use App\Models\Recording;
 use App\Models\Replay;
 use App\Models\RoomSession;
 use App\Support\Films\FilmMaking;
 use App\Support\Films\FilmWork;
+use App\Support\Films\MediaDisk;
 use App\Support\Rooms\RecordingList;
 use App\Support\Rooms\RecordingParts;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -252,6 +256,118 @@ test('a person who deletes their account is in no film that is made after it', f
     }
     expect(filmIs(($this->minute)()))->toBe('making 0')->and(array_column($this->films->orders[$film->cuid]['people'], 'key'))->toBe([$this->c['member']->cuid]);
 })->with(['while it is made' => true, 'while it waits' => false]);
+
+test('an account that goes while the order is made is found before the film is stored', function (string $after, string $is) {
+    $isGone = false;
+    // Between the sum and the order, and after the order has read the files
+    DB::listen(function ($query) use ($after, &$isGone): void {
+        if (! $isGone && str_contains($query->sql, $after)) {
+            $isGone = true;
+            Queue::fake();
+            app(DeletesAccounts::class)->delete($this->c['other']->fresh(), ['password' => 'password']);
+        }
+    });
+    $film = ($this->minute)();
+
+    expect($isGone)->toBeTrue()->and(filmIs($film))->toBe($is)->and($is === 'waiting 0' || ! FilmWork::isOfNow($film))->toBeTrue();
+    Queue::swap(Queue::getFacadeRoot()->queue);
+    RecordingParts::check($this->recording->refresh());
+    ($this->minute)();
+    expect(filmIs(($this->minute)()))->toBe('making 0')->and(array_column($this->films->orders[$film->cuid]['people'], 'key'))->toBe([$this->c['member']->cuid]);
+})->with([
+    'before the order reads the files' => ['string_agg(recording_tracks.id::text', 'waiting 0'],
+    'after it' => ['SELECT users.cuid, first_list, last_list', 'making 0'],
+]);
+
+test('each check of the files is another film, also twice in one second', function () {
+    $sum = FilmWork::sumOf($this->event->id);
+    expect(FilmWork::sumOf($this->event->id))->toBe($sum);
+    RecordingParts::check($this->recording);
+
+    expect(FilmWork::sumOf($this->event->id))->not->toBe($sum);
+});
+
+test('nothing of a person stays in a folder whose order got no answer', function () {
+    $this->films->after['make'] = static fn () => throw new FilmMakerUnavailableException('no connection to FILMS_URL');
+    $film = ($this->minute)();
+    expect(filmIs($film))->toBe('waiting no_answer 0')->and(FilmWork::folders())->toBe([$film->cuid]);
+    // Another session keeps the film back
+    RoomSession::factory()->of(($this->another)())->create();
+    app(DeletesAccounts::class)->delete($this->c['other']->fresh(), ['password' => 'password']);
+    FilmMaking::holdBack();
+
+    expect(FilmWork::folders())->toBe([])->and(filmIs($film->refresh()))->toBe('waiting 0');
+    // A folder that did not go, or that the film maker wrote again
+    Storage::disk(FilmWork::DISK)->put($film->cuid.'/xpiece', 'a piece');
+    FilmMaking::holdBack();
+    expect(FilmWork::folders())->toBe([]);
+});
+
+test('a replay that goes while the order is on its way stops the film maker', function () {
+    $this->films->after['make'] = static fn () => Replay::query()->delete();
+    expect(($this->minute)())->toBeNull()->and($this->films->busy())->toBe('')->and(array_last($this->films->calls))->toStartWith('stop ');
+});
+
+test('a film maker without an answer is asked once, whatever has to go', function () {
+    foreach (range(1, 5) as $number) {
+        Storage::disk(FilmWork::DISK)->put("film000000000{$number}/film.mp4", 'x');
+    }
+    $this->films->isAway = true;
+    FilmMaking::holdBack();
+
+    expect($this->films->calls)->toHaveCount(1)->and(FilmWork::folders())->toBe([]);
+});
+
+test('each film that waits says why, and a film maker that refuses slowly does not keep the sessions waiting', function (int $seconds, int $asked) {
+    foreach (range(1, 9) as $number) {
+        recordedSession(($this->another)(), 'member');
+    }
+    $this->films->refusal = KnowiiFilmRefusal::Space;
+    $this->films->after = [];
+    $calls = $this->films;
+    // Each refusal takes so long
+    DB::listen(function ($query) use ($seconds, &$last, $calls): void {
+        if (count($calls->calls) !== $last) {
+            $last = count($calls->calls);
+            $this->travel($seconds)->seconds();
+        }
+    });
+    FilmMaking::settle();
+
+    expect(count(array_filter($this->films->calls, static fn (string $call): bool => str_starts_with($call, 'make '))))->toBe($asked)
+        ->and(Replay::query()->where('state', 'waiting')->where('failed_reason', 'no_space')->count())->toBe($asked)->and(Replay::query()->count())->toBe(10);
+})->with(['at once' => [0, 10], 'after five seconds each' => [5, 5]]);
+
+test('without the settings nothing of a film stays on the server', function () {
+    config()->set('filesystems.disks.media-films.root', Storage::disk(FilmWork::DISK)->path(''));
+    $film = ($this->minute)();
+    expect(FilmWork::folders())->toBe([$film->cuid]);
+    $urls = [config('films.url'), config('recorder.url')];
+    config()->set(['films.url' => null, 'recorder.url' => null]);
+    expect(filmIs(($this->minute)()))->toBe('waiting 0')->and(FilmWork::folders())->toBe([])->and($film->refresh()->work_order)->toBeNull();
+
+    config()->set(['films.url' => $urls[0], 'recorder.url' => $urls[1]]);
+    expect(filmIs(($this->minute)()))->toBe('making 0');
+});
+
+test('a film is ordered only with room for two times its size, at its place and where it is made', function (int $films, int $work, string $is) {
+    // The film of ten seconds
+    $bytes = intdiv(10_000 * 950_000_000, 3_600_000);
+    test()->partialMock(MediaDisk::class, static fn ($disk) => $disk->shouldReceive('freeBytes')->andReturnUsing(static fn (string $name = MediaDisk::DISK): int => MediaDisk::MIN_FREE_BYTES + ($name === FilmWork::DISK ? $work : $films) * $bytes + 1));
+
+    expect(filmIs(($this->minute)()))->toBe($is);
+})->with([
+    'room for two' => [2, 2, 'making 0'],
+    'its place has room for one' => [1, 2, 'waiting no_space 0'],
+    'the film maker has room for one' => [2, 1, 'waiting no_space 0'],
+]);
+
+test('the job that holds the films back does not wait behind a long one', function () {
+    Queue::fake();
+    FilmMaking::holdBackNow();
+
+    Queue::assertPushedOn(Constants::QUEUE_BROADCASTS, HoldFilmsBack::class);
+});
 
 test('a replay that is removed takes the files and the film with it, and no film comes back', function () {
     $film = ($this->minute)();

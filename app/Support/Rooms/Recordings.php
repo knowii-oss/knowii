@@ -27,10 +27,12 @@ use App\Support\PlanGate;
 use App\Support\StorageUse;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Sleep;
+use Visus\Cuid2\Cuid2;
 
 /**
  * The recordings of the live rooms (#1939, ADR 0094, 0095 and 0101): the one owner of a recording and of its mark. The recorder stores,
@@ -383,20 +385,30 @@ final class Recordings
      * recording of the session that is not over. It tries for some seconds. Then our server takes the recorder out of the room, and the
      * next question can be the one that is answered. The row keeps the moment of the first no that nobody could confirm: the film ends
      * there (ADR 0101)
+     *
+     * @param  CarbonInterface  $saidAt  When the request with the no came in. The person counts as out from here, whenever the recorder has it
      */
-    public static function confirmNo(RoomSession $session): bool
+    public static function confirmNo(RoomSession $session, CarbonInterface $saidAt): bool
     {
         $isConfirmed = true;
-        // The moment of the no, and not the end of the tries. The column has whole seconds: it is never later than the no
-        $saidAt = now()->startOfSecond();
-        // Read after the answer was written: a recording that comes later reads the answer
-        foreach (Recording::query()->active()->where('room_session_id', $session->id)->get() as $recording) {
-            if (! self::sendUntilSettled($recording, $session)) {
-                $isConfirmed = false;
-                Recording::query()->whereKey($recording->id)->whereNull('unconfirmed_at')->update(['unconfirmed_at' => $saidAt]);
-                self::mark($recording, KnowiiRecordingEnd::Answer);
-                self::takeOut($recording);
+        // The column has whole seconds: it is never later than the no
+        $second = $saidAt->copy()->startOfSecond();
+        $id = (string) new Cuid2;
+        // Read after the answer was written: a recording that comes later reads the answer. One that ended since the no can hold the person
+        $recordings = Recording::query()->where('room_session_id', $session->id)->where(static fn (Builder $query): Builder => $query->whereNull('ended_at')->orWhere('ended_at', '>=', $second))->get();
+        foreach ($recordings as $recording) {
+            // First without an end: when this process stops here, the no is one that nobody confirmed
+            self::noteNo($recording, $id, $saidAt, null);
+            if ($recording->ended_at !== null || self::sendUntilSettled($recording, $session)) {
+                self::noteNo($recording, $id, $saidAt, now());
+
+                continue;
             }
+            $isConfirmed = false;
+            // Two of them can cross: the first moment counts, and not the first that was given up
+            Recording::query()->whereKey($recording->id)->where(static fn (Builder $query): Builder => $query->whereNull('unconfirmed_at')->orWhere('unconfirmed_at', '>', $second))->update(['unconfirmed_at' => $second]);
+            self::mark($recording, KnowiiRecordingEnd::Answer);
+            self::takeOut($recording);
         }
 
         return $isConfirmed;
@@ -406,10 +418,22 @@ final class Recordings
      * The same for an event whose session is over, while its recorder has not said yet that it stopped. The answers went with the
      * session, so nobody is in this list
      */
-    public static function confirmNoAfterTheEnd(Event $event): bool
+    public static function confirmNoAfterTheEnd(Event $event, CarbonInterface $saidAt): bool
     {
         return RoomSession::query()->where('event_id', $event->id)->whereIn('id', Recording::query()->active()->where('event_id', $event->id)->select('room_session_id'))->get()
-            ->every(self::confirmNo(...));
+            ->every(static fn (RoomSession $session): bool => self::confirmNo($session, $saidAt));
+    }
+
+    /**
+     * When a no came in and when the recorder had it, for the check of the files (RecordingParts). The row says no name, and it forgets
+     * both moments with the check
+     */
+    private static function noteNo(Recording $recording, string $id, CarbonInterface $saidAt, ?CarbonInterface $heardAt): void
+    {
+        DB::update(
+            "UPDATE recordings SET noes = coalesce(noes, '{}'::jsonb) || jsonb_build_object(?::text, jsonb_build_array(?::bigint, ?::bigint)), parts_checked_at = NULL WHERE id = ? AND parts_deleted_at IS NULL",
+            [$id, $saidAt->getTimestampMs(), $heardAt?->getTimestampMs(), $recording->id],
+        );
     }
 
     /**

@@ -21,6 +21,7 @@ use App\Support\Rooms\Recordings;
 use App\Support\Rooms\RoomAnswers;
 use App\Support\Rooms\RoomRights;
 use App\Support\Rooms\RoomSessions;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -60,6 +61,7 @@ class RecordRoom implements RecordsRooms
 
     final public function answer(User $user, Event $event, array $input): ?bool
     {
+        $saidAt = now();
         $session = RoomSessions::openOf($event);
         $canJoin = Gate::forUser($user)->allows('joinRoom', $event);
         // A person whose access ended a moment ago still takes their yes back
@@ -82,32 +84,32 @@ class RecordRoom implements RecordsRooms
         $isYes = filter_var($validated['recorded'], FILTER_VALIDATE_BOOLEAN);
         if ($session === null) {
             // The session is over, and the recorder can still be in its room for a moment
-            throw_if(! $isYes && ! Recordings::confirmNoAfterTheEnd($event), new RecordingException(self::NOT_CONFIRMED_MESSAGE));
+            throw_if(! $isYes && ! Recordings::confirmNoAfterTheEnd($event, $saidAt), new RecordingException(self::NOT_CONFIRMED_MESSAGE));
 
             return null;
         }
         if (! $isYes) {
-            return self::no($session, $user, $validated['place'], $number);
+            return self::no($session, $user, $validated['place'], $number, $saidAt);
         }
         RoomRights::assertJoins($user, $event);
         throw_if(($validated['notice_version'] ?? '') !== RecordingNotice::version(), RecordingNoticeException::make());
         $screen = $validated['screen'] ?? null;
 
-        return self::yes($session, $user, $validated['place'], $number, $screen === null ? null : new RecordedScreen($screen['recording'], $screen['track'], $screen['sound'] ?? null), filter_var($validated['again'] ?? false, FILTER_VALIDATE_BOOLEAN));
+        return self::yes($session, $user, $validated['place'], $number, $screen === null ? null : new RecordedScreen($screen['recording'], $screen['track'], $screen['sound'] ?? null), filter_var($validated['again'] ?? false, FILTER_VALIDATE_BOOLEAN), $saidAt);
     }
 
     /**
      * @throws RecordingException The recorder did not confirm it
      * @throws RoomElsewhereException The person went on with another place, and said yes there
      */
-    private static function no(RoomSession $session, User $user, string $place, int $number): false
+    private static function no(RoomSession $session, User $user, string $place, int $number, CarbonInterface $saidAt): false
     {
         // Another place that they got since and do not use gives way to this no
         $isNewest = RoomAnswers::say($session, $user->cuid, $place, $number, false, isThere: rescue(static fn (): bool => self::isThere($session, $user, $place), false, report: false));
         $answer = RoomAnswers::of($session, $user->cuid)?->for($place);
         // A late one: the person said yes after it, in the same place
         throw_if(! $isNewest && $answer !== null && $answer->number > $number && $answer->isYes === true, new ConflictException(self::NEWER_MESSAGE));
-        throw_if(! Recordings::confirmNo($session), new RecordingException(self::NOT_CONFIRMED_MESSAGE));
+        throw_if(! Recordings::confirmNo($session, $saidAt), new RecordingException(self::NOT_CONFIRMED_MESSAGE));
         // "Not stored any more" is said to nobody who is stored
         $now = RoomAnswers::of($session, $user->cuid);
         throw_if($now !== null && $now->place !== $place && $now->mayBeRecorded(), RoomElsewhereException::make());
@@ -119,7 +121,7 @@ class RecordRoom implements RecordsRooms
      * @throws RecordingException|RoomElsewhereException|ConflictException
      * @throws RecordingNoticeException The yes to repeat does not count any more: the person is asked first
      */
-    private static function yes(RoomSession $session, User $user, string $place, int $number, ?RecordedScreen $screen, bool $isAgain): ?bool
+    private static function yes(RoomSession $session, User $user, string $place, int $number, ?RecordedScreen $screen, bool $isAgain, CarbonInterface $saidAt): ?bool
     {
         $isThere = self::isThere($session, $user, $place);
         throw_if(! $isThere && RoomAnswers::of($session, $user->cuid)?->place !== $place, RoomElsewhereException::make());
@@ -132,7 +134,7 @@ class RecordRoom implements RecordsRooms
         } catch (RecorderException) {
             // The list can have arrived all the same: the next one is without this person
             RoomAnswers::takeBack($session, $user->cuid, $place, $number);
-            throw_if(! Recordings::confirmNo($session), new RecordingException(self::NOT_CONFIRMED_MESSAGE));
+            throw_if(! Recordings::confirmNo($session, $saidAt), new RecordingException(self::NOT_CONFIRMED_MESSAGE));
             throw new RecordingException(self::NOT_REACHED_MESSAGE);
         }
     }

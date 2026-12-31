@@ -155,6 +155,7 @@ test('what is no answer of the film maker is none', function (mixed $answer, str
     'something else that knows no film' => [['<html>', 404], 'the status 404', 'state'],
     'a stop without its answer' => [['{}', 200], 'did not confirm the stop', 'stop'],
     'a disk that takes nothing' => [['{"error":"disk"}', 500], 'cannot write in its volume', 'health'],
+    'another version of the orders' => [['{"error":"version"}', 422], 'no order of this version', 'state'],
 ]);
 
 test('no secret, no name and no answer is in an exception', function (Closure $answer) {

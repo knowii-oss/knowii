@@ -194,15 +194,14 @@ final readonly class RecordingList
     }
 
     /**
-     * Write the list again with these files only: nothing of another person stays in it
+     * Write the list again with these files only: nothing of another person stays in it. No file ends later than it says here
      *
-     * @param  list<string>  $files
+     * @param  array<string, int>  $files  The end of each file, in milliseconds
      */
     public static function keepOnly(string $recording, array $files): void
     {
         RecorderStart::checkRecording($recording);
         $path = self::FOLDER."/{$recording}/".self::NAME;
-        $files = array_flip($files);
         $tracks = $people = [];
         // The file of a track comes after it, so the names need a pass of their own
         foreach (self::lines($path) as $line) {
@@ -232,6 +231,11 @@ final readonly class RecordingList
             }
             if (is_array($line->files ?? null)) {
                 $line->files = array_values(array_filter($line->files, static fn ($one): bool => $one instanceof stdClass && isset($files[self::fileName($one) ?? ''])));
+            }
+            foreach (is_array($line->files ?? null) ? $line->files : [$line] as $one) {
+                if ($one instanceof stdClass && is_int($one->to ?? null)) {
+                    $one->to = min($one->to, $files[self::fileName($one) ?? ''] ?? $one->to);
+                }
             }
             if (is_array($line->people ?? null)) {
                 $line->people = array_values(array_filter($line->people, static fn ($person): bool => is_string($person) && isset($people[$person])));

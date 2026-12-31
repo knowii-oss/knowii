@@ -30,4 +30,12 @@ final readonly class RecordingPart
         public bool $isClosed,
         public int $list = 0,
     ) {}
+
+    /**
+     * The same file with an earlier end
+     */
+    public function until(int $toMs): self
+    {
+        return clone($this, ['toMs' => min($this->toMs, $toMs)]);
+    }
 }

@@ -1281,7 +1281,7 @@ Optional. A second disk of the same server can take the files of courses and the
 
 1. **It is for new communities.** A community that exists keeps its files on the disk of the server. A later version moves a community.
 2. **It is a disk of this server**, with a line in `lsblk`. A folder of the disk that you have does not work, and a network folder is not supported.
-3. **This version makes no film yet**, so only files of courses arrive there today. A community that you make now already has the place of its films.
+3. **The films come with the recordings** ([Recordings of live rooms](#recordings-of-live-rooms)), so without them only files of courses arrive there. A community that you make now already has the place of its films.
 
 In the commands, `disk2` is the name of your disk in the instance. You can choose another one: small letters and digits. It never changes after that.
 
