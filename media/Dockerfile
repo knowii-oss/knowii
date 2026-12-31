@@ -36,7 +36,7 @@ ADD --checksum=sha256:f2095b08bed08b23a6fe26112fcd679a2bee3f002eef077eb05d215ed1
 
 # What the tests need: Go, FFmpeg and the fonts. tools/test/recorder.sh runs them here
 FROM ${GO_IMAGE} AS tools
-COPY --from=fonts --chmod=644 /fonts /fonts
+COPY --from=fonts --chmod=755 /fonts /fonts
 COPY --from=ffmpeg /out /
 
 FROM ${GO_IMAGE} AS build
@@ -63,7 +63,8 @@ LABEL org.opencontainers.image.title="Knowii media" \
 COPY --from=fonts --chmod=755 /licenses /licenses
 COPY --from=ffmpeg /out/licenses /licenses
 COPY --from=build /out/licenses /licenses
-COPY --from=fonts --chmod=644 /fonts /fonts
+# 755 and not 644: a newer Docker gives this mode to the folder too, and the user below has to enter it
+COPY --from=fonts --chmod=755 /fonts /fonts
 COPY --from=ffmpeg /out/ffmpeg /ffmpeg
 # A new volume gets the owner of these folders
 COPY --from=build --chown=1000:1000 /out/media-work /media-work
