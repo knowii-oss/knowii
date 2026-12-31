@@ -13,6 +13,12 @@ use Spatie\Backup\Tasks\Cleanup\Strategies\DefaultStrategy;
 use Spatie\Backup\Tasks\Monitor\HealthChecks\MaximumAgeInDays;
 use Spatie\Backup\Tasks\Monitor\HealthChecks\MaximumStorageInMegabytes;
 
+// The periods of the backups, the same numbers as config/retention.php and the privacy policy (ADR 0030). The periods of the cleanup come
+// one after the other, so the months of the days and of the weeks are not kept a second time: no archive is older than the last month
+$days = max(0, (int) env('RETENTION_BACKUPS_DAILY', 7));
+$weeks = max(0, (int) env('RETENTION_BACKUPS_WEEKLY', 4));
+$months = max(0, (int) env('RETENTION_BACKUPS_MONTHLY', 12) - (int) ceil(($days + 7 * $weeks) / 28));
+
 return [
 
     'backup' => [
@@ -337,36 +343,12 @@ return [
         'strategy' => DefaultStrategy::class,
 
         'default_strategy' => [
-            /*
-             * The number of days for which backups must be kept.
-             */
-            'keep_all_backups_for_days' => 7,
-
-            /*
-             * After the "keep_all_backups_for_days" period is over, the most recent backup
-             * of that day will be kept. Older backups within the same day will be removed.
-             * If you create backups only once a day, no backups will be removed yet.
-             */
-            'keep_daily_backups_for_days' => 16,
-
-            /*
-             * After the "keep_daily_backups_for_days" period is over, the most recent backup
-             * of that week will be kept. Older backups within the same week will be removed.
-             * If you create backups only once a week, no backups will be removed yet.
-             */
-            'keep_weekly_backups_for_weeks' => 8,
-
-            /*
-             * After the "keep_weekly_backups_for_weeks" period is over, the most recent backup
-             * of that month will be kept. Older backups within the same month will be removed.
-             */
-            'keep_monthly_backups_for_months' => 4,
-
-            /*
-             * After the "keep_monthly_backups_for_months" period is over, the most recent backup
-             * of that year will be kept. Older backups within the same year will be removed.
-             */
-            'keep_yearly_backups_for_years' => 2,
+            // One archive for each day, then for each week, then for each month (above). The newest one always stays
+            'keep_all_backups_for_days' => 0,
+            'keep_daily_backups_for_days' => $days,
+            'keep_weekly_backups_for_weeks' => $weeks,
+            'keep_monthly_backups_for_months' => $months,
+            'keep_yearly_backups_for_years' => 0,
 
             /*
              * After cleaning up the backups remove the oldest backup until

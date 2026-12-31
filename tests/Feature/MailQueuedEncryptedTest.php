@@ -27,6 +27,7 @@ use App\Mail\NewReports;
 use App\Mail\NotificationMail;
 use App\Mail\OwnershipAnswered;
 use App\Mail\OwnershipAsked;
+use App\Mail\OwnershipQuestionSent;
 use App\Mail\PlanNotice;
 use App\Mail\ProofLink;
 use App\Mail\ReportHandled;
@@ -121,12 +122,17 @@ function mailQueuedCase(string $class): Closure
         case CommunityOwnershipTransferred::class:
             $former = User::factory()->withUserProfile()->create();
 
-            return $queue(new CommunityOwnershipTransferred(Community::factory()->create(['owner_id' => $account()->id]), $former, KnowiiCommunityMemberRole::Member));
+            return $queue((new CommunityOwnershipTransferred($new = $account(), Community::factory()->create(['owner_id' => $new->id]), $former, KnowiiCommunityMemberRole::Member))->recordDelivery($new));
         case OwnershipAsked::class:
             $community = Community::factory()->create(['owner_id' => User::factory()->withUserProfile()->create()->id]);
             $offer = OwnershipOffer::query()->create(['community_id' => $community->id, 'owner_id' => $community->owner_id, 'user_id' => ($member = $account())->id, 'ends_at' => now()->addDay()]);
 
             return $queue((new OwnershipAsked($member, $offer))->recordDelivery($member));
+        case OwnershipQuestionSent::class:
+            $community = Community::factory()->create(['owner_id' => ($owner = $account())->id]);
+            $offer = OwnershipOffer::query()->create(['community_id' => $community->id, 'owner_id' => $owner->id, 'user_id' => User::factory()->withUserProfile()->create()->id, 'ends_at' => now()->addDay()]);
+
+            return $queue((new OwnershipQuestionSent($owner, $offer))->recordDelivery($owner));
         case OwnershipAnswered::class:
             $community = Community::factory()->create(['owner_id' => ($owner = $account())->id]);
 
@@ -393,15 +399,15 @@ test('the mail of a new owner waits in the queue with no address in its row, and
     $c['admin']->forceFill(['email' => MAIL_QUEUED_ADDRESS, 'name' => "Ada\r\nLovelace"])->save();
     config(['queue.default' => 'database']);
 
-    // The email with the question, the one of the new owner and the answer to the owner before: the second one here
+    // The two emails with the question, the one of the new owner and the answer to the owner before: the third one here
     transferAsked($c['owner'], $c['community'], $c['admin'])();
-    DB::table('jobs')->where('payload', 'like', '%OwnershipAsked%')->orWhere('payload', 'like', '%OwnershipAnswered%')->delete();
+    DB::table('jobs')->where('payload', 'like', '%OwnershipAsked%')->orWhere('payload', 'like', '%OwnershipQuestionSent%')->orWhere('payload', 'like', '%OwnershipAnswered%')->delete();
 
     $queued = mailQueuedJob();
     expect($queued['command'] instanceof SendQueuedMailable ? $queued['command']->mailable : null)->toBeInstanceOf(CommunityOwnershipTransferred::class)
         ->and(stripos($queued['raw'], MAIL_QUEUED_ADDRESS))->toBeFalse();
 
-    mailQueuedRunMailJob();
+    mailQueuedRunMailJob('mail');
     $transport = Mail::mailer('array')->getSymfonyTransport();
     $message = $transport instanceof ArrayTransport ? $transport->messages()->last()?->getOriginalMessage() : null;
     expect($message?->getHeaders()->get('To')?->getBodyAsString())->toBe(MAIL_QUEUED_ADDRESS);

@@ -406,7 +406,7 @@ test('the emails that name B to another person do not hold the address of B', fu
 
     $mails = [
         'invitation sent by B' => new CommunityInvitationMail($invitation, $this->b),
-        'ownership given by B' => new CommunityOwnershipTransferred($ownCommunity, $this->b, KnowiiCommunityMemberRole::Admin),
+        'ownership given by B' => new CommunityOwnershipTransferred($this->a, $ownCommunity, $this->b, KnowiiCommunityMemberRole::Admin),
         'question of B about a new owner' => new OwnershipAsked($this->a, OwnershipOffer::query()->create(['community_id' => $ownCommunity->id, 'owner_id' => $this->b->id, 'user_id' => $this->a->id, 'ends_at' => now()->addDay()])),
         'answer of B' => new OwnershipAnswered($this->a, $this->community, $this->b, null),
     ];

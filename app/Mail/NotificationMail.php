@@ -76,7 +76,7 @@ use Visus\Cuid2\Cuid2;
  * A mail without a group (NewReports, AccessEndsSoon) has no stop link and no one-click stop, and it names its kind (kind()): the pause and the
  * stop of a community still apply.
  *
- * Account mail (`MagicLink`, `CommunityInvitation`, `CommunityOwnershipTransferred`, `MailBudgetAlert`, the address
+ * Account mail (`MagicLink`, `CommunityInvitation`, `MailBudgetAlert`, the address
  * verification) does not extend it: it stays on `default`, with no limiter and no hold.
  */
 abstract class NotificationMail extends Mailable implements ShouldBeEncrypted, ShouldQueue

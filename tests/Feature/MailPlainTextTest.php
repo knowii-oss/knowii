@@ -21,6 +21,7 @@ use App\Mail\NeedsYou;
 use App\Mail\NewReports;
 use App\Mail\OwnershipAnswered;
 use App\Mail\OwnershipAsked;
+use App\Mail\OwnershipQuestionSent;
 use App\Mail\PlanNotice;
 use App\Mail\ProofLink;
 use App\Mail\ReportHandled;
@@ -130,7 +131,8 @@ function mailPlainTextCase(string $class): array
             $community = Community::factory()->create(['owner_id' => $newOwner->id, 'name' => MAIL_PLAIN_TEXT_TYPED, 'visibility' => KnowiiCommunityVisibility::Private]);
 
             return [
-                'send' => $to(new CommunityOwnershipTransferred($community, $former, KnowiiCommunityMemberRole::Admin)),
+                'send' => $to(new CommunityOwnershipTransferred($newOwner, $community, $former, KnowiiCommunityMemberRole::Admin)),
+                // The first sentence, and why the email came
                 'values' => 2,
                 'subject' => 'You are now the owner of '.MAIL_PLAIN_TEXT_PRINTED.' on Knowii',
                 'anchors' => [['Open the settings of the community', 'https://knowii.test/community/'.$community->slug.'/settings', true]],
@@ -146,6 +148,18 @@ function mailPlainTextCase(string $class): array
                 'values' => 2,
                 'subject' => MAIL_PLAIN_TEXT_PRINTED.' asks you to become the owner of '.MAIL_PLAIN_TEXT_PRINTED,
                 'anchors' => [['Read the question', 'https://knowii.test/community/notes#ownership', true]],
+            ];
+        case OwnershipQuestionSent::class:
+            $owner = $person();
+            $community = Community::factory()->create(['owner_id' => $owner->id, 'name' => MAIL_PLAIN_TEXT_TYPED, 'slug' => 'notes', 'visibility' => KnowiiCommunityVisibility::Private]);
+            $offer = OwnershipOffer::query()->create(['community_id' => $community->id, 'owner_id' => $owner->id, 'user_id' => $person()->id, 'ends_at' => now()->addDay()]);
+
+            return [
+                'send' => $to(new OwnershipQuestionSent($owner, $offer)),
+                // The first two sentences
+                'values' => 2,
+                'subject' => 'You asked '.MAIL_PLAIN_TEXT_PRINTED.' to become the owner of '.MAIL_PLAIN_TEXT_PRINTED,
+                'anchors' => [['Open the question', 'https://knowii.test/community/notes/settings#owner', true]],
             ];
         case OwnershipAnswered::class:
             $owner = $person();
@@ -558,7 +572,6 @@ test('a value in an attribute of a mail keeps its quotes inside the attribute', 
         ->and(substr_count((string) $markdown->renderText($view, $data), MAIL_PLAIN_TEXT_QUOTED_ADDRESS))->toBe($links);
 })->with([
     'the invitation' => ['emails.community-invitation', ['communityName' => 'Notes', 'inviterName' => 'Ada', 'isFull' => true, 'acceptUrl' => 'QUOTED', 'expiresAt' => CarbonImmutable::parse('2026-12-01'), 'operator' => 'Example Ltd', 'deletedAfter' => '30 days', 'privacyPolicyUrl' => null], 1],
-    'the new owner' => ['emails.community-ownership-transferred', ['communityName' => 'Notes', 'formerOwnerName' => 'Ada', 'isFormerOwnerAdmin' => true, 'settingsUrl' => 'QUOTED'], 1],
     'the new address to confirm' => ['emails.confirm-new-email-address', ['url' => 'QUOTED', 'minutes' => 60], 1],
     'the end of the sign-up' => ['emails.finish-sign-up', ['url' => 'QUOTED', 'minutes' => 60], 1],
     'the sign-in link' => ['emails.magic-link', ['url' => 'QUOTED', 'minutes' => 15], 1],

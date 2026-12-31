@@ -6,7 +6,6 @@ use App\Jobs\Middleware\HideMailErrorText;
 use App\Jobs\Middleware\HoldNotificationMail;
 use App\Jobs\Middleware\SkipSuppressedNotificationMail;
 use App\Mail\CommunityInvitation;
-use App\Mail\CommunityOwnershipTransferred;
 use App\Mail\ConfirmNewEmailAddress;
 use App\Mail\EmailAddressChanged;
 use App\Mail\EmailAddressHasAccount;
@@ -199,7 +198,7 @@ test('a mail that waited for more than 2 hours is not sent late: the worker fail
 });
 
 test('the account mailables have no limiter, no hold, and stay on the queue default (#1477)', function () {
-    foreach ([MagicLink::class, ConfirmNewEmailAddress::class, FinishSignUp::class, SignUpAccountExists::class, EmailAddressHasAccount::class, EmailAddressChanged::class, CommunityInvitation::class, CommunityOwnershipTransferred::class, MailBudgetAlert::class] as $class) {
+    foreach ([MagicLink::class, ConfirmNewEmailAddress::class, FinishSignUp::class, SignUpAccountExists::class, EmailAddressHasAccount::class, EmailAddressChanged::class, CommunityInvitation::class, MailBudgetAlert::class] as $class) {
         // The only middleware of an account mail keeps the text of an error out of the log (HideMailErrorText)
         $middleware = array_map(static fn (object $item): string => $item::class, (new ReflectionClass($class))->newInstanceWithoutConstructor()->middleware());
         expect(is_subclass_of($class, NotificationMail::class))->toBeFalse()

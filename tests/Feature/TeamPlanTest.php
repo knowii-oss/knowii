@@ -175,7 +175,7 @@ test('after a transfer the owner before is an admin when the team has a place fo
 
     expect($this->community->fresh()->owner_id)->toBe($newOwner->id)->and(teamRoleOf($newOwner))->toBeNull()->and(teamRoleOf($owner))->toBe($becomes)
         ->and(teamSize())->toBe($before + ($to === 'member' && $becomes === 'admin' ? 1 : 0));
-    Mail::assertQueued(CommunityOwnershipTransferred::class, fn (CommunityOwnershipTransferred $mail): bool => $mail->hasTo($newOwner->email) && $mail->formerOwnerRole->value === $becomes);
+    Mail::assertQueued(CommunityOwnershipTransferred::class, fn (CommunityOwnershipTransferred $mail): bool => $mail->reader->is($newOwner) && $mail->formerOwnerRole->value === $becomes);
     Log::shouldHaveReceived('info')->withArgs(static fn (string $message, array $context = []): bool => $message === 'Community ownership transferred' && $context['former_owner_role'] === $becomes)->once();
     // An admin reads every space, as the owner before. A member does not
     Queue::assertPushed(EndLiveConnections::class, $becomes === 'member' ? 1 : 0);

@@ -12,6 +12,7 @@ use App\Exceptions\ConflictException;
 use App\Mail\CommunityOwnershipTransferred;
 use App\Mail\OwnershipAnswered;
 use App\Mail\OwnershipAsked;
+use App\Mail\OwnershipQuestionSent;
 use App\Models\Community;
 use App\Models\CommunityMember;
 use App\Models\OwnershipOffer;
@@ -141,7 +142,7 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
         $code = $input['code'] ?? null;
         SecondFactorTries::validate($user, is_string($code) ? $code : null);
 
-        [$offer, $email] = DB::transaction(static function () use ($community, $user, $member, $acceptsMemberRole): array {
+        [$offer, $emails] = DB::transaction(static function () use ($community, $user, $member, $acceptsMemberRole): array {
             $locked = PlanGate::lockToChange($community)->community;
             if ($locked->owner_id !== $user->id) {
                 throw new ConflictException(self::OTHER_OWNER);
@@ -173,11 +174,13 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
             ]);
 
             // The delivery row of each email is stored with its change: the two accounts are still there
-            return [$offer, (new OwnershipAsked($member, $offer))->recordDelivery($member)];
+            return [$offer, [(new OwnershipAsked($member, $offer))->recordDelivery($member), (new OwnershipQuestionSent($user, $offer))->recordDelivery($user)]];
         }, self::ATTEMPTS);
 
         RateLimiter::hit($places, self::DAY_SECONDS);
-        Mail::queue($email);
+        foreach ($emails as $email) {
+            Mail::queue($email);
+        }
         Log::info('A member is asked to own the community', ['community' => $community->cuid, 'by' => $user->cuid, 'member' => $member->cuid]);
 
         return $offer;
@@ -240,7 +243,7 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
 
             return [
                 $locked, $former, $formerRole,
-                (new CommunityOwnershipTransferred($locked, $former, $formerRole))->recordDelivery($person),
+                (new CommunityOwnershipTransferred($person, $locked, $former, $formerRole))->recordDelivery($person),
                 (new OwnershipAnswered($former, $locked, $person, $formerRole))->recordDelivery($former),
             ];
         }, self::ATTEMPTS);
@@ -248,7 +251,7 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
         $community->setRawAttributes($transferred->getAttributes(), true);
         $user->unsetRelation('communities')->unsetRelation('ownedCommunities')->unsetRelation('accessGroups');
 
-        Mail::to($user->email)->queue($toOwner);
+        Mail::queue($toOwner);
         Mail::queue($toFormer);
 
         Log::info('Community ownership transferred', ['community' => $community->cuid, 'from' => $former->cuid, 'to' => $user->cuid, 'former_owner_role' => $formerRole->value]);

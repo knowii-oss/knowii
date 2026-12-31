@@ -12,6 +12,7 @@ use App\Exceptions\ConflictException;
 use App\Mail\CommunityOwnershipTransferred;
 use App\Mail\OwnershipAnswered;
 use App\Mail\OwnershipAsked;
+use App\Mail\OwnershipQuestionSent;
 use App\Models\AccessGroup;
 use App\Models\Community;
 use App\Models\MemberTag;
@@ -101,14 +102,15 @@ test('the owner gives the community to an admin and becomes an admin (#1339)', f
     // Nobody joined or left: the owner, the former owner, the moderator and the member
     expect($community->users()->count())->toBe(3);
 
-    Mail::assertQueued(CommunityOwnershipTransferred::class, fn (CommunityOwnershipTransferred $mail) => $mail->hasTo($admin->email)
+    Mail::assertQueued(CommunityOwnershipTransferred::class, fn (CommunityOwnershipTransferred $mail) => $mail->reader->is($admin)
         && $mail->formerOwner->is($owner)
         && $mail->formerOwnerRole === KnowiiCommunityMemberRole::Admin
         && $mail->community->is($community));
     // The owner before reads the answer, and what they are now
     Mail::assertQueued(OwnershipAnswered::class, fn (OwnershipAnswered $mail) => $mail->reader->is($owner) && $mail->member->is($admin) && $mail->role === KnowiiCommunityMemberRole::Admin);
     Mail::assertQueued(OwnershipAsked::class, 1);
-    Mail::assertQueuedCount(3);
+    Mail::assertQueued(OwnershipQuestionSent::class, 1);
+    Mail::assertQueuedCount(4);
     Event::assertDispatched(CommunityMembersChanged::class, fn (CommunityMembersChanged $event) => $event->communityCuid === $community->cuid);
 });
 
@@ -229,7 +231,7 @@ test('a moderator and a member can receive the community, and the owner becomes 
         ->and($community->getMemberById($this->c['owner']->id)?->role)->toBe(KnowiiCommunityMemberRole::Admin)
         // Everybody else keeps the role
         ->and($community->getMemberById($this->c['admin']->id)?->role)->toBe(KnowiiCommunityMemberRole::Admin);
-    Mail::assertQueued(CommunityOwnershipTransferred::class, fn (CommunityOwnershipTransferred $mail) => $mail->hasTo($newOwner->email) && $mail->formerOwnerRole === KnowiiCommunityMemberRole::Admin);
+    Mail::assertQueued(CommunityOwnershipTransferred::class, fn (CommunityOwnershipTransferred $mail) => $mail->reader->is($newOwner) && $mail->formerOwnerRole === KnowiiCommunityMemberRole::Admin);
 })->with(['moderator', 'member'])->with(['the field is not there' => [[]], 'the owner agrees to less' => [['accept_member_role' => true]]]);
 
 test('a person who cannot own the community is not asked (#1339, #1910)', function (string $who, string $words) {
@@ -468,25 +470,33 @@ test('the action checks the right by itself (#1339, ADR 0006)', function () {
 });
 
 test('the email names the community and the former owner, and says what they are now (#1339, #1910)', function (KnowiiCommunityMemberRole $role, string $words) {
-    $mail = new CommunityOwnershipTransferred($this->c['community'], $this->c['owner'], $role);
+    ['community' => $community, 'owner' => $former, 'admin' => $new] = $this->c;
+    $community->users()->detach($new);
+    $community->forceFill(['owner_id' => $new->id])->save();
+    $community->users()->attach($former, ['role' => $role]);
+    $mail = fn (): CommunityOwnershipTransferred => new CommunityOwnershipTransferred($new->fresh(), $community->fresh(), $former, $role);
 
-    $mail->assertSeeInHtml($this->c['owner']->name.$words, false);
-    $mail->assertSeeInHtml($this->c['community']->name, false);
-    $mail->assertSeeInHtml($this->c['owner']->name, false);
-    $mail->assertSeeInHtml(route('communities.settings', ['communitySlug' => $this->c['community']->slug]), false);
-    $mail->assertSeeInHtml('If you do not want to own this community any more, ask another member in the settings. The person must say yes.', false);
-    $mail->assertSeeInOrderInText([
-        'You said yes to ', ': you are the owner of the ', ' community on Knowii now.',
+    $mail()->assertHasSubject("You are now the owner of {$community->name} on Knowii");
+    $mail()->assertSeeInOrderInText([
+        "You said yes to {$former->name}: you are the owner of the {$community->name} community on Knowii now.",
         'As the owner, you can change the details of the community, choose its admins, give the community to another member and delete it.',
+        $former->name.$words,
+        'If you do not want to own this community any more, ask another member in the settings. The person must say yes.',
         'Open the settings of the community',
+        "You got this email because you said yes to {$former->name}. You cannot turn it off.",
     ]);
-    expect($mail->build()->subject)->toContain($this->c['community']->name);
-
+    $mail()->assertSeeInHtml(route('communities.settings', ['communitySlug' => $community->slug]), false);
     // The name of a person is shown as they typed it, and makes no link
-    $this->c['owner']->forceFill(['name' => 'Ada [now](https://elsewhere.example)']);
-    $html = (new CommunityOwnershipTransferred($this->c['community'], $this->c['owner'], $role))->render();
-    expect($html)->not->toContain('href="https://elsewhere.example"')
+    $former->forceFill(['name' => 'Ada [now](https://elsewhere.example)']);
+    expect($html = $mail()->render())->not->toContain('href="https://elsewhere.example"')
         ->and(html_entity_decode(strip_tags($html)))->toContain('Ada [now](https://elsewhere.example)'.$words);
+
+    // Not what the former owner was, and nothing when the community has another owner by then
+    $community->users()->detach($former);
+    $mail()->assertDontSeeInText($words);
+    expect($mail()->refusal($new))->toBeNull();
+    $community->forceFill(['owner_id' => $former->id])->save();
+    expect($mail()->refusal($new))->toBe(OwnershipAnswered::OUTDATED);
 })->with([
     'an admin' => [KnowiiCommunityMemberRole::Admin, ' is now an admin.'],
     'a member' => [KnowiiCommunityMemberRole::Member, ' is now a member, because the team has no free place.'],
