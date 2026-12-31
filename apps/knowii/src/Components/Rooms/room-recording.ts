@@ -145,7 +145,7 @@ export class RoomRecording extends Watched<RoomRecordingState> {
   #opens: (() => void)[] = [];
   // A recording ran while our server had a yes of this person, or can have had one
   #wasIn = false;
-  // They read "We could not take you out of the recording yet" about the last recording
+  // They read "We could not take you out of the recording yet" about the last recording, and said no yes after it
   #wasLate = false;
   #endedTimer: ReturnType<typeof setTimeout> | undefined;
   // The version of the notice that this person said yes to
@@ -296,6 +296,7 @@ export class RoomRecording extends Watched<RoomRecordingState> {
     }
     this.#version = this.notice()?.version ?? '';
     this.#asksAfter = false;
+    this.#wasLate = false;
     this.set({ isAsked: false });
     void this.#sends(true, true);
   };
@@ -309,6 +310,8 @@ export class RoomRecording extends Watched<RoomRecordingState> {
     this.set({ isAsked: false });
     if (this.#canBeIn && !this.#isClosed) {
       this.#gate(true);
+      // "The recording stopped" stays until our server has this answer: "We could not take you out" is not true after it
+      clearTimeout(this.#endedTimer);
     }
     void this.#sends(false);
   };

@@ -121,6 +121,10 @@ export function useThreadAddress(onChange: (isLink: boolean) => void): (threadCu
   }, []);
 
   return useCallback((threadCuid: string | null) => {
+    // A question of the room can end after the room is gone (`onGone`): the address is the one of another page then
+    if (path.current === null) {
+      return;
+    }
     const url = new URL(window.location.href);
     // The message of a link is read: a reload does not jump to it again
     url.hash = '';

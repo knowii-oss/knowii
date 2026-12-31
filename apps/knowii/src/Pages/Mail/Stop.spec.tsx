@@ -157,6 +157,11 @@ describe('the stop page of a notification email (#1478)', () => {
     expect(screen.getByText('This counts for every community that you manage.')).toBeInTheDocument();
   });
 
+  it('an email of the places and of another group: the page speaks of every community', () => {
+    renderPage('done', ['member_places', 'events']);
+    expect(screen.getByText('This counts for every community that you are in.')).toBeInTheDocument();
+  });
+
   it('an email of two groups: the page names both, in every state (#1393)', () => {
     const { unmount } = renderPage('confirm', ['replies_and_mentions', 'direct_messages']);
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Stop emails about replies, mentions and direct messages?');
