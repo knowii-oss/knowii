@@ -165,7 +165,7 @@ test('the CI job of the media server looks at files that exist, and runs as a pa
     preg_match('/paths=\(\n(.*?)\n\s*\)/s', (string) file_get_contents($root.'/.github/workflows/rooms.yml'), $list);
     $paths = preg_split('/\s+/', trim($list[1] ?? '')) ?: [];
 
-    expect($paths)->toContain('compose.media.yaml', 'app/Support/Rooms', 'apps/knowii/src/Components/Rooms');
+    expect($paths)->toContain('compose.media.yaml', 'app/Support/Rooms', 'app/Support/Films', 'apps/knowii/src/Components/Rooms');
     foreach ($paths as $path) {
         expect(file_exists($root.'/'.$path))->toBeTrue($path);
     }
@@ -178,7 +178,8 @@ test('the CI job of the media server looks at files that exist, and runs as a pa
         ->toContain('--fail-on-skipped tests/Unit/RecorderContractTest.php')
         ->toContain('--fail-on-skipped --filter "$1" tests/Unit/RecordingOfVoicesTest.php')
         ->toContain("\nvoices 'begins with the voices' ")->toContain("\nvoices 'follows each answer after a cut' ")->toContain("\nvoices 'the time of their yes' ")
+        ->toContain('"${pest[@]}" --fail-on-skipped "$@" </dev/null || {', "\nfilm --filter 'the recorder stores one person the whole time' ", "\nfilm tests/Unit/FilmMakerContractTest.php\n", "\nfilm --filter 'no picture and no sound of the film' ")
         ->toContain('node tools/test/room-browser.mjs </dev/null || fail')
-        ->and(substr_count((string) file_get_contents($root.'/tools/test/rooms.sh'), '--fail-on-skipped'))->toBe(6);
+        ->and(substr_count((string) file_get_contents($root.'/tools/test/rooms.sh'), '--fail-on-skipped'))->toBe(7);
     expect((string) file_get_contents($root.'/.github/workflows/ci.yml'))->toContain("  rooms:\n    name: Rooms\n    uses: ./.github/workflows/rooms.yml\n");
 });

@@ -27,7 +27,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       # A step, not a condition of the job: a job that is skipped is not green for the job `main` of ci.yml
-      - name: Look for a change of the media server or the recorder
+      - name: Look for a change of the media server, the recorder or the film maker
         id: changes
         env:
           BASE_REF: ${{ github.base_ref }}
@@ -37,10 +37,18 @@ jobs:
             media
             composer.lock
             config/rooms.php
+            config/films.php
             config/recorder.php
+            app/Contracts/Films
             app/Contracts/Rooms
+            app/Enums/KnowiiFilmPhase.php
+            app/Enums/KnowiiFilmProblem.php
+            app/Enums/KnowiiFilmRefusal.php
             app/Enums/KnowiiMediaServerRefusal.php
             app/Enums/KnowiiMediaSource.php
+            app/Exceptions/FilmMakerException.php
+            app/Exceptions/FilmMakerRejectedException.php
+            app/Exceptions/FilmMakerUnavailableException.php
             app/Exceptions/MediaServerException.php
             app/Exceptions/MediaServerRefusedException.php
             app/Exceptions/MediaServerRejectedException.php
@@ -54,6 +62,7 @@ jobs:
             app/Exceptions/RecorderUnavailableException.php
             app/Http/Controllers/Webhooks/RoomWebhookController.php
             app/Http/Middleware/AnswerOnlyForOwnHostNames.php
+            app/Support/Films
             app/Support/Rooms
             apps/knowii/src/Components/Rooms
             apps/knowii/src/test-utils/room-contract-page.ts
@@ -61,11 +70,14 @@ jobs:
             apps/knowii/src/test-utils/room-cuts.ts
             apps/knowii/src/test-utils/room-person-page.ts
             package-lock.json
+            tests/Fakes/FakeFilmMaker.php
             tests/Fakes/FakeMediaServer.php
             tests/Fakes/FakeRecorder.php
+            tests/Unit/FilmMakerContractTest.php
             tests/Unit/MediaServerContractTest.php
             tests/Unit/RecorderContractTest.php
             tests/Unit/RecordingByForceTest.php
+            tests/Unit/RecordingOfAFilmTest.php
             tests/Unit/RecordingOfVoicesTest.php
             tests/Unit/RoomWebhookSignatureTest.php
             tools/test/room-browser.mjs
@@ -75,7 +87,7 @@ jobs:
             .github/workflows/rooms.yml
           )
           if [ -n "$BASE_REF" ] && git diff --quiet "$(git merge-base "origin/$BASE_REF" HEAD)" HEAD -- "${paths[@]}"; then
-            echo 'Nothing of the media server or the recorder changed'
+            echo 'Nothing of the media server, the recorder or the film maker changed'
             echo 'found=false' >>"$GITHUB_OUTPUT"
           else
             echo 'found=true' >>"$GITHUB_OUTPUT"
@@ -108,7 +120,7 @@ jobs:
       - name: Install front-end dependencies
         if: steps.changes.outputs.found == 'true'
         run: npm ci
-      - name: Test against the media server and the recorder
+      - name: Test against the media server, the recorder and the film maker
         if: steps.changes.outputs.found == 'true'
         run: bash tools/test/rooms.sh
 
