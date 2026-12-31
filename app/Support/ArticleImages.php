@@ -188,7 +188,12 @@ final class ArticleImages
             }
         }
 
-        DB::transaction(static function () use ($communityResource, $bytes, $keeper, $others): void {
+        DB::transaction(static function () use ($communityResource, $text, $bytes, $keeper, $others): void {
+            // The text can have gone since then, with its images: the row names none then
+            CommunityResource::query()->whereKey($communityResource->id)->lock('for no key update')->first(['id']);
+            if ($text !== '' && ResourceCapture::query()->where('community_resource_id', $communityResource->id)->doesntExist()) {
+                [$bytes, $keeper] = [0, null];
+            }
             DB::table('community_resources')->where('id', $communityResource->id)->update(['captured_images_bytes' => $bytes, 'captured_images_disk' => $keeper]);
             LooseFiles::going($others);
         });

@@ -34,6 +34,8 @@ class DeletePage implements DeletesPages
             $prunes = app(PrunesNotifications::class);
             $prunes->forPages([$page->id]);
             $prunes->forCommentsOfPages([$page->id]);
+            // A try that a deadlock ended can have come to the delete already: the model says "gone", and the row is there
+            $page->exists = true;
             $page->delete();
             $files->go();
         }, self::ATTEMPTS);

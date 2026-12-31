@@ -99,7 +99,7 @@ final class LooseFiles
             $kept = $problems = $free = [];
             foreach ($chunk as $path) {
                 $at = $named[$path] ?? null;
-                if ($at === $place || ($at !== null && str_ends_with($path, '/'))) {
+                if (self::isNamed($place, $path, $at)) {
                     $kept[] = $path;
 
                     continue;
@@ -135,9 +135,9 @@ final class LooseFiles
      */
     private static function write(string $place, array $gone, array $kept, array $problems, bool $isAgain): void
     {
+        $kept = $kept === [] ? [] : self::keep($place, $kept);
         if ($kept !== []) {
             Log::error('A file that had to go has a row, so it stays', ['place' => $place, 'path' => $kept[0], 'files' => count($kept)]);
-            LooseFile::inOrder(self::lines($place, $kept))->delete();
         }
         if ($isAgain && $gone !== []) {
             // A line that began again in between has a new file, which nobody asked about
@@ -152,6 +152,33 @@ final class LooseFiles
         if ($problems !== []) {
             Log::error('Files that a delete could not take are still on their disk', ['disk' => $place, 'path' => array_key_first($problems), 'reason' => $problems[array_key_first($problems)], 'files' => count($problems)]);
         }
+    }
+
+    /**
+     * These files have a row, so their lines end. The rows are asked again under the lock of the lines: a delete that takes a row at this
+     * moment wrote its line before, and the line stays, or it waits and writes the line again
+     *
+     * @param  list<string>  $paths
+     * @return list<string> The ones that have a row
+     */
+    private static function keep(string $place, array $paths): array
+    {
+        return DB::transaction(static function () use ($place, $paths): array {
+            $held = self::lines($place, $paths)->orderBy('path')->lock('for update')->get(['id', 'path']);
+            $named = StoredFiles::placesOf(array_values($held->map(static fn (LooseFile $line): string => $line->path)->all()));
+            $kept = $held->filter(static fn (LooseFile $line): bool => self::isNamed($place, $line->path, $named[$line->path] ?? null));
+            LooseFile::query()->whereKey($kept->modelKeys())->delete();
+
+            return array_values($kept->map(static fn (LooseFile $line): string => $line->path)->all());
+        });
+    }
+
+    /**
+     * Whether a row names this file here. A folder has a row as long as its owner has one
+     */
+    private static function isNamed(string $place, string $path, ?string $at): bool
+    {
+        return $at === $place || ($at !== null && str_ends_with($path, '/'));
     }
 
     /**

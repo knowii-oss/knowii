@@ -101,11 +101,14 @@ final class SettleFiles implements SettlesFiles
     }
 
     /**
+     * The lines whose moment came. No line waits for longer than the second look: a later moment is of a clock that was ahead
+     *
      * @return Builder<LooseFile>
      */
     private static function due(): Builder
     {
-        return LooseFile::query()->where('state', LooseFile::GOING)->where('next_try_at', '<=', now());
+        return LooseFile::query()->where('state', LooseFile::GOING)->where(static fn (Builder $moment): Builder => $moment
+            ->where('next_try_at', '<=', now())->orWhere('next_try_at', '>', now()->addMinutes(LooseFiles::AGAIN_MINUTES + 1)));
     }
 
     /**

@@ -62,6 +62,8 @@ class DeleteCommunityResource implements DeletesCommunityResources
         DB::transaction(static function () use ($resource): void {
             // Another delete at the same moment ends first: this one then finds nothing (404)
             CommunityResource::query()->whereKey($resource->id)->lockForUpdate()->firstOrFail();
+            // A try that a deadlock ended can have come to the delete already: the model says "gone", and the row is there
+            $resource->exists = true;
             $resource->delete();
             ContentFiles::ofCommunityResource($resource)->go();
         }, TeamRemovals::ATTEMPTS);

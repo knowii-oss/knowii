@@ -559,7 +559,8 @@ class Community extends Model
     {
         // The community, then its groups in the order of the id, as every action that locks groups or memberships
         DB::transaction(function (): void {
-            self::query()->whereKey($this->id)->lockForUpdate()->first(['id']);
+            // A try that a deadlock ended can have come to the delete already: the row says whether the community is there, not the model
+            $this->exists = self::query()->whereKey($this->id)->lockForUpdate()->first(['id']) !== null;
             // Under the lock: the list holds every file, a new one waits for the row of the community
             $files = ContentFiles::ofCommunity($this);
             $this->accessGroups()->orderBy('id')->lockForUpdate()->get(['id']);

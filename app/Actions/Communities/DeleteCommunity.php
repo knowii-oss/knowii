@@ -18,6 +18,11 @@ use Illuminate\Validation\ValidationException;
 
 class DeleteCommunity implements DeletesCommunities
 {
+    /**
+     * A person who changes a text with an image at this moment can hold a row that the cascade needs, and the other way round
+     */
+    private const int ATTEMPTS = 3;
+
     public const string NAME_MESSAGE = 'Give the name of the community to delete it';
 
     /**
@@ -47,7 +52,7 @@ class DeleteCommunity implements DeletesCommunities
     /**
      * Delete the given community.
      *
-     * A deadlock or a serialization failure goes out as it is, so that the transaction of the caller can run again (the
+     * After a deadlock, the transaction runs again: this one, or the one of the caller, which gets the error as it is (the
      * deletion of an account, DeleteUser). Any other error of the deletion becomes a TechnicalException. The owner is asked for again under
      * the lock of the community (RightOfNow).
      *
@@ -64,7 +69,7 @@ class DeleteCommunity implements DeletesCommunities
             DB::transaction(static function () use ($user, $community): void {
                 RightOfNow::lock($user, 'delete', $community, isAlone: true);
                 $community->purge();
-            });
+            }, self::ATTEMPTS);
         } catch (AuthorizationException|ModelNotFoundException $e) {
             throw $e;
         } catch (Exception $e) {

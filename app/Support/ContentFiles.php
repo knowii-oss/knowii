@@ -191,10 +191,13 @@ final class ContentFiles
     private static function articles($query): array
     {
         $files = $new = [];
-        $withFiles = $query->clone()->where(static fn (Builder $query) => $query->whereNotNull('captured_images_disk')->orWhere('capture_status', '!=', KnowiiCaptureStatus::Skipped));
-        // One row at a time: a community can share very many pages
-        /** @var object{cuid: string, community_id: int, captured_images_disk: ?string} $resource */
-        foreach ($withFiles->toBase()->select(['cuid', 'community_id', 'captured_images_disk'])->cursor() as $resource) {
+        // Under the lock of each row, also of a link: a capture that begins at this moment writes its row before its first image, so it is
+        // in the list, or it waits and finds no row (ArticleImages::store). One row at a time: a community can share very many pages
+        /** @var object{cuid: string, community_id: int, captured_images_disk: ?string, capture_status: string} $resource */
+        foreach ($query->clone()->toBase()->orderBy('id')->lockForUpdate()->select(['cuid', 'community_id', 'captured_images_disk', 'capture_status'])->cursor() as $resource) {
+            if ($resource->captured_images_disk === null && $resource->capture_status === KnowiiCaptureStatus::Skipped->value) {
+                continue;
+            }
             // They are of one community: its place is asked once
             $new[$resource->community_id] ??= CommunityResourceFiles::places(null, $resource->community_id);
             foreach (CommunityResourceFiles::folders($resource->cuid, [$resource->captured_images_disk, ...$new[$resource->community_id]]) as $place => [$folder]) {
