@@ -279,6 +279,26 @@ describe('notificationSentence (#1484)', () => {
     expect(line.target.storage_alert_cuid).toBe('s1');
   });
 
+  it('says the words of the server about a film, and nothing of the text of its event (#1940)', () => {
+    const message = 'There is no film of \u2068Harbour walk\u2069';
+    const line = notificationSchema.parse({
+      ...resource,
+      kind: 'event_recording',
+      level: 1,
+      reason: 'runs_event',
+      message,
+      actor: null,
+      actors: [],
+      title: 'Harbour walk',
+      excerpt: 'We walk along the harbour.',
+    });
+
+    expect(notificationSentence(line)).toBe(message);
+    expect(notificationSentence({ ...line, message: null })).toBe('The film of an event');
+    expect(notificationShowsItem(line)).toBe(false);
+    expect(notificationReasonSentence(line)).toBe('You are one of the people who run this event, so you are told about its film.');
+  });
+
   it('has words for a full community, and only such a line has its message (#1910)', () => {
     const line = notificationSchema.parse({
       ...resource,

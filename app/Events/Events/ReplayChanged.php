@@ -3,17 +3,15 @@
 namespace App\Events\Events;
 
 use App\Constants;
-use App\Enums\KnowiiCommunityMemberRole;
 use App\Models\Event;
 use App\Models\User;
-use App\Support\CommunityRoles;
+use App\Support\EventTeam;
 use App\Traits\LeavesOutTheSender;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 use Illuminate\Contracts\Events\ShouldDispatchAfterCommit;
 use Illuminate\Foundation\Events\Dispatchable;
-use Illuminate\Support\Facades\Gate;
 
 /**
  * The replay of an event changed, and what the members read did not (#1936, ADR 0096): a replay that is not published was added,
@@ -40,25 +38,11 @@ class ReplayChanged implements ShouldBroadcast, ShouldDispatchAfterCommit
         public readonly string $eventCuid,
     ) {}
 
-    /**
-     * The policy decides on each of the people who can have the right: the owner, the admins and the host. What it reads of them
-     * is loaded for all of them at once: the number of queries does not grow with the admins
-     */
     public static function for(Event $event): self
     {
-        $community = $event->community;
-        $people = $community->users()->wherePivot('role', KnowiiCommunityMemberRole::Admin->value)->get()->push($community->owner);
-        if ($event->host !== null) {
-            $people->push($event->host);
-        }
-        $people->loadMissing(['communities', 'accessGroups']);
-        $ids = array_values($people->map(static fn (User $user): int => $user->id)->unique()->all());
-        $cuids = CommunityRoles::withKnownAdmins($community, $ids, static fn (): array => $people
-            ->filter(static fn (User $user): bool => Gate::forUser($user)->allows('manageReplay', $event))
-            ->map(static fn (User $user): string => $user->cuid)
-            ->unique()->all());
+        $cuids = EventTeam::of($event)->map(static fn (User $user): string => $user->cuid)->all();
 
-        return (new self(array_values($cuids), $community->cuid, $event->cuid))->leaveOutTheSender();
+        return (new self(array_values($cuids), $event->community->cuid, $event->cuid))->leaveOutTheSender();
     }
 
     /**

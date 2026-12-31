@@ -59,6 +59,8 @@ enum KnowiiNotificationKind: string
     case MemberPlaces = 'member_places';
     // The question of the owner to a member about a new owner ended without an answer (#1910, ADR 0035)
     case OwnershipUnanswered = 'ownership_unanswered';
+    // The film of a recorded session is ready to check, or there is none: for the people who run the event (#1940)
+    case EventRecording = 'event_recording';
 
     /**
      * 0 Account, 1 Needs you, 2 Following, 3 Around you (design 2.1).
@@ -67,7 +69,7 @@ enum KnowiiNotificationKind: string
     {
         return match ($this) {
             self::ModerationDecision, self::ReportResult, self::Storage => 0,
-            self::PostComment, self::CommentReply, self::Mention, self::EventComment, self::LessonComment, self::EventChanged, self::EventReminder24h, self::EventReminder1h, self::EventReplay, self::ReportNew, self::AccessEndsSoon, self::AccessEnded, self::MemberPlaces, self::OwnershipUnanswered => 1,
+            self::PostComment, self::CommentReply, self::Mention, self::EventComment, self::LessonComment, self::EventChanged, self::EventReminder24h, self::EventReminder1h, self::EventReplay, self::ReportNew, self::AccessEndsSoon, self::AccessEnded, self::MemberPlaces, self::OwnershipUnanswered, self::EventRecording => 1,
             self::ThreadComment, self::ThreadReply, self::SpacePost, self::SpaceChat, self::LessonNew, self::EventNew, self::EventReplayYes => 2,
         };
     }
@@ -136,7 +138,7 @@ enum KnowiiNotificationKind: string
             self::Storage, self::MemberPlaces, self::OwnershipUnanswered => 'communities:read',
             self::PostComment, self::CommentReply, self::Mention, self::ThreadComment, self::ThreadReply, self::SpacePost, self::SpaceChat,
             self::LessonNew, self::EventNew, self::EventComment, self::LessonComment, self::EventChanged, self::EventReminder24h, self::EventReminder1h,
-            self::EventReplay, self::EventReplayYes, self::AccessEndsSoon, self::AccessEnded => null,
+            self::EventReplay, self::EventReplayYes, self::EventRecording, self::AccessEndsSoon, self::AccessEnded => null,
         };
     }
 
@@ -163,6 +165,7 @@ enum KnowiiNotificationKind: string
             self::ReportNew => KnowiiNotificationReason::ModeratesCommunity,
             self::Storage, self::MemberPlaces, self::OwnershipUnanswered => KnowiiNotificationReason::ManagesCommunity,
             self::AccessEndsSoon, self::AccessEnded => KnowiiNotificationReason::HasAccess,
+            self::EventRecording => KnowiiNotificationReason::RunsEvent,
         };
     }
 

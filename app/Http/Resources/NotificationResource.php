@@ -11,6 +11,7 @@ use App\Models\Notification;
 use App\Models\Page;
 use App\Models\Post;
 use App\Support\ContentPreview;
+use App\Support\Films\FilmMessages;
 use App\Support\MemberAlertMessages;
 use App\Support\ModerationMessages;
 use App\Support\OwnershipOffers;
@@ -82,12 +83,13 @@ class NotificationResource extends AbstractKnowiiJsonResource
     }
 
     /**
-     * The whole line, for a line about a report or a decision on a report (#1480), a full storage (#1909), a full community and a question without an answer (#1910): the
-     * client writes no sentence of its own. Null for the other kinds. Also used by the "Catch up" lines
+     * The whole line, for a line about a report or a decision on a report (#1480), a full storage (#1909), a full community and a question
+     * without an answer (#1910) and a film (#1940): the client writes no sentence of its own. Null for the other kinds. Also used by the
+     * "Catch up" lines
      */
     public static function messageOf(Notification $notification): ?string
     {
-        return ModerationMessages::ofLine($notification) ?? StorageMessages::ofLine($notification) ?? MemberAlertMessages::ofLine($notification) ?? OwnershipOffers::messageOf($notification);
+        return ModerationMessages::ofLine($notification) ?? StorageMessages::ofLine($notification) ?? MemberAlertMessages::ofLine($notification) ?? OwnershipOffers::messageOf($notification) ?? FilmMessages::ofLine($notification);
     }
 
     /**

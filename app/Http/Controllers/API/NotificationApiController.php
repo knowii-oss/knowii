@@ -50,12 +50,14 @@ class NotificationApiController extends Controller
      * nearly full (80 %) or full (#1910): level 1, `message` is its whole text, `target.member_alert_cuid` is there on this kind only,
      * and a token needs `communities:read` too. Each of the two comes one time for one number. The owner of a community
      * gets `ownership_unanswered` when their question about a new owner ended without an answer (#1910): level 1, `message` is its whole
-     * text, `target.ownership_offer_cuid` is there on this kind only, and a token needs `communities:read` too. A member whose access to a group ends gets `access_ends_soon` some
+     * text, `target.ownership_offer_cuid` is there on this kind only, and a token needs `communities:read` too. The host of an event and the person who
+     * recorded its session get `event_recording` when the film is ready or when there is none (#1940): level 1, `message` is its whole
+     * text, and it goes when somebody publishes, removes or tries it again. A member whose access to a group ends gets `access_ends_soon` some
      * days before, and `access_ended` when the end came (#1452): `access` holds the group and `ends_at`, null for the other
      * kinds. Each notification holds `reason`, a code that the client turns into the sentence "Why did I get this?"
      * (`wrote_post`, `wrote_comment`, `mentioned`, `follows_thread`, `space_everything`, `started_course`, `hosts_event`,
      * `answered_event`, `said_yes`, `asked_replay`, `decision_about_you`, `sent_report`, `moderates_community`,
-     * `manages_community`, `has_access`), the `follow_reason` of a thread that the member follows (`wrote`, `replied`,
+     * `manages_community`, `has_access`, `runs_event`), the `follow_reason` of a thread that the member follows (`wrote`, `replied`,
      * `manual`), `items_count`, the live posts, comments, replies or lessons that a bundled notification holds,
      * `event_starts_at` and `event_ends_at` (the times of the event of a line about an event), `event_change` (`moved`,
      * `details`, `cancelled`, `restored` for `event_changed`, else null) and `can_join` (true for the 1-hour reminder of an

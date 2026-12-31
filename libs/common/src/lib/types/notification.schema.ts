@@ -49,6 +49,8 @@ export const notificationKindSchema = z.enum([
   'member_places',
   // The question of the owner about a new owner ended without an answer (#1910, level 1)
   'ownership_unanswered',
+  // The film of a recorded session is ready to check, or there is none: for the people who run the event (#1940, level 1)
+  'event_recording',
 ]);
 export type NotificationKind = z.infer<typeof notificationKindSchema>;
 
@@ -80,6 +82,8 @@ export const notificationReasonSchema = z.enum([
   'manages_community',
   // The person has an access with an end, or had it (#1452)
   'has_access',
+  // The person runs the event: its host, who recorded it, or the owner and the admins without a host (#1940)
+  'runs_event',
 ]);
 export type NotificationReason = z.infer<typeof notificationReasonSchema>;
 
@@ -277,7 +281,7 @@ const lessonWord = (notification: Pick<Notification, 'space'>): string => (notif
  * 4. For an event that the member answered (#1482): "Moved: <title>. New time: <start>", "Place or meeting address changed:
  *    <title>", "Cancelled: <title>", "Back on: <title>, <start>"; "Tomorrow, 17:00 Central European Standard Time: <title>"
  *    for a reminder (the day in words when it is today or tomorrow); "The replay of <title> is ready". No name, no count.
- * 5. For a report or a decision on it (#1480): the words of the server, as they come
+ * 5. For a report or a decision on it (#1480), and for the film of an event (#1940): the words of the server, as they come
  * 6. For the end of an access (#1452): "Your access to <group> ends on 28 January", "Your access to <group> ended on 28 January"
  *
  * No sentence starts with the word of the marker of an unread line (`NOTIFICATION_NEW_MARKER`, #1799). A name and a title
@@ -339,6 +343,8 @@ export function notificationSentence(notification: Notification, zone?: string |
       return notification.message ?? 'A community is nearly full';
     case 'ownership_unanswered':
       return notification.message ?? 'Your question about a new owner ended without an answer';
+    case 'event_recording':
+      return notification.message ?? 'The film of an event';
     case 'access_ends_soon':
     case 'access_ended':
       return accessEndSentence(notification, zone);
@@ -446,9 +452,13 @@ export function notificationSentenceHasTitle(notification: Notification): boolea
 
 /**
  * Whether the line shows the title and the excerpt of an item under its sentence (#1509). A line that bundles several new
- * posts or lessons of a space ("3 new posts in <space>") shows none: they belong to one item only.
+ * posts or lessons of a space ("3 new posts in <space>") shows none: they belong to one item only. The one about a film (#1940) names
+ * its event, and the text of the event says nothing about it.
  */
 export function notificationShowsItem(notification: Pick<Notification, 'kind' | 'items_count'>): boolean {
+  if (notification.kind === 'event_recording') {
+    return false;
+  }
   return !((notification.kind === 'space_post' || notification.kind === 'lesson_new') && notification.items_count > 1);
 }
 
@@ -503,6 +513,9 @@ export function notificationReasonSentence(notification: Pick<Notification, 'rea
     // [W] #1452
     case 'has_access':
       return `The team of ${isolate(notification.community.name)} gave you an access with an end.`;
+    // [W] #1940
+    case 'runs_event':
+      return 'You are one of the people who run this event, so you are told about its film.';
   }
 }
 

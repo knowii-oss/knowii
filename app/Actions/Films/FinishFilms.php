@@ -11,6 +11,7 @@ use App\Enums\KnowiiReplayState;
 use App\Exceptions\BusinessException;
 use App\Exceptions\FilmMakerException;
 use App\Exceptions\StorageUnavailableException;
+use App\Jobs\TellAboutFilms;
 use App\Models\Event;
 use App\Models\Recording;
 use App\Models\Replay;
@@ -179,6 +180,7 @@ class FinishFilms implements FinishesFilms
                 Recording::query()->where('event_id', $film->event_id)->where('cuid', $recording)->update(['film_from_ms' => $from]);
             }
             $new->named();
+            TellAboutFilms::dispatch($now->id);
 
             return $now;
         });
