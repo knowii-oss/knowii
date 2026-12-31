@@ -99,7 +99,7 @@ jobs:
       # The script that runs on a server (deploy/server, #1172), the fakes of its test, and the tests of the media
       # services (#1930, #1938). ShellCheck is on the runner
       - name: Check the shell scripts of the server (ShellCheck)
-        run: shellcheck deploy/server/knowii-update.sh tools/test/rooms.sh tools/test/recorder.sh tests/Fixtures/server-update/docker tests/Fixtures/server-update/curl
+        run: shellcheck deploy/server/knowii-update.sh deploy/server/knowii-backup.sh tools/test/rooms.sh tools/test/recorder.sh tests/Fixtures/server-update/docker tests/Fixtures/server-update/curl tests/Fixtures/server-backup/docker tests/Fixtures/server-backup/curl
 
   frontend:
     name: Front-end

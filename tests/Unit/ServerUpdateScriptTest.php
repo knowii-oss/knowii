@@ -134,6 +134,7 @@ function serverUpdateRun(array $folders, array $settings = []): Process
         'KNOWII_FOLLOW_TAG' => 'main',
         'KNOWII_SOURCE_REPOSITORY' => SERVER_UPDATE_SOURCE,
         'KNOWII_LEGAL_DIR' => '',
+        'KNOWII_BACKUP' => '',
         'KNOWII_WAIT_TIMEOUT' => '300',
         'KNOWII_RENEW_CONTAINERS' => 'false',
         'KNOWII_RENEW_HOUR' => '04',
@@ -295,6 +296,48 @@ test('a new digest: the legal texts of the same commit, the start, the deep chec
         ->and(file_get_contents($this->folders['state'].'/deployed'))->toBe(serverUpdateImage('b')."\n")
         ->and(file_exists($this->folders['state'].'/deploying'))->toBeFalse()
         ->and(file_exists($this->folders['state'].'/failed'))->toBeFalse();
+});
+
+test('an update makes a snapshot first, and does not begin when that fails (#1182)', function (string $name, int $exitCode, int $started) {
+    serverUpdateImages($this->folders, 'a', 'b');
+    serverUpdateCommit($this->folders, 'b');
+    file_put_contents($this->folders['root'].'/bin/knowii-backup', "#!/bin/sh\necho \"knowii-backup \$*\" >>\"\$FAKE/calls\"\nexit {$exitCode}\n");
+    chmod($this->folders['root'].'/bin/knowii-backup', 0755);
+
+    $run = serverUpdateRun($this->folders, ['KNOWII_BACKUP' => $name]);
+
+    $calls = implode("\n", serverUpdateCalls($this->folders));
+    expect($run->getExitCode())->toBe($exitCode)
+        ->and(serverUpdateCallsWith($this->folders, 'knowii-backup'))->toBe($name === '' ? [] : ['knowii-backup run --before-update example'])
+        ->and(serverUpdateCallsWith($this->folders, 'KNOWII_IMAGE='.serverUpdateImage('b'), ' up '))->toHaveCount($started)
+        // Before the first change, and with no record: the next run tries the same image again
+        ->and($name === '' || $started === 0 || strpos($calls, 'knowii-backup run') < strpos($calls, ' up '))->toBeTrue()
+        ->and(is_file($this->folders['state'].'/failed') || is_file($this->folders['state'].'/deploying'))->toBeFalse();
+
+    // A backup is long: after a failure, the timer of 5 minutes waits for an hour
+    if ($exitCode === 1) {
+        $later = fn (): Process => serverUpdateRun($this->folders, ['KNOWII_BACKUP' => $name]);
+        expect($later()->getErrorOutput())->toContain('failed in the last hour')->and(serverUpdateCallsWith($this->folders, 'knowii-backup'))->toHaveCount(1);
+        touch($this->folders['state'].'/backup-failed', time() - 3700);
+        $later();
+        expect(serverUpdateCallsWith($this->folders, 'knowii-backup'))->toHaveCount(2);
+    }
+})->with(['no backups' => ['', 0, 1], 'a snapshot' => ['example', 0, 1], 'a snapshot that fails' => ['example', 1, 0]]);
+
+test('no update begins while a restore is not finished (#1182)', function () {
+    serverUpdateImages($this->folders, 'a', 'b');
+    mkdir($this->folders['root'].'/backups/example', 0700, true);
+    touch($this->folders['root'].'/backups/example/restoring');
+
+    $run = serverUpdateRun($this->folders, ['KNOWII_BACKUP' => 'example', 'KNOWII_BACKUP_STATE' => $this->folders['root'].'/backups']);
+
+    expect($run->getExitCode())->toBe(0)->and($run->getOutput())->toContain('a restore of example is not finished')->and(serverUpdateCallsWith($this->folders, ' up '))->toBe([]);
+});
+
+test('a name of backups that is a path is refused (#1182)', function () {
+    $run = serverUpdateRun($this->folders, ['KNOWII_BACKUP' => '../example']);
+
+    expect($run->getExitCode())->toBe(1)->and($run->getErrorOutput())->toContain('KNOWII_BACKUP');
 });
 
 test('the archive comes from the source repository of the settings, over https only, with limits (#1172)', function () {

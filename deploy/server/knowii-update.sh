@@ -67,6 +67,7 @@ load_settings() {
     KNOWII_FOLLOW_TAG="${KNOWII_FOLLOW_TAG:-main}"
     KNOWII_SOURCE_REPOSITORY="${KNOWII_SOURCE_REPOSITORY:-knowii-oss/knowii}"
     KNOWII_LEGAL_DIR="${KNOWII_LEGAL_DIR:-}"
+    KNOWII_BACKUP="${KNOWII_BACKUP:-}"
     KNOWII_WAIT_TIMEOUT="${KNOWII_WAIT_TIMEOUT:-300}"
     KNOWII_RENEW_CONTAINERS="${KNOWII_RENEW_CONTAINERS:-true}"
     # The media services come an hour later: the check of one project needs the other
@@ -120,6 +121,10 @@ load_settings() {
     fi
     if [ -n "$KNOWII_LEGAL_DIR" ] && [[ ! "$KNOWII_LEGAL_DIR" =~ $relative_folder || "/$KNOWII_LEGAL_DIR/" == */../* || "/$KNOWII_LEGAL_DIR/" == */./* ]]; then
         fail "KNOWII_LEGAL_DIR must be a folder of the repository, without '..': $KNOWII_LEGAL_DIR"
+        return 1
+    fi
+    if [[ -n "$KNOWII_BACKUP" && ! "$KNOWII_BACKUP" =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
+        fail "KNOWII_BACKUP must be the name of a file of settings in /etc/knowii-backup, without .env: $KNOWII_BACKUP"
         return 1
     fi
     if [[ "$KNOWII_RENEW_CONTAINERS" != true && "$KNOWII_RENEW_CONTAINERS" != false ]]; then
@@ -520,6 +525,19 @@ deploy() {
         fi
     fi
 
+    # A snapshot of the database and the files of before: the way back when a migration goes wrong (#1182)
+    if [ -n "$KNOWII_BACKUP" ]; then
+        if [ -n "$(find "$KNOWII_STATE_DIR/backup-failed" -mmin -60 2>/dev/null)" ]; then
+            fail "waits, because the backup before the update failed in the last hour. To try it now, delete $KNOWII_STATE_DIR/backup-failed"
+            return 1
+        fi
+        if ! knowii-backup run --before-update "$KNOWII_BACKUP"; then
+            write_state backup-failed "$digest" || true
+            fail "the backup before the update failed: nothing changed, the next try is in an hour"
+            return 1
+        fi
+    fi
+
     # From here the stack changes. The record "deploying" lets the next run finish a run that stops before its end
     write_state deploying "$(printf 'target=%s\nprevious=%s\nlegal=%s' "$target" "$previous" "$saved_legal")"
     local started=true
@@ -897,6 +915,10 @@ main() {
     if [ "$KNOWII_KIND" = media ]; then
         update_media
         return
+    fi
+    if [ -n "$KNOWII_BACKUP" ] && [ -e "${KNOWII_BACKUP_STATE:-/var/lib/knowii-backup}/$KNOWII_BACKUP/restoring" ]; then
+        log "a restore of $KNOWII_BACKUP is not finished: nothing to do"
+        return 0
     fi
     if [ -e "$KNOWII_STATE_DIR/deploying" ]; then
         finish_stopped_run

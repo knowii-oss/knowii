@@ -37,9 +37,9 @@ final class CompareStorage implements ComparesStorage
 
     private const array NOTHING = ['missing_files' => [], 'files_without_row' => [], 'other_sizes' => []];
 
-    final public function compare(): array
+    final public function compare(bool $withNew = false): array
     {
-        $before = CarbonImmutable::now()->subDay();
+        $before = $withNew ? CarbonImmutable::now() : CarbonImmutable::now()->subDay();
         /** @var list<array{disk: string, found: Differences}> $comparisons */
         $comparisons = [];
         /** @var array<string, string> $notCompared */

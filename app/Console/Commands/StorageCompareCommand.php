@@ -11,13 +11,13 @@ use Illuminate\Console\Command;
  * Compares the storage of the communities with the files on the disks (#1909, ADR 0089). It runs each night, and it changes
  * nothing. Exit code 1: a place is closed, so nobody knows whether its files are there (#1943).
  */
-#[Signature('storage:compare')]
+#[Signature('storage:compare {--with-new : Compare what is younger than one day too, for an instance that was just restored}')]
 #[Description('Compare the rows of the files with the files on the disks, and log what is different')]
 class StorageCompareCommand extends Command
 {
     public function handle(ComparesStorage $compares): int
     {
-        $found = $compares->compare();
+        $found = $compares->compare($this->option('with-new') === true);
 
         $this->table(['Difference', 'Count'], [
             ['Rows without a file', $found['missing_files']],

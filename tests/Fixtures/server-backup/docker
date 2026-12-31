@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+# A fake docker for tests/Feature/ServerBackupScriptTest.php. It answers from the files of the folder $FAKE (written by the
+# test), and writes the arguments of each call to $FAKE/calls: the arguments are what every user of a server can read.
+set -uo pipefail
+f="$FAKE"
+printf 'docker %s\n' "$*" >>"$f/calls"
+
+answer() {
+    if [ -f "$f/$1" ]; then cat "$f/$1"; fi
+}
+
+exit_with() {
+    local code
+    # A list of codes: one for each call, and the last one stays
+    code="$(answer "$1-exit" | head -n 1)"
+    if [ "$(answer "$1-exit" | wc -l)" -gt 1 ]; then sed -i 1d "$f/$1-exit"; fi
+    exit "${code:-0}"
+}
+
+case "$1 ${2:-}" in
+'volume inspect')
+    grep -qxF -- "$3" "$f/volumes"
+    exit
+    ;;
+'volume ls') # Only the label of a test asks for this
+    answer left-volumes
+    exit 0
+    ;;
+'volume rm') exit 0 ;;
+'ps '* | 'rm '* | 'inspect '*)
+    [ "$1" != inspect ] || echo 'example/knowii@sha256:abc'
+    [[ "$*" != *label=knowii-backup=* ]] || answer containers
+    exit 0
+    ;;
+esac
+
+args=" $* "
+if [ "$1" = compose ]; then
+    case "$args" in
+    *' psql '*)
+        said="$(cat)"
+        printf '%s\n' "$said" >>"$f/sql"
+        case "$said" in
+        *pg_database_size*) echo 1000 ;;
+        *pg_dump*)
+            [ ! -f "$f/dump-fails" ] || { echo 'pg_dump: error: the disk is broken' >&2; exit 3; }
+            echo 'the dump'
+            printf 'posts|3\nusers|2\ncomplete\n' >&2
+            ;;
+        *'DELETE FROM jobs'*)
+            echo 7
+            exit_with jobs
+            ;;
+        *'count(*)'*) answer rows-after ;;
+        *'LIMIT 1'*) answer has-tables ;;
+        *starts_with*) answer old-databases ;;
+        *current_database*) echo knowii ;;
+        esac
+        ;;
+    *' pg_restore '*)
+        cat >/dev/null
+        exit_with pg_restore
+        ;;
+    *' config ') answer config ;;
+    *' config --services '*) printf 'app\npostgres\nqueue\n' ;;
+    *' ps --all --quiet app '*) echo c-app ;;
+    *' app:health '*) exit_with health ;;
+    *' app sh -s '*) exit_with sign-in ;;
+    esac
+    exit 0
+fi
+
+# docker run ... <image of restic> <command>
+case "$args" in
+*' --entrypoint sh '*)
+    cat >"$f/said"
+    exit 0
+    ;;
+*' --entrypoint test '*)
+    exit_with place
+    ;;
+*' --entrypoint df '*)
+    printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\noverlay 9 1 %s 1%% /\n' "$(answer free-kb)"
+    exit 0
+    ;;
+esac
+[ "${RESTIC_PASSWORD:-}" = "$(cat "$f/password")" ] || exit 12
+case "$args" in
+*' backup '*)
+    printf '{"message_type":"summary","snapshot_id":"%s"}\n' "$(printf 'a%.0s' {1..64})"
+    exit_with backup
+    ;;
+*' snapshots '*)
+    if [[ "$args" == *' --json '* && ! -f "$f/no-snapshot" ]]; then
+        printf '[{"time":"%s","id":"%s","short_id":"aaaaaaaa"}]\n' "$(answer newest)" "$(printf 'a%.0s' {1..64})"
+    fi
+    exit_with snapshots
+    ;;
+*' restore '*)
+    # The folder of the work is mounted at /target
+    work="$(grep -oE '[^ ]+:/target ' <<<"$args " | head -n 1)"
+    if [[ "$args" == *'/knowii/settings '* ]]; then
+        cp "$f/snapshot.env" "${work%:/target }/settings/.env"
+        cp "$f/snapshot.yaml" "${work%:/target }/settings/compose.production.yaml"
+        echo 'example/knowii@sha256:abc' >"${work%:/target }/settings/image"
+    elif [[ "$args" == *'/knowii/database '* ]]; then
+        echo 'the dump' >"${work%:/target }/database/knowii.dump"
+        printf 'posts|3\nusers|2\n' >"${work%:/target }/database/rows"
+    fi
+    ;;
+*' ls '*)
+    printf '/knowii/storage\n/knowii/places\n'
+    exit_with ls
+    ;;
+*' cat config '*) exit_with cat ;;
+*' stats '*) echo '{"total_size":5000000}' ;;
+*' forget '*) exit_with forget ;;
+*' check '*) exit_with check ;;
+esac
+exit 0

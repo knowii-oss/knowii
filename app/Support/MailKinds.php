@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Enums\KnowiiMailKind;
 use App\Mail\AccessEndsSoon;
 use App\Mail\AccountNotice;
+use App\Mail\BackupAlert;
 use App\Mail\CommunityInvitation;
 use App\Mail\CommunityOwnershipTransferred;
 use App\Mail\ConfirmNewEmailAddress;
@@ -85,6 +86,7 @@ final class MailKinds
         PlanNotice::class => KnowiiMailKind::Account,
         // To the operator, never to a member
         MailBudgetAlert::class => KnowiiMailKind::Operator,
+        BackupAlert::class => KnowiiMailKind::Operator,
         IllegalContentReported::class => KnowiiMailKind::Operator,
     ];
 

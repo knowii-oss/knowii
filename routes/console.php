@@ -24,6 +24,10 @@ Schedule::command('mailing-lists:prune')->dailyAt('03:50')->withoutOverlapping()
 // delete files. It logs what is different, and it changes nothing
 Schedule::command('storage:compare')->dailyAt('04:10')->withoutOverlapping()->onOneServer();
 
+// The backup of last night (#1182, ADR 0030): the script of the server makes it, and this task tells MAIL_ALERT_TO when it failed or is too
+// old. It comes after the night, so that a run that is long has its end
+Schedule::command('backups:watch')->dailyAt('07:00')->withoutOverlapping(60)->onOneServer();
+
 // The words of the search (#123, ADR 0099): the ones that are missing or that older rules made, in small parts. A run with nothing
 // to do only reads. The lock ends after an hour, so a killed run does not stop the build for a day, and the action lets one run
 // at a time work

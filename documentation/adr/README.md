@@ -126,3 +126,4 @@ Do not write an ADR for a bug fix, a refactor that keeps the structure, or a fea
 | [0102](0102-a-request-writes-in-the-session-only-what-it-changed.md)                                         | A request writes in the session only what it changed                                         | Accepted |
 | [0103](0103-the-chat-of-a-session-belongs-to-the-event.md)                                                   | The chat of a session belongs to the event, and only people in the room write in it          | Accepted |
 | [0104](0104-a-person-can-take-themselves-out-of-a-replay.md)                                                 | A person can take themselves out of a replay                                                 | Accepted |
+| [0105](0105-a-server-has-encrypted-snapshots-from-a-script-outside-of-the-application.md)                    | A server has encrypted snapshots, from a script outside of the application                   | Accepted |

@@ -93,8 +93,8 @@ test('the backup of the guide looks for the mark of the disk by its name', funct
     expect(placesOfTheRepository('SELF_HOSTING.md'))->toContain('test -f /srv/knowii-places/disk2/'.PlaceMark::FILE.' && sudo tar czf ');
 });
 
-test('the archive of the guide leaves the exports out', function () {
-    expect(placesOfTheRepository('SELF_HOSTING.md'))->toContain('--exclude=./'.ExportFolder::DIRECTORY.' -C /data .');
+test('the backup of the server leaves the exports out', function () {
+    expect(placesOfTheRepository('deploy/server/knowii-backup.sh'))->toContain('--exclude /knowii/storage/'.ExportFolder::DIRECTORY.' ');
 });
 
 test('the configuration of the backup names the folder of the places', function () {

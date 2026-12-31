@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Constants;
 use App\Enums\KnowiiFeature;
+use App\Support\BackupsCheck;
 use App\Support\Features;
 use App\Support\Files\StorageCheck;
 use App\Support\MailSettings;
@@ -43,22 +44,25 @@ use Throwable;
  * `plans` (#1910, ADR 0090) is a warning too: a plan that communities have is not in the file, or `plans:settle` did not run. An
  * instance without plans has no line.
  *
+ * `backups` (#1182, ADR 0030) is a warning too: the last run of the backup script failed, or the newest snapshot is too old. An instance
+ * without the script has no line.
+ *
  * `--json` prints `{"healthy": bool, "checks": [{"name", "status": "ok" | "warn" | "fail", "problem"}]}`. `healthy` says the same as the
  * exit code, so a warning shows in `checks` only.
  */
-#[Signature('app:health {--only= : Run only these checks, separated by commas (database, migrations, cache, queue, mail-queue, reverb, rooms, media, storage, plans, scheduler)} {--json : Print one JSON object instead of a line for each check}')]
-#[Description('Check that the database, the migrations, the cache, the queue, the mail worker, Reverb, the media server, the films, the recorder, the added places, the plans and the scheduler work (exit code 1 on failure)')]
+#[Signature('app:health {--only= : Run only these checks, separated by commas (database, migrations, cache, queue, mail-queue, reverb, rooms, media, storage, plans, backups, scheduler)} {--json : Print one JSON object instead of a line for each check}')]
+#[Description('Check that the database, the migrations, the cache, the queue, the mail worker, Reverb, the media server, the films, the recorder, the added places, the plans, the backups and the scheduler work (exit code 1 on failure)')]
 class HealthCheckCommand extends Command
 {
     /** @var list<string> */
-    private const array CHECKS = ['database', 'migrations', 'cache', 'queue', 'mail-queue', 'reverb', 'rooms', 'media', 'storage', 'plans', 'scheduler'];
+    private const array CHECKS = ['database', 'migrations', 'cache', 'queue', 'mail-queue', 'reverb', 'rooms', 'media', 'storage', 'plans', 'backups', 'scheduler'];
 
     /**
-     * The services beside the application, the added places and the plans: in a full run their problem is a warning
+     * The services beside the application, the added places, the plans and the backups: in a full run their problem is a warning
      *
      * @var list<string>
      */
-    private const array BESIDE_THE_APPLICATION = ['rooms', 'media', 'storage', 'plans'];
+    private const array BESIDE_THE_APPLICATION = ['rooms', 'media', 'storage', 'plans', 'backups'];
 
     private const string ROOMS_NOT_SET = 'The live rooms are not set on this instance (ROOMS_URL). Nothing was checked.';
 
@@ -116,6 +120,14 @@ class HealthCheckCommand extends Command
                 continue;
             }
 
+            if ($name === 'backups' && ! BackupsCheck::applies()) {
+                if (! $isFullRun) {
+                    $notChecked[] = BackupsCheck::NOTHING_TO_CHECK;
+                }
+
+                continue;
+            }
+
             try {
                 $problem = match ($name) {
                     'database' => $this->checkDatabase(),
@@ -128,6 +140,7 @@ class HealthCheckCommand extends Command
                     'media' => MediaCheck::problem(),
                     'storage' => StorageCheck::problem(),
                     'plans' => PlansCheck::problem(),
+                    'backups' => BackupsCheck::problem(),
                     default => $this->checkScheduler(),
                 };
             } catch (Throwable $exception) {

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# A fake curl for tests/Feature/ServerBackupScriptTest.php: the address comes on the input, never as an argument
+printf 'curl %s\n' "$*" >>"$FAKE/calls"
+cat >>"$FAKE/pings"

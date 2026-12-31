@@ -808,6 +808,10 @@ class Constants
     // `app:health` names a scheduler without a run for this long (#1452)
     public const int SCHEDULER_STALE_MINUTES = 5;
 
+    // `app:health` names the backups when the newest whole snapshot is older than this (#1182): a night, and 2 hours for a run that is
+    // late or long
+    public const int BACKUP_STALE_HOURS = 26;
+
     // A page of the list of notifications
     public const int NOTIFICATIONS_PER_PAGE = 20;
 

@@ -1,0 +1,15 @@
+# Runs knowii-backup@<name>.service every night (#1182). Enable it with: systemctl enable --now knowii-backup@<name>.timer
+
+[Unit]
+Description=Knowii: a backup every night (%i)
+Documentation=https://github.com/knowii-oss/knowii/blob/main/SELF_HOSTING.md#backup
+
+[Timer]
+# Before the clean-up of the application (03:40) and the new containers of knowii-update (04:00)
+OnCalendar=*-*-* 02:15:00
+# A server that was off at that time does it after its start
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target
