@@ -378,14 +378,15 @@ class Event extends Model implements HoldsComments
     /**
      * What the people who run the event see of the replay, as one short text: a change of the replay names the version that the
      * person saw (ReplayChange). The same row gives the same text, and nothing is stored. A film that waits and a film that is
-     * made are the same replay: it goes from one to the other by itself, many times, and what the person can do stays
+     * made are the same replay: it goes from one to the other by itself, many times, and what the person can do stays. A film that begins
+     * again after a removal, a failure or a new recording is another one, also in the same state
      */
     final public function replayVersion(): string
     {
         $replay = $this->replay;
         $state = $replay?->state === KnowiiReplayState::Making ? KnowiiReplayState::Waiting : $replay?->state;
 
-        return substr(hash('sha256', serialize([$state?->value, $replay?->source?->value, $replay?->url, $replay?->path, $replay?->published_at !== null])), 0, 16);
+        return substr(hash('sha256', serialize([$replay?->cuid, $replay?->waiting_since?->getTimestamp(), $state?->value, $replay?->source?->value, $replay?->url, $replay?->path, $replay?->published_at !== null])), 0, 16);
     }
 
     /**

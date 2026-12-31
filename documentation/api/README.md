@@ -219,10 +219,10 @@ The film of a recording (#1940) says in `team` what happens with it, and only th
 | Field | What it holds |
 | --- | --- |
 | `progress` | How much of the film is made, in percent, for `making`. 100: it is made, and not stored yet |
-| `reason` | Why it waits: `incomplete` (something was missing, so it is made once more), `no_space`, `no_answer`, `no_place`, `broken` (the next try comes by itself). Why it `failed`: `broken`, `empty` (nothing in the recording can be used) or `expired` (the recording was deleted at its date) |
-| `is_recorded` | A session was recorded, and its film has no `state` yet: it comes within minutes, or once the link that is there is removed. False in a list |
+| `reason` | Why it waits: `incomplete` (something was missing, so it is made once more), `no_space`, `no_answer`, `no_place`, `broken` (the next try comes by itself). Why it `failed`: `broken`, `empty` (nothing in the recording can be used; also with `state` null, when nobody said yes to the recording) or `expired` (the recording was deleted at its date) |
+| `is_recorded` | A session was recorded, and its film has no `state` yet: we look at the recording, and the film comes within minutes when something is in it. Beside a link: something is in it, and the film comes once the link is removed. False in a list |
 | `can_try_again` | `PATCH` with `state` `waiting` gives it three tries again. Only for `failed` with `broken`, while its recording is there: else 422, with the reason in the message |
-| `recording_until` | When the recording is deleted, with a film or without one. Null in a list and once the film is ready |
+| `recording_until` | The moment when the first files of the recording are deleted, with a film or without one. Null in a list and once the film is ready |
 | `missing_ms` | For a film that is ready: the time in which a voice or a picture is not in it |
 
 `DELETE` works in each of these states, and takes the recording with it: it cannot come back. The host of an event and the person who recorded its session get `event_recording` (#1940) when the film is ready to check, or when there is none, one time: level 1, no email, `message` holds the whole text, and the notification goes when somebody publishes, removes or tries the film again.

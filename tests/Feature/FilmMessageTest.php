@@ -7,6 +7,7 @@ use App\Contracts\Films\FinishesFilms;
 use App\Contracts\Users\DeletesAccounts;
 use App\Enums\KnowiiFilmProblem;
 use App\Enums\KnowiiNotificationKind;
+use App\Enums\KnowiiReplaySource;
 use App\Enums\KnowiiReplayState;
 use App\Events\Notifications\NotificationsChanged;
 use App\Jobs\TellAboutFilms;
@@ -240,4 +241,19 @@ test('"Catch up" says the words of the line', function () {
     $lines = $this->getJson($path.'?since='.now()->subDays(8)->toDateString())->assertOk()->json('data.lines');
 
     expect($lines[0]['message'])->toBe("The film of \u{2068}{$this->event->title}\u{2069} is ready");
+});
+
+test('a line stands only while its film waits for a decision, whatever changed the row', function (array $row) {
+    $film = ($this->ready)();
+    expect(filmLines('host'))->toHaveCount(1);
+    Replay::query()->whereKey($film->id)->update($row);
+
+    expect(filmLines('host'))->toBe([])->and(filmTold())->toBe([]);
+})->with(['it is published' => [['published_at' => '2026-11-10 12:00:00']], 'it waits again' => [['state' => 'waiting']]]);
+
+test('a film that somebody uploaded has no message', function () {
+    $film = Replay::factory()->of($this->event)->film(KnowiiReplaySource::File)->unpublished()->create();
+    FilmMessages::tell($film->id);
+
+    expect($film->source)->toBe(KnowiiReplaySource::File)->and(filmTold())->toBe([]);
 });

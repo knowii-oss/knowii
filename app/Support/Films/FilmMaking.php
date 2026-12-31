@@ -84,12 +84,23 @@ final class FilmMaking
     }
 
     /**
-     * Whether a recording of this event is over and the next steps give it a replay (`begin`)
+     * Whether the session of a recording is over and the next steps give it a replay (`begin`), also while the recorder closes its files
+     *
+     * @param  bool  $isChecked  Only a recording whose files are checked: something is in it for sure
      */
-    public static function comesFor(int $event): bool
+    public static function comesFor(int $event, bool $isChecked = false): bool
     {
         return self::isOn()
-            && FilmWork::recordingsOf($event)->whereNotNull('ended_at')->where(static fn (Builder $files): Builder => $files->whereNull('parts_checked_at')->orWhere('size_bytes', '>', 0))->exists()
+            && FilmWork::recordingsWithFiles($event)->when($isChecked, static fn (Builder $files): Builder => $files->whereNotNull('parts_checked_at'))->exists()
+            && RoomSession::query()->open()->where('event_id', $event)->doesntExist();
+    }
+
+    /**
+     * Whether this event was recorded, and nothing is in it: nobody said yes, so there is no row of a replay that says why there is none
+     */
+    public static function isEmptyFor(int $event): bool
+    {
+        return self::isOn() && FilmWork::recordingsOf($event)->exists() && FilmWork::recordingsWithFiles($event)->doesntExist()
             && RoomSession::query()->open()->where('event_id', $event)->doesntExist();
     }
 
@@ -303,7 +314,8 @@ final class FilmMaking
     }
 
     /**
-     * The files of a recording have a last day. A film that is not there until then never comes, and one that failed has no other try
+     * The files of a recording have a last day. A film that is not there until then never comes, and one that failed has no other try. The
+     * same when the last person of the files went: nothing is left to try again with
      */
     private static function expire(): void
     {
@@ -313,6 +325,11 @@ final class FilmMaking
             ->whereRaw('NOT EXISTS (SELECT 1 FROM recordings WHERE recordings.event_id = replays.event_id AND started_at IS NOT NULL AND parts_deleted_at IS NULL)')->get();
         foreach ($films as $film) {
             self::change($film, ['state' => KnowiiReplayState::Failed, 'failed_reason' => KnowiiFilmProblem::Expired]);
+        }
+        $broken = Replay::query()->where('source', KnowiiReplaySource::Recording)->where('state', KnowiiReplayState::Failed)->where('failed_reason', KnowiiFilmProblem::Broken)->orderBy('id')
+            ->whereRaw('NOT EXISTS (SELECT 1 FROM recordings WHERE recordings.event_id = replays.event_id AND started_at IS NOT NULL AND parts_deleted_at IS NULL AND (parts_checked_at IS NULL OR size_bytes > 0))')->get();
+        foreach ($broken as $film) {
+            self::change($film, ['failed_reason' => KnowiiFilmProblem::Empty]);
         }
     }
 
@@ -376,7 +393,7 @@ final class FilmMaking
         if ($order === null) {
             // An account that goes at this moment opens the check of the files again: then the film waits for it
             if (! self::isRecorded($film->event_id)) {
-                self::change($film, ['state' => KnowiiReplayState::Failed, 'failed_reason' => KnowiiFilmProblem::Empty]);
+                self::change($film, ['state' => KnowiiReplayState::Failed, 'failed_reason' => FilmWork::recordingsOf($film->event_id)->exists() ? KnowiiFilmProblem::Empty : KnowiiFilmProblem::Expired]);
             }
 
             return false;

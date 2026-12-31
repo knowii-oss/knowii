@@ -17,7 +17,10 @@ export function filmInWords(team: Team, until: string | null): string | null {
   const goesOn = (what: string) => [what, WORDS.again, isKept].filter((sentence) => sentence !== null).join(' ');
   switch (team.state) {
     case null:
-      return team.is_recorded ? `${WORDS.recorded} ${WORDS.noWait}` : null;
+      if (team.is_recorded) {
+        return `${WORDS.recorded} ${WORDS.noWait}`;
+      }
+      return team.reason === 'empty' ? WORDS.empty : null;
     case 'uploading':
       return WORDS.uploading;
     case 'waiting':
@@ -50,6 +53,26 @@ export function filmInWords(team: Team, until: string | null): string | null {
     default:
       return null;
   }
+}
+
+/**
+ * "23 January": the last day that is over before this moment, in the zone of the reader. The files can go in the first minute of the day
+ * after it. Null: that moment is today, so there is no whole day left to promise
+ */
+export function lastWholeDay(until: Date, zone: string | null, now: Date = new Date()): string | null {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    ...(zone === null ? {} : { timeZone: zone }),
+  });
+  const dayOf = (moment: Date): number => {
+    const part = (type: 'year' | 'month' | 'day') => Number(parts.formatToParts(moment).find((one) => one.type === type)?.value);
+    return Date.UTC(part('year'), part('month') - 1, part('day'));
+  };
+  // The days of the calendar, and no hours: a day of the summer time has 23 or 25
+  const last = dayOf(until) - 86_400_000;
+  return last < dayOf(now) ? null : new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(last);
 }
 
 /**

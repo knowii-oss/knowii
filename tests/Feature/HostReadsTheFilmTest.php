@@ -242,3 +242,66 @@ test('a question that was open while the film began is answered, and one that wa
 
     hrfCall('DELETE', 'host', ['expected_version' => $version])->assertNoContent();
 });
+
+test('an act on one film never reaches the next one of the same event, also in the same state', function (string $state) {
+    $old = hrfRow($state === 'waiting' ? ['state' => 'waiting', 'waiting_since' => now()] : ['state' => 'failed', 'failed_reason' => 'broken', 'waiting_since' => now()]);
+    $seen = hrfCall('GET', 'host')->json('data.team.version');
+    $this->travel(1)->days();
+    if ($state === 'waiting') {
+        // Another person removed it, and the event has a new session
+        hrfCall('DELETE', 'admin', ['expected_version' => $seen])->assertNoContent();
+    }
+    $next = recordedSession($this->event, 'member');
+    $next->update(['started_at' => now(), 'ended_at' => now()]);
+    ($this->minute)();
+    Replay::query()->update(['state' => $state, 'failed_reason' => $state === 'failed' ? 'broken' : null, 'progress' => null, 'work_sum' => null, 'work_path' => null]);
+
+    hrfCall('DELETE', 'host', ['expected_version' => $seen])->assertConflict();
+    expect($next->refresh()->parts_deleted_at)->toBeNull()->and(Replay::query()->sole()->id === $old->id)->toBe($state === 'failed');
+})->with(['waiting', 'failed']);
+
+test('a recording to which nobody said yes: the page that is open hears that no replay comes', function () {
+    Recording::query()->delete();
+    $empty = Recording::factory()->ended()->create(['room_session_id' => RoomSession::factory()->of($this->event)->ended()->create()->id, 'parts_checked_at' => null]);
+    recordingFiles($empty, []);
+    expect(hrfCall('GET', 'host')->json('data.team.is_recorded'))->toBeTrue();
+    Event::fake([ReplayChanged::class]);
+    ($this->minute)();
+
+    expect($empty->refresh()->size_bytes)->toBe(0)->and(hrfCall('GET', 'host')->json('data.team'))->toMatchArray(['state' => null, ...HRF_NOTHING, 'reason' => 'empty'])
+        ->and(hrfCall('GET', 'member')->json('data.team'))->toBeNull();
+    Event::assertDispatchedTimes(ReplayChanged::class, 1);
+    // One with files brings its replay, which says so itself
+    recordedSession($this->event, 'member');
+    Event::assertDispatchedTimes(ReplayChanged::class, 1);
+    expect(hrfCall('GET', 'host')->json('data.team'))->toMatchArray([...HRF_NOTHING, 'is_recorded' => true]);
+});
+
+test('the team reads that the recording is looked at from the end of the session on, before the recorder has closed its files', function () {
+    $this->recording->update(['state' => 'stopping', 'ended_at' => null, 'parts_checked_at' => null, 'size_bytes' => 0]);
+    expect(hrfCall('GET', 'host')->json('data.team.is_recorded'))->toBeTrue()->and(hrfCall('GET', 'member')->json('data.team'))->toBeNull();
+});
+
+test('beside a link, a recording counts once something is in it', function () {
+    Replay::factory()->of($this->event)->create();
+    $this->recording->update(['parts_checked_at' => null]);
+    expect(hrfCall('GET', 'host')->json('data.team.is_recorded'))->toBeFalse();
+
+    $this->recording->update(['parts_checked_at' => now()]);
+    expect(hrfCall('GET', 'host')->json('data.team.is_recorded'))->toBeTrue();
+});
+
+test('a recording without a file promises nothing: no day, and no other try', function () {
+    hrfRow(['state' => 'failed', 'failed_reason' => 'broken', 'tries' => 3]);
+    // It ended before the one with files
+    $empty = recordedSession($this->event);
+    $empty->update(['ended_at' => now()->subDays(9)]);
+    expect($empty->size_bytes)->toBe(0)->and(hrfCall('GET', 'host')->json('data.team.recording_until'))->toBe(HRF_UNTIL);
+
+    // It is the only one that is left: the last person of the other one deleted their account
+    $this->recording->tracks()->delete();
+    $this->recording->update(['size_bytes' => 0]);
+    hrfCall('PATCH', 'host', ['state' => 'waiting'])->assertUnprocessable()->assertJsonPath('message', SaveReplay::NEVER_A_FILM_MESSAGE);
+    expect(($this->minute)()->failed_reason->value)->toBe('empty')
+        ->and(hrfCall('GET', 'host')->json('data.team'))->toMatchArray(['state' => 'failed', ...HRF_NOTHING, 'reason' => 'empty']);
+});

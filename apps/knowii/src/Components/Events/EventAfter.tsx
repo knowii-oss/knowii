@@ -54,9 +54,10 @@ export function EventAfter({ communityCuid, spaceCuid, event, canUpdate, editHre
   // The people who run the event find it here then, and nothing else of the section
   const team = replay?.team ?? null;
   const hasFilm = team !== null && (team.source === 'recording' || (team.source === null && team.is_recorded));
-  const isOfCancelled = (isOver || hasFilm) && event.state === 'cancelled' && team?.state === 'ready';
+  // A link of a cancelled event is only shown. A film can be downloaded and deleted there too (EventReplay)
+  const isOfCancelled = isOver && event.state === 'cancelled' && team?.state === 'ready' && !hasFilm;
   // The block of the people who run the event (EventReplay) says its changes itself
-  const isTeamBlock = team !== null && ((isOver && event.state === 'published') || (hasFilm && !isOfCancelled));
+  const isTeamBlock = team !== null && ((isOver && event.state === 'published') || hasFilm);
   const media = isOfCancelled
     ? team
     : isOver && event.state === 'published' && !isTeamBlock && replay?.state === 'published'
@@ -122,7 +123,9 @@ export function EventAfter({ communityCuid, spaceCuid, event, canUpdate, editHre
     const notYet =
       event.state === 'published'
         ? EVENT_WORDS.replayPublishFrom(formatShortStart(event.ends_at, zone, now))
-        : EVENT_WORDS.replayPublishNever;
+        : event.state === 'cancelled'
+          ? EVENT_WORDS.replayUntilRestored
+          : EVENT_WORDS.replayPublishNever;
     return (
       <section
         ref={section}

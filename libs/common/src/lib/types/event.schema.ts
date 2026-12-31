@@ -50,10 +50,11 @@ export const eventReplaySchema = z.object({
       // The film of a recording (#1940): how much of it is made (100: not stored yet), why it waits or why there is none, whether the
       // team can ask for it again, when its recording is deleted (null in a list), and the time in which something is missing in it
       progress: z.number().nullable(),
+      // `empty` is also there without a replay (`state` null), when nobody said yes to the recording.
       // WARNING: aligned with KnowiiFilmProblem.php and EventReplayResource.php
       reason: z.enum(['incomplete', 'no_space', 'no_answer', 'no_place', 'broken', 'empty', 'expired']).nullable(),
       can_try_again: z.boolean(),
-      // A session was recorded, and its replay comes within minutes, or once the link is removed. Only in the read of one event
+      // A session was recorded, and its replay comes within minutes if something is in it, or once the link is removed. Only in the read of one event
       is_recorded: z.boolean(),
       recording_until: z.coerce.date().nullable(),
       missing_ms: z.number().nullable(),

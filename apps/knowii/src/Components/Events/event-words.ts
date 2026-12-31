@@ -287,7 +287,7 @@ export const EVENT_WORDS = {
   // They say no time that nobody knows, and never who said yes
   replayFilmStates: {
     uploading: 'The film of the replay is being uploaded.',
-    recorded: 'This session was recorded, and its replay comes next.',
+    recorded: 'We look at the recording of this session now. Its replay comes next if there is something in it.',
     waiting: 'We make the replay when the live rooms are quiet.',
     onceMore: 'Something was missing in the film, so we make it once more.',
     noWait: 'You do not have to wait here.',
@@ -312,22 +312,23 @@ export const EVENT_WORDS = {
   replayMissing: (time: string) => `For about ${time}, a voice or a picture is missing in the film.`,
   replayPublishFrom: (time: string) => `You can publish it when the event is over: ${time}.`,
   replayPublishNever: 'You can publish it when the event is published and over.',
+  replayUntilRestored: 'The event is cancelled, so members do not see it. When the event is published again, the replay is as it was.',
   replayTryAgain: 'Try again',
   replayTryAgainQuestion: 'Try to make the replay again?',
   replayTryAgainExplanation: 'We try up to three more times. You do not have to wait here.',
   replayRemoveRecordingQuestion: 'Remove this replay and its recording?',
   replayRemoveRecordingExplanation: 'No replay is made. What was recorded at this event goes too, and it cannot come back.',
   replayRemoveRestExplanation: 'What is left of the recording goes too, and it cannot come back. Then you can add a link in its place.',
-  replayReadyToCheck: 'The replay is ready to check. Only the people who run this event see it.',
+  replayReadyToCheck: 'The replay is ready to check.',
   // [W] "Film, 1 h 2 min, 412 MB"
   replayFilm: (film: string) => `Film, ${film}`,
   replayDownload: 'Download the film',
   replayDelete: 'Delete the replay',
   replayDeleteQuestion: 'Delete this replay?',
   replayDeleteExplanation: (film: string, isRecording: boolean) =>
-    `The film${isRecording ? ' and its recording go' : ' goes'} for good (${film}), and members can no longer watch it. This cannot be undone. To hide it and keep the film, use \u201cTake back\u201d.`,
+    `The film${isRecording ? ' and everything that was recorded at this event go' : ' goes'} for good (${film}), and members can no longer watch it. This cannot be undone. To hide it and keep the film, use \u201cTake back\u201d.`,
   replayDeleteUnpublishedExplanation: (film: string, isRecording: boolean) =>
-    `The film${isRecording ? ' and its recording go' : ' goes'} for good (${film}). Members do not see it now. This cannot be undone.`,
+    `The film${isRecording ? ' and everything that was recorded at this event go' : ' goes'} for good (${film}). Members do not see it now. This cannot be undone.`,
   replayPublishedWho: 'Members who can see this event see it. Visitors do not.',
   replayUnpublishedWho: 'Only the people who run this event see it.',
   replayMembersRead: (sentence: string) => `Members read: \u201c${sentence}\u201d`,
