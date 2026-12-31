@@ -10,6 +10,7 @@ use App\Models\RoomSessionRemoval;
 use App\Models\User;
 use App\Support\CommunityRoles;
 use App\Support\Rooms\RoomRights;
+use App\Support\SessionChat;
 use Illuminate\Auth\Access\HandlesAuthorization;
 use Illuminate\Support\Facades\Gate;
 
@@ -151,6 +152,24 @@ class EventPolicy
     final public function viewReplay(?User $user, Event $event): bool
     {
         return $user !== null && $user->belongsToCommunity($event->community) && $this->view($user, $event);
+    }
+
+    /**
+     * Read the chat of the sessions of the event (#1935, ADR 0103): the people who can read its replay, also when there is none. While
+     * a session is open, SessionChat::messagesFor says which messages
+     */
+    final public function readChat(?User $user, Event $event): bool
+    {
+        return $this->viewReplay($user, $event);
+    }
+
+    /**
+     * Write in the chat of the open session: the people who may join the room, while it is open. A write also asks who is in the room
+     * (SessionChat::assertWrites)
+     */
+    final public function writeChat(?User $user, Event $event): bool
+    {
+        return $this->joinRoom($user, $event) && SessionChat::openSessionOf($event) !== null;
     }
 
     /**

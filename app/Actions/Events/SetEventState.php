@@ -26,7 +26,8 @@ use Illuminate\Validation\Rule;
 
 /**
  * The state of an event (#1513, ADR 0053). Allowed: draft to published, published to draft (not once it started, not
- * once a member who can read the space answered it, #1515, and not once it has a comment, #1516), published to
+ * once a member who can read the space answered it, #1515, and not once it has a comment, #1516, or a message of a
+ * session, #1935), published to
  * cancelled, cancelled to published (the answers are still there). A cancel needs the ability `cancel` (moderators of
  * the space too), the other changes need `update`. Each real change adds 1 to `sequence`; the same state again changes nothing.
  *
@@ -41,6 +42,8 @@ class SetEventState implements SetsEventStates
     public const string ANSWERED_MESSAGE = 'Members answered this event. Cancel it instead.';
 
     public const string COMMENTED_MESSAGE = 'Members commented on this event. Cancel it instead.';
+
+    public const string CHATTED_MESSAGE = 'People wrote in the chat of this event. Cancel it instead.';
 
     final public function setState(User $user, Event $event, array $input): Event
     {
@@ -95,6 +98,10 @@ class SetEventState implements SetsEventStates
             // marker counts too. A new comment waits for this lock (CreateComment), so none comes in between
             if ($from === KnowiiEventState::Published && $target === KnowiiEventState::Draft && $event->comments()->exists()) {
                 throw new BusinessException(self::COMMENTED_MESSAGE);
+            }
+            // The same for the chat of a session that was held before the start (#1935). A new message waits for this lock too
+            if ($from === KnowiiEventState::Published && $target === KnowiiEventState::Draft && $event->messages()->exists()) {
+                throw new BusinessException(self::CHATTED_MESSAGE);
             }
             $event->state = $target;
             // A publication and a restore give the event its place in the calendar of the rooms (#1910). An event that is over comes back
