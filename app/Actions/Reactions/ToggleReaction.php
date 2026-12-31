@@ -30,7 +30,7 @@ class ToggleReaction implements TogglesReactions
         if ($reactable instanceof Comment) {
             CommentRefusals::assertMayReact($user, $reactable);
         } elseif ($reactable instanceof ChatMessage && $reactable->event !== null) {
-            SessionChat::assertWrites($user, $reactable->event);
+            SessionChat::assertWrites($user, $reactable->event, $reactable);
         }
         Gate::forUser($user)->authorize('react', $reactable);
 

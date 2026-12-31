@@ -22,12 +22,12 @@ Two things make it different from a chat space. The people who write are the peo
 6. **A reported message shows its session.** The case of a report holds the text, and each moderator who can read the space decides it, also one without a Yes while the room is open. So this moderator can learn from the case that a room is open. This cost is accepted: a report about hate or danger must not wait for the end of a session.
 7. **The address is `/events/{event}/messages`**, not an address of the room. The chat is read when no room is open, and also when the live rooms are switched off on the instance. The abilities are `chat:read` and `chat:write`.
 8. **Each session has a live channel of its own**, `community.{community}.event.{event}.session.{session}`, with identifiers only ([ADR 0075](0075-live-connections-end-with-the-access.md)). The channel of the space has every reader of the space, so it says nothing of a session. The channel is for a person in `joinRoom` who has a place in the open session, and a connection to one session hears nothing of the next one. When a person loses `joinRoom`, by their own answer, by a change of the event or by a removal from the room, all their live connections end after the commit. This does not wait for the media server. Their pages connect again with the rights of that moment. A message that is deleted after the end of its session is told to no channel: it is gone at the next load.
-9. **A mention is the only notification.** It goes to a person in `joinRoom` who is not in the room. No thread of a session is followed, no level of the space gives a line, and nothing is unread afterwards.
+9. **A mention is the only notification.** It goes to a person in `joinRoom` who is not in the room. No thread of a session is followed, no level of the space gives a line, and nothing is unread afterwards. While the session is open, the line and its email need `joinRoom` too: they go when the right goes.
 
 ## Consequences
 
 1. An event with a message of a session does not go back to a draft, as an event with a comment. A write holds the row of the event with a shared lock and asks its state again.
-2. Each write asks the media server once, for the list of the people in the room.
+2. Each write asks the media server once, for the list of the people in the room. After a call without an answer, one write in 5 seconds asks again, and the note of the session answers the others at once.
 3. "Delete my content too" and both exports hold the messages of the sessions.
 4. The chat is never in a film. A message stands beside the replay with its time.
 5. The version before this one has no place for such a message. It reads the table, and shows none of them.

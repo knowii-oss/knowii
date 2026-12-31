@@ -128,3 +128,36 @@ test('a person whom the team removes loses the live connections too', function (
         ->and(sessionChannelStatus('member', $session))->toBe(403)
         ->and(sessionChannelStatus('host', $session))->toBe(200);
 });
+
+test('an answer that takes no right away ends no connection, whether the room is open or not', function (?string $before, ?string $answer, bool $isOpen) {
+    onlyForYes();
+    if ($before !== null) {
+        app(AnswersEvents::class)->answer($this->c['member'], $this->event->fresh(), ['answer' => $before]);
+    }
+    if ($isOpen) {
+        roomOpen();
+    }
+
+    $answer === null
+        ? app(AnswersEvents::class)->clear($this->c['member'], $this->event->fresh())
+        : app(AnswersEvents::class)->answer($this->c['member'], $this->event->fresh(), ['answer' => $answer]);
+
+    expect($this->ended->getArrayCopy())->toBe([]);
+})->with([
+    'a first No' => [null, 'no'],
+    'the same No again' => ['no', 'no'],
+    'nothing to clear' => [null, null],
+    'a No is cleared' => ['no', null],
+    'a No becomes a Yes' => ['no', 'yes'],
+])->with(['open' => [true], 'not open' => [false]]);
+
+test('a person whom the team removes loses the live connections also when the note of the session is gone', function () {
+    $session = roomOpen();
+    foreach (['host', 'member'] as $reader) {
+        roomEnter($reader);
+    }
+    RoomNote::forget($session);
+    roomCall('DELETE', '/people/'.$this->c['member']->cuid, 'host')->assertSuccessful();
+
+    expect(array_values(array_unique($this->ended->getArrayCopy())))->toBe([$this->c['member']->cuid]);
+});

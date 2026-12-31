@@ -5,6 +5,7 @@ use App\Contracts\Users\DeletesMemberContent;
 use App\Enums\KnowiiEventLocationVisibility;
 use App\Enums\KnowiiModerationCaseStatus;
 use App\Models\ChatMessage;
+use App\Models\Conversation;
 use App\Models\Event;
 use App\Models\EventAnswer;
 use App\Models\ModerationCase;
@@ -69,6 +70,9 @@ function reportSessionWords(string $reader, ChatMessage $message): TestResponse
 test('the export of a person holds their own words of a session, with the event', function () {
     $question = sessionWords('other', 'When do I start?');
     $answer = sessionWords('member', 'In February', $question);
+    // A direct message is in its own file
+    $conversation = Conversation::query()->create(['community_id' => $this->c['community']->id]);
+    ChatMessage::factory()->create(['space_id' => null, 'conversation_id' => $conversation->id, 'community_id' => $conversation->community_id, 'author_id' => $this->c['member']->id]);
 
     [$rows, $readme] = exportedMessages('users:export', ['email' => $this->c['member']->email]);
 

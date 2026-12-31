@@ -88,6 +88,19 @@ test('the template of the terms asks not to record other people with another too
     expect(File::get(legalTemplatesFolder().'/terms.md'))->toMatch('/\{\{#feature rooms\}\}\s+5\. Do not record the voice, the picture or the screen of other people in a live room with another tool, unless each of them agreed before\.\s+\{\{\/feature\}\}/');
 });
 
+test('the templates tell about the chat of a live session, where the instance has live rooms (#1935)', function (string $file, string $words) {
+    $text = File::get(legalTemplatesFolder().'/'.$file);
+
+    // The words stand between the marks of the live rooms, and nowhere else
+    expect(substr_count($text, $words))->toBe(1)
+        ->and($text)->toContain('{{#feature rooms}}'.$words.'{{/feature}}');
+})->with([
+    'who reads it' => ['policy.md', ' What you write in the chat of a live session stays on the page of the event, for the members who can open the event, also members who join later, until you or the team of the community delete it, or until the event is deleted.'],
+    'the email of a mention' => ['policy.md', ' When you mention a member in the chat of a live session, only a member who can join the session and is not in it can get such an email.'],
+    'the report' => ['content-policy.md', ' (also one of a live session)'],
+    'the data that the community gives' => ['dpa.md', 'live rooms with their chat, '],
+]);
+
 test('the template of the privacy policy tells what is kept about a plan by hand, where the instance has plans (#1910)', function () {
     expect(File::get(legalTemplatesFolder().'/policy.md'))->toContain('until you delete your account.{{#feature plans}} When the team of this site gives a plan or an exemption to a community by hand or ends it, we keep which one, the dates, the reason and which account did it, until the community is deleted. When that account is deleted, the record names nobody. When you are the owner or an administrator of a community whose plan has a number of members, the notifications that it is nearly full or full (which message, and when you saw it).{{/feature}}');
 });

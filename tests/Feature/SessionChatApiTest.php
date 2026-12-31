@@ -7,6 +7,8 @@ use App\Models\ChatMessage;
 use App\Models\Event;
 use App\Models\User;
 use App\Support\SessionChat;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
 
@@ -146,3 +148,13 @@ test('a token needs the abilities of the chat', function () {
         expect($status('chat:write', $method, $path))->toBe(422)->and($status('chat:read', $method, $path))->toBe(403)->and($status('rooms:join', $method, $path))->toBe(403);
     }
 });
+
+test('a message, an edit and a reaction have the limits of a chat space', function (string $method, string $path, string $limiter) {
+    $route = Route::getRoutes()->match(Request::create($path === 'list' ? sessionChatPath() : sessionChatPath('abc', $path), $method));
+
+    expect($route->gatherMiddleware())->toContain($limiter);
+})->with([
+    'a message' => ['POST', 'list', 'throttle:messages'],
+    'an edit' => ['PATCH', '', 'throttle:messages'],
+    'a reaction' => ['POST', '/reactions', 'throttle:reactions'],
+]);

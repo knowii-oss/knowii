@@ -18,6 +18,7 @@ use App\Support\Rooms\RoomSessions;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -34,6 +35,15 @@ final class SessionChat
     public const string NOT_IN_THE_ROOM_MESSAGE = 'Join the session to write in its chat.';
 
     public const string NOT_OF_THIS_SESSION_MESSAGE = 'This message is not of the open session.';
+
+    /**
+     * After a call without an answer, one write in so many seconds asks the media server, and the others take the note at once
+     */
+    public const int ASKS_AGAIN_SECONDS = 5;
+
+    private const string NO_ANSWER_KEY = 'rooms:chat:no-answer';
+
+    private const string ASKED_KEY = 'rooms:chat:asked';
 
     /**
      * The open session of the event. Null also when the live rooms are switched off: nobody is in a room then
@@ -95,10 +105,12 @@ final class SessionChat
      * The person writes, answers, edits or reacts now: they may join, the room is open, and they are in it. Each write asks the media
      * server once, so never call this inside a transaction
      *
-     * @throws ModelNotFoundException<Event> The person may not join, whether the room is open or not
+     * @param  ChatMessage|null  $message  The one that the person edits or reacts to: it can be deleted while the media server answers
+     *
+     * @throws ModelNotFoundException<Event> The person may not join, whether the room is open or not. Or the message is deleted
      * @throws BusinessException The room is not open, or the person is not in it
      */
-    public static function assertWrites(User $user, Event $event): RoomSession
+    public static function assertWrites(User $user, Event $event, ?ChatMessage $message = null): RoomSession
     {
         RoomRights::assertJoins($user, $event);
         $session = self::openSessionOf($event);
@@ -107,6 +119,9 @@ final class SessionChat
         }
         if (! in_array($user->cuid, self::peopleIn($session), true)) {
             throw new BusinessException(self::NOT_IN_THE_ROOM_MESSAGE);
+        }
+        if ($message !== null && ! $message->isDeleted() && ChatMessage::query()->whereKey($message->id)->whereNull('deleted_at')->doesntExist()) {
+            throw RoomRights::notFound($event);
         }
 
         return $session;
@@ -161,11 +176,36 @@ final class SessionChat
      */
     public static function peopleIn(RoomSession $session): array
     {
-        try {
-            return MediaPerson::counted(app(MediaServer::class)->people($session->room_name));
-        } catch (MediaServerException) {
+        $isSilent = Cache::has(self::NO_ANSWER_KEY);
+        if ($isSilent && ! Cache::add(self::ASKED_KEY, true, self::ASKS_AGAIN_SECONDS)) {
             return self::withPlace($session);
         }
+        try {
+            $people = MediaPerson::counted(app(MediaServer::class)->people($session->room_name));
+        } catch (MediaServerException) {
+            Cache::put(self::NO_ANSWER_KEY, true, 60);
+            Cache::put(self::ASKED_KEY, true, self::ASKS_AGAIN_SECONDS);
+
+            return self::withPlace($session);
+        }
+        if ($isSilent) {
+            Cache::forget(self::NO_ANSWER_KEY);
+        }
+
+        return $people;
+    }
+
+    /**
+     * The messages of the open sessions, among these ones: only these can be hidden from a reader of the event
+     *
+     * @param  list<int>  $ids
+     * @return Collection<int, ChatMessage>
+     */
+    public static function ofOpenSessions(array $ids): Collection
+    {
+        return $ids === [] ? new Collection : ChatMessage::query()->whereIntegerInRaw('id', $ids)
+            ->whereExists(RoomSession::query()->open()->whereColumn('room_sessions.event_id', 'chat_messages.event_id')->whereColumn('room_sessions.opened_at', '<=', 'chat_messages.created_at'))
+            ->with('event.space.community')->get();
     }
 
     /**

@@ -188,8 +188,9 @@ final class NotificationMailItems
             if ($community === null || $space === null) {
                 continue;
             }
-            // The space, and the quiz of the lesson (#1440)
+            // The space, the quiz of the lesson (#1440), and the right to join the open session (#1935)
             $isViewable = ($checks['viewable'][$line->community_id.':'.$space->id] ?? false)
+                && ! ($item instanceof ChatMessage && $item->isOfSession() && ! SessionChat::reads($user, $item))
                 && ! ($page instanceof Page && isset($checks['closed'][LessonCommentAccess::key($user->id, $page->id)]));
             if (! $isViewable) {
                 $unviewable[$line->id] = $line->id;
