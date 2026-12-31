@@ -1,10 +1,11 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react';
 import { FaDisplay, FaExpand, FaMagnifyingGlassMinus, FaMagnifyingGlassPlus, FaXmark } from 'react-icons/fa6';
 import { Button } from '@/Components/ui';
 import type { RoomConnection } from './connection';
 import { ROOM_WORDS } from './room-words';
+import { useFocusStays } from './use-focus-stays';
 
 function ScreenPicture({
   connection,
@@ -39,16 +40,8 @@ export interface SharedScreenProps {
  */
 export function SharedScreen({ connection, cuid, name, isMe, hasSound, onStop, mark, aside, style }: SharedScreenProps) {
   const [isLarge, setIsLarge] = useState(false);
-  const section = useRef<HTMLElement>(null);
-  // A press on "Stop sharing", or the end of the screen, takes the buttons away: the title gets the focus that one of them had
-  useLayoutEffect(() => {
-    const here = section.current;
-    return () => {
-      if (here?.contains(document.activeElement)) {
-        document.getElementById('room-title')?.focus();
-      }
-    };
-  }, []);
+  // A press on "Stop sharing", or the end of the screen, takes the buttons away
+  const section = useFocusStays<HTMLElement>('room-title');
   return (
     <section
       ref={section}

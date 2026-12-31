@@ -10,6 +10,7 @@ const person = (cuid: string, more: Partial<ConnectedPerson> = {}): ConnectedPer
   screen: false,
   speaking: false,
   weak: false,
+  hand: null,
   ...more,
 });
 const people = (count: number) => ['me', ...'abcdefghijklmno'].slice(0, count).map((cuid) => person(cuid));

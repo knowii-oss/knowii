@@ -5,7 +5,16 @@ import { PersonPicture } from './PersonPicture';
 
 const connection = { show: vi.fn() } as unknown as RoomConnection;
 const show = (size: 'normal' | 'small', weak: boolean) => {
-  const person = { cuid: 'u2', isMe: false, camera: false, screen: false, microphone: true, speaking: false, weak } as ConnectedPerson;
+  const person = {
+    cuid: 'u2',
+    isMe: false,
+    camera: false,
+    screen: false,
+    microphone: true,
+    speaking: false,
+    weak,
+    hand: null,
+  } as ConnectedPerson;
   render(<PersonPicture connection={connection} person={person} author={null} size={size} isPinned={false} onPin={null} />);
   return screen.getByRole('listitem').textContent;
 };

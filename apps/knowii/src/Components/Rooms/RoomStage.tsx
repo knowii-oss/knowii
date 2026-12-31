@@ -5,6 +5,7 @@ import { cn } from '@/Components/ui';
 import type { ConnectedPerson, RoomConnection } from './connection';
 import { PersonPicture } from './PersonPicture';
 import { ROOM_WORDS } from './room-words';
+import { HandCount, handsOf } from './RoomHands';
 import { SharedScreen } from './SharedScreen';
 import type { RoomChoices } from './view';
 import { PICTURE_GAP, SpeakerChoice, fitOf, shownOf } from './view';
@@ -118,16 +119,19 @@ export function RoomStage({
       )
     );
   };
+  // The people whose picture is not here can have a hand up too
+  const hidden = handsOf(people).filter(({ cuid }) => cuid !== shown.large && !shown.small.includes(cuid)).length;
   // It opens the list of the people, which names each of them at once
   const more = (className: string) =>
     shown.more > 0 && (
       <button
         type="button"
         onClick={onShowPeople}
-        aria-label={ROOM_WORDS.andMoreList(shown.more)}
+        aria-label={`${ROOM_WORDS.andMoreList(shown.more)}${hidden > 0 ? `, ${ROOM_WORDS.hands(hidden)}` : ''}`}
         className={cn('cursor-pointer rounded-xl text-center text-sm font-bold', className)}
       >
         {ROOM_WORDS.andMore(shown.more)}
+        {hidden > 0 && <HandCount count={hidden} />}
       </button>
     );
 

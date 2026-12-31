@@ -12,6 +12,8 @@ export const roomPersonSchema = z.object({
   microphone: z.boolean(),
   camera: z.boolean(),
   screen: z.boolean(),
+  // Since when their hand is up (#1935): the earliest one asked first, and two are never alike
+  hand_raised_at: z.coerce.date().nullable(),
   // Whether the reader can remove this person from the session. Only for a reader who can moderate
   can_remove: z.boolean().optional(),
 });

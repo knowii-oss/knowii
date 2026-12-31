@@ -61,6 +61,7 @@ const world: ContractWorld = {
   allow: (...right) => ask('allow', ...right),
   mute: (...who) => ask('mute', ...who),
   people: (room) => ask('people', room),
+  hand: (...hand) => ask('hand', ...hand),
   mark: (...mark) => ask('mark', ...mark),
   remove: (...who) => ask('remove', ...who),
   endRoom: (room) => ask('endRoom', room),

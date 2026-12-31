@@ -7,6 +7,7 @@ interface FalsePlace {
   signedAt: number;
   endsAt: number;
   isOurs: boolean;
+  hand: number | null;
 }
 
 const ASKED = ['camera', 'screen', 'screen-sound'] as const;
@@ -39,8 +40,8 @@ export class FalseMediaServer {
     return room;
   }
 
-  sign(room: string, cuid: string, { isOld = false, isOurs = true } = {}): ConnectionPlace {
-    const place: FalsePlace = { room, cuid, signedAt: seconds(), endsAt: seconds() + (isOld ? -300 : 120), isOurs };
+  sign(room: string, cuid: string, { isOld = false, isOurs = true, hand = null as number | null } = {}): ConnectionPlace {
+    const place: FalsePlace = { room, cuid, signedAt: seconds(), endsAt: seconds() + (isOld ? -300 : 120), isOurs, hand };
     return { url: 'wss://rooms.test', token: JSON.stringify(place) };
   }
 
@@ -51,6 +52,14 @@ export class FalseMediaServer {
     const key = `${room}/${cuid}`;
     this.#rights.set(key, what);
     ASKED.filter((source) => !this.maySend(room, cuid, source)).forEach((source) => this.#people.get(key)?.stopSending(source));
+  }
+
+  /**
+   * Since when the hand of a person is up. It goes with the connection
+   */
+  hand(room: string, cuid: string, hand: number | null): void {
+    this.#people.get(`${room}/${cuid}`)?.raises(hand);
+    this.tell(room);
   }
 
   /**
@@ -116,7 +125,7 @@ export class FalseMediaServer {
 
   // The rest is for FalseConnection
 
-  enter(token: string, connection: FalseConnection): { room: string; cuid: string } {
+  enter(token: string, connection: FalseConnection): { room: string; cuid: string; hand: number | null } {
     const place = JSON.parse(token) as FalsePlace;
     const key = `${place.room}/${place.cuid}`;
     if (!place.isOurs || place.endsAt < seconds() || place.signedAt < (this.#goodFrom.get(key) ?? 0) || !this.#rooms.has(place.room)) {
@@ -153,6 +162,7 @@ export class FalseMediaServer {
 export class FalseConnection extends WatchedConnection implements RoomConnection {
   readonly #server: FalseMediaServer;
   #here: { room: string; cuid: string } | null = null;
+  #hand: number | null = null;
   readonly #sent = new Map<RoomSource, MediaStreamTrack>();
   readonly #ids = new Map<RoomSource, string>();
   readonly #last = new Map<RoomSource, MediaStreamTrack | null>();
@@ -190,7 +200,9 @@ export class FalseConnection extends WatchedConnection implements RoomConnection
       throw new CannotConnect('network');
     }
     try {
-      this.#here = this.#server.enter(place.token, this);
+      const { hand, ...here } = this.#server.enter(place.token, this);
+      this.#here = here;
+      this.#hand = hand;
     } catch (error) {
       this.set({ status: 'new' });
       throw error;
@@ -249,6 +261,10 @@ export class FalseConnection extends WatchedConnection implements RoomConnection
     return this.#sent.get(source);
   }
 
+  raises(hand: number | null): void {
+    this.#hand = hand;
+  }
+
   stopSending(source: RoomSource): void {
     this.#sent.delete(source);
     this.#ids.delete(source);
@@ -305,6 +321,7 @@ export class FalseConnection extends WatchedConnection implements RoomConnection
       screen: has('screen'),
       speaking: this.#more.speaking ?? false,
       weak: this.#more.weak ?? false,
+      hand: this.#hand,
     };
   }
 }

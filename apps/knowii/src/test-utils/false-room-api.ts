@@ -18,6 +18,7 @@ export const roomPerson = (cuid: string, changes: Partial<RoomPerson> = {}): Roo
     microphone: false,
     camera: false,
     screen: false,
+    hand_raised_at: null,
     ...changes,
   };
 };
@@ -78,6 +79,8 @@ export class FalseRoomApi {
       | 'join'
       | 'setCamera'
       | 'setScreen'
+      | 'setHand'
+      | 'lowerHands'
       | 'turnOff'
       | 'remove'
       | 'leave'
@@ -229,6 +232,7 @@ export class FalseRoomApi {
               microphone: one.microphone,
               camera: one.camera,
               screen: one.screen,
+              hand_raised_at: one.hand === null ? null : new Date(one.hand),
               ...(this.room.can_moderate ? { can_remove: this.removable.includes(one.cuid) } : {}),
             }),
           )
@@ -252,6 +256,19 @@ export class FalseRoomApi {
   async shares(cuid: string): Promise<void> {
     this.#gives(cuid, 'screen', true);
     await this.others.get(cuid)?.send('screen', falseTrack('camera'));
+  }
+
+  /**
+   * As RoomHands: the hands of the session, which stay for a person whose connection broke
+   */
+  readonly hands = new Map<string, number>();
+  hand(cuid: string, isUp: boolean): void {
+    if (isUp) {
+      this.hands.set(cuid, this.hands.get(cuid) ?? Math.max(Date.now(), ...[...this.hands.values()].map((at) => at + 1)));
+    } else {
+      this.hands.delete(cuid);
+    }
+    this.media.hand(this.name, cuid, this.hands.get(cuid) ?? null);
   }
 
   install(): this {
@@ -304,7 +321,7 @@ export class FalseRoomApi {
         this.placed.add('u1');
         this.#expiresAt = new Date(Date.now() + 120_000);
         return worked({
-          ...this.media.sign(this.name, 'u1'),
+          ...this.media.sign(this.name, 'u1', { hand: this.hands.get('u1') ?? null }),
           expires_at: this.#expiresAt,
           ...(recording === undefined ? {} : { id: `p${this.joins.length}` }),
         });
@@ -363,10 +380,24 @@ export class FalseRoomApi {
       first('turnOff', () => {
         if (what === 'screen') {
           this.#gives(cuid, 'screen', false);
+        } else if (what === 'hand') {
+          this.hand(cuid, false);
         } else {
           this.media.mute(this.name, cuid);
         }
         return worked(this.answer());
+      }),
+    );
+    vi.spyOn(room, 'setHand').mockImplementation((_community, _space, _event, isUp) =>
+      first('setHand', () => {
+        this.hand('u1', isUp);
+        return worked(undefined);
+      }),
+    );
+    vi.spyOn(room, 'lowerHands').mockImplementation((_community, _space, _event, until) =>
+      first('lowerHands', () => {
+        [...this.hands].filter(([, at]) => at <= until.getTime()).forEach(([cuid]) => this.hand(cuid, false));
+        return worked(undefined);
       }),
     );
     vi.spyOn(room, 'remove').mockImplementation((_community, _space, _event, cuid) =>

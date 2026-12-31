@@ -9,9 +9,11 @@ import {
   FaCircleDot,
   FaDisplay,
   FaEllipsis,
+  FaRegHand,
   FaRegMessage,
   FaRectangleXmark,
   FaEllipsisVertical,
+  FaHand,
   FaMicrophoneSlash,
   FaStop,
   FaThumbtack,
@@ -47,6 +49,8 @@ import { canShareScreen } from './room-screen';
 import type { RoomSession } from './room-session';
 import { ROOM_WORDS, problemWords, roomBrowser, roomTime } from './room-words';
 import { EVENT_WORDS } from '@/Components/Events/event-words';
+import type { RaisedHand } from './RoomHands';
+import { HandCount, HandsAloud, RaisedHands, SpokeWithHand, handsOf } from './RoomHands';
 import { RoomStage, useSpeaker } from './RoomStage';
 import { useRoomKeys } from './use-room-keys';
 import type { RoomChoices } from './view';
@@ -72,13 +76,14 @@ function BarButton({ label, icon, look = 'plain', words = label, count = 0, ...p
       {...props}
       aria-label={label}
       className={cn(
-        'flex h-13 min-w-13 grow basis-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-xs font-bold whitespace-nowrap transition-colors',
+        // Six of them are in one row of 320 px
+        'flex h-13 min-w-11 grow basis-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-xs font-bold whitespace-nowrap transition-colors',
         'aria-disabled:cursor-not-allowed aria-disabled:opacity-50',
-        // With large text on a phone: two rows, the first one with three
-        'large-text:h-11 large-text:min-w-12',
+        // With large text on a phone: two rows of three
+        'large-text:h-11 large-text:min-w-11',
         'sm:h-15 sm:min-w-26 sm:grow-0 sm:basis-auto forced-colors:border',
-        // Six buttons with their words, in a window that is narrow for its text: each one is as wide as its words
-        'sm:max-[44rem]:min-w-16 sm:max-[44rem]:px-3',
+        // Seven buttons with their words in one row, in a window that is narrow for its text: each one is as wide as its words
+        'sm:max-[58rem]:min-w-16 sm:max-[58rem]:px-2',
         look === 'plain' && 'bg-overlay/10 hover:bg-overlay/20',
         look === 'off' && 'bg-primary text-background hover:bg-primary/85',
         look === 'on' && 'bg-success/20 outline-2 -outline-offset-2 outline-success hover:bg-success/30',
@@ -227,7 +232,7 @@ export interface RoomProps {
  * come from our server, the microphones, the cameras and the speech from the connection. The two meet here
  */
 export function Room({ session, connection, title, endsAt, me, backPresses, chatIds, chatBefore }: RoomProps) {
-  const { room, named, notice, isAway, kept } = useSyncExternalStore(session.subscribe, session.getState);
+  const { room, named, notice, isAway, kept, turnsHand } = useSyncExternalStore(session.subscribe, session.getState);
   const { people: connected, soundWaits } = useSyncExternalStore(connection.subscribe, connection.getState);
   // A connection that closed knows nobody any more, and the people stay on the screen while the page is "Connecting again" (#1934)
   const people = kept ?? connected;
@@ -342,6 +347,10 @@ export function Room({ session, connection, title, endsAt, me, backPresses, chat
   const recordLabel = isStopping ? ROOM_WORDS.stopping : isRecording ? ROOM_WORDS.stopRecording : ROOM_WORDS.record;
   const nameOf = (one: ConnectedPerson) => (one.isMe ? ROOM_WORDS.isYou(me.name) : (authors.get(one.cuid)?.name ?? ROOM_WORDS.someone));
   const others = people.filter((one) => !one.isMe);
+  const mine = people.find((one) => one.isMe);
+  const hands = handsOf(people);
+  const isHandUp = mine !== undefined && mine.hand !== null;
+  const canModerate = room?.can_moderate === true;
   const [hadOthers, setHadOthers] = useState(false);
   if (others.length > 0 && !hadOthers) {
     setHadOthers(true);
@@ -356,10 +365,17 @@ export function Room({ session, connection, title, endsAt, me, backPresses, chat
     }
   }
   const removable = useMemo(() => new Set([...named].filter(([, one]) => one.can_remove).map(([cuid]) => cuid)), [named]);
-  const turnOffOf = async (cuid: string, what: 'microphone' | 'screen') => {
+  const turnOffOf = async (cuid: string, what: 'microphone' | 'screen' | 'hand') => {
     setListNotice('');
     setListNotice(await session.turnOffOf(cuid, what));
   };
+  // In the list of the people, or in the card of the own shared screen
+  const raisedHands = (says: (words: string) => void) => ({
+    hands,
+    nameOf,
+    onLower: canModerate ? (one: RaisedHand) => void session.turnOffOf(one.cuid, 'hand').then(says) : null,
+    onLowerAll: (until: number) => void session.lowerHands(until).then(says),
+  });
   // The own part of the recording is the first one there
   const openOwn = () => setPanel('more');
   const showPeople = () => {
@@ -418,6 +434,12 @@ export function Room({ session, connection, title, endsAt, me, backPresses, chat
               onClick={showPeople}
             >
               {ROOM_WORDS.peopleCount(people.length)}
+              {canModerate && hands.length > 0 && (
+                <>
+                  <span className="sr-only">, {ROOM_WORDS.hands(hands.length)}</span>
+                  <HandCount count={hands.length} />
+                </>
+              )}
             </Button>
           </div>
 
@@ -444,6 +466,7 @@ export function Room({ session, connection, title, endsAt, me, backPresses, chat
               </Banner>
             ))}
             {notice !== null && <Banner tone="plain">{notice}</Banner>}
+            <SpokeWithHand me={mine} onLower={() => void session.turnHand(false)} Banner={Banner} />
             {speaksMuted && <Banner tone="plain">{isTouch ? ROOM_WORDS.mutedTouch : ROOM_WORDS.muted}</Banner>}
             {others.length === 0 && !isAway && (
               <Banner tone="plain">
@@ -453,11 +476,12 @@ export function Room({ session, connection, title, endsAt, me, backPresses, chat
             )}
           </div>
           <NewMessagesAloud
-            // "Each message" says the ones of the open chat itself
+            // "Each of them" says the ones of the open chat itself
             count={chat.isOpen && chat.newCount === 0 && aloud === 'number' ? null : chat.newCount}
             seenCount={chat.seenCount}
             aloud={aloud}
           />
+          <HandsAloud {...{ hands, nameOf, aloud }} />
           {soundWaits && (
             <Banner
               tone="warning"
@@ -488,7 +512,21 @@ export function Room({ session, connection, title, endsAt, me, backPresses, chat
             hasSound={screen.hasSound}
             onStopScreen={session.screen.stop}
             isLow={isBelow}
-            aside={screen.step === 'on' && room?.session && <NewestMessages ids={chatIds} chat={chat} />}
+            aside={
+              screen.step === 'on' && (
+                <>
+                  {hands.length > 0 && (
+                    <RaisedHands
+                      {...raisedHands(session.say)}
+                      most={3}
+                      focusAfter="room-title"
+                      className="mt-3 w-full max-w-md bg-surface"
+                    />
+                  )}
+                  {room?.session && <NewestMessages ids={chatIds} chat={chat} />}
+                </>
+              )
+            }
           />
         </div>
         {room?.session && (
@@ -571,6 +609,15 @@ export function Room({ session, connection, title, endsAt, me, backPresses, chat
             onClick={() => void pressRecord()}
           />
         )}
+        <BarButton
+          label={ROOM_WORDS.hand(isHandUp)}
+          words={ROOM_WORDS.handShort(isHandUp)}
+          aria-busy={turnsHand || undefined}
+          aria-disabled={isAway || undefined}
+          look={isHandUp ? 'on' : 'plain'}
+          icon={isHandUp ? <FaHand /> : <FaRegHand />}
+          onClick={() => void session.turnHand(!isHandUp)}
+        />
         {room?.session && (
           <BarButton
             ref={chatButton}
@@ -603,7 +650,8 @@ export function Room({ session, connection, title, endsAt, me, backPresses, chat
         <p role="status" className="text-sm font-bold not-empty:mb-2">
           {listNotice}
         </p>
-        <ul className="flex flex-col">
+        {canModerate && hands.length > 0 && <RaisedHands {...raisedHands(setListNotice)} focusAfter="room-people" className="mb-2" />}
+        <ul id="room-people" tabIndex={-1} aria-label={ROOM_WORDS.peopleTitle} className="flex flex-col">
           {people.map((one) => {
             const isPinned = choices.pinned === one.cuid;
             const name = nameOf(one);
@@ -620,6 +668,7 @@ export function Room({ session, connection, title, endsAt, me, backPresses, chat
                     <span>
                       {ROOM_WORDS.microphone(one.microphone)}
                       {(one.isMe ? canRun : runners.has(one.cuid)) && `, ${ROOM_WORDS.canRun}`}
+                      {one.hand !== null && `, ${ROOM_WORDS.handNumber(hands.findIndex(({ cuid }) => cuid === one.cuid) + 1)}`}
                     </span>
                   </span>
                 </span>
@@ -639,7 +688,7 @@ export function Room({ session, connection, title, endsAt, me, backPresses, chat
                     {ROOM_WORDS.keepLarge}
                   </Button>
                 )}
-                {room?.can_moderate && !one.isMe && (one.microphone || one.screen || removable.has(one.cuid)) && (
+                {canModerate && !one.isMe && (one.microphone || one.screen || removable.has(one.cuid)) && (
                   <DropdownMenu
                     label={ROOM_WORDS.actOn(name)}
                     trigger={<FaEllipsisVertical aria-hidden="true" />}

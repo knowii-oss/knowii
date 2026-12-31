@@ -165,6 +165,7 @@ import {
   COMMUNITY_SPACE_EVENT_ROOM_ANSWER_API_PATH,
   COMMUNITY_SPACE_EVENT_ROOM_API_PATH,
   COMMUNITY_SPACE_EVENT_ROOM_END_API_PATH,
+  COMMUNITY_SPACE_EVENT_ROOM_HANDS_API_PATH,
   COMMUNITY_SPACE_EVENT_ROOM_PERSON_API_PATH,
   COMMUNITY_SPACE_EVENT_ROOM_PLACE_API_PATH,
   COMMUNITY_SPACE_EVENT_ROOM_RECORDING_API_PATH,
@@ -1258,6 +1259,30 @@ export const knowiiApiClient = {
             { screen: isOn, ...(insteadOf === undefined ? {} : { instead_of: insteadOf }) },
           ),
         /**
+         * Raises the hand of the reader, who is in the room, or lowers it (204). Everybody there sees it. Raised a second time, it keeps its
+         * place in the line
+         */
+        setHand: (communityCuid: string, spaceCuid: string, eventCuid: string, isUp: boolean): Promise<ApiResult<undefined>> =>
+          apiRequest(
+            'patch',
+            eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_ROOM_PLACE_API_PATH),
+            null,
+            couldNot(isUp ? 'raise your hand' : 'lower your hand'),
+            { hand: isUp },
+          ),
+        /**
+         * Lowers the hands of everybody (204), for the people who moderate the room. `until` is the newest hand that the reader sees: one
+         * that came later stays up
+         */
+        lowerHands: (communityCuid: string, spaceCuid: string, eventCuid: string, until: Date): Promise<ApiResult<undefined>> =>
+          apiRequest(
+            'delete',
+            eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_ROOM_HANDS_API_PATH),
+            null,
+            couldNot('lower the hands'),
+            { until: until.toISOString() },
+          ),
+        /**
          * Takes the reader out (204, also when they are not there). Nothing changes when they went on with another device than this one
          */
         leave: (communityCuid: string, spaceCuid: string, eventCuid: string, from: { device: string }): Promise<ApiResult<undefined>> =>
@@ -1285,14 +1310,14 @@ export const knowiiApiClient = {
             { expires_at },
           ),
         /**
-         * Turns the microphone of a person off, or ends their shared screen. Nobody turns something of another person on
+         * Turns the microphone of a person off, ends their shared screen, or lowers their hand. Nobody turns something of another person on
          */
         turnOff: (
           communityCuid: string,
           spaceCuid: string,
           eventCuid: string,
           userCuid: string,
-          what: 'microphone' | 'screen',
+          what: 'microphone' | 'screen' | 'hand',
         ): Promise<ApiResult<EventRoom>> =>
           apiRequest(
             'patch',

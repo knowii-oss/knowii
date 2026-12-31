@@ -13,6 +13,7 @@ const client = vi.hoisted(() => {
     readonly localParticipant = {
       identity: 'ada',
       isLocal: true,
+      attributes: {},
       permissions: { canPublish: true, canPublishSources: [] as number[] },
       getTrackPublication: () => undefined,
       publishTrack: vi.fn<(...given: unknown[]) => Promise<void>>(() => Promise.resolve()),
@@ -82,6 +83,15 @@ describe('the real connection (#1934)', () => {
     Object.assign(room, { metadata: 'a mark' });
     room.emit('roomMetadataChanged');
     expect(connection.getState().mark).toBe('a mark');
+  });
+
+  it('says since when a hand is up, as our server writes it (#1935)', async () => {
+    const { connection, room } = await connected();
+    const hand = () => connection.getState().people[0]?.hand;
+    expect(hand()).toBeNull();
+    Object.assign(room.localParticipant.attributes, { hand: '1767000000001' });
+    room.emit('participantAttributesChanged');
+    expect(hand()).toBe(1_767_000_000_001);
   });
 
   it('sends a camera in two sizes', async () => {

@@ -5,6 +5,7 @@ import { FaMicrophoneSlash, FaThumbtack, FaVolumeHigh, FaWifi } from 'react-icon
 import { Avatar, cn } from '@/Components/ui';
 import type { ConnectedPerson, RoomConnection } from './connection';
 import { ROOM_WORDS } from './room-words';
+import { HandSign } from './RoomHands';
 
 export interface PersonPictureProps {
   connection: RoomConnection;
@@ -38,6 +39,7 @@ export function PersonPicture({ connection, person, author, size, isPinned, onPi
     person.speaking && ROOM_WORDS.speaking,
     !person.microphone && ROOM_WORDS.microphoneOff,
     person.weak && ROOM_WORDS.weak,
+    person.hand !== null && ROOM_WORDS.handUp,
   ].filter(Boolean);
 
   return (
@@ -61,6 +63,7 @@ export function PersonPicture({ connection, person, author, size, isPinned, onPi
       ) : (
         <Avatar name={author?.name} imageUrl={author?.avatar_url} size={isSmall ? 'md' : 'xl'} />
       )}
+      {person.hand !== null && <HandSign isSmall={isSmall} />}
       <p
         className={cn(
           'absolute bottom-1.5 left-1.5 flex max-w-[calc(100%-0.75rem)] items-center gap-1.5 rounded-md bg-background/85 font-bold text-primary',

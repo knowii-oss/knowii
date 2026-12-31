@@ -120,10 +120,30 @@ export const ROOM_WORDS = {
   removeTitle: (name: string) => `Remove ${isolate(name)} from the session?`,
   removeWhat: (name: string) => `${isolate(name)} cannot come back to this session.`,
   isRemoved: (name: string) => `${isolate(name)} is not in this session any more.`,
-  isMuted: (name: string) => `The microphone of ${isolate(name)} is off.`,
   isGone: (name: string) => `${isolate(name)} is not here any more.`,
-  isEnded: (name: string) => `The shared screen of ${isolate(name)} ended.`,
+  isTurnedOff: {
+    microphone: (name: string) => `The microphone of ${isolate(name)} is off.`,
+    screen: (name: string) => `The shared screen of ${isolate(name)} ended.`,
+    hand: (name: string) => `The hand of ${isolate(name)} is down.`,
+  },
   controls: 'Your controls',
+
+  // The raised hands (#1935)
+  hand: (isUp: boolean) => (isUp ? 'Lower your hand' : 'Raise your hand'),
+  handShort: (isUp: boolean) => (isUp ? 'Lower hand' : 'Raise hand'),
+  handUp: 'hand raised',
+  handNumber: (number: number) => `hand raised, number ${number}`,
+  handIsUp: (number: number) => `Your hand is up. You are ${number === 1 ? 'the first' : `number ${number}`}.`,
+  handIsDown: 'Your hand is down.',
+  handWasLowered: 'The team lowered your hand.',
+  spokeWithHand: 'You spoke, and your hand is still up.',
+  raised: (names: readonly string[]) =>
+    names.length === 1 ? `${isolate(names[0] ?? '')} raised a hand.` : `${people(names.length)} raised a hand.`,
+  hands: (count: number) => (count === 1 ? '1 raised hand' : `${count} raised hands`),
+  lower: 'Lower',
+  lowerOf: (name: string) => `Lower the hand of ${isolate(name)}`,
+  lowerAll: 'Lower all hands',
+  handsAreDown: 'The hands are down.',
 
   // The chat (#1935)
   chat: 'Chat',
@@ -131,8 +151,8 @@ export const ROOM_WORDS = {
   chatStays: 'Stays on the page of the event',
   closeChat: 'Close the chat',
   writeInChat: 'Write in the chat',
-  aloud: 'What my screen reader says about new messages',
-  aloudChoices: { number: 'How many, now and then', each: 'Each message', nothing: 'Nothing' },
+  aloud: 'What my screen reader says about new messages and raised hands',
+  aloudChoices: { number: 'A few words, now and then', each: 'Each of them', nothing: 'Nothing' },
   newInChat: (count: number) => (count === 1 ? '1 new message in the chat' : `${count} new messages in the chat`),
   openChat: 'Open the chat',
   sessionOf: (time: string) => `Session of ${time}`,
@@ -180,8 +200,8 @@ export const ROOM_WORDS = {
   keysOn: 'Use these keys',
   openPage: 'Open the page of the event in a new tab',
   again: 'Connecting again',
-  isBack: (isMicrophoneOn: boolean, isScreenGone: boolean) =>
-    `You are connected again. Your microphone is ${isMicrophoneOn ? 'on' : 'off'}.${isScreenGone ? ' Your screen is not shared any more.' : ''}`,
+  isBack: (isMicrophoneOn: boolean, isScreenGone: boolean, isHandDown = false) =>
+    `You are connected again. Your microphone is ${isMicrophoneOn ? 'on' : 'off'}.${isScreenGone ? ' Your screen is not shared any more.' : ''}${isHandDown ? ' The team lowered your hand.' : ''}`,
   screenStaysOff: 'Your screen is not shared any more.',
   closes: (time: string, why: NonNullable<EventRoom['closes_because']>) =>
     ({

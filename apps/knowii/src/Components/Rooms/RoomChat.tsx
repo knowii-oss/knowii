@@ -21,6 +21,8 @@ import {
   useDiscardQuestion,
   useMediaQuery,
 } from '@/Components/ui';
+import type { Aloud } from './room-aloud';
+import { SAYS_EVERY_MS, useCalmly } from './room-aloud';
 import { ROOM_WORDS, roomTime } from './room-words';
 
 export interface ChatIds extends EventIds {
@@ -302,14 +304,7 @@ function remember(key: string, value: string): void {
   }
 }
 
-/**
- * What a screen reader says by itself: the voices of the session come first, so the number, now and then, is what a person gets who
- * chose nothing
- */
-export type Aloud = 'number' | 'each' | 'nothing';
 const ALOUD: readonly Aloud[] = ['number', 'each', 'nothing'];
-const SAYS_EVERY_MS = 30_000;
-const SAYS_AFTER_MS = 2000;
 export function useAloud(): [Aloud, (next: Aloud) => void] {
   const [aloud, setAloud] = useState<Aloud>(() => ALOUD.find((one) => one === remembers(ALOUD_KEY)) ?? 'number');
   return [
@@ -326,9 +321,6 @@ export function useAloud(): [Aloud, (next: Aloud) => void] {
  */
 export function NewMessagesAloud({ count: waiting, seenCount, aloud }: { count: number | null; seenCount: number; aloud: Aloud }) {
   const [said, setSaid] = useState('');
-  const last = useRef(0);
-  // When the ones that wait are said. The next ones do not move it: else nobody hears anything while many people write
-  const due = useRef<number | null>(null);
   // Of the ones that came into the open chat: said already, or read before
   const [isSaid, setIsSaid] = useState(seenCount);
   if (waiting !== null && isSaid !== seenCount) {
@@ -344,28 +336,16 @@ export function NewMessagesAloud({ count: waiting, seenCount, aloud }: { count: 
   if (said !== '' && (waiting === 0 || aloud === 'nothing')) {
     setSaid('');
   }
-  useEffect(() => {
-    if (count === 0 || aloud === 'nothing') {
-      due.current = null;
-      return undefined;
+  // The words wait for the first message, and the next ones do not move them: else nobody hears anything while many people write
+  const words = ROOM_WORDS.newInChat(count);
+  useCalmly(count > 0 && aloud !== 'nothing' && (waiting === null || said !== words), SAYS_EVERY_MS, () => {
+    // The same words twice are not said twice, and an open chat can have the same number again
+    setSaid('');
+    setTimeout(() => setSaid(words), 100);
+    if (waiting === null) {
+      setIsSaid(seenCount);
     }
-    // Three that come together are said together
-    due.current ??= Math.max(Date.now() + SAYS_AFTER_MS, last.current + SAYS_EVERY_MS);
-    const timer = setTimeout(
-      () => {
-        last.current = Date.now();
-        due.current = null;
-        // The same words twice are not said twice, and an open chat can have the same number again
-        setSaid('');
-        setTimeout(() => setSaid(ROOM_WORDS.newInChat(count)), 100);
-        if (waiting === null) {
-          setIsSaid(seenCount);
-        }
-      },
-      Math.max(0, due.current - Date.now()),
-    );
-    return () => clearTimeout(timer);
-  }, [count, aloud, seenCount, waiting]);
+  });
   return (
     <p role="status" className="sr-only">
       {said}
