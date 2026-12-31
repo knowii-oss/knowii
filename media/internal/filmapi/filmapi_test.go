@@ -1,6 +1,7 @@
 package filmapi
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -29,17 +30,31 @@ type stage struct {
 	order  string
 }
 
+type contract struct {
+	Order    json.RawMessage `json:"order"`
+	Refusals []struct {
+		What   string          `json:"what"`
+		Call   string          `json:"call"`
+		Status int             `json:"status"`
+		Body   json.RawMessage `json:"body"`
+	} `json:"refusals"`
+}
+
+func readContract(t *testing.T) (c contract) {
+	t.Helper()
+	b, err := os.ReadFile("../film/testdata/contract.json")
+	if err = errors.Join(err, json.Unmarshal(b, &c)); err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
 // newStage has the files of the good order of the contract, and an FFmpeg that never ends.
 func newStage(t *testing.T) *stage {
 	t.Helper()
-	var contract struct {
-		Order json.RawMessage `json:"order"`
-	}
 	var order film.Order
-	b, err := os.ReadFile("../film/testdata/contract.json")
-	if err = errors.Join(err, json.Unmarshal(b, &contract), json.Unmarshal(contract.Order, &order)); err != nil {
-		t.Fatal(err)
-	}
+	contract := readContract(t)
+	err := json.Unmarshal(contract.Order, &order)
 	root := t.TempDir()
 	s := &stage{t: t, free: 1 << 40, order: string(contract.Order)}
 	for _, r := range order.Recordings {
@@ -132,9 +147,10 @@ func TestAFilm(t *testing.T) {
 	s.expect("GET", "/health", "", http.StatusInternalServerError, `"disk"`)
 }
 
-// While one film is made, the answer to an order for another one says which.
-func TestBusy(t *testing.T) {
-	s := newStage(t)
+// hangs makes that a film with this name is never ready.
+func (s *stage) hangs(name string) {
+	s.t.Helper()
+	t := s.t
 	hangs := filepath.Join(t.TempDir(), "hangs.sh")
 	if err := os.WriteFile(hangs, []byte("#!/bin/bash\nwhile :; do read -t 1 <> <(:); done\n"), 0o700); err != nil {
 		t.Fatal(err)
@@ -150,9 +166,39 @@ func TestBusy(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.expect("PUT", "/films/"+name, s.order, http.StatusCreated, "making")
+}
+
+// While one film is made, the answer to an order for another one says which.
+func TestBusy(t *testing.T) {
+	s := newStage(t)
+	s.hangs(name)
 	s.expect("PUT", "/films/"+name, s.order, http.StatusOK, "making")
 	s.expect("PUT", "/films/film000000000000000b", s.order, http.StatusConflict, `{"error":"busy","film":"`+name+`"}`)
 	s.expect("GET", "/health", "", http.StatusOK, `"busy":"`+name+`"`)
 	s.expect("DELETE", "/films/"+name, "", http.StatusNoContent, "")
 	s.expect("GET", "/health", "", http.StatusOK, `"busy":""`)
+}
+
+// The application reads these answers from the contract too.
+func TestTheRefusalsOfTheContract(t *testing.T) {
+	happens := map[int]func(*stage){
+		http.StatusConflict:            func(s *stage) { s.hangs("film000000000000000b") },
+		http.StatusInsufficientStorage: func(s *stage) { s.free = 5 },
+		http.StatusNotFound:            func(*stage) {},
+	}
+	all := readContract(t).Refusals
+	if len(all) != len(happens) {
+		t.Fatalf("the contract has %d refusals, and this test knows %d", len(all), len(happens))
+	}
+	for _, one := range all {
+		s := newStage(t)
+		happens[one.Status](s)
+		var want bytes.Buffer
+		if err := json.Compact(&want, one.Body); err != nil {
+			t.Fatal(err)
+		}
+		if code, body := s.call(one.Call, "/films/"+name, "Bearer "+secret, s.order); code != one.Status || body != want.String() {
+			t.Errorf("%s: %d %s, want %d %s", one.What, code, body, one.Status, want.String())
+		}
+	}
 }
