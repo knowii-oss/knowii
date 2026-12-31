@@ -44,6 +44,12 @@ class TakePeopleOut implements TakesPeopleOut
 {
     public const string RECORDED_NOW_MESSAGE = "Press 'Stop recording me' in the room first.";
 
+    /**
+     * The transaction runs again after a deadlock, at most this many times in all: a change of the owner of the community locks the
+     * community first, and then the accounts
+     */
+    private const int ATTEMPTS = 3;
+
     final public function takeOutOneself(User $user, string $event): void
     {
         // One question for "no such event" and "no yes of yours": the answer is the same, and nothing else is asked
@@ -88,7 +94,7 @@ class TakePeopleOut implements TakesPeopleOut
 
                 return $locked->replay;
             });
-        });
+        }, self::ATTEMPTS);
         $change?->tell($by);
         Log::info('A person was taken out of the recordings of an event', ['event' => $event->cuid]);
 

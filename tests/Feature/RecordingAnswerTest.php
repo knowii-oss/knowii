@@ -419,6 +419,102 @@ test('a no that comes in between the two lists of a new yes counts', function ()
     expect(recordedPeople())->toBe([]);
 });
 
+/**
+ * `other` says yes after a no, and this happens after their list read the answers and before the next number is taken
+ */
+function recordingBetweenTwoLists(Closure $do): void
+{
+    recordingAnswer('other', false)->assertOk();
+    test()->travel(1)->seconds();
+    $hasRead = $isDone = false;
+    DB::beforeExecuting(static function (string $query) use (&$hasRead, &$isDone, $do): void {
+        if ($hasRead && ! $isDone && str_starts_with($query, 'SELECT nextval')) {
+            $isDone = true;
+            $do();
+        }
+        $hasRead = $hasRead || str_contains($query, '"recording_people"."agreed_at"');
+    });
+    recordingAnswer('other', true)->assertOk();
+    expect($isDone)->toBeTrue();
+}
+
+/**
+ * The lists that the recorder counted since this call, in their order: whether this person is in each one
+ *
+ * @return list<bool>
+ */
+function recordingListsWith(string $name, int $since): array
+{
+    $highest = 0;
+    $is = [];
+    foreach (array_slice(test()->recorder->calls, $since) as $call) {
+        if ($call[0] === 'people' && $call[2] > $highest) {
+            $highest = $call[2];
+            $is[] = in_array(test()->c[$name]->cuid, array_column($call[3], 'person'), true);
+        }
+    }
+
+    return $is;
+}
+
+test('a no that the recorder confirmed is in each later list, also in the one before a new yes of another person', function () {
+    recordingAnswer('member', true)->assertOk();
+    recordingAnswer('other', true)->assertOk();
+    recordingRuns();
+    $since = null;
+    recordingBetweenTwoLists(function () use (&$since): void {
+        RoomAnswers::say($this->session, $this->c['member']->cuid, $this->places['member'], 9, false, isThere: true);
+        expect(Recordings::confirmNo($this->session, now()))->toBeTrue();
+        $since = count($this->recorder->calls);
+    });
+
+    expect(recordingListsWith('member', $since))->not->toBe([])->not->toContain(true)->and(recordedPeople())->toBe(['other']);
+});
+
+test('a list without the person goes before each new yes, also when it comes while the one of another person is made', function () {
+    recordingAnswer('member', true)->assertOk();
+    recordingAnswer('other', true)->assertOk();
+    recordingRuns();
+    recordingAnswer('other', false)->assertOk();
+    $this->travel(1)->seconds();
+    $since = count($this->recorder->calls);
+    $isSaid = false;
+    $this->recorder->before('people', function () use (&$isSaid): void {
+        if (! $isSaid) {
+            $isSaid = true;
+            // The lists of these two answers are still on their way
+            RoomAnswers::say($this->session, $this->c['member']->cuid, $this->places['member'], 8, false, isThere: true);
+            $this->travel(1)->seconds();
+            RoomAnswers::say($this->session, $this->c['member']->cuid, $this->places['member'], 9, true, isThere: true);
+        }
+    });
+    recordingAnswer('other', true)->assertOk();
+
+    expect(recordingListsWith('member', $since))->toBe([true, false, true])->and(recordedPeople())->toEqualCanonicalizing(['member', 'other']);
+});
+
+test('a newer list counts as the one without the person only when it was made after the new yes', function () {
+    recordingAnswer('member', true)->assertOk();
+    recordingAnswer('other', true)->assertOk();
+    $recording = recordingRuns();
+    $since = count($this->recorder->calls);
+    $isSaid = false;
+    // After the number of this list was taken, and before it reads the answers
+    DB::beforeExecuting(function (string $query) use (&$isSaid, $recording): void {
+        if (! $isSaid && str_contains($query, 'from "room_sessions"')) {
+            $isSaid = true;
+            RecorderList::send($recording, $this->session);
+            // The lists of these two answers are still on their way
+            RoomAnswers::say($this->session, $this->c['member']->cuid, $this->places['member'], 8, false, isThere: true);
+            $this->travel(1)->seconds();
+            RoomAnswers::say($this->session, $this->c['member']->cuid, $this->places['member'], 9, true, isThere: true);
+        }
+    });
+    RecorderList::send($recording, $this->session);
+
+    expect(recordingListsWith('member', $since))->toBe([true, false, true])->and(recordedPeople())->toBe(['member', 'other']);
+});
+
 test('a new yes is in no list when the one before it got no answer', function () {
     recordingRuns();
     recordingAnswer('member', true)->assertOk();

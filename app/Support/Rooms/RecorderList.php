@@ -25,7 +25,7 @@ use Visus\Cuid2\Cuid2;
  * recorder takes the highest number, in whatever order the calls arrive.
  *
  * A yes after a no is another yes, and the list of the no can still be on its way. So a list without this person goes before the first one
- * with the new yes: no track goes over a no.
+ * with the new yes: no track goes over a no. That list keeps the same order: its number, then the answers.
  */
 final class RecorderList
 {
@@ -43,23 +43,37 @@ final class RecorderList
      */
     public static function send(Recording $recording, RoomSession $session): array
     {
-        $number = self::nextNumber();
-        $allowed = self::allowed($recording, $session);
-        $anew = self::withAnotherYes($recording, $allowed);
-        if ($anew !== []) {
-            try {
-                // Its number is taken after the new yes was read, so an older list says nothing after it
-                self::tell($recording, self::nextNumber(), array_filter($allowed, static fn (array $one): bool => ! in_array($one['person']->identity, $anew, true)));
-            } catch (RecorderRejectedException $refusal) {
-                // A newer list read the new yes too, and the same went before it
-                throw_if($refusal->reason !== KnowiiRecorderRefusal::Newer, $refusal);
-            }
-            // A no can have come meanwhile
+        $seen = $ready = [];
+        while (true) {
+            // Always in this order: each list read the answers after its number was taken, also the ones that go before the last one
             $number = self::nextNumber();
             $allowed = self::allowed($recording, $session);
+            $anew = array_diff(self::withAnotherYes($recording, $allowed), $ready);
+            if ($anew === []) {
+                return [$number, self::tell($recording, $number, $allowed)];
+            }
+            // The number of the list without them is taken after each new yes was read too. So a newer list, which can be there already, read
+            // the new yes as well, and the same went before it. One more yes that came meanwhile waits for the next round
+            if (array_diff($anew, $seen) === []) {
+                try {
+                    self::tell($recording, $number, array_filter($allowed, static fn (array $one): bool => ! in_array(self::yesOf($one), $anew, true)));
+                } catch (RecorderRejectedException $refusal) {
+                    throw_if($refusal->reason !== KnowiiRecorderRefusal::Newer, $refusal);
+                }
+                $ready = [...$ready, ...$anew];
+            }
+            $seen = [...$seen, ...$anew];
         }
+    }
 
-        return [$number, self::tell($recording, $number, $allowed)];
+    /**
+     * One yes of one account
+     *
+     * @param  array{person: MediaPerson, answer: RoomAnswer}  $one
+     */
+    private static function yesOf(array $one): string
+    {
+        return $one['person']->identity.' '.$one['answer']->agreedAt?->getTimestampMs();
     }
 
     /**
@@ -85,7 +99,7 @@ final class RecorderList
     }
 
     /**
-     * The accounts whose yes is in no list of this recording yet, while another yes of them was
+     * Each yes that is in no list of this recording yet, while another yes of the same account was
      *
      * @param  list<array{person: MediaPerson, answer: RoomAnswer}>  $allowed
      * @return list<string>
@@ -96,13 +110,11 @@ final class RecorderList
         $yeses = $allowed === [] ? [] : RecordingPerson::query()->where('recording_id', $recording->id)->join('users', 'users.id', '=', 'recording_people.user_id')
             ->whereIn('users.cuid', array_map(static fn (array $one): string => $one['person']->identity, $allowed))->get(['users.cuid', 'recording_people.agreed_at']);
         foreach ($yeses as $yes) {
-            $known[$yes->cuid][] = $yes->agreed_at->getTimestampMs();
+            $known[$yes->cuid][] = $yes->cuid.' '.$yes->agreed_at->getTimestampMs();
         }
+        $anew = array_filter($allowed, static fn (array $one): bool => isset($known[$one['person']->identity]) && ! in_array(self::yesOf($one), $known[$one['person']->identity], true));
 
-        return array_values(array_filter(
-            array_map(static fn (array $one): string => isset($known[$one['person']->identity]) && ! in_array($one['answer']->agreedAt?->getTimestampMs(), $known[$one['person']->identity], true) ? $one['person']->identity : '', $allowed),
-            static fn (string $cuid): bool => $cuid !== '',
-        ));
+        return array_values(array_unique(array_map(self::yesOf(...), $anew)));
     }
 
     /**
@@ -194,19 +206,29 @@ final class RecorderList
 
     /**
      * The proofs of a recording: for which lists each account had said yes. Not a yes from before the person was taken out of the event
-     * (#1941). The list that holds it can be written after that moment, so the time of the yes decides, and not only the mark of its row
+     * (#1941). The list that holds it can be written after that moment, so the time of the yes decides, and not only the mark of its row. And
+     * a yes that counts begins after the last list of one that does not: its own first list can have an older number, when it was held back
      *
      * @return array<string, list<array{int, int}>> By the account, the first and the last list of each yes
      */
     public static function proofsOf(Recording $recording): array
     {
-        $proofs = [];
-        /** @var list<object{cuid: string, first_list: int, last_list: int}> $rows */
-        $rows = DB::select('SELECT users.cuid, first_list, last_list FROM recording_people JOIN users ON users.id = recording_people.user_id WHERE recording_id = ? AND first_list > 0 '
-            .'AND NOT EXISTS (SELECT 1 FROM recording_people AS out JOIN recordings ON recordings.id = out.recording_id WHERE recordings.event_id = ? AND out.user_id = users.id AND out.taken_out_at >= recording_people.agreed_at) '
-            .'ORDER BY recording_people.id', [$recording->id, $recording->event_id]);
+        /** @var list<object{cuid: string, first_list: int, last_list: int, is_out: bool}> $rows */
+        $rows = DB::select('SELECT users.cuid, first_list, last_list, '
+            .'EXISTS (SELECT 1 FROM recording_people AS out JOIN recordings ON recordings.id = out.recording_id WHERE recordings.event_id = ? AND out.user_id = users.id AND out.taken_out_at >= recording_people.agreed_at) AS is_out '
+            .'FROM recording_people JOIN users ON users.id = recording_people.user_id WHERE recording_id = ? AND first_list > 0 ORDER BY recording_people.id', [$recording->event_id, $recording->id]);
+        $out = [];
         foreach ($rows as $row) {
-            $proofs[$row->cuid][] = [$row->first_list, $row->last_list];
+            if ($row->is_out) {
+                $out[$row->cuid] = max($out[$row->cuid] ?? 0, $row->last_list);
+            }
+        }
+        $proofs = [];
+        foreach ($rows as $row) {
+            $first = max($row->first_list, ($out[$row->cuid] ?? 0) + 1);
+            if (! $row->is_out && $first <= $row->last_list) {
+                $proofs[$row->cuid][] = [$first, $row->last_list];
+            }
         }
 
         return $proofs;
