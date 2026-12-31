@@ -1,8 +1,16 @@
 <?php
 
 use App\Constants;
+use App\Enums\KnowiiNotificationKind;
+use App\Models\AccessGroup;
+use App\Models\AccessGroupGrant;
+use App\Models\Notification;
+use App\Support\AccessGroupMemberships;
+use App\Support\AccessReason;
 use App\Support\BackupsCheck;
 use App\Support\Retention;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Symfony\Component\Process\Process;
 
 /*
@@ -240,20 +248,51 @@ test('a restore keeps the database of now, and starts the rest only when every r
         ->and($run->getErrorOutput())->toContain($isWhole ? '' : 'goes on with the snapshot aaaa');
 })->with([["posts|3\nusers|2\n", true], ["posts|3\nusers|1\n", false]]);
 
-test('a restore deletes the emails that waited, says how many, and keeps the other jobs', function (string $command) {
+test('a restore deletes the emails of the snapshot before a worker starts, says how many, and keeps the other jobs', function (string $command, string $start) {
     ($run = backupProcess($this->root, [$command, '--yes', 'site']))->mustRun();
-    $sql = (string) file_get_contents($this->root.'/fake/sql');
 
-    // After the rows are compared, so the numbers of the snapshot are right
-    expect($sql)->toMatch("/count.*DELETE FROM jobs WHERE queue = '".Constants::QUEUE_MAIL."' RETURNING/s")
-        ->and(substr_count($sql, 'jobs'))->toBe(1)
-        ->and($run->getOutput())->toContain('7 emails that waited');
+    expect($run->getOutput())->toContain('7 emails in the queue and 5 planned ones')
+        ->and(implode("\n", backupCalls($this->root)))->toMatch("/pg_restore.* -e MAIL_QUEUE=mail .*access:remind.*the emails are deleted.*{$start}/s");
 
-    file_put_contents($this->root.'/fake/jobs-exit', "3\n");
-    file_put_contents($this->root.'/fake/calls', '');
-    expect(backupProcess($this->root, [$command, '--yes', 'site'])->run())->toBe(1)
-        ->and(implode("\n", backupCalls($this->root)))->not->toContain(' --wait-timeout ')->not->toContain('/knowii/storage ');
-})->with(['restore', 'test-restore']);
+    foreach (['remind', 'jobs'] as $step) {
+        file_put_contents($this->root."/fake/{$step}-exit", "3\n");
+        file_put_contents($this->root.'/fake/calls', '');
+        expect(backupProcess($this->root, [$command, '--yes', 'site'])->run())->toBe(1)
+            ->and(implode("\n", backupCalls($this->root)))->not->toContain('app:health')->not->toContain(' --wait-timeout ');
+        unlink($this->root."/fake/{$step}-exit");
+    }
+})->with([['restore', '--wait-timeout 600'], ['test-restore', 'app:health']]);
+
+test('after a restore, no email of before goes out again, and each notification stays', function () {
+    config(['queue.default' => 'database', 'mail.queue' => Constants::QUEUE_MAIL, 'mail.rate_limit_per_second' => 0]);
+    expect(preg_match("/DELETE FROM ownership_offers;.*sql '' <<<\"(WITH queued [^\"]+)\"/s", (string) file_get_contents(base_path('deploy/server/knowii-backup.sh')), $sql))->toBe(1);
+
+    // The snapshot: a reply waits for its email, one email is in the queue, and a reminder comes at 08:00 for the person
+    $this->travelTo('2027-01-27T05:00:00Z');
+    $member = ($c = communityWithMembers())['member'];
+    $member->forceFill(['time_zone' => 'Europe/Brussels'])->save();
+    waitingReply($member);
+    $group = AccessGroup::query()->create(['community_id' => $c['community']->id, 'name' => 'Club']);
+    AccessGroupMemberships::give($group, $member, AccessReason::manual($c['owner']->id)->until(CarbonImmutable::parse('2027-02-03T22:59:59Z')));
+    AccessGroupGrant::query()->update(['ends_set_at' => now()->subDays(30), 'starts_at' => now()->subDays(30)]);
+    DB::table('access_group_members')->update(['created_at' => now()->subDays(30)]);
+    DB::table('jobs')->delete();
+    foreach ([Constants::QUEUE_MAIL, 'default'] as $queue) {
+        DB::table('jobs')->insert(['queue' => $queue, 'payload' => '{}', 'attempts' => 0, 'available_at' => time(), 'created_at' => time()]);
+    }
+
+    // The restore, then the scheduler
+    $this->travelTo('2027-01-27T09:00:00Z');
+    $this->artisan('access:remind')->assertSuccessful();
+    expect(DB::table('jobs')->where('queue', Constants::QUEUE_MAIL)->count())->toBe(2);
+    DB::statement($sql[1]);
+    $this->artisan('access:remind')->assertSuccessful();
+    $this->artisan('notifications:mail')->assertSuccessful();
+
+    expect(DB::table('jobs')->where('queue', Constants::QUEUE_MAIL)->count())->toBe(0)
+        ->and(DB::table('jobs')->where('queue', 'default')->where('payload', '{}')->count())->toBe(1)
+        ->and(Notification::query()->where('user_id', $member->id)->whereNull('seen_at')->orderBy('id')->pluck('kind')->all())->toBe([KnowiiNotificationKind::PostComment, KnowiiNotificationKind::AccessEndsSoon]);
+});
 
 test('a restore goes on with its own snapshot, and takes what was removed from the newest one', function (bool $isAsked) {
     // A newer snapshot could hold the half state of the restore that stopped

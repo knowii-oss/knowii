@@ -48,7 +48,8 @@ if [ "$1" = compose ]; then
             printf 'posts|3\nusers|2\ncomplete\n' >&2
             ;;
         *'DELETE FROM jobs'*)
-            echo 7
+            echo 'the emails are deleted' >>"$f/calls"
+            echo '7|5'
             exit_with jobs
             ;;
         *'count(*)'*) answer rows-after ;;
@@ -64,6 +65,7 @@ if [ "$1" = compose ]; then
     *' config ') answer config ;;
     *' config --services '*) printf 'app\npostgres\nqueue\n' ;;
     *' ps --all --quiet app '*) echo c-app ;;
+    *' access:remind '*) exit_with remind ;;
     *' app:health '*) exit_with health ;;
     *' app sh -s '*) exit_with sign-in ;;
     esac
