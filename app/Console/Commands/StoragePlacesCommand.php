@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Contracts\Files\ListsPlaces;
+use App\Models\LooseFile;
 use App\Support\ByteSizes;
 use App\Support\Files\PlacesInUse;
 use App\Support\Files\PlacesOfNewCommunities;
@@ -31,6 +32,10 @@ class StoragePlacesCommand extends Command
         foreach ($places as $place) {
             if ($place['problem'] !== null) {
                 $this->warn($place['problem']);
+            }
+            $waiting = LooseFile::query()->stillThere()->where('place', $place['name'])->count();
+            if ($waiting > 0) {
+                $this->line("Deleted files that wait at the place \"{$place['name']}\", counted above: ".number_format($waiting).'. They go by themselves (storage:settle).');
             }
             if ($place['canGo']) {
                 $this->line("Nothing names the place \"{$place['name']}\": no file, no community and no setting for new communities. When storage:compare lists no file there, its name can go out of STORAGE_PLACES.");

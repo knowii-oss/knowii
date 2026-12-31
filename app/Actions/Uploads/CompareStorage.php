@@ -13,6 +13,7 @@ use App\Models\Replay;
 use App\Models\Upload;
 use App\Support\CommunityResourceFiles;
 use App\Support\Files\FilePlaces;
+use App\Support\Files\LooseFiles;
 use App\Support\Files\PlaceState;
 use App\Support\Films\MediaDisk;
 use Carbon\CarbonImmutable;
@@ -138,7 +139,7 @@ final class CompareStorage implements ComparesStorage
         $found = [];
         foreach (array_unique([...FilePlaces::folders($disk, $root), ...$communities]) as $community) {
             $files = self::files($disk, $root.'/'.$community, $unitOf);
-            $found[] = self::difference($files, $rowsOf($community), $before);
+            $found[] = self::difference($disk, $files, $rowsOf($community), $before);
         }
 
         return self::together(...$found);
@@ -163,7 +164,7 @@ final class CompareStorage implements ComparesStorage
             }
         }
 
-        return self::difference($files, $rows, $before);
+        return self::difference($disk, $files, $rows, $before);
     }
 
     /**
@@ -171,7 +172,7 @@ final class CompareStorage implements ComparesStorage
      * @param  array<string, array{bytes: int|null, at: CarbonInterface}>  $rows
      * @return Differences
      */
-    private static function difference(array $files, array $rows, CarbonInterface $before): array
+    private static function difference(string $disk, array $files, array $rows, CarbonInterface $before): array
     {
         $found = self::NOTHING;
         foreach ($rows as $path => $row) {
@@ -185,8 +186,12 @@ final class CompareStorage implements ComparesStorage
                 $found['other_sizes'][] = $path;
             }
         }
+        $isLoose = [];
         foreach (array_diff_key($files, $rows) as $path => $file) {
-            if ($file['at'] <= $before->getTimestamp()) {
+            // The lines are asked again: a row can have gone after the list, and its file waits then
+            $owner = implode('/', array_slice(explode('/', $path), 0, 2));
+            $isLoose[$owner] ??= LooseFiles::at($disk, $owner);
+            if ($file['at'] <= $before->getTimestamp() && ! $isLoose[$owner]($path)) {
                 $found['files_without_row'][] = $path;
             }
         }
@@ -196,7 +201,7 @@ final class CompareStorage implements ComparesStorage
 
     /**
      * What the files of a folder take, by the row that they belong to, with the time of the youngest one. The size and the time
-     * come with the list: no request for each file
+     * come with the list: no request for each file. A file that has to go (LooseFiles) belongs to no row, and it is no difference
      *
      * @param  Closure(string): string  $unitOf
      * @return array<string, array{bytes: int, at: int}>
@@ -204,7 +209,11 @@ final class CompareStorage implements ComparesStorage
     private static function files(string $disk, string $folder, Closure $unitOf): array
     {
         $files = [];
+        $isLoose = LooseFiles::at($disk, $folder);
         foreach (FilePlaces::files($disk, $folder) as $file) {
+            if ($isLoose($file->path())) {
+                continue;
+            }
             $unit = $unitOf($file->path());
             $files[$unit] = [
                 'bytes' => ($files[$unit]['bytes'] ?? 0) + ($file->fileSize() ?? 0),

@@ -37,8 +37,8 @@ use Throwable;
  * `media` is a warning in the same way: the disk of the films (#1937) and the recorder (#1938, ADR 0094), each on an instance that has
  * it (MediaCheck). An instance that stores no film and has no recordings has no line.
  *
- * `storage` (#1943, ADR 0100) is a warning too: a place of the settings that is closed, or that needs a person. An instance with the
- * places of today only has no line.
+ * `storage` (#1943, ADR 0100) is a warning too: a place of the settings that is closed, or that needs a person, and deleted files that do
+ * not go. An instance with nothing to say about them has no line.
  *
  * `plans` (#1910, ADR 0090) is a warning too: a plan that communities have is not in the file, or `plans:settle` did not run. An
  * instance without plans has no line.
