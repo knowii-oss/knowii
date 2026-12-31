@@ -24,8 +24,8 @@ use Illuminate\Support\Facades\Gate;
  * `video` is the click-to-load player of a lesson, for a link of its two video hosts (VideoEmbed::parse), else null. `film` is a
  * film of this server that can be watched, else null.
  *
- * Where the film of a recording is, and why there is none (#1940), is in `team` only: `progress`, `reason`, `can_try_again`,
- * `recording_until` and `missing_ms`. `recording_until` is a large field: a list would ask for it event by event.
+ * Where the film of a recording is, and why there is none (#1940), is in `team` only: `progress`, `reason`, `is_recorded`,
+ * `can_try_again`, `recording_until` and `missing_ms`. `is_recorded` and `recording_until` are large fields: a list would ask event by event.
  *
  * WARNING: aligned with eventReplaySchema (event.schema.ts)
  *
@@ -60,7 +60,7 @@ class EventReplayResource extends AbstractKnowiiJsonResource
                 'state' => $event->replay?->state->value,
                 // recording, file or link. Null: nothing yet, or "there is no replay"
                 'source' => $event->replay?->source?->value,
-                ...$this->making($event->replay),
+                ...$this->making($event->replay, $event->id),
                 ...self::media($event->replay),
                 'film' => $event->replay === null || ! self::isFilm($event->replay) ? null : [
                     'url' => self::filmUrl($event, $event->replay),
@@ -88,9 +88,9 @@ class EventReplayResource extends AbstractKnowiiJsonResource
     /**
      * What happens with the film of a recording. Everything is null for another replay
      *
-     * @return array{progress: ?int, reason: ?string, can_try_again: bool, recording_until: ?\DateTimeInterface, missing_ms: ?int}
+     * @return array{progress: ?int, reason: ?string, is_recorded: bool, can_try_again: bool, recording_until: ?\DateTimeInterface, missing_ms: ?int}
      */
-    private function making(?Replay $replay): array
+    private function making(?Replay $replay, int $eventId): array
     {
         $film = $replay?->source === KnowiiReplaySource::Recording ? $replay : null;
         $isOnItsWay = in_array($film?->state, [KnowiiReplayState::Waiting, KnowiiReplayState::Making], true);
@@ -107,7 +107,8 @@ class EventReplayResource extends AbstractKnowiiJsonResource
                 $film->state === KnowiiReplayState::Waiting && $film->failed_reason === null && $film->missing_ms !== null => 'incomplete',
                 default => $film->failed_reason?->value,
             },
-            // `state` waiting in a change of the replay (SaveReplay)
+            // A session was recorded, and the row of its replay comes with the next steps (FilmMaking). False in a list
+            'is_recorded' => $this->serializeLargeFields && $replay === null && FilmMaking::comesFor($eventId),
             'can_try_again' => $film?->state === KnowiiReplayState::Failed && $film->failed_reason === KnowiiFilmProblem::Broken && FilmMaking::isOn(),
             // The recording is deleted then, with a film or without one. Null in a list
             'recording_until' => $this->serializeLargeFields && ($isOnItsWay || $film?->state === KnowiiReplayState::Failed) ? RecordingParts::lastDayOf($film->event_id) : null,

@@ -1,8 +1,8 @@
 import type { SpaceEvent } from '@knowii/common';
-import { toDate, useAppData } from '@knowii/common';
+import { formatShortStart, toDate, useAppData } from '@knowii/common';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { FaPen } from 'react-icons/fa6';
-import { ErrorBoundary, focusInView, focusWentAway, LinkButton, MarkdownContent } from '@/Components/ui';
+import { ErrorBoundary, focusInView, focusWentAway, LinkButton, MarkdownContent, useAccountTimeZone } from '@/Components/ui';
 import { EVENT_WORDS } from './event-words';
 import { EventReplay } from './EventReplay';
 import { ReplayMedia } from './ReplayMedia';
@@ -48,12 +48,17 @@ export function EventAfter({ communityCuid, spaceCuid, event, canUpdate, editHre
   }, [isFirst]);
   const { replay } = event;
   const ids = [communityCuid, spaceCuid, event.cuid] as const;
+  const zone = useAccountTimeZone();
   const isOver = toDate(event.ends_at).getTime() <= now.getTime();
-  const isOfCancelled = isOver && event.state === 'cancelled' && replay?.team?.state === 'ready';
+  // The film of a recording comes when it comes (#1940): also before the planned end, and when the event was cancelled after its session.
+  // The people who run the event find it here then, and nothing else of the section
+  const team = replay?.team ?? null;
+  const hasFilm = team !== null && (team.source === 'recording' || team.is_recorded);
+  const isOfCancelled = (isOver || hasFilm) && event.state === 'cancelled' && team?.state === 'ready';
   // The block of the people who run the event (EventReplay) says its changes itself
-  const isTeamBlock = isOver && event.state === 'published' && replay?.team != null;
+  const isTeamBlock = team !== null && ((isOver && event.state === 'published') || (hasFilm && !isOfCancelled));
   const media = isOfCancelled
-    ? replay.team
+    ? team
     : isOver && event.state === 'published' && !isTeamBlock && replay?.state === 'published'
       ? replay
       : null;
@@ -79,6 +84,16 @@ export function EventAfter({ communityCuid, spaceCuid, event, canUpdate, editHre
     }
     showToast({ severity: 'info', summary: address === null ? EVENT_WORDS.replayGone : EVENT_WORDS.replayIsAnother });
   }, [address, isTeamBlock, showToast]);
+  // Before the end of the event, the block of the team goes away with its recording: the title of the page takes the focus that was in it
+  const hadBlock = useRef(isTeamBlock);
+  useEffect(() => {
+    const isGone = hadBlock.current && !isTeamBlock;
+    hadBlock.current = isTeamBlock;
+    const heading = document.getElementById('event-title');
+    if (isGone && focused.current?.isConnected === false && focusWentAway() && heading !== null) {
+      focusInView(heading);
+    }
+  }, [isTeamBlock]);
   const watched = media !== null && (
     <div
       onFocus={(focus) => {
@@ -89,7 +104,7 @@ export function EventAfter({ communityCuid, spaceCuid, event, canUpdate, editHre
     </div>
   );
 
-  if (!isOver) {
+  if (!isOver && !isOfCancelled && !isTeamBlock) {
     return null;
   }
   if (isOfCancelled) {
@@ -100,6 +115,27 @@ export function EventAfter({ communityCuid, spaceCuid, event, canUpdate, editHre
         </h2>
         <p className="text-sm">{EVENT_WORDS.replayOfCancelled}</p>
         {watched}
+      </section>
+    );
+  }
+  if (isTeamBlock && replay !== null && (!isOver || event.state !== 'published')) {
+    const notYet =
+      event.state === 'published'
+        ? EVENT_WORDS.replayPublishFrom(formatShortStart(event.ends_at, zone, now))
+        : EVENT_WORDS.replayPublishNever;
+    return (
+      <section
+        ref={section}
+        aria-labelledby="event-after-title"
+        className="flex flex-col gap-4"
+        onFocus={(focus) => {
+          focused.current = focus.target;
+        }}
+      >
+        <h2 ref={title} tabIndex={-1} id="event-after-title" className={titleClasses}>
+          {EVENT_WORDS.replayBeforeEnd}
+        </h2>
+        <EventReplay ids={ids} title={event.title} replay={replay} team={team} onChanged={onChanged} notYet={notYet} />
       </section>
     );
   }

@@ -1,0 +1,70 @@
+import type { EventReplay } from '@knowii/common';
+import { spoken } from '@/Components/Video/film-words';
+import { EVENT_WORDS } from './event-words';
+
+type Team = NonNullable<EventReplay['team']>;
+
+const WORDS = EVENT_WORDS.replayFilmStates;
+
+/**
+ * What happens with the film of a recording (#1940), for the people who run the event: what happens now, then that the recording is safe
+ * when something does not work. Null: there is nothing to say about a film
+ *
+ * @param until The last day of the recording in words. Null: nobody knows it
+ */
+export function filmInWords(team: Team, until: string | null): string | null {
+  const isKept = until === null ? null : WORDS.isSafe(until);
+  const goesOn = (what: string) => [what, WORDS.again, isKept].filter((sentence) => sentence !== null).join(' ');
+  switch (team.state) {
+    case null:
+      return team.is_recorded ? `${WORDS.recorded} ${WORDS.noWait}` : null;
+    case 'uploading':
+      return WORDS.uploading;
+    case 'waiting':
+      switch (team.reason) {
+        case 'broken':
+          return goesOn(WORDS.notYet);
+        case 'no_space':
+          return goesOn(WORDS.noSpace);
+        case 'no_answer':
+        case 'no_place':
+          return goesOn(WORDS.noAnswer);
+        default:
+          return `${team.reason === 'incomplete' ? WORDS.onceMore : WORDS.waiting} ${WORDS.noWait}`;
+      }
+    case 'making':
+      if (team.progress !== 100) {
+        // Without the film maker nobody makes it
+        return team.reason === 'no_answer' ? goesOn(WORDS.noAnswer) : `${WORDS.making(team.progress ?? 0)} ${WORDS.noWait}`;
+      }
+      return team.reason === null ? WORDS.made : goesOn(team.reason === 'no_space' ? WORDS.madeNoSpace : WORDS.madeNoPlace);
+    case 'failed':
+      switch (team.reason) {
+        case 'empty':
+          return WORDS.empty;
+        case 'expired':
+          return WORDS.expired;
+        default:
+          return until === null ? WORDS.failed : `${WORDS.failed} ${team.can_try_again ? WORDS.isSafeToTry(until) : WORDS.isSafe(until)}`;
+      }
+    default:
+      return null;
+  }
+}
+
+/**
+ * From this time on, or from this part of the film on, the team reads that something is missing
+ */
+const MISSING_MS = 10_000;
+const MISSING_PART = 0.02;
+
+/**
+ * "about 3 minutes": the time in which a voice or a picture is not in the film. Null: too short for a person to notice
+ */
+export function missingInWords(missingMs: number | null, filmMs: number | null): string | null {
+  if (missingMs === null || (missingMs < MISSING_MS && missingMs <= (filmMs ?? Infinity) * MISSING_PART)) {
+    return null;
+  }
+  const seconds = Math.max(1, Math.round(missingMs / 1000));
+  return EVENT_WORDS.replayMissing(spoken(seconds < 60 ? seconds : Math.round(missingMs / 60_000) * 60));
+}

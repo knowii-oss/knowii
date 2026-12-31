@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ApiReplaceResult, EventReplay as EventReplayData, EventReplayRequest } from '@knowii/common';
-import { bytesInWords, HttpStatus, knowiiApiClient, MAX_LENGTH_EVENT_REPLAY_URL, safeHttpUrl, useAppData } from '@knowii/common';
+import { bytesInWords, HttpStatus, knowiiApiClient, MAX_LENGTH_EVENT_REPLAY_URL, safeHttpUrl, toDate, useAppData } from '@knowii/common';
 import { FaDownload } from 'react-icons/fa6';
 import {
   Badge,
@@ -21,6 +21,7 @@ import {
 import { filmLength } from '@/Components/Video/film-words';
 import { REPLAY_BADGES } from './event-state-badges';
 import { EVENT_WORDS } from './event-words';
+import { filmInWords, missingInWords } from './replay-film';
 import { ReplayMedia } from './ReplayMedia';
 
 export interface EventReplayProps {
@@ -29,9 +30,25 @@ export interface EventReplayProps {
   replay: EventReplayData;
   team: NonNullable<EventReplayData['team']>;
   onChanged: () => void;
+  /**
+   * Why the replay cannot be published yet: the film of a session that ended early is there before the end of the event (#1940)
+   */
+  notYet?: string | null;
 }
 
 type Action = 'publish' | 'take-back' | 'save' | 'never' | 'undo';
+
+/**
+ * A question about the replay of the moment it opened: what comes meanwhile does not change its words
+ */
+interface Question {
+  act: 'remove' | 'again';
+  version: string;
+  title: string;
+  words: string;
+  label: string;
+  done: string;
+}
 
 /**
  * The fields of a request without the version that the person saw: `save` adds it
@@ -60,8 +77,11 @@ const wentAwayWith = (control: Element | null): boolean => focusWentAway() && co
  * there: the block then shows the replay of now, with the words of the server. A change that another person makes shows at once, and
  * the block says so. A link that is typed and not sent stays in both cases, and after an own "Undo": "There will be no replay" can be a
  * mistake. Every other act forgets it.
+ *
+ * The film of a recording comes by itself (#1940): the block says what happens with it, and a screen reader hears once that it is there or
+ * that there is none. The members read nothing of it.
  */
-export function EventReplay({ ids, title, replay: given, team: givenTeam, onChanged }: EventReplayProps) {
+export function EventReplay({ ids, title, replay: given, team: givenTeam, onChanged, notYet = null }: EventReplayProps) {
   const { showToast } = useAppData();
   const zone = useAccountTimeZone();
   const focusAfterRender = useFocusAfterRender();
@@ -74,14 +94,24 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
   const team = replay.team ?? givenTeam;
   const [link, setLink] = useState('');
   const [changing, setChanging] = useState(false);
-  // The version that the question "Remove this replay?" is about. Null: it is closed
-  const [removing, setRemoving] = useState<string | null>(null);
+  // The last question, also while its dialog closes
+  const [question, setQuestion] = useState<Question | null>(null);
+  const [isAsking, setIsAsking] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const focusAfterRemoval = useFocusAfterRemoval(() => heading.current);
   const isPublished = replay.state === 'published';
   const { version } = team;
-  const status = team.state === null ? 'missing' : team.state !== 'ready' ? team.state : isPublished ? 'published' : 'unpublished';
+  const status =
+    team.state === null
+      ? team.is_recorded
+        ? 'waiting'
+        : 'missing'
+      : team.state !== 'ready'
+        ? team.state
+        : isPublished
+          ? 'published'
+          : 'unpublished';
   const { film } = team;
   // "1 h 2 min, 412 MB", for a stored film
   const filmIs =
@@ -89,21 +119,31 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
       ? null
       : [film.duration_ms === null ? null : filmLength(film.duration_ms), bytesInWords(film.size_bytes)].filter(Boolean).join(', ');
   const isComing = status === 'uploading' || status === 'waiting' || status === 'making' || status === 'failed';
+  const dayOf = (date: Date | string) =>
+    new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', ...(zone === null ? {} : { timeZone: zone }) }).format(toDate(date));
+  const filmSays = filmInWords(team, team.recording_until === null ? null : dayOf(team.recording_until));
+  const missing = missingInWords(team.missing_ms, film?.duration_ms ?? null);
 
   // The last control of the block that had the focus
   const lastFocused = useRef<Element | null>(null);
   // The last version that this person made or was told about. Null: they made the next one, and no answer said which one it is
   const known = useRef<string | null>(version);
   const [isChangedElsewhere, setIsChangedElsewhere] = useState(false);
+  // The film came by itself, or it will not come: said once, for a person who does not see the block
+  const [arrived, setArrived] = useState<string | null>(null);
   // The film of a recording comes by itself (#1939): it waits, it is made, and then it is there. Nobody changed it in another place
   const isOnItsWay = isComing && status !== 'uploading';
   const wasOnItsWay = useRef(isOnItsWay);
   const hasFilm = film !== null;
+  const news = hasFilm ? EVENT_WORDS.replayReadyToCheck : status === 'failed' ? filmSays : null;
+  const newsNow = useRef(news);
+  newsNow.current = news;
   useEffect(() => {
     const isOwn = known.current === null || known.current === version;
     known.current = version;
     const isByItself = isOnItsWay || (wasOnItsWay.current && hasFilm);
     wasOnItsWay.current = isOnItsWay;
+    setArrived(!isOwn && isByItself ? newsNow.current : null);
     if (isOwn) {
       return;
     }
@@ -210,23 +250,61 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
       : run('publish', save({ url: link.trim(), published: true }), EVENT_WORDS.replayDone.published));
   };
 
+  const ask = (act: Question['act']) => {
+    const isRecording = team.source === 'recording';
+    const isLeft = team.reason === 'empty' || team.reason === 'expired';
+    setQuestion({
+      act,
+      version,
+      ...(act === 'again'
+        ? {
+            title: EVENT_WORDS.replayTryAgainQuestion,
+            words: EVENT_WORDS.replayTryAgainExplanation,
+            label: EVENT_WORDS.replayTryAgain,
+            done: EVENT_WORDS.replayDone.again,
+          }
+        : isComing
+          ? {
+              title: isLeft ? EVENT_WORDS.replayRemoveQuestion : EVENT_WORDS.replayRemoveRecordingQuestion,
+              words: isLeft ? EVENT_WORDS.replayRemoveRestExplanation : EVENT_WORDS.replayRemoveRecordingExplanation,
+              label: EVENT_WORDS.replayRemove,
+              done: EVENT_WORDS.replayDone.recordingRemoved,
+            }
+          : filmIs !== null
+            ? {
+                title: EVENT_WORDS.replayDeleteQuestion,
+                words: isPublished
+                  ? EVENT_WORDS.replayDeleteExplanation(filmIs, isRecording)
+                  : EVENT_WORDS.replayDeleteUnpublishedExplanation(filmIs, isRecording),
+                label: EVENT_WORDS.replayDelete,
+                done: EVENT_WORDS.replayDone.deleted,
+              }
+            : {
+                title: EVENT_WORDS.replayRemoveQuestion,
+                words: isPublished ? EVENT_WORDS.replayRemoveExplanation : EVENT_WORDS.replayRemoveUnpublishedExplanation,
+                label: EVENT_WORDS.replayRemove,
+                done: EVENT_WORDS.replayDone.removed,
+              }),
+    });
+    setIsAsking(true);
+  };
+
   const until = replay.planned_until?.toString();
   const membersRead =
     replay.state === 'absent'
       ? EVENT_WORDS.replayMembersReadNothing
       : EVENT_WORDS.replayMembersRead(replay.state === 'planned' ? EVENT_WORDS.replayPlanned : EVENT_WORDS.replayUnavailable);
   const says = [
-    isComing ? EVENT_WORDS.replayFilmStates[status] : null,
+    filmSays,
     status === 'published' ? EVENT_WORDS.replayPublishedWho : null,
     status === 'unpublished' ? (film === null ? EVENT_WORDS.replayUnpublishedWho : EVENT_WORDS.replayReadyToCheck) : null,
+    status === 'unpublished' ? notYet : null,
+  ].filter((sentence) => sentence !== null);
+  // What the members read, in a smaller voice under what happens with the film
+  const readsNow = [
     status === 'published' ? null : membersRead,
-    replay.state === 'planned' && until !== undefined
-      ? EVENT_WORDS.replayPlannedUntil(
-          new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', ...(zone === null ? {} : { timeZone: zone }) }).format(
-            new Date(until),
-          ),
-        )
-      : null,
+    replay.state === 'planned' && until !== undefined ? EVENT_WORDS.replayPlannedUntil(dayOf(until)) : null,
+    status === 'failed' ? EVENT_WORDS.replayRemoveFirst : null,
   ].filter((sentence) => sentence !== null);
   const tells = team.members_told ? EVENT_WORDS.replayTellsNobody : EVENT_WORDS.replayTells;
   const isForm = status === 'missing' || changing;
@@ -259,13 +337,21 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
       </div>
       {/* Always there: a screen reader says the words that come in it */}
       <p role="status" className={isChangedElsewhere ? 'text-sm font-bold' : 'sr-only'}>
-        {isChangedElsewhere && EVENT_WORDS.replayChangedElsewhere}
+        {isChangedElsewhere ? EVENT_WORDS.replayChangedElsewhere : arrived}
       </p>
-      <p className="text-sm">{says.join(' ')}</p>
+      {isComing ? (
+        <div className="flex flex-col gap-2">
+          <p className="text-sm">{says.join(' ')}</p>
+          <p className="text-xs text-muted">{readsNow.join(' ')}</p>
+        </div>
+      ) : (
+        <p className="text-sm">{[...says, ...readsNow].join(' ')}</p>
+      )}
       {team.state === 'ready' && !changing && (
         <div className="flex flex-col gap-2">
           <ReplayMedia ids={ids} media={team} title={title} onChanged={onChanged} />
           {filmIs !== null && <p className="text-xs text-muted">{EVENT_WORDS.replayFilm(filmIs)}</p>}
+          {missing !== null && <p className="text-sm">{missing}</p>}
         </div>
       )}
 
@@ -337,7 +423,7 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
 
       {!isForm && (
         <>
-          {status === 'unpublished' && (
+          {status === 'unpublished' && notYet === null && (
             <p id="replay-hint" className="text-sm">
               {EVENT_WORDS.replayAtOnce} {tells}
             </p>
@@ -354,7 +440,17 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
                 {EVENT_WORDS.replayUndo}
               </Button>
             )}
-            {status === 'unpublished' && (
+            {team.can_try_again && (
+              <Button className="h-11 md:h-10" onClick={() => ask('again')}>
+                {EVENT_WORDS.replayTryAgain}
+              </Button>
+            )}
+            {isComing && status !== 'uploading' && team.state !== null && (
+              <Button variant="secondary" className="h-11 md:h-10" onClick={() => ask('remove')}>
+                {EVENT_WORDS.replayRemove}
+              </Button>
+            )}
+            {status === 'unpublished' && notYet === null && (
               <Button
                 className="h-11 md:h-10"
                 aria-describedby="replay-hint"
@@ -403,7 +499,7 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
                     {EVENT_WORDS.replayChangeLink}
                   </Button>
                 )}
-                <Button variant="secondary" className="h-11 md:h-10" onClick={() => setRemoving(version)}>
+                <Button variant="secondary" className="h-11 md:h-10" onClick={() => ask('remove')}>
                   {film === null ? EVENT_WORDS.replayRemove : EVENT_WORDS.replayDelete}
                 </Button>
               </>
@@ -413,36 +509,33 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
       )}
 
       <ConfirmDialog
-        open={removing !== null}
-        onClose={() => setRemoving(null)}
+        open={isAsking}
+        onClose={() => setIsAsking(false)}
         onAfterClose={focusAfterRemoval.onAfterClose}
-        title={filmIs === null ? EVENT_WORDS.replayRemoveQuestion : EVENT_WORDS.replayDeleteQuestion}
-        description={
-          filmIs === null
-            ? isPublished
-              ? EVENT_WORDS.replayRemoveExplanation
-              : EVENT_WORDS.replayRemoveUnpublishedExplanation
-            : isPublished
-              ? EVENT_WORDS.replayDeleteExplanation(filmIs)
-              : EVENT_WORDS.replayDeleteUnpublishedExplanation(filmIs)
-        }
-        confirmLabel={filmIs === null ? EVENT_WORDS.replayRemove : EVENT_WORDS.replayDelete}
+        title={question?.title}
+        description={question?.words}
+        confirmLabel={question?.label}
+        confirmVariant={question?.act === 'again' ? 'primary' : 'danger'}
         onConfirm={async () => {
-          const result = await remove(removing ?? version);
+          const seen = question?.version ?? version;
+          const result: ApiReplaceResult<EventReplayData | null> =
+            question?.act === 'again'
+              ? await knowiiApiClient.communities.events.replay.save(...ids, { state: 'waiting', expected_version: seen })
+              : await remove(seen);
           if (!result.ok) {
             if (!refused(result, result.message)) {
               return result.message;
             }
             // The question was about another replay
-            setRemoving(null);
+            setIsAsking(false);
             focusAfterRemoval.removed(undefined);
             setError({ words: result.message, isOfField: false });
             return undefined;
           }
-          setRemoving(null);
-          // The dialog gives the focus back to "Remove", which is gone: the title takes it once the dialog is closed
+          setIsAsking(false);
+          // The dialog gives the focus back to its button, which is gone: the title takes it once the dialog is closed
           focusAfterRemoval.removed(undefined);
-          done(filmIs === null ? EVENT_WORDS.replayDone.removed : EVENT_WORDS.replayDone.deleted, result.data);
+          done(question?.done ?? EVENT_WORDS.replayDone.removed, result.data);
           return undefined;
         }}
       />

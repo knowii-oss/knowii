@@ -9,6 +9,7 @@ use App\Events\Spaces\SpaceContentChanged;
 use App\Models\Event as EventModel;
 use App\Models\Recording;
 use App\Models\Replay;
+use App\Models\RoomSession;
 use App\Models\User;
 use App\Support\Films\FilmWork;
 use App\Support\Rooms\RecordingList;
@@ -22,7 +23,7 @@ use Illuminate\Testing\TestResponse;
  * remove. FilmMakingTest and FinishFilmsTest make the film.
  */
 
-const HRF_NOTHING = ['progress' => null, 'reason' => null, 'can_try_again' => false, 'recording_until' => null, 'missing_ms' => null];
+const HRF_NOTHING = ['progress' => null, 'reason' => null, 'is_recorded' => false, 'can_try_again' => false, 'recording_until' => null, 'missing_ms' => null];
 
 // The recording of `filmsSetUp` ended on 10 November at 09:00
 const HRF_UNTIL = '2026-12-10T09:00:00.000000Z';
@@ -95,6 +96,27 @@ test('the people who run the event read what happens with the film, and nobody e
     }
     expect(Replay::query()->sole()->getAttributes())->toBe($film->getAttributes());
 })->with(HRF_ROWS);
+
+test('in the minute before the replay has its row, the team reads that the session was recorded', function () {
+    $says = static fn (): array => [hrfCall('GET', 'host')->json('data.team.state'), hrfCall('GET', 'host')->json('data.team.is_recorded')];
+    expect($says())->toBe([null, true])->and(hrfCall('GET', 'member')->json('data.team'))->toBeNull();
+    // Its files are not checked yet
+    $this->recording->update(['parts_checked_at' => null]);
+    expect($says())->toBe([null, true]);
+    // The session goes on without the recording
+    $session = RoomSession::factory()->of($this->event)->create();
+    expect($says())->toBe([null, false]);
+    $session->delete();
+    $this->recording->update(['parts_checked_at' => now()]);
+    ($this->minute)();
+    expect($says())->toBe(['making', false]);
+
+    // Nobody said yes: no replay comes of it
+    Replay::query()->delete();
+    $this->recording->tracks()->delete();
+    $this->recording->update(['size_bytes' => 0]);
+    expect($says())->toBe([null, false]);
+});
 
 test('a link says nothing about a film', function () {
     Replay::factory()->of($this->event)->create();
