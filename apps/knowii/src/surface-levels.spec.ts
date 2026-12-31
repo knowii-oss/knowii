@@ -77,6 +77,8 @@ const RULES: Record<string, Rule> = {
       './Components/Programs/StepPicker.tsx': 'the title of a section in a list of a dialog, on the color of the dialog',
       './Components/Programs/ProgramCheck.tsx': 'a column beside the program: nothing goes under it',
       './Components/Rooms/Door.tsx': 'the button of the door on a phone: it has the color of the page, over the whole width',
+      './Components/Rooms/Room.tsx':
+        'the bar of the room, as at the door: something goes under it only when the room is taller than the window',
     },
   },
   bottom: {

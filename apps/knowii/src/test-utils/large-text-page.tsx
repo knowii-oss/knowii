@@ -423,12 +423,11 @@ if (wanted === null) {
       routes: new Proxy({}, { get: (_all, name) => ({ uri: String(name), methods: ['GET'] }), has: () => true }),
     },
   });
-  const stage: { show: (content: ReactNode) => void } = { show: () => undefined };
+  let isOnThePage: (show: (content: ReactNode) => void) => void;
+  const stage = new Promise<(content: ReactNode) => void>((done) => (isOnThePage = done));
   function Shown() {
     const [content, setContent] = useState<ReactNode>(null);
-    useEffect(() => {
-      stage.show = setContent;
-    }, []);
+    useEffect(() => isOnThePage(setContent), []);
     return content;
   }
   await createInertiaApp({
@@ -451,8 +450,7 @@ if (wanted === null) {
       ),
   });
   try {
-    await wait(50);
-    await one.show(stage.show);
+    await one.show(await stage);
     await document.fonts.ready;
     // The windows open and close with a transition
     await wait(700);
