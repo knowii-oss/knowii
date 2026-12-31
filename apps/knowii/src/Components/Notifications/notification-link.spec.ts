@@ -193,6 +193,13 @@ describe('notificationHref (#1484)', () => {
     expect(threadOf(line)).toBeNull();
   });
 
+  it('opens "Transfer the ownership" of the settings for a question without an answer, without a space (#1910)', () => {
+    const line = makeNotification('a', { kind: 'ownership_unanswered', space: null, target: { ...NO_TARGET, ownership_offer_cuid: 'q1' } });
+
+    expect(notificationHref(line, route)).toBe('/communities.settings/knowii#owner');
+    expect(threadOf(line)).toBeNull();
+  });
+
   it('opens "Your access" for the end of an access, without a space (#1452)', () => {
     const line = makeNotification('a', { kind: 'access_ends_soon', space: null, target: { ...NO_TARGET, access_group_cuid: 'g1' } });
 

@@ -21,7 +21,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * A notification (#1474, ADR 0042): one row per recipient, about one item (a post, a comment, a chat message, a
- * lesson, an event, a moderation case, a message about a storage or a reason for an access, exactly one, ADR 0014). It holds no text of content: the list builds titles and excerpts from the live content.
+ * lesson, an event, a moderation case, a message about a storage, a reason for an access or a question about a new owner, exactly one, ADR 0014). It holds no text of content: the list builds titles and excerpts from the live content.
  *
  * Seen means the line was on screen, read means it was opened or marked done (design 6.1). An open row (not read)
  * bundles the next comments on the same thing; a read row is never opened again.
@@ -42,6 +42,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property ?int $storage_alert_id The message of a line about a storage that is nearly full or full (#1909)
  * @property ?int $access_group_grant_id The reason of a line about the end of an access (#1452)
  * @property ?int $member_alert_id The message of a line about a community that is nearly full or full (#1910)
+ * @property ?int $ownership_offer_id The question of a line about a new owner (#1910)
  * @property ?KnowiiEventChange $event_change What a line of the kind `event_changed` says (#1482); null for the other kinds
  * @property string $dedupe_key
  * @property ?Carbon $seen_at
@@ -62,6 +63,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property-read ?StorageAlert $storageAlert
  * @property-read ?AccessGroupGrant $accessGroupGrant
  * @property-read ?MemberAlert $memberAlert
+ * @property-read ?OwnershipOffer $ownershipOffer
  * @property-read Collection<int, User> $bundledActors The authors that a bundled row names (set by the list, not stored)
  * @property-read int $others_count The authors that a bundled row does not name (set by the list, not stored)
  * @property-read int $items_count The live posts, comments, replies or lessons that a bundled row holds (set by the list, not stored)
@@ -136,6 +138,7 @@ class Notification extends Model
         'storage_alert_id',
         'access_group_grant_id',
         'member_alert_id',
+        'ownership_offer_id',
         'event_change',
         'dedupe_key',
         'seen_at',
@@ -161,6 +164,7 @@ class Notification extends Model
         'storage_alert_id',
         'access_group_grant_id',
         'member_alert_id',
+        'ownership_offer_id',
         'dedupe_key',
         'unseen_since',
     ];
@@ -295,6 +299,16 @@ class Notification extends Model
     final public function memberAlert(): BelongsTo
     {
         return $this->belongsTo(MemberAlert::class);
+    }
+
+    /**
+     * The item of a line about a question that ended without an answer (#1910): App\Support\OwnershipOffers gives its words
+     *
+     * @return BelongsTo<OwnershipOffer, covariant $this>
+     */
+    final public function ownershipOffer(): BelongsTo
+    {
+        return $this->belongsTo(OwnershipOffer::class);
     }
 
     /**

@@ -197,7 +197,7 @@ final class ExportCommunity implements ExportsCommunities
             // The question about a new owner that the member did not answer yet (#1910)
             'ownership_offer' => ($offer = OwnershipOffers::open($community)) === null ? null : [
                 'asked_by' => $offer->owner->username,
-                'member' => $offer->member->username,
+                'member' => $offer->member?->username,
                 'accept_member_role' => $offer->accept_member_role,
                 'created_at' => $this->date($offer->created_at),
                 'ends_at' => $this->date($offer->ends_at),
@@ -262,7 +262,7 @@ final class ExportCommunity implements ExportsCommunities
     }
 
     /**
-     * The owner is not a row of the member table: it comes first, with the creation date of the community
+     * The owner is not a row of the member table: it comes first, with the day of its join, or the creation date of the community
      *
      * @return Generator<int, Row>
      */
@@ -275,7 +275,7 @@ final class ExportCommunity implements ExportsCommunities
             'name' => $owner->name,
             'email' => $owner->email,
             'role' => 'owner',
-            'joined_at' => $this->date($community->created_at),
+            'joined_at' => $this->date($community->owner_joined_at ?? $community->created_at),
         ];
 
         foreach (CommunityMember::query()->where('community_id', $community->id)->with('user')->lazyById(self::CHUNK) as $member) {

@@ -72,10 +72,10 @@ afterEach(() => {
   server.requests = [];
 });
 
-function renderForm() {
+function renderForm(props: React.ComponentProps<typeof UpdatePasswordForm> = {}) {
   return render(
     <AppDataProvider>
-      <UpdatePasswordForm />
+      <UpdatePasswordForm {...props} />
     </AppDataProvider>,
   );
 }
@@ -177,5 +177,10 @@ describe('the errors of the server in the form "Update Password"', () => {
     expect(screen.getByText('At least 12 characters.')).toBeInTheDocument();
     expect(newPassword().getAttribute('aria-describedby')).toContain('password-hint');
     expect(screen.getByText(/A new password also removes your API tokens\./)).toBeInTheDocument();
+  });
+
+  it('says that a new password ends the open question about a new owner (#1910)', () => {
+    renderForm({ asksNewOwner: true });
+    expect(screen.getByText(/removes your API tokens, and it ends your question to a member to become the owner/)).toBeInTheDocument();
   });
 });

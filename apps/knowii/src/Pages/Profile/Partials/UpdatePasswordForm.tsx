@@ -13,7 +13,14 @@ interface UpdatePasswordFormData {
   password_confirmation: string;
 }
 
-export default function UpdatePasswordForm() {
+interface Props {
+  /**
+   * A member did not answer the question of this person about a new owner yet (#1910): a new password ends it
+   */
+  asksNewOwner?: boolean;
+}
+
+export default function UpdatePasswordForm({ asksNewOwner = false }: Props) {
   const page = useTypedPage();
   const route = useRoute();
 
@@ -64,7 +71,9 @@ export default function UpdatePasswordForm() {
       formRef={fields}
       onSubmit={updatePassword}
       title={'Update Password'}
-      description="Use a long password that you use nowhere else. A new password also removes your API tokens."
+      description={`Use a long password that you use nowhere else. A new password also removes your API tokens${
+        asksNewOwner ? ', and it ends your question to a member to become the owner of your community' : ''
+      }.`}
       renderActions={() => (
         <Button type="submit" loading={form.processing}>
           Save

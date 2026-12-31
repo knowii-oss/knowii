@@ -66,6 +66,8 @@ class CommunityMember extends Pivot
         'cuid',
         'role',
         'getting_started',
+        // The owner before keeps the date of their first join (ADR 0035)
+        'created_at',
     ];
 
     /**

@@ -28,6 +28,7 @@ import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import { GettingStartedSection } from '@/Components/Communities/GettingStartedSection';
 import LeaveCommunityButton from '@/Components/Communities/LeaveCommunityButton';
+import { useOwnershipOfferChanged } from '@/Components/Communities/use-ownership-offer-changed';
 import { YourAccess } from '@/Components/Communities/AccessReasons';
 import { ACCESS_ONCE, comeBackSentence, LEAVE_GROUP_CONVERSATIONS, TEAM_SECTION_ID } from '@/Components/Communities/membership-texts';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
@@ -49,6 +50,8 @@ interface Props {
   is_full?: boolean;
   // Until when nobody new can join an open community by themselves (#1910), or null. Always there, for the same reason
   joins_paused_until?: string | null;
+  // The owner who asks this person to become the owner (#1910), or null
+  askedToOwnBy?: string | null;
 }
 
 // "Your access" follows when a group comes or goes, with the navigation. The role of the reader ends their live connection when
@@ -113,6 +116,9 @@ export default function CommunityAboutPage(props: Props) {
     event: ['community.members.changed', 'community.updated'],
     callback: () => router.reload({ only: ['community', 'team', 'permissions', 'currentRole', 'is_full', 'joins_paused_until'] }),
   });
+
+  // The dialog of the leave names the question of now (#1910)
+  useOwnershipOfferChanged(community.cuid, () => router.reload({ only: ['askedToOwnBy'] }));
 
   const breadcrumbItems: BreadcrumbItem[] = [
     {
@@ -216,7 +222,7 @@ export default function CommunityAboutPage(props: Props) {
                       // With large text on a phone, the role goes under the name
                       <li key={member.cuid} className="flex flex-wrap items-center gap-3 py-3">
                         <Avatar name={member.name} imageUrl={member.avatar_url} size="sm" />
-                        <div className="flex min-w-0 grow basis-16 flex-col">
+                        <div className="flex min-w-0 grow basis-16 flex-col wrap-anywhere">
                           <Link
                             dir="auto"
                             href={route(MEMBER_URL, { communitySlug: community.slug, username: member.username })}
@@ -297,6 +303,7 @@ export default function CommunityAboutPage(props: Props) {
                       communityName={community.name}
                       comeBack={comeBack}
                       hasAccessOnce={hasAccessOnce}
+                      askedToOwnBy={props.askedToOwnBy}
                       className="mt-4"
                     />
                   </CardBody>

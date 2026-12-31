@@ -47,6 +47,8 @@ export const notificationKindSchema = z.enum([
   'access_ended',
   // A community that the person manages is nearly full or full: the members of its plan (#1910, level 1)
   'member_places',
+  // The question of the owner about a new owner ended without an answer (#1910, level 1)
+  'ownership_unanswered',
 ]);
 export type NotificationKind = z.infer<typeof notificationKindSchema>;
 
@@ -124,6 +126,8 @@ export const notificationTargetSchema = z.object({
   access_group_cuid: z.string().nullable().optional(),
   // A line about the members of the community (#1910): its page "Plan" opens it. Only such a line has the key
   member_alert_cuid: z.string().optional(),
+  // A line about a question to a new owner (#1910): the settings open it. Only such a line has the key
+  ownership_offer_cuid: z.string().optional(),
 });
 export type NotificationTarget = z.infer<typeof notificationTargetSchema>;
 
@@ -333,6 +337,8 @@ export function notificationSentence(notification: Notification, zone?: string |
       return notification.message ?? 'The storage of a community is nearly full';
     case 'member_places':
       return notification.message ?? 'A community is nearly full';
+    case 'ownership_unanswered':
+      return notification.message ?? 'Your question about a new owner ended without an answer';
     case 'access_ends_soon':
     case 'access_ended':
       return accessEndSentence(notification, zone);

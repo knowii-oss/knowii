@@ -23,6 +23,7 @@ use App\Support\MemberAlertMessages;
 use App\Support\ModerationMessages;
 use App\Support\NotificationAccess;
 use App\Support\NotificationBundles;
+use App\Support\OwnershipOffers;
 use App\Support\SpaceNotificationLevels;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -118,7 +119,7 @@ final class BuildCatchUp implements BuildsCatchUp
             $lines[] = [
                 'kind' => 'needs_you',
                 // The whole line, for a line about a report or a decision on a report (#1480), or about a full community (#1910)
-                'message' => ModerationMessages::ofLine($row) ?? MemberAlertMessages::ofLine($row),
+                'message' => ModerationMessages::ofLine($row) ?? MemberAlertMessages::ofLine($row) ?? OwnershipOffers::messageOf($row),
                 'title' => NotificationResource::titleOf($row),
                 'excerpt' => NotificationResource::excerptOf($row),
                 'space' => $space === null ? null : ['cuid' => $space->cuid, 'slug' => $space->slug, 'name' => $space->name],

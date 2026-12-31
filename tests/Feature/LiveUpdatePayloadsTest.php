@@ -8,6 +8,7 @@ use App\Events\AccessGroups\AccessGroupsChanged;
 use App\Events\Communities\CommunityCreated;
 use App\Events\Communities\CommunityDeleted;
 use App\Events\Communities\CommunityUpdated;
+use App\Events\Communities\OwnershipOfferChanged;
 use App\Events\CommunityMembers\CommunityMembersChanged;
 use App\Events\CommunityResources\CommunityResourceCreated;
 use App\Events\CommunityResources\CommunityResourceDeleted;
@@ -125,6 +126,7 @@ function liveUpdatesOfEachClass(): array
         // The queue of the team (#1394): built as a report builds it, for the people who may decide on the case
         ModerationCasesChanged::class => [ModerationCasesChanged::forCases($community, [ModerationCase::factory()->onPost($post)->create()])],
         NotificationsChanged::class => [new NotificationsChanged($c['member']->cuid, $community->cuid, 'cuidofanotification'), new NotificationsChanged($c['member']->cuid, $community->cuid)],
+        OwnershipOfferChanged::class => [new OwnershipOfferChanged($c['member']->cuid, $community->cuid)],
         ProgramsChanged::class => [ProgramsChanged::for($community)],
         ReplayChanged::class => [ReplayChanged::for($event)],
         SessionChatChanged::class => array_map(
@@ -171,7 +173,7 @@ test('every live update carries identifiers only: each key is a cuid, a kind or 
             $seen++;
         }
     }
-    expect($seen)->toBe(38);
+    expect($seen)->toBe(39);
 });
 
 test('the payload is the same for every reader: it never depends on the account of the request', function () {

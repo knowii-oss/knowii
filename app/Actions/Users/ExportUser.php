@@ -472,12 +472,12 @@ final class ExportUser implements ExportsUsers
      */
     private function ownershipOffers(User $user): Generator
     {
-        $offers = OwnershipOffer::query()->where(fn ($query) => $query->where('user_id', $user->id)->orWhere('owner_id', $user->id))->where('ends_at', '>', now())->with(['owner', 'member']);
+        $offers = OwnershipOffer::query()->where(fn ($query) => $query->where('user_id', $user->id)->orWhere('owner_id', $user->id))->whereNotNull('user_id')->where('ends_at', '>', now())->with(['owner', 'member']);
         foreach ($offers->lazyById(self::CHUNK) as $offer) {
             yield [
                 ...$this->place($offer->community_id, null),
                 'asked_by' => $offer->owner->username,
-                'member' => $offer->member->username,
+                'member' => $offer->member?->username,
                 'accept_member_role' => $offer->accept_member_role,
                 'created_at' => $this->date($offer->created_at),
                 'ends_at' => $this->date($offer->ends_at),
@@ -698,7 +698,8 @@ final class ExportUser implements ExportsUsers
      * The notifications of the member (#1474, ADR 0042): the kind, the community, the items by cuid and the dates. Never
      * a text of content and never the name of the member who caused them. A line about a decision on a report (#1480) names
      * the report of the member, or the decision about them, as `reports.json` does. A line about a new report names the community
-     * only: the case is about other people. A line about a full storage (#1909) or a full community (#1910) has its numbers.
+     * only: the case is about other people. A line about a full storage (#1909) or a full community (#1910) has its numbers,
+     * and the one about a question to a new owner has no more than its community.
      *
      * @return Generator<int, Row>
      */

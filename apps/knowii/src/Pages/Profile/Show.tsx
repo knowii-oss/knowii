@@ -85,7 +85,9 @@ export default function UserProfile(props: Props) {
         </>
       )}
 
-      {page.props.jetstream.canUpdatePassword && <UpdatePasswordForm />}
+      {page.props.jetstream.canUpdatePassword && (
+        <UpdatePasswordForm asksNewOwner={(props.ownedCommunities ?? []).some(({ asked }) => asked !== null)} />
+      )}
       <Divider className="my-10" />
 
       {page.props.jetstream.canManageTwoFactorAuthentication && (

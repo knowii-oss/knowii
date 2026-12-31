@@ -124,10 +124,12 @@ function renderPage(
   access: OwnAccess[] = [],
   isFull = false,
   pausedUntil: string | null = null,
+  askedToOwnBy: string | null = null,
 ) {
   return render(
     <AppDataProvider>
       <CommunityAboutPage
+        askedToOwnBy={askedToOwnBy}
         community={{ ...community, ...changes }}
         spaceGroups={[]}
         team={team}
@@ -390,6 +392,14 @@ describe('CommunityAboutPage', () => {
     const options = vi.mocked(router.visit).mock.lastCall?.[1] as { onFinish: () => void };
     act(() => options.onFinish());
     expect(button).not.toHaveAttribute('aria-busy', 'true');
+  });
+
+  it.each([null, 'Olivia'])('names the question that ends with the leave (#1910): %s', async (askedToOwnBy) => {
+    renderPage('member', {}, {}, null, [], false, null, askedToOwnBy);
+    await userEvent.click(screen.getByRole('button', { name: 'Leave this community' }));
+    const words = (await screen.findByRole('dialog', { name: 'Leave Tests?' })).textContent;
+    const question = 'Olivia asks you to become the owner. This question ends when you leave.';
+    expect(words?.includes(question)).toBe(askedToOwnBy !== null);
   });
 
   it('keeps the member on the page when leaving fails (#1338)', async () => {

@@ -3,16 +3,25 @@
 namespace App\Support;
 
 use App\Enums\KnowiiCommunityMemberRole;
+use App\Enums\KnowiiNotificationKind;
+use App\Events\Communities\OwnershipOfferChanged;
+use App\Jobs\TellAboutOwnershipOffer;
 use App\Models\Community;
 use App\Models\CommunityMember;
+use App\Models\Notification;
 use App\Models\OwnershipOffer;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The question of the owner of a community to a member: "Do you want to become the owner?" (#1910, ADR 0035). The one place that says
  * whether it is open. It ends after OWNERSHIP_QUESTION_DAYS days, and when its owner is not the owner of the community any more. A person
  * who leaves, or who is removed, loses it (Community::removeUser()), and a new password of the owner ends it (endOf()).
+ *
+ * The row of a yes and of a question that was taken back goes. The one of a no and of a question without an answer stays, for the
+ * settings of the owner, until the next question or the daily deletion (OWNERSHIP_ENDS_DAYS). An end without an answer gives the owner
+ * one message (tell()).
  *
  * Only the two people read it. Everybody else gets the answer of a community without a question.
  */
@@ -34,7 +43,7 @@ final class OwnershipOffers
     public static function askedBy(User $owner): array
     {
         return self::openOf($owner->id)->whereIn('community_id', $owner->ownedCommunities()->select('id'))->with('member')->get()
-            ->mapWithKeys(static fn (OwnershipOffer $offer): array => [$offer->community_id => $offer->member->name])->all();
+            ->mapWithKeys(static fn (OwnershipOffer $offer): array => $offer->member === null ? [] : [$offer->community_id => $offer->member->name])->all();
     }
 
     /**
@@ -42,7 +51,16 @@ final class OwnershipOffers
      */
     private static function openOf(int $ownerId): Builder
     {
-        return OwnershipOffer::query()->where('owner_id', $ownerId)->where('ends_at', '>', now());
+        return OwnershipOffer::query()->where('owner_id', $ownerId)->whereNotNull('user_id')->where('ends_at', '>', now());
+    }
+
+    /**
+     * How the last question of this owner ended, a no or no answer, until they ask again
+     */
+    public static function ended(User $owner, Community $community): ?OwnershipOffer
+    {
+        return $community->owner_id !== $owner->id ? null : OwnershipOffer::query()->where('owner_id', $owner->id)->where('community_id', $community->id)
+            ->where(static fn (Builder $over) => $over->whereNull('user_id')->orWhere('ends_at', '<=', now()))->first();
     }
 
     /**
@@ -94,6 +112,119 @@ final class OwnershipOffers
      */
     public static function endOf(User $owner): void
     {
-        OwnershipOffer::query()->where('owner_id', $owner->id)->delete();
+        self::endNow(self::openOf($owner->id));
+    }
+
+    /**
+     * Ends each question to this account: in one community that it leaves, or in all of them when the account goes
+     */
+    public static function endFor(User $member, ?Community $community = null): void
+    {
+        self::endNow(OwnershipOffer::query()->where('user_id', $member->id)->where('ends_at', '>', now())
+            ->when($community !== null, static fn (Builder $offers) => $offers->where('community_id', $community?->id)));
+    }
+
+    /**
+     * No answer comes any more. The two people hear it after the commit, on the queue: a message needs the lock of the account of the
+     * owner, and the caller holds others already
+     *
+     * @param  Builder<OwnershipOffer>  $open
+     */
+    private static function endNow(Builder $open): void
+    {
+        foreach ($open->orderBy('id')->get() as $offer) {
+            $offer->update(['ends_at' => now()]);
+            TellAboutOwnershipOffer::dispatch($offer->id);
+        }
+    }
+
+    /**
+     * The two people read the question again on the page that they have open
+     */
+    public static function changed(OwnershipOffer $offer, Community $community): void
+    {
+        foreach (array_filter([$offer->owner, $offer->member]) as $person) {
+            OwnershipOfferChanged::dispatch($person->cuid, $community->cuid);
+        }
+    }
+
+    /**
+     * Each question whose time is over, and that the owner does not know about
+     *
+     * @return int How many owners were told
+     */
+    public static function tellAll(): int
+    {
+        return self::untold()->orderBy('id')->limit(500)->pluck('id')->filter(static fn ($id): bool => is_int($id) && self::tell($id))->count();
+    }
+
+    /**
+     * One question that ended without an answer: the message to the owner, one time, also when two runs meet. The community comes first,
+     * then the account and the question, as in every act. A new owner has nothing to read
+     */
+    public static function tell(int $offerId): bool
+    {
+        [$offer, $line] = DB::transaction(static function () use ($offerId): array {
+            $of = OwnershipOffer::query()->whereKey($offerId)->first();
+            $community = $of === null ? null : Community::query()->whereKey($of->community_id)->lock('for key share')->first();
+            User::query()->whereKey($of?->owner_id)->lock('for no key update')->first(['id']);
+            $offer = self::untold()->whereKey($offerId)->lockForUpdate()->first();
+            if ($offer === null || $community === null) {
+                return [null, null];
+            }
+            $offer->update(['told_at' => now()]);
+
+            return [$offer, $community->owner_id !== $offer->owner_id ? null : Notification::query()->create([
+                'user_id' => $offer->owner_id,
+                'community_id' => $community->id,
+                'kind' => KnowiiNotificationKind::OwnershipUnanswered,
+                'ownership_offer_id' => $offer->id,
+                'dedupe_key' => KnowiiNotificationKind::OwnershipUnanswered->value.':'.$offer->id,
+            ])];
+        }, 3);
+        if ($offer === null) {
+            return false;
+        }
+        self::changed($offer, $offer->community);
+        if ($line !== null) {
+            NotificationEvents::changed([$line]);
+        }
+
+        return $line !== null;
+    }
+
+    /**
+     * Before a new question: what is left of the last one goes, with its message
+     */
+    public static function forget(Community $community): void
+    {
+        $last = OwnershipOffer::query()->where('community_id', $community->id);
+        $lines = Notification::query()->whereIn('ownership_offer_id', (clone $last)->select('id'))->get(['id', 'cuid', 'user_id', 'community_id']);
+        $last->delete();
+        NotificationEvents::changed($lines, isNews: false);
+    }
+
+    /**
+     * The words of the message, or null for a line of another kind
+     */
+    public static function messageOf(Notification $line): ?string
+    {
+        $offer = $line->ownershipOffer;
+        if ($offer === null) {
+            return null;
+        }
+        // The name of a person can have another direction than the sentence
+        $to = $offer->member === null ? '' : " to \u{2068}{$offer->member->name}\u{2069}";
+
+        return "Your question{$to} about a new owner of \u{2068}{$line->community->name}\u{2069} ended without an answer. You can ask again.";
+    }
+
+    /**
+     * @return Builder<OwnershipOffer>
+     */
+    private static function untold(): Builder
+    {
+        return OwnershipOffer::query()->where('said_no', false)->whereNull('told_at')
+            ->where(static fn (Builder $over) => $over->whereNull('user_id')->orWhere('ends_at', '<=', now()));
     }
 }

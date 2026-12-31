@@ -60,6 +60,10 @@ Schedule::command('rooms:settle')->everyMinute()->withoutOverlapping(3)->onOneSe
 // ends after 4 minutes, so a killed run stops nothing for long
 Schedule::command('access:remind')->everyFiveMinutes()->withoutOverlapping(4)->onOneServer();
 
+// The questions about a new owner of a community that nobody answered (#1910, ADR 0035): the owner is told one time. The lock ends after
+// 4 minutes, so a killed run stops nothing for long
+Schedule::command('ownership:settle')->everyFiveMinutes()->withoutOverlapping(4)->onOneServer();
+
 // The access of each member compared with its reasons, every night: a difference is repaired and is an error in the log
 Schedule::command('access:compare')->dailyAt('02:50')->withoutOverlapping(60)->onOneServer();
 

@@ -10,20 +10,23 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * The owner of a community asks a member to become its owner (#1910, ADR 0035). Nothing changes before the yes. The row goes with the answer;
+ * The owner of a community asks a member to become its owner (#1910, ADR 0035). Nothing changes before the yes. The row goes with a yes and
+ * when the owner takes the question back. After a no, and without an answer, it stays for some days;
  * App\Support\OwnershipOffers says whether it is still open. Never serialized: OwnershipOfferResource and the exports read it.
  *
  * @property-read int $id
  * @property-read string $cuid An answer names it: a new question of the same owner to the same person has another one
  * @property int $community_id
  * @property int $owner_id
- * @property int $user_id
+ * @property ?int $user_id Null when the member deleted the account: the question is over
  * @property bool $accept_member_role The owner agrees to become a member when the team has no free place at the yes
  * @property Carbon $created_at
- * @property Carbon $ends_at
+ * @property Carbon $ends_at A no, a leave and a new password of the owner end the question at once
+ * @property bool $said_no
+ * @property ?Carbon $told_at When the owner was told that no answer came
  * @property-read Community $community
  * @property-read User $owner
- * @property-read User $member
+ * @property-read ?User $member
  *
  * @method static \Illuminate\Database\Eloquent\Builder<static>|OwnershipOffer newModelQuery()
  * @method static \Illuminate\Database\Eloquent\Builder<static>|OwnershipOffer newQuery()
@@ -50,6 +53,8 @@ class OwnershipOffer extends Model
         'accept_member_role',
         'created_at',
         'ends_at',
+        'said_no',
+        'told_at',
     ];
 
     /**
@@ -71,6 +76,8 @@ class OwnershipOffer extends Model
             'accept_member_role' => 'boolean',
             'created_at' => 'datetime',
             'ends_at' => 'datetime',
+            'said_no' => 'boolean',
+            'told_at' => 'datetime',
         ];
     }
 

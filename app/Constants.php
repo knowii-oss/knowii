@@ -538,6 +538,9 @@ class Constants
 
     public const int OWNERSHIP_QUESTIONS_PER_DAY = 5;
 
+    // How long the settings say to the owner that the member said no or did not answer
+    public const int OWNERSHIP_ENDS_DAYS = 30;
+
     // Questions about a new owner (#1339) per minute, per session or per API token: each one checks the password of the owner
     public const int OWNERSHIP_TRANSFERS_PER_MINUTE = 5;
 
