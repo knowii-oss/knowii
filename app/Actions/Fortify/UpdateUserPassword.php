@@ -4,6 +4,7 @@ namespace App\Actions\Fortify;
 
 use App\Contracts\Auth\EndsOtherSessions;
 use App\Models\User;
+use App\Support\OwnershipOffers;
 use App\Support\PasswordTries;
 use App\Support\SecondFactorTries;
 use Closure;
@@ -38,6 +39,7 @@ class UpdateUserPassword implements UpdatesUserPasswords
      * sessions goes up by 1 in the write of the new password, and the session of this request goes on, with a new session
      * id. When the account changed elsewhere while the request ran, nothing is written and the session of the request ends.
      * The API tokens of the account are removed in the same write as the new password (ADR 0078); a token made after it works.
+     * So are the open questions of the account to own its communities (ADR 0035, point 5).
      * The new password also ends a lock of the second step of the sign-in and its series (ADR 0076).
      *
      * @param  array<string, string>  $input
@@ -73,6 +75,7 @@ class UpdateUserPassword implements UpdatesUserPasswords
         $this->endsOtherSessions->endFor($user, ['password' => Hash::make($input['password'])], write: static function () use ($user, &$removed): void {
             $deleted = $user->tokens()->delete();
             $removed = is_int($deleted) ? $deleted : 0;
+            OwnershipOffers::endOf($user);
         });
         request()->attributes->set(self::REMOVED_TOKENS_ATTRIBUTE, $removed);
 

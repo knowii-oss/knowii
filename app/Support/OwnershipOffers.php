@@ -11,7 +11,7 @@ use App\Models\User;
 /**
  * The question of the owner of a community to a member: "Do you want to become the owner?" (#1910, ADR 0035). The one place that says
  * whether it is open. It ends after OWNERSHIP_QUESTION_DAYS days, and when its owner is not the owner of the community any more. A person
- * who leaves, or who is removed, loses it (Community::removeUser()).
+ * who leaves, or who is removed, loses it (Community::removeUser()), and a new password of the owner ends it (endOf()).
  *
  * Only the two people read it. Everybody else gets the answer of a community without a question.
  */
@@ -70,5 +70,14 @@ final class OwnershipOffers
         }
 
         return null;
+    }
+
+    /**
+     * Ends each question that this account asked: a question holds as long as the password that confirmed it. In the transaction that writes
+     * a new password, with the row of the account locked
+     */
+    public static function endOf(User $owner): void
+    {
+        OwnershipOffer::query()->where('owner_id', $owner->id)->delete();
     }
 }
