@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { knowiiApiClient } from '@knowii/common';
 import { EVENT_END, EVENT_START } from '@/test-utils/events';
-import { FalseMediaDevices, deviceError } from '@/test-utils/false-devices';
+import { FalseMediaDevices, deviceError, falseTrack } from '@/test-utils/false-devices';
 import { FalseRoomApi, ROOM_IDS, refused } from '@/test-utils/false-room-api';
 import { canShareScreen } from './room-screen';
 import { RoomSession } from './room-session';
@@ -109,6 +109,24 @@ describe('the shared screen of this person (#1934)', () => {
         systemAudio: 'exclude',
       }),
     );
+  });
+
+  it('asks once more for its largest size when the browser gives a larger picture, now or after the next choice', async () => {
+    const track = falseTrack('camera', 'screen');
+    const sizes = vi.spyOn(track, 'getSettings').mockReturnValue({ width: 1920, height: 1080 });
+    const applies = vi.fn().mockRejectedValue(deviceError('OverconstrainedError'));
+    track.applyConstraints = applies;
+    const stream = { getTracks: () => [track], getVideoTracks: () => [track], getAudioTracks: () => [] };
+    vi.spyOn(navigator.mediaDevices, 'getDisplayMedia').mockResolvedValue(stream as unknown as MediaStream);
+    await press();
+    expect(applies).not.toHaveBeenCalled();
+
+    // Another window, in the bar of the browser
+    sizes.mockReturnValue({ width: 1500, height: 2880 });
+    track.emit('configurationchange');
+    await settle();
+    expect(applies).toHaveBeenCalledExactlyOnceWith({ width: { max: 1920 }, height: { max: 1080 }, frameRate: { max: 15 } });
+    expect(state().step).toBe('on');
   });
 
   it('says nothing when the person closes the question of the browser, and what to do when the system holds the screen back', async () => {

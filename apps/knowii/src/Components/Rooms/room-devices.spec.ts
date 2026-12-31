@@ -112,6 +112,20 @@ describe('the devices of a person in a live room (#1933)', () => {
     expect(browser.live('microphone')).toHaveLength(1);
   });
 
+  it('asks for a small camera, and takes a larger one when there is no other', async () => {
+    const sizes = () => browser.asked.map(({ video }) => [(video as MediaTrackConstraints).width, (video as MediaTrackConstraints).height]);
+    await devices.turnOn('camera');
+    const small = [
+      { ideal: 640, max: 1280 },
+      { ideal: 360, max: 720 },
+    ];
+    expect(sizes()).toEqual([small]);
+
+    browser.isLarge = true;
+    expect(await devices.turnOn('camera')).toBe(true);
+    expect(sizes()).toEqual([small, small, [{ ideal: 640 }, { ideal: 360 }]]);
+  });
+
   const idOf = (at: number) => {
     const { audio, video } = browser.asked.at(at) ?? {};
     return ((audio ?? video) as MediaTrackConstraints).deviceId;

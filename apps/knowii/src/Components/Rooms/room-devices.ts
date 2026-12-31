@@ -59,9 +59,10 @@ const MEDIA_KIND = { microphone: 'audioinput', camera: 'videoinput' } as const;
 const COMES_BACK_MS = 1000;
 
 /**
- * What the browser is asked for. 640 by 360 is the size that the media server was measured with (design 7.1)
+ * What the browser is asked for. 640 by 360 is the size that the media server was measured with (design 7.1), and the film of a
+ * recording needs no larger camera (`isLimited`)
  */
-function wanted(kind: RoomDeviceKind, id: string | null, isExact: boolean): MediaStreamConstraints {
+function wanted(kind: RoomDeviceKind, id: string | null, isExact: boolean, isLimited = true): MediaStreamConstraints {
   const device = id === null ? {} : { deviceId: isExact ? { exact: id } : { ideal: id } };
   return kind === 'microphone'
     ? { audio: { ...device, echoCancellation: true, noiseSuppression: true, autoGainControl: true } }
@@ -69,11 +70,19 @@ function wanted(kind: RoomDeviceKind, id: string | null, isExact: boolean): Medi
         video: {
           ...device,
           ...(id === null ? { facingMode: 'user' } : {}),
-          width: { ideal: 640 },
-          height: { ideal: 360 },
+          width: { ideal: 640, ...(isLimited && { max: 1280 }) },
+          height: { ideal: 360, ...(isLimited && { max: 720 }) },
           frameRate: { ideal: 24 },
         },
       };
+}
+
+/**
+ * Whether the camera has only pictures over the limit of `wanted`
+ */
+function isTooLarge(error: unknown): boolean {
+  const { constraint } = (error ?? {}) as Partial<OverconstrainedError>;
+  return constraint === 'width' || constraint === 'height';
 }
 
 async function permissionOf(kind: RoomDeviceKind): Promise<PermissionState | null> {
@@ -270,7 +279,17 @@ export class RoomDevices extends Watched<RoomDevicesState> {
       if (media === undefined) {
         throw new Error('No media devices');
       }
-      const [track] = (await media.getUserMedia(wanted(kind, id, isSame || isPicked))).getTracks();
+      let stream: MediaStream;
+      try {
+        stream = await media.getUserMedia(wanted(kind, id, isSame || isPicked));
+      } catch (error) {
+        if (!isTooLarge(error)) {
+          throw error;
+        }
+        // A large picture is better than none
+        stream = await media.getUserMedia(wanted(kind, id, isSame || isPicked, false));
+      }
+      const [track] = stream.getTracks();
       if (track === undefined) {
         throw new Error('No track');
       }
