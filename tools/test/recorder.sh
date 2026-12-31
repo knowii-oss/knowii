@@ -59,10 +59,14 @@ more="$(grep --invert-match --extended-regexp '^(licenses/|fonts/(Noto[A-Za-z-]+
 for part in ffmpeg x264 freetype harfbuzz fribidi glibc; do
   grep --quiet "^licenses/$part/SOURCE$" <<<"$files" || fail "the image does not say where the source of $part is"
 done
-grep --quiet '^licenses/ffmpeg/COPYING.GPLv3$' <<<"$files" && grep --quiet '^licenses/noto/LICENSE$' <<<"$files" || fail 'a licence is not in the image'
+for licence in ffmpeg/COPYING.GPLv3 noto/LICENSE; do
+  grep --quiet --line-regexp --fixed-strings "licenses/$licence" <<<"$files" || fail "a licence is not in the image: $licence"
+done
 docker rm "$name" >/dev/null
 
 # Without its settings a program stops, and says which one. With them it is ready, and says its version
+# One program today, and the film maker is the next one
+# shellcheck disable=SC2043
 for program in recorder; do
   if message="$(docker run --rm --name "$name" --entrypoint "/$program" "$name:local" 2>&1)"; then
     fail "$program starts without a secret"
