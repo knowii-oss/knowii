@@ -75,11 +75,12 @@ final readonly class PlaceState
     }
 
     /**
-     * Whether this server says a problem for the first time in this hour
+     * Whether this server says a problem for the first time in this hour. The same reason for another file is no new one: a full disk
+     * refuses each file, and one line is enough
      */
     public static function isNew(string $place, string $problem): bool
     {
-        return Cache::add('closed-place:'.gethostname().':'.hash('sha256', $place.$problem.Cache::string(self::checkOf($place), '')), true, self::SECONDS);
+        return Cache::add('closed-place:'.gethostname().':'.hash('sha256', $place.preg_replace('~\S*/\S*~', '', $problem).Cache::string(self::checkOf($place), '')), true, self::SECONDS);
     }
 
     /**

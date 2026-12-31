@@ -13,12 +13,14 @@ use Closure;
 final readonly class PlaceSettings
 {
     /**
+     * What an operator forgets after a change of .env
+     */
+    public const string READ_AGAIN = 'Is it in .env already? With Docker, make the containers again (up -d --wait). Without Docker, run php artisan config:cache.';
+
+    /**
      * The folder below `storage/` that has one folder for each added place. WARNING: aligned with compose.production.yaml, the
      * Dockerfile and SELF_HOSTING.md
      */
-    /** What an operator forgets after a change of .env */
-    public const string READ_AGAIN = 'Is it in .env already? With Docker, make the containers again (up -d --wait). Without Docker, run php artisan config:cache.';
-
     public const string FOLDER = 'places';
 
     /**
