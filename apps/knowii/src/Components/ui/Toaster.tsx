@@ -80,7 +80,7 @@ function ToastItem({ toast, onDismiss, linkComponent: Link }: ToastItemProps) {
   return (
     <li
       data-toast-id={toast.id}
-      className="pointer-events-auto relative flex w-full max-w-[var(--toaster-width,28rem)] animate-toast-in items-start gap-3 overflow-hidden rounded-xl border border-border bg-surface-elevated py-3 pr-2 pl-5 text-primary shadow-2xl motion-reduce:animate-none"
+      className="pointer-events-auto relative flex w-full max-w-[var(--toaster-width,28rem)] animate-toast-in items-start gap-3 overflow-hidden large-text:flex-wrap large-text:gap-1 rounded-xl border border-border bg-surface-elevated py-3 pr-2 pl-5 text-primary large-text:pl-[16px] shadow-2xl motion-reduce:animate-none"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
@@ -90,7 +90,7 @@ function ToastItem({ toast, onDismiss, linkComponent: Link }: ToastItemProps) {
       <span aria-hidden="true" className="mt-0.5 text-lg">
         {severityIcons[toast.severity]}
       </span>
-      <div className="min-w-0 grow">
+      <div className="min-w-0 grow large-text:order-last large-text:basis-full">
         {toast.severity === 'error' ? <div ref={region} role="alert" /> : <div ref={region} role="status" aria-live="polite" />}
         <div ref={besideRegion} />
         {createPortal(
@@ -114,7 +114,7 @@ function ToastItem({ toast, onDismiss, linkComponent: Link }: ToastItemProps) {
         type="button"
         onClick={() => onDismiss(toast.id)}
         aria-label="Dismiss notification"
-        className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors hover:bg-overlay/10 hover:text-primary"
+        className="flex size-8 shrink-0 cursor-pointer large-text:ml-auto items-center justify-center rounded-lg text-muted transition-colors hover:bg-overlay/10 hover:text-primary"
       >
         <FaXmark aria-hidden="true" />
       </button>

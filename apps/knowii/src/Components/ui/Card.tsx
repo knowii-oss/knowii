@@ -44,7 +44,7 @@ export interface CardHeaderProps {
  */
 export function CardHeader({ title, icon, actions, titleAs: Title = 'h2', className }: CardHeaderProps) {
   return (
-    <div className={cn('flex flex-wrap items-start justify-between gap-4 px-5 pt-5', className)}>
+    <div className={cn('flex flex-wrap items-start justify-between gap-4 px-5 pt-5 large-text:px-[12px]', className)}>
       <div className="min-w-0">
         <Title className="flex items-center gap-2 text-lg leading-tight font-extrabold">
           {icon && (
@@ -63,5 +63,5 @@ export function CardHeader({ title, icon, actions, titleAs: Title = 'h2', classN
 }
 
 export function CardBody({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('px-5 pt-4 pb-5', className)} {...props} />;
+  return <div className={cn('px-5 pt-4 pb-5 large-text:px-[12px]', className)} {...props} />;
 }

@@ -472,9 +472,9 @@ interface MemberEntryProps {
  */
 function MemberEntry({ member, href }: MemberEntryProps) {
   return (
-    <Card as="div" className="flex h-full items-start gap-3 p-3">
+    <Card as="div" className="flex h-full items-start gap-3 p-3 large-text:px-[12px]">
       <Avatar name={member.name} imageUrl={member.avatar_url} size="lg" />
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col wrap-anywhere">
         <Link
           href={href}
           data-member-link={member.cuid}

@@ -37,7 +37,10 @@ const toneClasses: Record<CalloutTone, string> = {
 export function Callout({ tone = 'neutral', title, children, id, className }: CalloutProps) {
   const Icon = tone === 'warning' ? FaTriangleExclamation : FaCircleInfo;
   return (
-    <div id={id} className={cn('flex items-start gap-2 rounded-lg border p-3 text-sm text-primary', toneClasses[tone], className)}>
+    <div
+      id={id}
+      className={cn('flex items-start gap-2 rounded-lg border p-3 text-sm text-primary large-text:px-[12px]', toneClasses[tone], className)}
+    >
       <Icon aria-hidden="true" className={cn('mt-0.5 size-4 shrink-0', tone === 'warning' ? 'text-warning' : 'text-muted')} />
       <div className="min-w-0 wrap-anywhere">
         {title && <p className="font-bold">{title}</p>}

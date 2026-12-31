@@ -71,7 +71,7 @@ export function PageRows({ pages, href, progress = null, currentCuid, rowProps, 
             {...rowProps?.(page.cuid)}
             className={cn(
               'flex items-center',
-              isOutline ? 'gap-2 py-1 pr-2 pl-3 text-sm' : 'gap-3 px-4 py-2',
+              isOutline ? 'gap-2 py-1 pr-2 pl-3 text-sm' : 'gap-3 px-4 py-2 large-text:px-[12px]',
               isCurrent && ['bg-overlay/10', currentItemClasses],
               focusClasses,
             )}
@@ -86,7 +86,7 @@ export function PageRows({ pages, href, progress = null, currentCuid, rowProps, 
                 <FaRegCircle aria-hidden="true" className="shrink-0 text-muted" />
               ))}
             {/* The label goes under a long title, and both keep their words */}
-            <span className="flex min-w-0 grow flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="flex min-w-0 grow flex-wrap items-center gap-x-3 gap-y-1 wrap-anywhere">
               <Link
                 href={href(page)}
                 aria-current={isCurrent ? 'page' : undefined}

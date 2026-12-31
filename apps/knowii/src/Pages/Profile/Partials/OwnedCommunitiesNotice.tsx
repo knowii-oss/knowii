@@ -41,7 +41,7 @@ export function OwnedCommunitiesNotice({ communities }: { communities: OwnedComm
           ? `It is deleted${forMembers}, with everything that is in it.`
           : `They are deleted${forMembers}, with everything that is in them.`}
       </p>
-      <ul className="mt-2 flex list-disc flex-col gap-2 pl-5">
+      <ul className="mt-2 flex list-disc flex-col gap-2 pl-5 large-text:pl-[20px]">
         {communities.map((community) => (
           <li key={community.cuid}>
             <span id={`${id}-${community.cuid}`}>

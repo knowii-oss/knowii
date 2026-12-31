@@ -287,7 +287,7 @@ export function GettingStartedCard({ card: loaded, community: pageCommunity }: G
       ref={section}
       aria-labelledby={`${id}-title`}
       data-testid="getting-started-card"
-      className="flex flex-col gap-4 rounded-xl border border-border bg-surface p-5 text-primary"
+      className="flex flex-col gap-4 rounded-xl border border-border bg-surface p-5 text-primary large-text:px-[12px]"
     >
       <div>
         <h2 id={`${id}-title`} className="text-lg leading-tight font-extrabold wrap-anywhere">

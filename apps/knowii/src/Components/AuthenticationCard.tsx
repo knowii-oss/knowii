@@ -26,7 +26,7 @@ export default function AuthenticationCard({ title, children }: PropsWithChildre
         <Card
           as="div"
           id={MAIN_CONTENT_ID}
-          className="mt-6 w-full overflow-hidden rounded-none border-x-0 px-6 py-6 outline-none sm:max-w-md sm:rounded-xl sm:border-x"
+          className="mt-6 w-full overflow-hidden rounded-none border-x-0 px-6 py-6 outline-none large-text:px-[16px] sm:max-w-md sm:rounded-xl sm:border-x"
         >
           <PageHeading className="mb-4">{title}</PageHeading>
           {children}

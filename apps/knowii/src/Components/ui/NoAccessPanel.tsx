@@ -33,7 +33,10 @@ export function NoAccessPanel({ icon, title, reason, children, className }: NoAc
   return (
     <section
       aria-labelledby={headingId}
-      className={cn('flex min-w-0 flex-col items-start gap-4 rounded-xl border border-border bg-surface p-6 sm:p-8', className)}
+      className={cn(
+        'flex min-w-0 flex-col items-start gap-4 rounded-xl border border-border bg-surface p-6 sm:p-8 large-text:px-[12px]',
+        className,
+      )}
     >
       {icon && (
         <div aria-hidden="true" className="text-4xl text-muted">
