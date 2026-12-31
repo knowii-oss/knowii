@@ -108,10 +108,10 @@ test('the host reads that there is no film, after the last try only', function (
     ($this->fails)();
 
     expect(array_column(filmLines('host'), 'message'))->toBe(["There is no film of \u{2068}{$this->event->title}\u{2069}"])->and(filmTold())->toBe(['host']);
-    // The files go later: the line stays the same, and no second one comes
-    $first = Notification::query()->sole();
+    // The files go later: that is no news, also for a host who has no line any more
+    Notification::query()->delete();
     $this->travel(30)->days();
-    expect(($this->minute)()->failed_reason)->toBe(KnowiiFilmProblem::Expired)->and(Notification::query()->sole()->updated_at->equalTo($first->updated_at))->toBeTrue();
+    expect(($this->minute)()->failed_reason)->toBe(KnowiiFilmProblem::Expired)->and(filmTold())->toBe([]);
 });
 
 test('the people who run the event now are told', function (Closure $change, array $told) {
@@ -173,6 +173,8 @@ test('a job that comes too late tells nobody', function (Closure $meanwhile) {
     Queue::fake([TellAboutFilms::class]);
     $film = ($this->ready)();
     Queue::assertPushed(TellAboutFilms::class, 1);
+    // In the transaction that stores the film
+    Queue::assertPushed(TellAboutFilms::class, static fn (TellAboutFilms $job): bool => $job->afterCommit === false);
     $meanwhile($film);
     FilmMessages::tell($film->id);
 

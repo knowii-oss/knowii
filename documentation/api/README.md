@@ -220,7 +220,7 @@ The film of a recording (#1940) says in `team` what happens with it, and only th
 | --- | --- |
 | `progress` | How much of the film is made, in percent, for `making`. 100: it is made, and not stored yet |
 | `reason` | Why it waits: `incomplete` (something was missing, so it is made once more), `no_space`, `no_answer`, `no_place`, `broken` (the next try comes by itself). Why it `failed`: `broken`, `empty` (nothing in the recording can be used) or `expired` (the recording was deleted at its date) |
-| `is_recorded` | A session was recorded, and `state` is still null: the film comes within minutes. False in a list |
+| `is_recorded` | A session was recorded, and its film has no `state` yet: it comes within minutes, or once the link that is there is removed. False in a list |
 | `can_try_again` | `PATCH` with `state` `waiting` gives it three tries again. Only for `failed` with `broken`, while its recording is there: else 422, with the reason in the message |
 | `recording_until` | When the recording is deleted, with a film or without one. Null in a list and once the film is ready |
 | `missing_ms` | For a film that is ready: the time in which a voice or a picture is not in it |

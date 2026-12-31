@@ -53,7 +53,7 @@ export function EventAfter({ communityCuid, spaceCuid, event, canUpdate, editHre
   // The film of a recording comes when it comes (#1940): also before the planned end, and when the event was cancelled after its session.
   // The people who run the event find it here then, and nothing else of the section
   const team = replay?.team ?? null;
-  const hasFilm = team !== null && (team.source === 'recording' || team.is_recorded);
+  const hasFilm = team !== null && (team.source === 'recording' || (team.source === null && team.is_recorded));
   const isOfCancelled = (isOver || hasFilm) && event.state === 'cancelled' && team?.state === 'ready';
   // The block of the people who run the event (EventReplay) says its changes itself
   const isTeamBlock = team !== null && ((isOver && event.state === 'published') || (hasFilm && !isOfCancelled));

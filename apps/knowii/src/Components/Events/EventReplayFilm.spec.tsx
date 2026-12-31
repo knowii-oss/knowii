@@ -191,6 +191,13 @@ describe('what the host reads about the film', () => {
     expect(screen.getByText('The replay could not be made yet. We try again by ourselves.')).toBeInTheDocument();
   });
 
+  it.each([true, false])('says beside a link that the session was recorded: %s', (isRecorded) => {
+    mount(on({ state: 'ready', source: 'link', url: 'https://films.example.com/1', recording_until: null, is_recorded: isRecorded }));
+    expect(screen.queryAllByText(/This session was recorded too\. Remove the link to use the recording in its place\.$/)).toHaveLength(
+      isRecorded ? 1 : 0,
+    );
+  });
+
   it('says once that the film is there, or that there is none, and nothing of each step before', () => {
     stubFilm(3720);
     const { come } = mount(on({ state: 'waiting' }));

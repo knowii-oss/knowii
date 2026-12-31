@@ -236,7 +236,15 @@ describe('EventAfter, the section after the event (#1516, design 2.4 and 6.2 poi
 
     it('a link or nothing shows only after the end, as before', () => {
       const link = replayFixture({
-        team: { state: 'ready', source: 'link', url: 'https://example.com/replay', video: null, film: null, version: 'v1' },
+        team: {
+          state: 'ready',
+          source: 'link',
+          is_recorded: true,
+          url: 'https://example.com/replay',
+          video: null,
+          film: null,
+          version: 'v1',
+        },
       });
       const nothing = replayFixture({ team: { state: null, url: null, video: null, film: null, version: 'v0' } });
       for (const replay of [link, nothing]) {
