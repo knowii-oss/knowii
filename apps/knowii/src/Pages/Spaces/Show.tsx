@@ -39,9 +39,10 @@ import { CourseMaterials } from '@/Components/SpacePages/CourseMaterials';
 import { ChatSpace } from '@/Components/Chat/ChatSpace';
 import { followSpaceOf } from '@/Components/Notifications/thread-follow-words';
 
-// The prop that holds the marks "Free preview" (#1881)
-const MARKED_PROPS = ['pages'];
-const NO_PROPS: string[] = [];
+// The rights follow the role of the reader
+const RIGHTS_PROPS = ['permissions'];
+// And the prop that holds the marks "Free preview" (#1881)
+const MARKED_PROPS = [...RIGHTS_PROPS, 'pages'];
 
 interface Props {
   // WARNING: aligned with SpaceController.php
@@ -165,7 +166,7 @@ export default function SpacePage(props: Props) {
         contentWidth={space.type === 'resources' || isChat ? 'wide' : 'readable'}
         fillsScreen={isChat}
         // The marks "Free preview" of the list, which the people who manage the pages see (#1881)
-        treeProps={props.permissions.canManagePages ? MARKED_PROPS : NO_PROPS}
+        treeProps={props.permissions.canManagePages ? MARKED_PROPS : RIGHTS_PROPS}
       >
         <div className={isChat ? 'readable-width' : undefined}>
           {beside && <StepBar spaceName={space.name} community={community} spaceGroups={props.spaceGroups} beside={beside} />}
