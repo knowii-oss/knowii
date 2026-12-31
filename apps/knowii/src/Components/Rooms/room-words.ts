@@ -203,6 +203,7 @@ export const ROOM_WORDS = {
   begins: 'The recording begins in a moment.',
   recordedNow: 'This session is recorded now.',
   recordingStopped: 'The recording stopped.',
+  close: 'Close',
   isIn: 'You are in the recording.',
   isNotIn: 'You are not in it.',
   goingOut: 'We take you out of it.',
@@ -216,6 +217,9 @@ export const ROOM_WORDS = {
   takingOut: 'We take you out of the recording. Nobody hears or sees you until that is done.',
   notTakenOut: 'We could not take you out of the recording yet.',
   notTakenOutWhat: 'Nobody hears or sees you until that is done. We try again.',
+  // After it, when the recording stopped (`recordingStopped` comes first): the mark goes only when the recorder stores nothing any more
+  stoppedWithoutAnswer: 'Nobody hears or sees you until our server has your answer. We try again.',
+  stoppedAndOut: 'Nothing more of you is recorded. What was recorded before stays, and you can take yourself out later.',
   answerIsLate: 'Your answer did not arrive yet. We try again.',
   screenNotRecorded: 'Your screen will not be in the recording.',
   picturesClosed: 'The pictures of the others are closed here, so that your screen does not show them in the recording.',

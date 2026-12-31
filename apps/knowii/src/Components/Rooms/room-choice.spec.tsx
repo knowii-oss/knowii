@@ -398,10 +398,20 @@ describe('nobody hears or sees a person who did not choose it (#1933)', () => {
     });
   });
 
-  it('stays in with Escape', async () => {
+  it('stays in with Escape, and the focus stays where it is', async () => {
     await goIn();
-    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    const control = screen.getByRole('button', { name: 'More' });
+    control.focus();
+    fireEvent.keyDown(control, { key: 'Escape' });
     await passes(100);
+    expect(world.session.getState().step).toBe('in');
+    expect(control).toHaveFocus();
+    // A window of the room still closes with it
+    await press('More');
+    await passes(500);
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await passes(500);
+    expect(screen.queryByRole('dialog', { name: 'Camera and microphone' })).toBeNull();
     expect(world.session.getState().step).toBe('in');
   });
 

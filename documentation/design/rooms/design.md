@@ -247,11 +247,11 @@ What it costs: the replay comes later, without reactions, hands or the grid, and
 ### 7.3 Start, stop, and the mark
 
 1. "Record" says what will happen, then a countdown of 5 seconds for everybody. The recorder enters the room during the countdown (`start`) and gets the first list of who may be stored, then the mark "Recorded" is on the screen of everybody, and only then the first track is stored (`store`). It is a word with a sign, in the room, in the full view of a shared screen, in the small window and at the door. In the room it is a button that opens the own part (7.2, point 1), and it says "Recorded, not you" to a person who is not in the recording. While the question waits, the tab of the browser has its title.
-2. A sound and an announcement tell the start and the stop.
+2. A sound and an announcement tell the start and the stop. For the eyes, a line says for some seconds that the recording stopped.
 3. The mark goes when the recorder says that it stopped. A mark without a recording is possible for a moment, a recording without a mark is not. After "Stop recording", the button says "Stopping" until then. At the end, our server notes whether the replay says "Some people chose not to be recorded." (7.2, point 3).
 4. "Stop recording" and "Record" again make a second recording. The film holds all of them, one after the other.
 5. The recording stops by itself: at the end of the session, 60 seconds after the last person who can run it left, and when the disk of the server has less than `MEDIA_MIN_FREE_GB` (5) left. The host then reads why. The recorder also stops when the application did not ask for it during 4 minutes, because then nobody can stop it.
-6. **A no that nobody could confirm** ends the recording. Its row keeps the moment of the first one, without a name (`unconfirmed_at`), and the film ends there (K2a). Nothing uses the raw files after it.
+6. **A no that nobody could confirm** ends the recording. Its row keeps the moment of the first one, without a name (`unconfirmed_at`), and the film ends there (K2a). Nothing uses the raw files after it. The person who said it read that we could not take them out yet. When the recording stopped and our server has the answer, they read that nothing more of them is recorded, until they close the line.
 
 ### 7.4 What can go wrong while it runs
 

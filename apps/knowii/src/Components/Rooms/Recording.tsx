@@ -274,7 +274,7 @@ export function RecordingLines({
   Banner: Line;
 }) {
   const { recording } = session;
-  const { mark, step, isLate, isHeld, isCovered } = useRecording(recording);
+  const { mark, step, isLate, isHeld, isCovered, ended } = useRecording(recording);
   const { room } = useSyncExternalStore(session.subscribe, session.getState);
   const now = room?.recording;
   // "Go on without it" counts for this end. The next recording that stops says it again
@@ -286,12 +286,39 @@ export function RecordingLines({
   return (
     <>
       <RecordingNews recording={recording} />
-      {isHeld && !isLate && <Banner tone="plain">{ROOM_WORDS.takingOut}</Banner>}
-      {isHeld && isLate && (
+      {ended === 'stopped' && !isHeld && !isRead && why === undefined && (
+        // A screen reader hears it from the news
+        <div aria-hidden="true">
+          <Banner tone="plain">{ROOM_WORDS.recordingStopped}</Banner>
+        </div>
+      )}
+      {ended === 'out' && (
+        <Banner
+          tone="plain"
+          action={
+            <Button
+              size="sm"
+              variant="secondary"
+              className={TALL}
+              onClick={() => {
+                // The button goes with the line
+                document.getElementById('room-title')?.focus();
+                recording.readsEnd();
+              }}
+            >
+              {ROOM_WORDS.close}
+            </Button>
+          }
+        >
+          {ROOM_WORDS.recordingStopped} <span className="font-normal">{ROOM_WORDS.stoppedAndOut}</span>
+        </Banner>
+      )}
+      {isHeld && !isLate && ended === null && <Banner tone="plain">{ROOM_WORDS.takingOut}</Banner>}
+      {isHeld && (isLate || ended !== null) && (
         <Banner
           tone="warning"
           action={
-            <span className="flex gap-2">
+            <span className="flex flex-wrap justify-center gap-2">
               <Button size="sm" className={TALL} onClick={recording.no}>
                 {ROOM_WORDS.tryAgain}
               </Button>
@@ -301,7 +328,8 @@ export function RecordingLines({
             </span>
           }
         >
-          {ROOM_WORDS.notTakenOut} <span className="font-normal">{ROOM_WORDS.notTakenOutWhat}</span>
+          {ended === null ? ROOM_WORDS.notTakenOut : ROOM_WORDS.recordingStopped}{' '}
+          <span className="font-normal">{ended === null ? ROOM_WORDS.notTakenOutWhat : ROOM_WORDS.stoppedWithoutAnswer}</span>
         </Banner>
       )}
       {step === 'yes' && isLate && <Banner tone="plain">{ROOM_WORDS.answerIsLate}</Banner>}
