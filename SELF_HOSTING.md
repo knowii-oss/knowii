@@ -1377,7 +1377,7 @@ To take the disk out, `sudo umount /srv/knowii-places/disk2` in place of the sec
 
 **When the disk never comes back,** put a new and empty one in its place (the row "A new and empty disk" [below](#the-backup-of-the-disk)). Without an archive, run `storage:check disk2 --take` at the end. The deleted files that waited are done then too. The broken disk still has them: erase it, or destroy it.
 
-**When a disk never gives up a deleted file,** for example because you can only read it now, `app:health` goes on naming the file and has the command that ends this: `php artisan storage:settle --forget='disk2:films/...'`, or `--forget=disk2` for all of this disk. It asks first, and it deletes nothing: people deleted this content, so delete the file by hand, or destroy the disk.
+**When a disk never gives up a deleted file,** for example because you can only read it now, `app:health` goes on naming the file and has the command that ends this: `php artisan storage:settle --forget='disk2:films/...'`, or `--forget=disk2` for all that this disk refused, and for all that waits when the disk is away. It asks first, and it deletes nothing: people deleted this content, so delete the file by hand, or destroy the disk. A file that the database still names stays in the list: keep it, and do what `app:health` says.
 
 **A new address of the instance (`APP_URL`).** The file on the disk names the address, so that a copy of your instance on another server deletes nothing of the first one. After a change, the disk is only read until you say that it is yours. The list says `only reads`, people open their files, nobody adds one, and deleted files wait:
 

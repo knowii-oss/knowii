@@ -617,7 +617,9 @@ An operator can add a place: another disk of the server (#1943, [`SELF_HOSTING.m
 ```php
 $new = FilePlaces::forNew($community, KnowiiFileKind::Films, $path); // outside a transaction: the line is there from now on
 try {
-    $new->write($file); // text in memory, or a file of the server
+    if (! $new->write($file)) { // text in memory, or a file of the server. "No" is a refusal of the disk: the log has the reason
+        throw new TechnicalException('We could not store the film');
+    }
     DB::transaction(function () use ($new): void {
         // ... the row, with $new->place and $new->path
         $new->named(); // the last statement: the line goes, or the row is refused
@@ -644,7 +646,7 @@ try {
 2. After the commit the files go at once, for 5 seconds at most in one request (`DeleteTime`). `storage:settle` (`SettleFiles`, each minute) goes on with the rest: each open place has its part of the 40 seconds, so a slow one never holds up the others. A run holds its lines for 10 minutes, and gives back what it did not ask. A file that its place refuses comes back after 1, 5 and 30 minutes, then each hour. A place that is closed, or that only reads, is no try: its lines wait.
 3. Before a file goes, `StoredFiles::placesOf()` says where the rows name its path. Nowhere: it goes. Here: the line goes, and the file stays. At another place: this copy goes only when the other one is there with the same size.
 4. "It is gone" counts only when it is sure: the folder above gave its list at an added place, and the system says "no such file" on the disk of the server. The line stays for an hour after that, and the place is asked again: a write that began before the delete can end after it. A folder on the disk of the server that an operator moved with a link stays, and its line names the link: only a person knows what it leads to.
-5. `storage:compare` leaves a file with a line out, `PlacesInUse` counts it as a file, and `app:health` names the lines that wait for longer than a day, or that their place refused four times. For a disk that never gives a file up, an operator ends the line: `storage:settle --forget=<place>:<path>`.
+5. `storage:compare` leaves a file with a line out, `PlacesInUse` counts it as a file, and `app:health` names the lines that wait for longer than a day, or that their place refused four times. For a disk that never gives a file up, an operator ends the line: `storage:settle --forget=<place>:<path>`. A file that a row names keeps its line, and for a whole place that is open only the refused ones end.
 6. `UnusedPages` deletes the web pages that no community shares, right after the delete of the last share, and in `storage:settle`.
 
 ### The address of an image

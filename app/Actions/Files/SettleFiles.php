@@ -4,7 +4,6 @@ namespace App\Actions\Files;
 
 use App\Contracts\Files\SettlesFiles;
 use App\Models\LooseFile;
-use App\Support\AdvisoryLocks;
 use App\Support\Files\FilePlaces;
 use App\Support\Files\LooseFiles;
 use App\Support\Files\NewLines;
@@ -12,7 +11,6 @@ use App\Support\UnusedPages;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -71,8 +69,9 @@ final class SettleFiles implements SettlesFiles
      */
     private static function endStoppedWriters(): void
     {
-        $lines = LooseFile::query()->where('state', LooseFile::NEW)->where('next_try_at', '<=', now())->whereNotIn(DB::raw('id % 2147483647'), static fn (QueryBuilder $locks): QueryBuilder => $locks->from('pg_locks')->selectRaw('objid::bigint')
-            ->where('locktype', 'advisory')->whereRaw('database = (SELECT oid FROM pg_database WHERE datname = current_database()) AND classid::bigint = ?', [AdvisoryLocks::NEW_FILE]))
+        $lines = LooseFile::query()->where('state', LooseFile::NEW)->whereNotIn(DB::raw(NewLines::KEY), NewLines::held(...))
+            // No line waits for longer than this hour: a later moment is of a clock that was ahead
+            ->where(static fn (Builder $moment): Builder => $moment->where('next_try_at', '<=', now())->orWhere('next_try_at', '>', now()->addMinutes(NewLines::MINUTES + 1)))
             ->orderBy('next_try_at')->limit(self::CHUNK)->get(['id', 'place', 'path', 'created_at']);
         $stopped = [];
         foreach ($lines as $line) {
@@ -98,7 +97,7 @@ final class SettleFiles implements SettlesFiles
                 $age = $last === null ? null : now()->getTimestamp() - $last;
 
                 // The clock of another server can be a bit ahead. A time that is far ahead is no sign of life
-                return $age !== null && abs($age) < NewLines::MINUTES * 60 ? now()->addSeconds(NewLines::MINUTES * 60 - $age) : null;
+                return $age !== null && abs($age) < NewLines::MINUTES * 60 ? now()->addSeconds(NewLines::MINUTES * 60 - max(0, $age)) : null;
             }
         } catch (Throwable) {
             // Nobody knows its last byte now, as at a place that is closed

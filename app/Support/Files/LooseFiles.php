@@ -219,7 +219,7 @@ final class LooseFiles
 
     /**
      * The files that wait for longer than a day, or whose place refused them again and again: one sentence for each place. And the new ones
-     * that a process holds for longer than a day
+     * that are older than a day: a process holds them, or nobody ends them
      *
      * @return list<string>
      */
@@ -238,9 +238,17 @@ final class LooseFiles
                 default => 'The last try said: '.rtrim($line->problem, '.').'. It is tried again each hour. Look at the disk with dmesg, and at the owner and the rights of the file and its folder. When the disk never gives it up: php artisan storage:settle --forget=\''.$line->place.':'.$line->path.'\'',
             };
         }
-        $new = LooseFile::query()->where('state', LooseFile::NEW)->where('created_at', '<', now()->subDay())->orderBy('id')->first();
+        $old = static fn (): Builder => LooseFile::query()->where('state', LooseFile::NEW)->where('created_at', '<', now()->subDay())->orderBy('id');
+        foreach ([
+            'its process is alive. When nobody uploads and no film is made, restart the workers: the file goes then.' => $old()->whereIn(DB::raw(NewLines::KEY), NewLines::held(...))->first(),
+            'no process writes it any more. Does the scheduler run? storage:settle takes the file away.' => $old()->whereNotIn(DB::raw(NewLines::KEY), NewLines::held(...))->first(),
+        ] as $why => $new) {
+            if ($new !== null) {
+                $problems[] = "The new file {$new->path} at the place \"{$new->place}\" has no row since {$new->created_at->toDateTimeString()}, and {$why}";
+            }
+        }
 
-        return $new === null ? $problems : [...$problems, "The new file {$new->path} at the place \"{$new->place}\" has no row since {$new->created_at->toDateTimeString()}, and its process is alive. When nobody uploads and no film is made, restart the workers: the file goes then."];
+        return $problems;
     }
 
     /**

@@ -233,7 +233,7 @@ test('a writer that is refused leaves nothing, and says so with the error of the
 test('an error after the commit leaves the row and its file', function () {
     $c = communityWithMembers();
     $new = FilePlaces::forNewPicture("avatars/{$c['member']->cuid}/me.webp");
-    $new->write('a picture');
+    expect($new->write('a picture'))->toBeTrue();
     DB::transaction(function () use ($c, $new): void {
         $c['member']->forceFill(['avatar_path' => $new->path, 'avatar_disk' => $new->place])->save();
         $new->named();
@@ -245,7 +245,7 @@ test('an error after the commit leaves the row and its file', function () {
 
 test('a row whose transaction goes back has its line again', function () {
     $new = FilePlaces::forNewPicture('avatars/a/me.webp');
-    $new->write('a picture');
+    expect($new->write('a picture'))->toBeTrue();
     expect(fn () => DB::transaction(function () use ($new): void {
         $new->named();
         throw new RuntimeException('no');
@@ -261,12 +261,12 @@ test('a file whose owner goes while it comes gets no row', function () {
     $path = "uploads/{$c['community']->cuid}/2026/12/a.webp";
     $new = FilePlaces::forNew($c['community'], KnowiiFileKind::Images, $path, UploadFiles::sizePath($path, 640));
     $other = FilePlaces::forNewPicture('avatars/a/me.webp');
-    $new->write('an image');
+    expect($new->write('an image'))->toBeTrue();
     app(DeletesCommunities::class)->delete($c['owner'], $c['community']);
 
     // Its lines go with the folder, and the bytes that come later too
     expect(LooseFile::query()->where('state', LooseFile::NEW)->pluck('path')->all())->toBe([$other->path])->and(StorageFiles::paths())->toBe([]);
-    $new->also(UploadFiles::sizePath($path, 640))->write('a smaller one');
+    expect($new->also(UploadFiles::sizePath($path, 640))->write('a smaller one'))->toBeTrue();
     Log::spy();
     expect(fn () => $new->named())->toThrow(TechnicalException::class, 'We could not store the file');
     Log::shouldHaveReceived('warning')->withArgs(static fn (string $message, array $context): bool => $message === 'A new file went away before its row was there' && $context['place'] === 'public')->once();
@@ -418,13 +418,16 @@ test('a place of today waits for its disk too, and the answer for the folder dec
         ->and(CourseMaterial::query()->count())->toBe(0)->and(LooseFile::query()->stillThere()->count())->toBe(0);
 });
 
-test('a new file that a process holds for more than a day is in the check of the instance', function () {
-    LooseFile::query()->create(['place' => 'public', 'path' => 'avatars/a/b.webp', 'state' => LooseFile::NEW, 'next_try_at' => now()->addHour()]);
+test('a new file without a row for more than a day is in the check of the instance, which says whether a process holds it', function () {
+    FilePlaces::forNewPicture('avatars/a/b.webp');
+    LooseFile::query()->create(['place' => 'public', 'path' => 'avatars/a/c.webp', 'state' => LooseFile::NEW, 'next_try_at' => now()->addHour()]);
     $this->travel(23)->hours();
     expect(LooseFiles::problems())->toBe([]);
 
     $this->travel(2)->hours();
-    expect(LooseFiles::problems())->toHaveCount(1)->and(LooseFiles::problems()[0])->toContain('The new file avatars/a/b.webp at the place "public" has no row since', 'restart the workers');
+    [$held, $left] = LooseFiles::problems();
+    expect($held)->toContain('The new file avatars/a/b.webp at the place "public" has no row since', 'its process is alive', 'restart the workers')
+        ->and($left)->toContain('The new file avatars/a/c.webp at the place "public" has no row since', 'no process writes it any more', 'Does the scheduler run?')->not->toContain('alive');
 });
 
 test('the check of a new file is an hour after its start, or after its last byte', function () {
@@ -515,7 +518,8 @@ test('an error at the end of a refused file is for the log, and the writer throw
     Log::spy();
     $new->giveUp();
 
-    expect(LooseFile::query()->sole()->state)->toBe(LooseFile::NEW);
+    // The process goes on, and does not hold the line for ever
+    expect(LooseFile::query()->sole()->state)->toBe(LooseFile::NEW)->and(newFilesLocks())->toBe(0);
     Log::shouldHaveReceived('error')->once();
 });
 
@@ -554,4 +558,55 @@ test('storage:places says how many files somebody adds', function () {
     $this->artisan('storage:places')->doesntExpectOutputToContain('Files that somebody adds now')->assertSuccessful();
     FilePlaces::forNewPicture('avatars/a/me.webp');
     $this->artisan('storage:places')->expectsOutputToContain($words)->assertSuccessful();
+});
+
+test('a new file whose line has a moment of a clock that was ahead goes when no process writes it', function () {
+    $this->travel(1)->years();
+    $line = LooseFile::query()->create(['place' => 'public', 'path' => 'avatars/a/b.webp', 'state' => LooseFile::NEW, 'next_try_at' => now()->addHour()]);
+    $held = FilePlaces::forNewPicture('avatars/a/me.webp');
+    $this->travelBack();
+    Artisan::call('storage:settle');
+    expect($line->refresh()->state)->toBe(LooseFile::GOING)->and(LooseFile::query()->where('path', $held->path)->sole()->state)->toBe(LooseFile::NEW);
+
+    // The usual moment, and a disk whose clock is ahead: never later than an hour from now
+    $line = LooseFile::query()->create(['place' => 'public', 'path' => 'avatars/a/c.webp', 'state' => LooseFile::NEW, 'next_try_at' => now()->addHour()]);
+    Artisan::call('storage:settle');
+    expect($line->refresh()->state)->toBe(LooseFile::NEW);
+    $line->update(['next_try_at' => now()]);
+    Storage::disk('public')->put('avatars/a/c.webp', 'x');
+    touch(Storage::disk('public')->path('avatars/a/c.webp'), now()->addMinutes(50)->getTimestamp());
+    Artisan::call('storage:settle');
+    expect($line->refresh()->state)->toBe(LooseFile::NEW)->and((int) round(now()->diffInMinutes($line->next_try_at)))->toBe(60);
+});
+
+test('a writer that does not look at the answer of the disk is stopped before its row', function () {
+    $new = FilePlaces::forNewPicture('avatars/a/me.webp');
+    expect(function () use ($new): void {
+        $new->write('a picture');
+    })->toThrow(ErrorException::class, 'no row may name a file that is not there');
+});
+
+test('the log has the reason when the disk of the server does not take a new file', function () {
+    $c = communityWithMembers();
+    $disk = Storage::disk('public');
+    Storage::set('public', $mock = Mockery::mock($disk)->makePartial());
+    $mock->shouldReceive('put')->andReturnFalse();
+    Log::spy();
+
+    expect(fn () => StorageFiles::image($c['member'], $c['community']))->toThrow(TechnicalException::class, 'We could not store the image');
+    Log::shouldHaveReceived('error')->withArgs(static fn (string $message, array $context): bool => $message === 'The disk of the server did not take a new file' && $context['place'] === 'public'
+        && str_starts_with($context['path'], 'uploads/') && $context['problem'] === 'The disk did not take the whole file')->once();
+});
+
+test('a lock of another database on the same server says nothing about a writer here', function () {
+    $line = LooseFile::query()->create(['place' => 'public', 'path' => 'avatars/a/b.webp', 'state' => LooseFile::NEW, 'next_try_at' => now()]);
+    config(['database.connections.other_database' => [...config('database.connections.'.config('database.default')), 'database' => 'postgres']]);
+    try {
+        DB::connection('other_database')->select('select pg_advisory_lock(?, ?)', [AdvisoryLocks::NEW_FILE, $line->id]);
+        Artisan::call('storage:settle');
+    } finally {
+        DB::purge('other_database');
+    }
+
+    expect($line->refresh()->state)->toBe(LooseFile::GOING);
 });
