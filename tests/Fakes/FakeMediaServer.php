@@ -218,6 +218,21 @@ final class FakeMediaServer implements MediaServer
         return true;
     }
 
+    public function showHand(string $room, string $identity, ?int $raisedAt): bool
+    {
+        MediaRoom::checkName($room);
+        MediaPerson::checkIdentity($identity);
+        $this->answer('showHand');
+
+        $person = $this->rooms[$room]['people'][$identity] ?? null;
+        if ($person === null) {
+            return false;
+        }
+        $this->rooms[$room]['people'][$identity] = new MediaPerson($person->identity, $person->session, $person->joinedAt, $person->tracks, $person->isHidden, $person->sources, $person->place, $raisedAt);
+
+        return true;
+    }
+
     public function markRoom(string $room, string $mark): bool
     {
         MediaRoom::checkName($room);
@@ -307,6 +322,7 @@ final class FakeMediaServer implements MediaServer
             // The place of a recorder names none: it sends nothing
             sources: array_map(KnowiiMediaSource::from(...), $claims->video->canPublishSources ?? []),
             place: $claims->metadata ?? '',
+            hand: isset($claims->attributes->hand) ? (int) $claims->attributes->hand : null,
         );
 
         return 101;
@@ -346,7 +362,7 @@ final class FakeMediaServer implements MediaServer
      */
     private static function with(MediaPerson $person, ?array $tracks = null, ?array $sources = null): MediaPerson
     {
-        return new MediaPerson($person->identity, $person->session, $person->joinedAt, $tracks ?? $person->tracks, $person->isHidden, $sources ?? $person->sources, $person->place);
+        return new MediaPerson($person->identity, $person->session, $person->joinedAt, $tracks ?? $person->tracks, $person->isHidden, $sources ?? $person->sources, $person->place, $person->hand);
     }
 
     /**
