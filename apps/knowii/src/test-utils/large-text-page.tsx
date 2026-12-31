@@ -41,6 +41,7 @@ import { OwnedCommunitiesNotice } from '@/Pages/Profile/Partials/OwnedCommunitie
 import type { MakesConnection } from '@/Components/Rooms/connection';
 import { RoomFrame } from '@/Components/Rooms/RoomFrame';
 import { RoomSession } from '@/Components/Rooms/room-session';
+import { ROOM_DEVICES_KEY } from '@/Components/Rooms/room-devices';
 import { ROOM_WORDS } from '@/Components/Rooms/room-words';
 import type { FalseConnection } from './false-room';
 import { FalseRoomApi, ROOM_IDS } from './false-room-api';
@@ -133,6 +134,8 @@ interface RoomLook {
 const room =
   ({ isHost = false, recording, others = ['u2'], presses = [], then }: RoomLook): Case['show'] =>
   async (render) => {
+    // The case before it can have used the devices: then the door turns them on by itself
+    localStorage.removeItem(ROOM_DEVICES_KEY);
     const api = new FalseRoomApi().install();
     const makes: MakesConnection = async () => {
       const connection = (await api.makes()) as FalseConnection;
