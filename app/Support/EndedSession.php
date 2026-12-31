@@ -36,7 +36,7 @@ final class EndedSession
     public static function end(Request $request, ?string $words = null): AuthenticationException
     {
         $session = $request->session();
-        if ($session instanceof SharedSession && $session->storedNow() === null) {
+        if ($session instanceof SharedSession && $session->isReplacedNow()) {
             // The browser has another session by now, and that one goes on
             return new AuthenticationException($words ?? 'Unauthenticated.', ['web']);
         }

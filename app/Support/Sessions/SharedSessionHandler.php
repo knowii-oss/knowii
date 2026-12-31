@@ -65,7 +65,7 @@ class SharedSessionHandler extends DatabaseSessionHandler
 
     public function read($sessionId): string|false
     {
-        $this->exists = false;
+        $this->setExists(false);
         $data = parent::read($sessionId);
         $this->isReplaced = $data === self::REPLACED;
 

@@ -66,12 +66,18 @@ trait WritesOnlyItsChanges
         return $this->wasReplaced;
     }
 
-    public function storedNow(): ?array
+    public function isReplacedNow(): bool
     {
-        $now = parent::readFromHandler();
         $handler = $this->handler;
 
-        return $handler instanceof SharedSessionHandler && $this->wasStored && $this->isGone($handler, $now) ? null : $now;
+        return $handler instanceof SharedSessionHandler && $this->wasStored && $this->isGone($handler, parent::readFromHandler());
+    }
+
+    public function versionNow(): int
+    {
+        $version = parent::readFromHandler()[EndOutdatedSessions::SESSION_KEY] ?? 0;
+
+        return is_numeric($version) ? (int) $version : 0;
     }
 
     public function save(): void
