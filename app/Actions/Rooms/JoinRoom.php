@@ -9,6 +9,7 @@ use App\Models\Event;
 use App\Models\User;
 use App\Support\Rooms\RecordingNotice;
 use App\Support\Rooms\Recordings;
+use App\Support\Rooms\RoomHands;
 use App\Support\Rooms\RoomPlace;
 use App\Support\Rooms\RoomPlaces;
 use App\Support\Rooms\RoomRights;
@@ -68,18 +69,34 @@ class JoinRoom implements JoinsRooms
     final public function change(User $user, Event $event, array $input): void
     {
         RoomRights::assertJoins($user, $event);
-        /** @var array{camera?: bool|int|string, screen?: bool|int|string, instead_of?: string|null} $validated */
+        /** @var array{camera?: bool|int|string, screen?: bool|int|string, hand?: bool|int|string, instead_of?: string|null} $validated */
         $validated = Validator::make($input, [
-            'camera' => ['required_without:screen', 'boolean'],
+            'camera' => ['required_without_all:screen,hand', 'boolean'],
             // One at a time: a refusal of the second one would leave the first one changed
-            'screen' => ['required_without:camera', 'prohibits:camera', 'boolean'],
+            'screen' => ['required_without_all:camera,hand', 'prohibits:camera', 'boolean'],
+            'hand' => ['required_without_all:camera,screen', 'prohibits:camera,screen', 'boolean'],
             'instead_of' => ['nullable', 'string', 'max:255'],
         ])->validate();
 
-        if (isset($validated['screen'])) {
+        if (isset($validated['hand'])) {
+            self::changeHand($user, $event, filter_var($validated['hand'], FILTER_VALIDATE_BOOLEAN));
+        } elseif (isset($validated['screen'])) {
             RoomSources::turnScreen($user, $event, filter_var($validated['screen'], FILTER_VALIDATE_BOOLEAN), $validated['instead_of'] ?? null);
         } else {
             RoomSources::turnCamera($user, $event, filter_var($validated['camera'] ?? false, FILTER_VALIDATE_BOOLEAN));
+        }
+    }
+
+    private static function changeHand(User $user, Event $event, bool $isUp): void
+    {
+        if ($isUp) {
+            RoomHands::raise($user, $event);
+
+            return;
+        }
+        $session = RoomSessions::openOf($event);
+        if ($session !== null) {
+            RoomHands::lower($session, $user->cuid);
         }
     }
 

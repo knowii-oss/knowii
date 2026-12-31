@@ -387,6 +387,7 @@ final class RoomSessions
                     RoomAnswers::forget($session, array_map(strval(...), array_keys(RoomNote::read($session))));
                     RoomNote::forget($session);
                     RoomSources::forgetAll($session);
+                    RoomHands::forgetAll($session);
                 }
             });
             // Read now: the rows of the recordings can go with their event

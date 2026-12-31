@@ -64,7 +64,7 @@ test('a person who can join the room does not run it, and everybody else gets th
 });
 
 test('nobody without the right to join or to run learns that there is a room, open or not', function (Closure $without) {
-    $routes = [['GET', ''], ['POST', '/sessions'], ['POST', '/end'], ['POST', '/place'], ['PATCH', '/place'], ['DELETE', '/place'], ['PATCH', '/people/'.$this->c['other']->cuid], ['DELETE', '/people/'.$this->c['other']->cuid]];
+    $routes = [['GET', ''], ['POST', '/sessions'], ['POST', '/end'], ['POST', '/place'], ['PATCH', '/place'], ['DELETE', '/place'], ['PATCH', '/people/'.$this->c['other']->cuid], ['DELETE', '/people/'.$this->c['other']->cuid], ['DELETE', '/hands']];
     $answers = [];
     foreach ([false, true] as $isOpen) {
         if ($isOpen) {
@@ -415,4 +415,5 @@ test('each act on a room needs its own ability of a token', function (string $me
     'give a place back' => ['DELETE', '/place/unused', 'rooms:join'],
     'turn off' => ['PATCH', '/people/', 'rooms:run'],
     'remove' => ['DELETE', '/people/', 'rooms:run'],
+    'lower all hands' => ['DELETE', '/hands', 'rooms:run'],
 ]);

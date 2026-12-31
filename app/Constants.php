@@ -659,7 +659,7 @@ class Constants
      */
     public const int ROOM_DEVICE_MAX_LENGTH = 64;
 
-    // Cameras turned on and off in the live rooms, per minute and per member (#1933)
+    // Cameras and screens turned on and off, and hands raised and lowered, in the live rooms, per minute and per member (#1933, #1935)
     public const int ROOM_CAMERAS_PER_MINUTE = 30;
 
     // Answers about the recording of a live room, per minute and per member (#1939): a page tries a no again until it is confirmed
@@ -668,7 +668,7 @@ class Constants
     // Recordings started, per minute and per member (#1939)
     public const int ROOM_RECORDINGS_PER_MINUTE = 10;
 
-    // Microphones and screens turned off, and people removed, in the live rooms, per minute and per member (#1931)
+    // Microphones and screens turned off, hands lowered and people removed, in the live rooms, per minute and per member (#1931, #1935)
     public const int ROOM_PEOPLE_PER_MINUTE = 30;
 
     // Calls of the media server to its webhook per minute and per IP address (#1931, ADR 0092)

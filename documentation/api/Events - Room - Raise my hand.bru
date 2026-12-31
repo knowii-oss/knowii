@@ -1,0 +1,26 @@
+meta {
+  name: Events - Room - Raise my hand
+  type: http
+  seq: 348
+}
+
+patch {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of an events space>/events/<cuid of an event with a live room>/room/place
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "hand": true
+  }
+}
+
+docs {
+  Raises your hand in the live room (#1935), once you are in it, or lowers it with "hand": false. 204. Everybody in the room sees it, and the time of our server says who asked first: a second true keeps the first time. The hand keeps its place in the line when you come back by yourself after a lost connection ("again" of Join), or go on with another device. It goes when you leave, with your access and with the session, and the people who moderate the room can lower it. false is 204 also when you are not there. 404 for true when you are not in the room, and for a person who may not join it. 503 when the media server does not answer. One of hand, camera and screen in a call. Ability rooms:join.
+}

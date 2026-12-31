@@ -590,7 +590,7 @@ test('nobody reads the answer of another person, and the host reads no number', 
     $host = roomCall('GET', '', 'host')->assertOk();
     expect($host->json('data.recording.is_empty'))->toBeFalse();
     foreach ($host->json('data.people') as $person) {
-        expect(array_keys($person))->toEqualCanonicalizing(['author', 'runs_room', 'microphone', 'camera', 'screen', 'can_remove']);
+        expect(array_keys($person))->toEqualCanonicalizing(['author', 'runs_room', 'microphone', 'camera', 'screen', 'hand_raised_at', 'can_remove']);
     }
     $other = roomCall('GET', '', 'other')->assertOk()->json('data.recording');
     expect(array_keys($other))->toBe(['id', 'state', 'started_by', 'is_planned', 'notice', 'your_answer'])

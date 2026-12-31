@@ -19,6 +19,7 @@ use App\Support\Rooms\RoomSessions;
 use App\Support\Rooms\RoomSize;
 use App\Support\Rooms\RoomSlots;
 use App\Support\Rooms\RoomTurnedOff;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -156,7 +157,7 @@ class EventRoomResource extends AbstractKnowiiJsonResource
     /**
      * When the session ends because nobody who is there can run it. An empty room ends sooner, and nobody reads it
      *
-     * @param  list<array{author: ?AuthorResource, runs_room: bool, microphone: bool, camera: bool, screen: bool, can_remove?: bool}>  $there
+     * @param  list<array{author: ?AuthorResource, runs_room: bool, microphone: bool, camera: bool, screen: bool, hand_raised_at: ?CarbonInterface, can_remove?: bool}>  $there
      */
     private function noHostAt(array $there): ?CarbonInterface
     {
@@ -170,7 +171,7 @@ class EventRoomResource extends AbstractKnowiiJsonResource
 
     /**
      * @param  list<MediaPerson>  $people
-     * @return list<array{author: ?AuthorResource, runs_room: bool, microphone: bool, camera: bool, screen: bool, can_remove?: bool}>
+     * @return list<array{author: ?AuthorResource, runs_room: bool, microphone: bool, camera: bool, screen: bool, hand_raised_at: ?CarbonInterface, can_remove?: bool}>
      */
     private function entries(Request $request, Event $event, array $people, bool $canModerate): array
     {
@@ -191,6 +192,8 @@ class EventRoomResource extends AbstractKnowiiJsonResource
                 'microphone' => $isOn(KnowiiMediaSource::Microphone),
                 'camera' => $isOn(KnowiiMediaSource::Camera),
                 'screen' => $isOn(KnowiiMediaSource::Screen),
+                // Since when their hand is up (#1935). The order in which they asked, and never two alike
+                'hand_raised_at' => $person->hand === null ? null : CarbonImmutable::createFromTimestampMsUTC($person->hand),
                 ...($removable === null ? [] : ['can_remove' => in_array($user->id, $removable, true)]),
             ];
         }

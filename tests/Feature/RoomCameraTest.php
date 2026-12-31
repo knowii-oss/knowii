@@ -416,7 +416,7 @@ test('only a person who is in the open room asks for a camera', function () {
 
 test('the camera is true or false', function () {
     cameraRoom('member');
-    foreach ([[], ['camera' => 'yes'], ['hand' => true]] as $wrong) {
+    foreach ([[], ['camera' => 'yes'], ['foot' => true]] as $wrong) {
         expect(roomCall('PATCH', '/place', 'member', $wrong)->assertBadRequest()->json('errors'))->toHaveKey('camera');
     }
 });
