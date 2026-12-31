@@ -287,7 +287,8 @@ final class FilmMaking
     }
 
     /**
-     * A replay for each event whose recordings are over and checked. "There is no replay" from before a recording ends with it, and a link stays
+     * A replay for each event whose recordings are over and checked. "There is no replay" from before a recording ends with it, and a link
+     * stays. A film that can never be made again gives its place to a session that is not in it, whenever that one was recorded
      */
     private static function begin(): void
     {
@@ -295,7 +296,9 @@ final class FilmMaking
             return;
         }
         $new = Recording::query()->whereNotNull('started_at')->whereNotNull('ended_at')->whereNotNull('parts_checked_at')->whereNull('parts_deleted_at')->where('size_bytes', '>', 0)
-            ->whereRaw("NOT EXISTS (SELECT 1 FROM replays WHERE replays.event_id = recordings.event_id AND NOT (replays.state IN ('none', 'failed') AND replays.updated_at < recordings.started_at))");
+            ->whereRaw('NOT EXISTS (SELECT 1 FROM replays WHERE replays.event_id = recordings.event_id AND NOT ('
+                ."(replays.state IN ('none', 'failed') AND replays.updated_at < recordings.started_at) "
+                ."OR (replays.state = 'failed' AND replays.failed_reason IN ('expired', 'empty') AND replays.recordings IS NOT NULL AND replays.recordings -> recordings.cuid IS NULL)))");
         foreach ($new->clone()->distinct()->pluck('event_id') as $id) {
             $film = DB::transaction(static function () use ($id, $new): ?Replay {
                 $event = Event::query()->whereKey($id)->lockForUpdate()->first();

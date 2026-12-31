@@ -6,6 +6,7 @@ use App\Constants;
 use App\Contracts\Users\ExportsUsers;
 use App\Enums\KnowiiModerationCaseStatus;
 use App\Enums\KnowiiNotificationKind;
+use App\Enums\KnowiiReplayState;
 use App\Enums\KnowiiReportItemKind;
 use App\Exceptions\StorageUnavailableException;
 use App\Models\AccessGroup;
@@ -1011,7 +1012,8 @@ final class ExportUser implements ExportsUsers
      */
     private function recordings(User $user): Generator
     {
-        $films = Replay::query()->whereHas('people', static fn (Builder $people): Builder => $people->where('user_id', $user->id))->get(['event_id', 'recordings'])->keyBy('event_id');
+        // While a film is made again, the names are still the ones of the film before
+        $films = Replay::query()->where('state', KnowiiReplayState::Ready)->whereHas('people', static fn (Builder $people): Builder => $people->where('user_id', $user->id))->get(['event_id', 'recordings'])->keyBy('event_id');
         foreach (RecordingPerson::query()->where('user_id', $user->id)->with('recording.event.space')->lazyById(self::CHUNK) as $yes) {
             yield [
                 'cuid' => $yes->recording->cuid,

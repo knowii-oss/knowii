@@ -12,6 +12,7 @@ use App\Enums\KnowiiMailDeliveryStatus;
 use App\Enums\KnowiiMailKind;
 use App\Enums\KnowiiModerationContentAction;
 use App\Enums\KnowiiNotificationKind;
+use App\Enums\KnowiiReplayState;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Models\AccessGroup;
@@ -813,8 +814,11 @@ test('the export lists the recordings that the member said yes to, and none with
         ->and($rows[0])->toMatchArray(['cuid' => $yes->cuid, 'event' => $yes->event->cuid, 'you_agreed_at' => '2027-01-12T18:00:05+00:00', 'notice_version' => '1-30', 'in_the_replay' => false]);
     $film->people()->create(['user_id' => $f['member']->id]);
     expect(json_decode(runUserExport($f['member'])['activity.json'], true)['recordings'][0]['in_the_replay'])->toBeTrue();
-    // A session that is not in the film
-    // The second list knows the recording, and nothing of it is in the film
+    // While it is made again, nobody is in it
+    $film->update(['state' => KnowiiReplayState::Waiting, 'waiting_since' => now()]);
+    expect(json_decode(runUserExport($f['member'])['activity.json'], true)['recordings'][0]['in_the_replay'])->toBeFalse();
+    $film->update(['state' => KnowiiReplayState::Ready]);
+    // A session that is not in the film. The second list knows the recording, and nothing of it is in the film
     foreach ([['another' => 0], [$yes->cuid => null]] as $list) {
         $film->update(['recordings' => $list]);
         expect(json_decode(runUserExport($f['member'])['activity.json'], true)['recordings'][0]['in_the_replay'])->toBeFalse();
