@@ -583,8 +583,8 @@ test('the legal texts tell about the recordings of live sessions, on an instance
             'How you take your yes back: with &quot;Stop recording me&quot; in the room, at any time.',
             'No voice and no picture is used to recognize a person.',
             'To record a live session: your consent (art. 6(1)(a)), which the community asks for before. You can say no without a disadvantage in the session, and take your yes back at any time.',
-            'Recordings of live sessions: the raw files, 17 days at most after the end of the session, and they are never in a backup.',
-            'The time of your yes: until the event is deleted. When you delete your account, your raw files go at once, or when a session that is still recorded ends, and a replay that is ready stays',
+            'Recordings of live sessions: the raw files, and the pieces of a film that is not ready yet, 17 days at most after the end of the session, and they are never in a backup.',
+            'The time of your yes: until the event is deleted. When you delete your account, your raw files and these pieces go at once, or when a session that is still recorded ends, and a replay that is ready stays',
             'We answer within one month. For a recording of a session, you do it yourself in the room or on the replay (section 2, point 11).',
             // The link of the notice opens this section (Recording.tsx)
             '<h2 id="the-data-we-collect">',
