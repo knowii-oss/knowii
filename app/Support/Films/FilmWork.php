@@ -1,0 +1,121 @@
+<?php
+
+namespace App\Support\Films;
+
+use App\Constants;
+use App\Models\Recording;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+
+/**
+ * What a film is made from, and the folder where the film maker works on it (#1939): the volume `media-films`, with one folder for each
+ * replay that waits for its film. The folder has the name of the replay.
+ */
+final class FilmWork
+{
+    /**
+     * The disk of config/filesystems.php
+     */
+    public const string DISK = 'media-films';
+
+    private const string FILM = 'film.mp4';
+
+    /**
+     * How far the length that the file says can be from the one that the film maker counted
+     */
+    private const int LENGTH_MS = 2000;
+
+    /**
+     * The part of a film that says what is in it comes first, and has about 1 MB for each hour
+     */
+    private const int HEAD_MAX_BYTES = 64_000_000;
+
+    /**
+     * The recordings of an event that began and still have their files
+     *
+     * @return Builder<Recording>
+     */
+    public static function recordingsOf(int $event): Builder
+    {
+        return Recording::query()->where('event_id', $event)->whereNotNull('started_at')->whereNull('parts_deleted_at')->orderBy('id');
+    }
+
+    /**
+     * The sum of what a film of this event is made from. Each check of the files writes new rows, so the sum is another one as soon as a file
+     * went, a person deleted their account, a no counts, or a recording came. Ask it again under the locks before a film is stored
+     */
+    public static function sumOf(int $event): string
+    {
+        /** @var list<object{id: int, ended_at: ?string, unconfirmed_at: ?string, parts_checked_at: ?string, files: ?string}> $rows */
+        $rows = DB::select(
+            "SELECT id, ended_at, unconfirmed_at, parts_checked_at, (SELECT string_agg(recording_tracks.id::text, ',' ORDER BY recording_tracks.id) FROM recording_tracks WHERE recording_id = recordings.id) AS files "
+            .'FROM recordings WHERE event_id = ? AND started_at IS NOT NULL AND parts_deleted_at IS NULL ORDER BY id',
+            [$event],
+        );
+
+        return hash('sha256', json_encode($rows, JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * @return list<string> The names of the folders
+     */
+    public static function folders(): array
+    {
+        /** @var list<string> $folders */
+        $folders = Storage::disk(self::DISK)->directories();
+
+        return array_values(array_filter($folders, static fn (string $name): bool => preg_match(Constants::CUID_PATTERN, $name) === 1));
+    }
+
+    public static function delete(string $film): void
+    {
+        Storage::disk(self::DISK)->deleteDirectory($film);
+    }
+
+    /**
+     * The path of a film that is done, or null: the file is not the one that the film maker spoke of
+     */
+    public static function fileOf(string $film, FilmState $state): ?string
+    {
+        $path = Storage::disk(self::DISK)->path($film.'/'.self::FILM);
+
+        return ! is_link($path) && is_file($path) && filesize($path) === $state->bytes && self::isFilm($path, $state->lengthMs) ? $path : null;
+    }
+
+    /**
+     * Whether the head of an MP4 names a picture in H.264, a sound in AAC, and this length
+     */
+    private static function isFilm(string $path, int $lengthMs): bool
+    {
+        $file = fopen($path, 'rb');
+        $head = '';
+        while (is_resource($file) && $head === '' && strlen($box = (string) fread($file, 8)) === 8) {
+            $size = self::number($box, 0);
+            if (substr($box, 4) === 'moov') {
+                $head = $size > 8 && $size <= self::HEAD_MAX_BYTES ? (string) stream_get_contents($file, $size - 8) : ' ';
+            } elseif ($size < 8 || fseek($file, $size - 8, SEEK_CUR) !== 0) {
+                break;
+            }
+        }
+        if (is_resource($file)) {
+            fclose($file);
+        }
+        // `mvhd`, its version 0 and two times, then how many units a second has, and the length in these units
+        $at = strpos($head, "mvhd\0");
+        if ($at === false || strlen($head) < $at + 24 || ! str_contains($head, 'avc1') || ! str_contains($head, 'mp4a')) {
+            return false;
+        }
+        $units = self::number($head, $at + 16);
+
+        return $units > 0 && abs(intdiv(self::number($head, $at + 20) * 1000, $units) - $lengthMs) <= self::LENGTH_MS;
+    }
+
+    private static function number(string $bytes, int $at): int
+    {
+        /** @var array{1: int} $number */
+        $number = unpack('N', $bytes, $at);
+
+        return $number[1];
+    }
+}

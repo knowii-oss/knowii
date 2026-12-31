@@ -5,6 +5,7 @@ namespace App\Support\Films;
 use App\Exceptions\BusinessException;
 use App\Support\ByteSizes;
 use App\Support\Files\FilePlaces;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Where the films of the replays lie (#1937, ADR 0096), and how much must stay free there: the storage of a community says how much
@@ -26,12 +27,13 @@ class MediaDisk
 
     /**
      * @param  int  $bytes  What the work needs until its end: two times the size of an upload, or of the film that is made
+     * @param  string  $disk  Where the work is: the disk of the films, or the one where the film maker works
      *
      * @throws BusinessException
      */
-    final public function assertRoom(int $bytes): void
+    final public function assertRoom(int $bytes, string $disk = self::DISK): void
     {
-        $free = $this->freeBytes();
+        $free = $this->freeBytes($disk);
         if ($free !== null && $free - $bytes < self::MIN_FREE_BYTES) {
             throw new BusinessException(self::NO_ROOM);
         }
@@ -50,11 +52,11 @@ class MediaDisk
     }
 
     /**
-     * What the disk of new films has left. Null when nobody knows: a storage service has no end
+     * What this disk has left. Null when nobody knows: a storage service has no end
      */
-    public function freeBytes(): ?int
+    public function freeBytes(string $disk = self::DISK): ?int
     {
-        $folder = FilePlaces::pathOnThisServer(self::DISK, '');
+        $folder = $disk === self::DISK ? FilePlaces::pathOnThisServer($disk, '') : Storage::disk($disk)->path('');
         if ($folder === null) {
             return null;
         }

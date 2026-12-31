@@ -258,6 +258,7 @@ use App\Contracts\Files\ChangesFileAddresses;
 use App\Contracts\Files\ChecksPlaces;
 use App\Contracts\Files\ListsPlaces;
 use App\Contracts\Files\SettlesFiles;
+use App\Contracts\Films\FilmMaker;
 use App\Contracts\InvitationImports\ConfirmsInvitationImports;
 use App\Contracts\InvitationImports\CreatesInvitationImports;
 use App\Contracts\InvitationImports\DeletesInvitationImports;
@@ -377,6 +378,7 @@ use App\Http\Middleware\EnsureRequestIsJson;
 use App\Http\Middleware\StartSessionWithoutTokenAddresses;
 use App\Models\User;
 use App\Support\EmailChangeBudget;
+use App\Support\Films\HttpFilmMaker;
 use App\Support\LeakedPasswordCheck;
 use App\Support\MailSettings;
 use App\Support\MemberTagsOfMembers;
@@ -503,6 +505,13 @@ class AppServiceProvider extends ServiceProvider
             $app->make(HttpFactory::class),
             config()->string('recorder.url'),
             config()->string('recorder.secret'),
+        ));
+
+        // The film maker of the recordings (#1939). Only an instance with its settings asks for it
+        app()->singleton(FilmMaker::class, static fn (Application $app): HttpFilmMaker => new HttpFilmMaker(
+            $app->make(HttpFactory::class),
+            config()->string('films.url'),
+            config()->string('films.secret'),
         ));
 
         // Register singletons implementing contracts (cfr \App\Contracts)

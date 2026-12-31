@@ -94,6 +94,13 @@ return [
             'throw' => false,
         ],
 
+        // The volume where the film maker works (#1939): one folder for each film that is made. Private, and in no backup
+        'media-films' => [
+            'driver' => 'local',
+            'root' => storage_path('media-films'),
+            'throw' => false,
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),

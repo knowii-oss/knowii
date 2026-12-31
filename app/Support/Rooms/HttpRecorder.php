@@ -6,11 +6,11 @@ use App\Contracts\Rooms\Recorder;
 use App\Enums\KnowiiRecorderEnd;
 use App\Enums\KnowiiRecorderPhase;
 use App\Enums\KnowiiRecorderRefusal;
+use App\Exceptions\RecorderException;
 use App\Exceptions\RecorderRefusedException;
 use App\Exceptions\RecorderRejectedException;
 use App\Exceptions\RecorderUnavailableException;
 use Illuminate\Http\Client\Factory;
-use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use SensitiveParameter;
@@ -22,8 +22,6 @@ use stdClass;
  */
 final readonly class HttpRecorder implements Recorder
 {
-    private const int CONNECT_TIMEOUT_SECONDS = 2;
-
     private const int TIMEOUT_SECONDS = 5;
 
     /**
@@ -31,16 +29,12 @@ final readonly class HttpRecorder implements Recorder
      */
     private const int LONG_TIMEOUT_SECONDS = 10;
 
-    /**
-     * Its longest answer has about 250 bytes
-     */
-    private const int ANSWER_MAX_BYTES = 16_384;
+    private MediaProgram $program;
 
-    public function __construct(
-        private Factory $http,
-        private string $url,
-        #[SensitiveParameter] private string $secret,
-    ) {}
+    public function __construct(Factory $http, string $url, #[SensitiveParameter] string $secret)
+    {
+        $this->program = new MediaProgram($http, 'RECORDER_URL', $url, $secret, static fn (string $reason): RecorderUnavailableException => new RecorderUnavailableException($reason));
+    }
 
     public function start(RecorderStart $start): RecorderState
     {
@@ -57,7 +51,7 @@ final readonly class HttpRecorder implements Recorder
         $body = ['number' => $number, 'people' => $people];
         $answer = $this->content($this->send(self::TIMEOUT_SECONDS, static fn (PendingRequest $request): Response => $request->put("/recordings/{$recording}/people", $body)));
         // Only the recorder itself confirms a list
-        throw_if(self::number($answer, 'number') !== $number, new RecorderUnavailableException('it did not confirm the list of the people'));
+        throw_if(MediaProgram::number($answer, 'number') !== $number, new RecorderUnavailableException('it did not confirm the list of the people'));
     }
 
     public function store(string $recording, int $list): RecorderState
@@ -82,11 +76,11 @@ final readonly class HttpRecorder implements Recorder
         $content = $this->content($this->send(self::TIMEOUT_SECONDS, static fn (PendingRequest $request): Response => $request->get('/health')));
 
         return new RecorderHealth(
-            self::text($content, 'version'),
-            self::number($content, 'list_version'),
-            self::number($content, 'free_bytes'),
-            self::number($content, 'running'),
-            self::text($content, 'disk_mark'),
+            MediaProgram::text($content, 'version'),
+            MediaProgram::number($content, 'list_version'),
+            MediaProgram::number($content, 'free_bytes'),
+            MediaProgram::number($content, 'running'),
+            MediaProgram::text($content, 'disk_mark'),
         );
     }
 
@@ -105,91 +99,34 @@ final readonly class HttpRecorder implements Recorder
      */
     private function send(int $seconds, callable $call): Response
     {
-        $tooLarge = new RecorderUnavailableException('its answer is too large');
-        try {
-            $answer = $call($this->http->baseUrl($this->url)
-                ->withToken($this->secret)
-                ->connectTimeout(self::CONNECT_TIMEOUT_SECONDS)
-                ->timeout($seconds)
-                ->withoutRedirecting()
-                ->withOptions([
-                    // It never packs an answer, and a small one could unpack to a large one
-                    'decode_content' => false,
-                    // An exception ends the connection
-                    'progress' => static fn (int $total, int $loaded) => throw_if(max($total, $loaded) > self::ANSWER_MAX_BYTES, $tooLarge),
-                ])
-                ->acceptJson());
-        } catch (HttpClientException $exception) {
-            for ($cause = $exception; $cause !== null && $cause !== $tooLarge;) {
-                $cause = $cause->getPrevious();
-            }
-
-            // Without the first exception: it holds the request
-            throw $cause ?? new RecorderUnavailableException('no connection to RECORDER_URL');
-        }
-        throw_if(strlen($answer->body()) > self::ANSWER_MAX_BYTES, $tooLarge);
-
-        return $answer;
+        return $this->program->send($seconds, $call);
     }
 
     private function known(Response $answer): ?RecorderState
     {
-        return $answer->notFound() && self::word($answer) === KnowiiRecorderRefusal::Unknown->value ? null : self::stateOf($this->content($answer));
+        return $answer->notFound() && MediaProgram::word($answer) === KnowiiRecorderRefusal::Unknown->value ? null : self::stateOf($this->content($answer));
     }
 
     private function content(Response $answer): stdClass
     {
-        $content = $answer->object();
-        if ($answer->successful() && $content instanceof stdClass) {
-            return $content;
-        }
-        $word = self::word($answer);
-
-        throw match (true) {
-            $word === null, $word === 'disk' => new RecorderUnavailableException($word === null ? 'it answered with the status '.$answer->status() : 'it cannot write in its volume'),
-            $answer->unauthorized() => new RecorderRefusedException,
-            default => new RecorderRejectedException(KnowiiRecorderRefusal::tryFrom($word) ?? KnowiiRecorderRefusal::Other),
-        };
-    }
-
-    /**
-     * The word of a refusal, or null when something else answered
-     */
-    private static function word(Response $answer): ?string
-    {
-        $content = $answer->object();
-        $word = $content instanceof stdClass ? $content->error ?? null : null;
-
-        return is_string($word) ? $word : null;
+        return $this->program->content($answer, static fn (#[SensitiveParameter] string $word): RecorderException => $answer->unauthorized()
+            ? new RecorderRefusedException
+            : new RecorderRejectedException(KnowiiRecorderRefusal::tryFrom($word) ?? KnowiiRecorderRefusal::Other));
     }
 
     private static function stateOf(stdClass $content): RecorderState
     {
-        $phase = KnowiiRecorderPhase::tryFrom(self::text($content, 'state')) ?? throw new RecorderUnavailableException('its answer has no state');
-        $end = self::text($content, 'why');
+        $phase = KnowiiRecorderPhase::tryFrom(MediaProgram::text($content, 'state')) ?? throw new RecorderUnavailableException('its answer has no state');
+        $end = MediaProgram::text($content, 'why');
 
         return new RecorderState(
             $phase,
             $end === '' ? null : KnowiiRecorderEnd::tryFrom($end) ?? KnowiiRecorderEnd::Other,
-            self::number($content, 'at_ms'),
-            self::number($content, 'bytes'),
-            self::number($content, 'free_bytes'),
-            self::number($content, 'people'),
+            MediaProgram::number($content, 'at_ms'),
+            MediaProgram::number($content, 'bytes'),
+            MediaProgram::number($content, 'free_bytes'),
+            MediaProgram::number($content, 'people'),
             ($content->away ?? false) === true,
         );
-    }
-
-    private static function text(stdClass $content, string $name): string
-    {
-        $value = $content->{$name} ?? null;
-
-        return is_string($value) ? $value : '';
-    }
-
-    private static function number(stdClass $content, string $name): int
-    {
-        $value = $content->{$name} ?? null;
-
-        return is_int($value) ? $value : 0;
     }
 }

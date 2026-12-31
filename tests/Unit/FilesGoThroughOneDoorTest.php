@@ -1,6 +1,7 @@
 <?php
 
 use App\Support\Files\FilePlaces;
+use App\Support\Films\FilmWork;
 use App\Support\Rooms\RecordingList;
 
 /*
@@ -30,7 +31,7 @@ const ONE_DOOR_FILES = [
     'app/Support/Files/StoredFiles.php' => ['the path of an image, for its controller', ['readablePath(']],
     'app/Support/Films/FilmPart.php' => ['a part of a film, with the path that the door gave'],
     'app/Support/Films/FilmResponse.php' => ['the path of a film, for the web server or for a part', ['pathOnThisServer(', 'readablePath(']],
-    'app/Support/Films/MediaDisk.php' => ['the free space at the place of the films', ['pathOnThisServer(']],
+    'app/Support/Films/MediaDisk.php' => ['the free space at the place of the films, and where they are made', ['pathOnThisServer(', '$disk']],
 
     // No files of a member
     'app/Actions/Communities/ExportCommunity.php' => ['the archive of an export, in its ExportFolder. A film goes into it from its place', ['readablePath(']],
@@ -39,6 +40,8 @@ const ONE_DOOR_FILES = [
     'app/Support/ArticleImages.php' => ['the downloaded image in the temporary folder, before it is an image of the instance'],
     'app/Support/AudienceImports/AudienceFile.php' => ['the lines of a list, in memory'],
     'app/Support/ExportFolder.php' => ['the files of an export while it works, and its archive after it', ['self::DISK']],
+    'app/Support/Films/FilmMakerCheck.php' => ['the marks of the recorder and of the film maker', ['$disk']],
+    'app/Support/Films/FilmWork.php' => ['the folder where the film maker works, never a place: the film that is done asks the door', ['self::DISK']],
     'app/Support/ImageProcessor.php' => ['the pixels of an image, in memory'],
     'app/Support/JsonExportFile.php' => ['a part of an export file'],
     'app/Support/ResourceImages.php' => ['the downloaded image in the temporary folder, before it is an image of the instance'],
@@ -327,6 +330,6 @@ test('only the door makes a new file and its lines', function () {
     expect($makers)->toBe(['app/Support/Files/FilePlaces.php'], 'Ask FilePlaces::forNew($community, $kind, $path): it says where the file goes, and gives it a line.');
 });
 
-test('the disk of the recordings is no place', function () {
-    expect(RecordingList::DISK)->toBe('media-work')->and(FilePlaces::OF_TODAY)->not->toHaveKey(RecordingList::DISK);
+test('the disks of the recordings and of the work on a film are no places', function () {
+    expect(FilePlaces::OF_TODAY)->not->toHaveKey(RecordingList::DISK)->not->toHaveKey(FilmWork::DISK)->and([RecordingList::DISK, FilmWork::DISK])->toBe(['media-work', 'media-films']);
 });

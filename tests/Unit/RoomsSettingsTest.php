@@ -128,7 +128,7 @@ test('the configuration file reads the four settings', function () {
     }
 });
 
-test('the live rooms need the media server, the recordings need the recorder too, the plans need their file, and no other feature needs a setting', function () {
+test('the live rooms need the media server, the recordings need the recorder and the film maker too, the plans need their file, and no other feature needs a setting', function () {
     foreach (KnowiiFeature::cases() as $feature) {
         expect(Features::isConfigured($feature))->toBe(! in_array($feature, [KnowiiFeature::Rooms, KnowiiFeature::Recordings, KnowiiFeature::Plans], true));
     }
@@ -140,6 +140,8 @@ test('the live rooms need the media server, the recordings need the recorder too
         ->and(Features::exists(KnowiiFeature::Rooms))->toBe(KnowiiFeature::Rooms->isBuilt())
         ->and(Features::isConfigured(KnowiiFeature::Recordings))->toBeFalse();
     config()->set('recorder', ['url' => 'http://recorder:8090', 'secret' => str_repeat('c3D4', 16), 'min_free_gb' => 5]);
+    expect(Features::isConfigured(KnowiiFeature::Recordings))->toBeFalse();
+    config()->set('films', ['url' => 'http://films:8091', 'secret' => str_repeat('e5F6', 16)]);
     expect(Features::isConfigured(KnowiiFeature::Recordings))->toBeTrue();
 });
 

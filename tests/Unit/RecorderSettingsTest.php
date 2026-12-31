@@ -54,7 +54,8 @@ test('a wrong value stops the start, with a text that names the setting and neve
         if (is_string($value) && strlen($value) > 5) {
             expect($exception->getMessage())->not->toContain($value);
         }
-        expect(json_encode(array_slice($exception->getTrace(), 0, 1)))->not->toContain('MEDIA_SECRET');
+        // The name can be there, and never the list of the settings
+        expect(json_encode(array_slice($exception->getTrace(), 0, 1)))->not->toContain('"MEDIA_SECRET":')->not->toContain(is_string($value) && strlen($value) > 5 ? $value : 'a1B2a1B2');
     } finally {
         ini_restore('zend.exception_ignore_args');
     }

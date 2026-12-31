@@ -76,12 +76,14 @@ test('this version records live rooms only, so the recordings are there with the
     config()->set([
         'rooms' => ['url' => 'wss://rooms.example.com', 'api_url' => 'http://livekit:7880', 'api_key' => 'knowii-key', 'api_secret' => str_repeat('s', 32)],
         'recorder' => ['url' => 'http://recorder:8090', 'secret' => str_repeat('r', 32), 'min_free_gb' => 5],
+        'films' => ['url' => 'http://films:8091', 'secret' => str_repeat('f', 32)],
         ...$settings,
     ]);
     expect(Features::exists(KnowiiFeature::Recordings))->toBe($exists);
 })->with([
-    'both' => [[], true],
+    'all of them' => [[], true],
     'no recorder' => [['recorder.url' => null], false],
+    'no film maker' => [['films.url' => null], false],
     'no rooms' => [['rooms.url' => null], false],
     'the rooms are off' => [['features.off' => ['rooms']], false],
     'the recordings are off' => [['features.off' => ['recordings']], false],
