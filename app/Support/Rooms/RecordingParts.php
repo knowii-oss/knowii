@@ -307,6 +307,8 @@ final class RecordingParts
     {
         self::deleteFolder($recording->cuid);
         DB::transaction(static function () use ($recording): void {
+            // The recording before its files, as in `check`: the two can run at the same moment
+            Recording::query()->whereKey($recording->id)->lockForUpdate()->first(['id']);
             $recording->tracks()->delete();
             if ($recording->started_at === null) {
                 $recording->people()->delete();

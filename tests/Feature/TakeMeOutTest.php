@@ -12,6 +12,7 @@ use App\Enums\KnowiiNotificationKind;
 use App\Enums\KnowiiReplayState;
 use App\Events\Events\ReplayChanged;
 use App\Events\Spaces\SpaceContentChanged;
+use App\Exceptions\RecorderRejectedException;
 use App\Http\Controllers\API\EventRoomApiController;
 use App\Models\Event as EventModel;
 use App\Models\Notification;
@@ -24,17 +25,22 @@ use App\Models\RoomSessionRemoval;
 use App\Models\User;
 use App\Support\Films\FilmMaking;
 use App\Support\Films\FilmMessages;
+use App\Support\Retention;
 use App\Support\Rooms\RecorderList;
 use App\Support\Rooms\RecordingNotice;
 use App\Support\Rooms\RecordingParts;
+use App\Support\Rooms\Recordings;
 use App\Support\Rooms\RoomAnswers;
 use App\Support\StorageUse;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Events\TransactionCommitting;
+use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Sleep;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
 use Tests\NewFileWriters;
@@ -236,7 +242,7 @@ test('a replay that can be made again goes at once and comes back by itself, wit
     tmoSelf('other')->assertOk()->assertJsonPath('data.replay', 'not_published')->assertJsonPath('data.can_be_made_again', null);
 
     $isPublished ? Event::assertDispatched(SpaceContentChanged::class) : Event::assertNotDispatched(SpaceContentChanged::class);
-    expect(tmoWatches())->toBeFalse()->and($film->refresh())->state->toBe(KnowiiReplayState::Waiting)->path->toBeNull()->recordings->toEqual([$this->recording->cuid => 0])
+    expect(tmoWatches())->toBeFalse()->and($film->refresh())->state->toBe(KnowiiReplayState::Waiting)->waiting_since->not->toBeNull()->path->toBeNull()->recordings->toEqual([$this->recording->cuid => 0])
         ->and($film->published_at !== null)->toBe($isPublished)->and(StorageUse::of($this->event->community))->toBeLessThan($bytes);
     tmoCall('GET', $address, 'host')->assertNotFound();
     Storage::disk('replays')->assertMissing($old);
@@ -580,6 +586,130 @@ test('a list that read the yes of before and is written later counts for nothing
     expect(recordedPeople())->toBe([]);
 })->with(['the first time' => [false], 'they were out before' => [true], 'the clock of another server' => [false, 5]]);
 
+test('no list proves a yes that ended before its number, whoever the list is for', function () {
+    $session = tmoRoom($this, 'host', 'member', 'other');
+    tmoSelf('member')->assertOk();
+    $this->travel(1)->minutes();
+    recordingAnswer('other', true)->assertOk();
+    recordingRuns();
+    recordingAnswer('other', false)->assertOk();
+    $cuid = $this->c['member']->cuid;
+    // The list of this yes is on its way
+    RoomAnswers::say($session, $cuid, $this->places['member'], 8, true, isThere: true);
+    $this->travel(1)->seconds();
+    $hasRead = $isOut = false;
+    DB::beforeExecuting(function (string $query) use (&$hasRead, &$isOut, $session, $cuid): void {
+        if ($hasRead && ! $isOut && str_starts_with($query, 'SELECT nextval')) {
+            $isOut = true;
+            RoomAnswers::say($session, $cuid, $this->places['member'], 9, false, isThere: true);
+            expect(Recordings::confirmNo($session, now()))->toBeTrue();
+            $this->travel(1)->seconds();
+            tmoSelf('member')->assertOk();
+        }
+        $hasRead = $hasRead || str_contains($query, '"recording_people"."agreed_at"');
+    });
+    recordingAnswer('other', true)->assertOk();
+
+    expect($isOut)->toBeTrue()->and(tmoCounts('member'))->toBeFalse()->and(recordedPeople())->toBe(['other']);
+});
+
+test('a yes with the time of a server that is ahead is out too, also when the session is over', function () {
+    RecordingPerson::query()->where('user_id', $this->c['other']->id)->update(['agreed_at' => now()->addSeconds(5)]);
+    expect(tmoCounts())->toBeTrue();
+    tmoSelf('other')->assertOk();
+    expect(tmoCounts())->toBeFalse()->and(tmoCounts('member'))->toBeTrue();
+});
+
+test('the end of an answer knows the last yes of each place, whatever clock it has', function () {
+    $session = tmoRoom($this, 'host', 'member');
+    $this->travel(5)->seconds();
+    recordingAnswer('member', true)->assertOk();
+    $last = RoomAnswers::of($session, $this->c['member']->cuid)->agreedAt;
+    $this->travel(-5)->seconds();
+    recordingDoor('member', true);
+
+    expect(RoomAnswers::end($session, $this->c['member']->cuid)?->equalTo($last))->toBeTrue()
+        ->and(RoomAnswers::end($session, $this->c['member']->cuid))->toBeNull();
+});
+
+test('an older answer of any place that arrives after the press counts for nothing', function () {
+    $session = tmoRoom($this, 'host', 'member');
+    recordingAnswer('member', true)->assertOk();
+    recordingAnswer('member', false)->assertOk();
+    recordingDoor('member', true);
+    tmoSelf('member')->assertOk();
+
+    expect(RoomAnswers::say($session, $this->c['member']->cuid, $this->places['member'], 1, true, isThere: true))->toBeFalse()
+        ->and(RoomAnswers::of($session, $this->c['member']->cuid)->isYes)->toBeFalse();
+});
+
+test('a person is not held back while somebody else is recorded', function () {
+    tmoRoom($this, 'host', 'member', 'other');
+    recordingAnswer('other', true)->assertOk();
+    recordingRuns();
+    expect(recordedPeople())->toBe(['other']);
+    tmoSelf('member')->assertOk();
+    expect(tmoCounts('member'))->toBeFalse()->and(recordedPeople())->toBe(['other']);
+});
+
+test('an answer that another process changes at this moment is asked again later, and nobody is half out', function () {
+    $session = tmoRoom($this, 'host', 'member');
+    Sleep::fake(syncWithCarbon: true);
+    $lock = Cache::lock("rooms:answer:{$session->cuid}:{$this->c['member']->cuid}:lock", 60);
+    expect($lock->get())->toBeTrue();
+    tmoSelf('member')->assertStatus(503)->assertJsonPath('message', EventRoomApiController::NO_ANSWER_MESSAGE);
+    tmoTeam('host', 'member')->assertStatus(503)->assertJsonPath('message', EventRoomApiController::NO_ANSWER_MESSAGE);
+    expect(tmoCounts('member'))->toBeTrue()->and(RecordingPerson::query()->whereNotNull('taken_out_at')->exists())->toBeFalse();
+    $lock->release();
+    tmoSelf('member')->assertOk();
+    expect(tmoCounts('member'))->toBeFalse();
+});
+
+test('no log line says who went out', function () {
+    ($this->stored)();
+    $lines = [];
+    Event::listen(MessageLogged::class, static function (MessageLogged $line) use (&$lines): void {
+        $lines[] = $line->message.' '.json_encode($line->context);
+    });
+    tmoSelf('other')->assertOk();
+    tmoTeam('host', 'member')->assertOk();
+
+    $text = implode("\n", $lines);
+    expect($text)->toContain('taken out');
+    foreach (['other', 'member'] as $name) {
+        expect($text)->not->toContain($this->c[$name]->cuid)->not->toContain($this->c[$name]->name)->not->toContain($this->c[$name]->email);
+    }
+});
+
+test('a new yes proves nothing of before the press, also when the first list that holds it has an older number', function () {
+    $session = tmoRoom($this, 'host', 'member', 'other');
+    $recording = recordingRuns();
+    $cuid = $this->c['member']->cuid;
+    $old = $new = $step = null;
+    DB::beforeExecuting(function (string $query) use (&$old, &$new, &$step, $session, $recording, $cuid): void {
+        if ($step === null && str_contains($query, 'from "room_sessions"')) {
+            // This list has its number, and reads the answers later: a yes, a no, the press and a new yes come before
+            $step = 'they say it';
+            recordingAnswer('member', true)->assertOk();
+            $old = array_last($this->recorder->calls)[2];
+            $this->travel(1)->seconds();
+            recordingAnswer('member', false)->assertOk();
+            tmoSelf('member')->assertOk();
+            $this->travel(1)->seconds();
+            RoomAnswers::say($session, $cuid, $this->places['member'], 9, true, isThere: true);
+            $step = 'said';
+        } elseif ($step === 'said' && str_contains($query, '"recording_people"."agreed_at"')) {
+            $step = 'sent';
+            [$new] = RecorderList::send($recording, $session);
+        }
+    });
+    expect(fn () => RecorderList::send($recording, $session))->toThrow(RecorderRejectedException::class);
+
+    $proofs = RecorderList::proofsOf($recording);
+    expect($step)->toBe('sent')->and($old)->toBeLessThan($new)->and(RecorderList::isProven($proofs, $cuid, $new))->toBeTrue()
+        ->and(RecorderList::isProven($proofs, $cuid, $old))->toBeFalse();
+});
+
 test('a person whom the host removes has a no at once, and nothing of them is recorded from then on', function () {
     recordingSetUp($this, 'host');
     $place = roomCall('POST', '/place', 'member', ['recorded' => true, 'notice_version' => RecordingNotice::version()])->assertCreated()->json('data.token');
@@ -645,6 +775,7 @@ test('whatever happens at the same moment, the person stays out', function (stri
         $film = $what === 'its film is stored' ? ($this->made)() : ($this->stored)($what !== 'somebody publishes it');
         $film->update(['published_at' => $what === 'somebody publishes it' ? null : now()]);
         $what === 'somebody publishes it' ? $this->recording->update(['ended_at' => now()->subDays(29)->subHour()]) : null;
+        $what === 'the time of the files is over' ? $this->recording->update(['ended_at' => now()->subDays(Retention::recordingPartsDays() + 1)]) : null;
         $host = $this->c['host']->fresh();
         $out = fn () => app(TakesPeopleOut::class)->takeOutOneself($this->c['other']->fresh(), $this->event->cuid);
         $act = match ($what) {
@@ -654,6 +785,8 @@ test('whatever happens at the same moment, the person stays out', function (stri
             'they press twice' => $out,
             'their account is deleted' => fn () => app(DeletesAccounts::class)->delete($this->c['other']->fresh(), ['password' => 'password']),
             'the replay is removed' => fn () => app(RemovesReplays::class)->remove($host, $this->event->fresh()),
+            'the time of the files is over' => static fn () => RecordingParts::prune(false),
+            'they become the owner' => transferAsked($this->c['owner'], $this->c['community'], $this->c['other']),
             'somebody publishes it' => fn () => rescue(fn () => app(SavesReplays::class)->save($host, $this->event->fresh(), ['published' => true]), report: false),
         };
         if ($what === 'their account is deleted' && ! $isOutFirst) {
@@ -679,6 +812,11 @@ test('whatever happens at the same moment, the person stays out', function (stri
     ['their account is deleted', '/^delete from "users"/', false],
     ['the replay is removed', '/^update "replays"/', true],
     ['the replay is removed', '/^delete from "replays"/', false],
+    ['the time of the files is over', '/^UPDATE recording_people/', true],
+    ['the time of the files is over', '/^update "recordings"/', false],
+    ['they become the owner', '/^UPDATE recording_people/', true],
+    // The change of the owner has the community, and the press has the account: the press goes through all the same
+    ['they become the owner', '/^select \* from "users" .* for update$/', false],
     ['somebody publishes it', '/^update "replays"/', true],
     ['somebody publishes it', '/^update "replays"/', false],
 ]);
