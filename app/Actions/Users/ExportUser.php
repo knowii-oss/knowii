@@ -53,6 +53,7 @@ use App\Models\Upload;
 use App\Models\User;
 use App\Models\UserEntitlement;
 use App\Models\UserIdentity;
+use App\Support\ExportFolder;
 use App\Support\Files\FilePlaces;
 use App\Support\Files\TextAddresses;
 use App\Support\ItemReaders;
@@ -65,12 +66,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use RuntimeException;
 use ZipArchive;
 
@@ -89,10 +87,6 @@ use ZipArchive;
  */
 final class ExportUser implements ExportsUsers
 {
-    public const string DISK = 'local';
-
-    public const string DIRECTORY = 'exports';
-
     private const int CHUNK = 200;
 
     /**
@@ -109,22 +103,18 @@ final class ExportUser implements ExportsUsers
      */
     private array $files = [];
 
-    private string $workDirectory = '';
+    private ExportFolder $folder;
 
     private bool $withPlans = false;
 
     final public function export(User $user): string
     {
-        $disk = Storage::disk(self::DISK);
-        $disk->makeDirectory(self::DIRECTORY);
         $name = preg_replace('/[^A-Za-z0-9._-]+/', '-', $user->username) ?? 'member';
-        $path = $disk->path(self::DIRECTORY.'/user-'.$name.'-'.now()->format('Ymd-His').'.zip');
-
-        $this->workDirectory = sys_get_temp_dir().'/knowii-export-'.Str::random(16);
+        $archive = 'user-'.$name.'-'.now()->format('Ymd-His').'.zip';
         $this->files = [];
         $this->communities = [];
         $this->withPlans = $this->plansOf($user)->exists();
-        File::ensureDirectoryExists($this->workDirectory);
+        $this->folder = ExportFolder::open();
 
         try {
             $json = [
@@ -186,14 +176,15 @@ final class ExportUser implements ExportsUsers
             ];
 
             foreach ($json as $file => [$head, $lists]) {
-                JsonExportFile::write($this->workDirectory.'/'.$file, $head, $lists);
+                JsonExportFile::write($this->folder->path.'/'.$file, $head, $lists);
             }
 
-            $this->zip($path, array_keys($json));
+            $this->zip(array_keys($json));
+            $path = $this->folder->finish($archive);
         } catch (StorageUnavailableException $e) {
             throw $e->ofAnExport();
         } finally {
-            File::deleteDirectory($this->workDirectory);
+            $this->folder->close();
             $this->files = [];
             $this->communities = [];
         }
@@ -1454,7 +1445,7 @@ final class ExportUser implements ExportsUsers
     }
 
     /**
-     * Copies a stored file to the work directory, to put it in the zip file under `files/<name>`. Returns its path in
+     * Copies a stored file to the folder of the export, to put it in the zip file under `files/<name>`. Returns its path in
      * the zip file, null when the file is not on its disk any more.
      *
      * @throws StorageUnavailableException When nobody knows whether it is there
@@ -1465,7 +1456,7 @@ final class ExportUser implements ExportsUsers
             return null;
         }
 
-        $copy = $this->workDirectory.'/file-'.count($this->files);
+        $copy = $this->folder->path.'/file-'.count($this->files);
         if (FilePlaces::find($disk, $path)?->copyTo($copy) !== true) {
             return null;
         }
@@ -1479,16 +1470,16 @@ final class ExportUser implements ExportsUsers
     /**
      * @param  list<string>  $jsonFiles
      */
-    private function zip(string $path, array $jsonFiles): void
+    private function zip(array $jsonFiles): void
     {
         $zip = new ZipArchive;
-        if ($zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+        if ($zip->open($this->folder->archive(), ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
             throw new RuntimeException('Cannot create the export file');
         }
 
         $zip->addFromString('README.txt', $this->readme($jsonFiles));
         foreach ($jsonFiles as $name) {
-            $zip->addFile($this->workDirectory.'/'.$name, $name);
+            $zip->addFile($this->folder->path.'/'.$name, $name);
         }
         foreach ($this->files as $entry => $copy) {
             $zip->addFile($copy, $entry);

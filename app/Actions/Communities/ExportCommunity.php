@@ -39,6 +39,7 @@ use App\Models\SpaceLockScreen;
 use App\Models\Upload;
 use App\Models\User;
 use App\Support\CommunityPlan;
+use App\Support\ExportFolder;
 use App\Support\Files\FilePlaces;
 use App\Support\Files\TextAddresses;
 use App\Support\Films\MediaDisk;
@@ -49,10 +50,7 @@ use App\Support\Plans\Plans;
 use Carbon\CarbonInterface;
 use Generator;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use RuntimeException;
 use ZipArchive;
 
@@ -75,10 +73,6 @@ use ZipArchive;
  */
 final class ExportCommunity implements ExportsCommunities
 {
-    public const string DISK = 'local';
-
-    public const string DIRECTORY = 'exports';
-
     private const int CHUNK = 200;
 
     /**
@@ -95,7 +89,7 @@ final class ExportCommunity implements ExportsCommunities
      */
     private array $files = [];
 
-    private string $workDirectory = '';
+    private ExportFolder $folder;
 
     private bool $withFilms = false;
 
@@ -125,13 +119,9 @@ final class ExportCommunity implements ExportsCommunities
         }
         $this->withFilms = $withFilms;
         $this->withPlans = CommunityPlan::isInTheExportOf($community);
-        $disk = Storage::disk(self::DISK);
-        $disk->makeDirectory(self::DIRECTORY);
-        $path = $disk->path(self::DIRECTORY.'/community-'.$community->slug.'-'.now()->format('Ymd-His').'.zip');
-
-        $this->workDirectory = sys_get_temp_dir().'/knowii-export-'.Str::random(16);
+        $archive = 'community-'.$community->slug.'-'.now()->format('Ymd-His').'.zip';
         $this->files = $this->films = $this->missingFilms = [];
-        File::ensureDirectoryExists($this->workDirectory);
+        $this->folder = ExportFolder::open();
 
         try {
             $this->memberIds = [$community->owner_id => true];
@@ -160,16 +150,17 @@ final class ExportCommunity implements ExportsCommunities
             }
 
             foreach ($json as $name => [$head, $lists]) {
-                JsonExportFile::write($this->workDirectory.'/'.$name, $head, $lists);
+                JsonExportFile::write($this->folder->path.'/'.$name, $head, $lists);
             }
 
-            $this->zip($path, array_keys($json), $withDirectMessages);
+            $this->zip(array_keys($json), $withDirectMessages);
+            $path = $this->folder->finish($archive);
         } catch (StorageUnavailableException $e) {
             Log::warning('An export stopped at a place that is closed', ['community' => $community->cuid, 'place' => $e->place, 'problem' => $e->problem]);
 
             throw $e->ofAnExport();
         } finally {
-            File::deleteDirectory($this->workDirectory);
+            $this->folder->close();
             $this->files = $this->films = $this->missingFilms = [];
         }
 
@@ -995,7 +986,7 @@ final class ExportCommunity implements ExportsCommunities
     }
 
     /**
-     * Copies a stored file to the work directory, to put it in the zip file. Returns its path in the zip file, null
+     * Copies a stored file to the folder of the export, to put it in the zip file. Returns its path in the zip file, null
      * when the file is not on its disk any more.
      *
      * @throws StorageUnavailableException When nobody knows whether it is there
@@ -1006,7 +997,7 @@ final class ExportCommunity implements ExportsCommunities
             return null;
         }
 
-        $copy = $this->workDirectory.'/file-'.count($this->files);
+        $copy = $this->folder->path.'/file-'.count($this->files);
         if (FilePlaces::find($disk, $path)?->copyTo($copy) !== true) {
             return null;
         }
@@ -1020,10 +1011,10 @@ final class ExportCommunity implements ExportsCommunities
     /**
      * @param  list<string>  $jsonFiles
      */
-    private function zip(string $path, array $jsonFiles, bool $withDirectMessages): void
+    private function zip(array $jsonFiles, bool $withDirectMessages): void
     {
         $zip = new ZipArchive;
-        if ($zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+        if ($zip->open($this->folder->archive(), ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
             throw new RuntimeException('Cannot create the export file');
         }
 
@@ -1057,7 +1048,7 @@ final class ExportCommunity implements ExportsCommunities
         // After the films: it names the ones that are not in the file
         $zip->addFromString('README.txt', $this->readme($jsonFiles, $withDirectMessages));
         foreach ($jsonFiles as $name) {
-            $zip->addFile($this->workDirectory.'/'.$name, $name);
+            $zip->addFile($this->folder->path.'/'.$name, $name);
         }
         foreach ($this->files as $entry => $copy) {
             $zip->addFile($copy, $entry);

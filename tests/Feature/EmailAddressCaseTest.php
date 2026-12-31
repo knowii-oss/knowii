@@ -1,6 +1,5 @@
 <?php
 
-use App\Actions\Users\ExportUser;
 use App\ApiRoutes;
 use App\Contracts\Auth\ReadsOpenIdConnectIdentities;
 use App\Contracts\Users\ChangesEmailAddresses;
@@ -8,6 +7,7 @@ use App\Mail\ConfirmNewEmailAddress;
 use App\Models\User;
 use App\Models\UserProfile;
 use App\Notifications\ResetPasswordLink;
+use App\Support\ExportFolder;
 use App\Support\OpenIdIdentity;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -126,7 +126,7 @@ test('the export command finds the account with any casing of the address', func
     emailCaseMember();
 
     $this->artisan('users:export', ['email' => 'ADA@Example.COM'])->expectsOutputToContain('.zip')->assertSuccessful();
-    expect(Storage::disk('local')->files(ExportUser::DIRECTORY))->toHaveCount(1);
+    expect(Storage::disk('local')->files(ExportFolder::DIRECTORY))->toHaveCount(1);
 });
 
 test('the sign-up with a provider stores the address of the provider in lower case', function () {

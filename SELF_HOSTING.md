@@ -611,11 +611,11 @@ The scheduled tasks:
 11. `plans:settle`, every day at 00:10 (#1910): ends the plans whose last day is over, and gives each community the plan of its reasons ([Plans](#plans)). Without plans it does nothing.
 12. `storage:compare`, every day at 04:10 (#1909): compares the files of the communities with their rows in the database, and logs how many files are missing, have no row or have another size, with the first 10 paths of each. It leaves out what is younger than one day and the deleted files that wait, and it changes nothing. Run `php artisan storage:compare` to see the numbers. With [another disk](#another-disk-for-the-files), it also names the files without a row there, and it exits with 1 when a disk is away: it was not compared.
 13. `search:build`, every hour (#123): writes the words of the names that the lists of members search, and the words of the posts, the lessons, the pages and the comments, for the ones that do not have them (after an update). It works in small parts, and a run that stops goes on at the next hour. Until it is done, at most about an hour after the update, a search of the members finds a name only as it is written, with its accents. The first run after the update takes some seconds on a usual instance, and some minutes for 200,000 texts. A run with nothing to do takes some seconds at most. Run `php artisan search:build` to do it at once.
-14. `storage:settle`, every minute (#1943): deletes the files of deleted content that are still there, because a disk was away or refused, because there were many, or because the server stopped in the middle of a delete. It also deletes what an upload left that a stop of the server cut off, an hour after it began: an upload that still runs keeps its file, however long it takes. It asks again an hour after a file went, for an upload that ended late. It also deletes what is stored of a web page that no community shares any more: its title, its cover and its icon. It leaves a file alone that something still names. `app:health` names the files that wait for longer than a day, or that the disk refused four times.
+14. `storage:settle`, every minute (#1943): deletes the files of deleted content that are still there, because a disk was away or refused, because there were many, or because the server stopped in the middle of a delete. It also deletes what an upload left that a stop of the server cut off, an hour after it began: an upload that still runs keeps its file, however long it takes. It asks again an hour after a file went, for an upload that ended late. It also deletes what is stored of a web page that no community shares any more: its title, its cover and its icon. It leaves a file alone that something still names. It also deletes the unfinished files of an export that was stopped, for example by a restart of the server. `app:health` names the files that wait for longer than a day, or that the disk refused four times.
 
 The periods come from `config/retention.php` (see step 4).
 
-If you want automatic backups, schedule `php artisan backup:run` too (the `spatie/laravel-backup` package is installed; see `config/backup.php`). It leaves out the raw files of the [recordings](#recordings-of-live-rooms).
+If you want automatic backups, schedule `php artisan backup:run` too (the `spatie/laravel-backup` package is installed; see `config/backup.php`). It leaves out the raw files of the [recordings](#recordings-of-live-rooms) and the exports (`storage/app/exports`).
 
 ## 7. Configure nginx
 
@@ -1440,7 +1440,11 @@ docker compose -f compose.production.yaml exec app php artisan plans:show
 docker compose -f compose.production.yaml exec app php artisan storage:places
 ```
 
-The export commands write under `storage/app`, which is the `storage` volume.
+The export commands write their archive to `storage/app/exports`, in the `storage` volume. Only the user of the application can read it. Copy it to your folder with the path that the command prints:
+
+```bash
+docker compose -f compose.production.yaml cp app:/app/storage/app/exports/<archive> .
+```
 
 ### Backup
 
@@ -1448,8 +1452,10 @@ Back up the two named volumes: the database (`<project>_postgres-data`) and the 
 
 ```bash
 docker compose -f compose.production.yaml exec -T postgres sh -c 'pg_dump --username="$POSTGRES_USER" --dbname="$POSTGRES_DB"' | gzip > knowii-db-$(date +%F).sql.gz
-docker run --rm -v <project>_storage:/data:ro -v "$PWD":/backup alpine tar czf /backup/knowii-storage-$(date +%F).tar.gz -C /data .
+docker run --rm -v <project>_storage:/data:ro -v "$PWD":/backup alpine tar czf /backup/knowii-storage-$(date +%F).tar.gz --exclude=./exports -C /data .
 ```
+
+The exports stay out: each one is a copy of the data of people, for a few days only (`RETENTION_EXPORTS_DAYS`).
 
 [Another disk](#another-disk-for-the-files) needs [an archive of its own](#the-backup-of-the-disk).
 

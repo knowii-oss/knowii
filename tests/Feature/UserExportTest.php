@@ -53,6 +53,7 @@ use App\Models\StorageAlert;
 use App\Models\Upload;
 use App\Models\User;
 use App\Models\UserProfile;
+use App\Support\ExportFolder;
 use App\Support\InvitationGrants;
 use App\Support\MemberTagAssignments;
 use Carbon\CarbonImmutable;
@@ -385,9 +386,9 @@ test('the export is one zip file under exports/ of the local disk, named after t
     Artisan::call('users:export', ['email' => 'member@example.com']);
     $path = trim(Artisan::output());
 
-    expect(Storage::disk('local')->files(ExportUser::DIRECTORY))->toHaveCount(1)
+    expect(Storage::disk('local')->files(ExportFolder::DIRECTORY))->toHaveCount(1)
         ->and(basename($path))->toBe('user-'.$f['member']->username.'-'.now()->format('Ymd-His').'.zip')
-        ->and($path)->toBe(Storage::disk('local')->path(ExportUser::DIRECTORY.'/'.basename($path)));
+        ->and($path)->toBe(Storage::disk('local')->path(ExportFolder::DIRECTORY.'/'.basename($path)));
 });
 
 test('the export is logged with the cuid of the member, not with the content', function () {
@@ -404,7 +405,7 @@ test('the command says when no account has the email address, and writes nothing
 
     $this->artisan('users:export', ['email' => 'nobody@example.com'])->expectsOutputToContain('No account has this email address.')->assertFailed();
 
-    expect(Storage::disk('local')->files(ExportUser::DIRECTORY))->toBeEmpty();
+    expect(Storage::disk('local')->files(ExportFolder::DIRECTORY))->toBeEmpty();
 });
 
 test('a member without a profile, avatar or content gets an export too', function () {

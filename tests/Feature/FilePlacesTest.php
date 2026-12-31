@@ -22,6 +22,7 @@ use App\Models\UserIdentity;
 use App\Support\ArticleImages;
 use App\Support\CommunityResourceFiles;
 use App\Support\CourseMaterials;
+use App\Support\ExportFolder;
 use App\Support\Files\FilePlaces;
 use App\Support\Files\LooseFiles;
 use App\Support\ResourceImages;
@@ -424,7 +425,7 @@ test('the export of a community stops at a place that is not in the settings, an
         ->assertFailed();
 
     // An archive without these files would say that they do not exist
-    expect(Storage::disk('local')->allFiles(ExportCommunity::DIRECTORY))->toBe([]);
+    expect(Storage::disk('local')->allFiles(ExportFolder::DIRECTORY))->toBe([]);
 })->with(['uploads', 'course_materials']);
 
 test('an export leaves out a file of today that nobody can read, and holds no empty file for it', function () {
