@@ -16,9 +16,9 @@ use Illuminate\Support\Facades\Storage;
 final readonly class FilmMakerCheck
 {
     /**
-     * The first film maker that says which order an answer is about
+     * The first film maker that says which order an answer is about, and whose image has fonts that it can read with each Docker
      */
-    public const string LEAST_VERSION = '0.3.1';
+    public const string LEAST_VERSION = '0.3.2';
 
     private const string USE_THE_FILE = ' Use the compose.media.yaml of the commit that you run.';
 

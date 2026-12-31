@@ -43,19 +43,23 @@ var (
 	errSlow    = errors.New("slow")
 )
 
-// ffmpeg runs FFmpeg until its end. longest is the time of the processor that it may take. Its messages can quote what a browser sent, so
-// only a test gets them.
-func (m *Maker) ffmpeg(ctx context.Context, longest time.Duration, folder string, out io.Writer, args ...string) error {
-	_, err := m.weigh(ctx, longest, folder, out, args...)
-	return err
+// ffmpeg runs FFmpeg until its end. longest is the time of the processor that it may take. said is the last line of FFmpeg, as it is: only
+// clean makes it a text for the log.
+func (m *Maker) ffmpeg(ctx context.Context, longest time.Duration, folder string, out io.Writer, args ...string) (said string, err error) {
+	_, said, err = m.weigh(ctx, longest, folder, out, args...)
+	return said, err
 }
 
 // weigh does the same, and says how much memory FFmpeg took at most.
-func (m *Maker) weigh(ctx context.Context, longest time.Duration, folder string, out io.Writer, args ...string) (kb int64, err error) {
+func (m *Maker) weigh(ctx context.Context, longest time.Duration, folder string, out io.Writer, args ...string) (kb int64, said string, err error) {
 	limited, cancel := context.WithTimeout(ctx, mostWait*longest)
 	defer cancel()
 	run := exec.CommandContext(limited, m.FFmpeg, append([]string{"-v", "error", "-nostdin", "-y", "-timelimit", strconv.Itoa(max(1, int(longest/time.Second))), "-filter_complex_threads", "1"}, args...)...)
-	run.Dir, run.Env, run.Stdout, run.Stderr, run.WaitDelay = folder, []string{}, out, m.said, 5*time.Second
+	last := &lastLine{}
+	run.Dir, run.Env, run.Stdout, run.Stderr, run.WaitDelay = folder, []string{}, out, last, 5*time.Second
+	if m.said != nil {
+		run.Stderr = io.MultiWriter(m.said, last)
+	}
 	if err = run.Start(); err == nil {
 		ended, most := make(chan struct{}), make(chan int64)
 		go func() { most <- memory(run.Process.Pid, ended) }()
@@ -64,15 +68,15 @@ func (m *Maker) weigh(ctx context.Context, longest time.Duration, folder string,
 		kb = <-most
 	}
 	if ctx.Err() != nil {
-		return 0, ctx.Err()
+		return 0, "", ctx.Err()
 	}
 	if limited.Err() != nil {
-		return 0, errSlow
+		return 0, "", &ended{errSlow, strings.TrimSpace(how(err) + " after too much time"), last.String()}
 	}
 	if err != nil {
-		return 0, errDamaged
+		return 0, "", &ended{errDamaged, how(err), last.String()}
 	}
-	return kb, nil
+	return kb, last.String(), nil
 }
 
 // memory follows a program until its end, and gives the most memory that it took, in kB. What the system says after the end (Maxrss) is of
@@ -312,7 +316,7 @@ func (m *Maker) hear(ctx context.Context, path string, in turn) (loudness, error
 		done <- heard{l, err}
 	}()
 	args := append(append([]string{"-copyts"}, opens(path, in.From)...), "-map", "0:a", "-af", part(hearRate, "flt", in.From, in.To), "-f", "f32le", "/dev/stdout")
-	err := m.ffmpeg(ctx, m.limit(in.To-in.From), "/", to, args...)
+	_, err := m.ffmpeg(ctx, m.limit(in.To-in.From), "/", to, args...)
 	to.Close()
 	got := <-done
 	return got.loudness, errors.Join(err, got.err)
@@ -324,13 +328,13 @@ func (m *Maker) limit(ms int64) time.Duration {
 }
 
 // join puts the pieces and the sound together. Nothing is decoded.
-func (m *Maker) join(ctx context.Context, folder string, names []string, sound string, ms int64, write func(string, []byte) error) error {
+func (m *Maker) join(ctx context.Context, folder string, names []string, sound string, ms int64, write func(string, []byte) error) (said string, err error) {
 	var list bytes.Buffer
 	for _, name := range names {
 		fmt.Fprintf(&list, "file '%s'\n", name)
 	}
 	if err := write("list.txt", list.Bytes()); err != nil {
-		return err
+		return "", err
 	}
 	return m.ffmpeg(ctx, m.limit(ms), folder, nil, "-f", "concat", "-safe", "0", "-i", "list.txt", "-f", "mov", "-i", sound, "-map", "0:v", "-map", "1:a", "-c", "copy",
 		"-movflags", "+faststart", "-f", "mp4", filmName+partial)

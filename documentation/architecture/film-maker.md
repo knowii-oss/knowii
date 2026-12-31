@@ -91,7 +91,22 @@ A session with more than 150 parts of sound takes more than one pass: the shorte
 1. A name is a file of text beside the pieces, never a part of a command. These files go at the end, at a stop, and at the start of the program.
 2. When a film is done, its folder holds the film and `film.json`. After a stop it holds the pieces and the sound. After `disk`, `empty` and `space` it holds nothing.
 3. **Another order deletes every piece that it does not need before the first new piece is made.** So nothing stays of a person who is not in the new order.
-4. The log has the name of the film, a word and numbers. It never quotes FFmpeg.
+4. The log names nobody. It has the name of the film, what happened, and the reason of a failure. The next section says how.
+
+## What the log says
+
+One line of JSON for each event. `msg` is `start`, `done`, `stopped`, `failed` or `left out`: a piece was made without somebody, or a part of a sound is not in the film. The last one comes 20 times for a film at most. `failed` and `left out` say why:
+
+| Field   | What it is                                                                                                                                           |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cause` | Only with `failed`: the `code` of the state                                                                                                          |
+| `step`  | `look`, `listen`, `fonts`, `piece`, `sound`, `join`, `count`, or `program`: a defect of the film maker itself                                        |
+| `end`   | How FFmpeg ended (`exit status 1`, `signal: killed`), what the file that it made holds, or the word of the system about a file (`permission denied`) |
+| `said`  | The last line of FFmpeg, 300 signs at most. Empty when it said nothing, or when no FFmpeg ran                                                        |
+
+`said` holds nothing of the order. `...` stands for each name, letter, key, folder and file of it, and for each text in quotes, because FFmpeg quotes what it read there. A sign outside ASCII becomes `?`. `clean` in `failure.go` does it, and `failure_test.go` holds it.
+
+**The film maker does not start when it cannot read its fonts.** Each film needs them, so the start says it, and not the first film.
 
 ## FFmpeg
 
@@ -106,6 +121,8 @@ FFmpeg is under the GPL 3 in this build, because of x264. The folder `/licenses`
 3. The others: [x264](https://code.videolan.org/videolan/x264) (the branch `stable`), [FreeType](https://freetype.org), [HarfBuzz](https://github.com/harfbuzz/harfbuzz/releases) and [FriBidi](https://github.com/fribidi/fribidi/releases). The C library comes with the Go image.
 
 **How to take it.** Check the signature of the archive ([the key of FFmpeg](https://ffmpeg.org/ffmpeg-devel.asc)), write its address and its sum into `media/Dockerfile` (x264: into `media/ffmpeg/build.sh`), and raise `media/VERSION` and the version in `compose.media.yaml`. Two builds of the same sources give the same bytes, so `sha256sum /ffmpeg` in the stage `tools` tells whether something changed.
+
+**A folder of the image that is copied with a mode needs one that opens it.** `COPY --chmod` gives its mode to the folder too with a newer Docker, and to the files alone with an older one. The programs run as the user 1000, so the mode is 755.
 
 ## What the application does with it
 

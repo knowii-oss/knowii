@@ -75,11 +75,20 @@ func run() error {
 	maker := &film.Maker{
 		Version: media.Version(), FFmpeg: "/ffmpeg", Fonts: "/fonts", Recordings: filepath.Join(s.recordings, "recordings"), Films: s.films, Longest: longestPiece, Free: free,
 	}
+	if err := maker.Ready(); err != nil {
+		return fmt.Errorf("a font cannot be read: %w", err)
+	}
 	if err := maker.Sweep(); err != nil {
 		return fmt.Errorf("nothing can be deleted in %s", s.films)
 	}
 	out := slog.New(slog.NewJSONHandler(os.Stdout, nil))
-	films := &film.Films{Maker: maker, Log: func(name, act, cause string) { out.Info(act, "film", name, "cause", cause) }}
+	films := &film.Films{Maker: maker, Log: func(name, act, cause string, why film.Failure) {
+		line := []any{"film", name, "cause", cause}
+		if why != (film.Failure{}) {
+			line = append(line, "step", why.Step, "end", why.End, "said", why.Said)
+		}
+		out.Info(act, line...)
+	}}
 	calls := &filmapi.API{
 		Secret: s.secret, Version: media.Version(), Films: films, Free: free,
 		Mark:           func() (string, error) { return disk.Mark(s.films) },

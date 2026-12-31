@@ -64,7 +64,7 @@ func newStage(t *testing.T) *stage {
 	}
 	free := func() (int64, error) { return s.free, nil }
 	maker := &film.Maker{FFmpeg: "/bin/cat", Fonts: "/fonts", Recordings: root, Films: t.TempDir(), Longest: time.Minute, Free: free}
-	films := &film.Films{Maker: maker, Log: func(string, string, string) {}}
+	films := &film.Films{Maker: maker, Log: func(string, string, string, film.Failure) {}}
 	t.Cleanup(films.StopAll)
 	mark := func() (string, error) { return "mark", nil }
 	s.api = &API{Secret: secret, Version: "1.2.3", Films: films, Free: free, Mark: mark, RecordingsMark: func() (string, error) { return "other", nil }}
