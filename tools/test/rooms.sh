@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The media server and the recorder for real (#1930, ADR 0092, #1938, ADR 0094): starts compose.media.yaml as it ships beside a small
-# application project, and runs the contract tests of both against it. CI runs it (.github/workflows/rooms.yml). It needs Docker, Node
+# The media server, the recorder and the film maker for real (#1930, ADR 0092, #1938, ADR 0094, #1939): starts compose.media.yaml as it ships
+# beside a small application project, and runs the contract tests of all three against it. CI runs it (.github/workflows/rooms.yml). It needs Docker, Node
 # with the packages of the front end, and Chrome (CHROME_PATH, or google-chrome), and leaves nothing.
 #
 #   bash tools/test/rooms.sh
@@ -8,7 +8,7 @@
 # With PHP in the development container (Sail), from the root of the repository:
 #
 #   ROOMS_TEST_HOST=host.docker.internal \
-#   ROOMS_TEST_PEST='docker compose exec -T -e ROOMS_TEST_API_URL -e ROOMS_TEST_API_KEY -e ROOMS_TEST_API_SECRET -e ROOMS_TEST_MESSAGES -e ROOMS_TEST_RECORDER_URL -e ROOMS_TEST_RECORDER_SECRET -e ROOMS_TEST_FILES laravel.test php vendor/bin/pest' \
+#   ROOMS_TEST_PEST='docker compose exec -T -e ROOMS_TEST_API_URL -e ROOMS_TEST_API_KEY -e ROOMS_TEST_API_SECRET -e ROOMS_TEST_MESSAGES -e ROOMS_TEST_RECORDER_URL -e ROOMS_TEST_RECORDER_SECRET -e ROOMS_TEST_FILMS_URL -e ROOMS_TEST_FILMS_SECRET -e ROOMS_TEST_FILES laravel.test php vendor/bin/pest' \
 #   bash tools/test/rooms.sh
 # ROOMS_TEST_CACHE=<name> keeps the modules of Go in the Docker volume <name>, for a faster second run.
 set -euo pipefail
@@ -28,6 +28,7 @@ cache=()
 read -r -a pest <<<"${ROOMS_TEST_PEST:-php vendor/bin/pest}"
 port="${ROOMS_TEST_PORT:-13402}"
 recorder_port="${ROOMS_TEST_RECORDER_PORT:-13490}"
+films_port="${ROOMS_TEST_FILMS_PORT:-13491}"
 # Three ports that nobody has now, so that two runs on one machine go side by side. They are below the ones that Linux gives by itself
 read -r tcp_port udp_port relay_port < <(
   node <<'JS'
@@ -51,10 +52,10 @@ folder="$(mktemp -d)"
 files="storage/framework/testing/$project"
 built=''
 app=(docker compose --project-directory "$folder/app" --file "$folder/app/compose.yaml")
-media=(docker compose --project-directory "$folder/media" --file "$folder/media/compose.media.yaml" --profile rooms --profile recordings)
+media=(docker compose --project-directory "$folder/media" --file "$folder/media/compose.media.yaml" --profile rooms --profile recordings --profile films)
 
 clean_up() {
-  docker rm --force "$project-guest" "$project-yes" "$project-no" "$project-low" "$project-middle" "$project-high" "$project-routes" >/dev/null 2>&1 || true
+  docker rm --force "$project-guest" "$project-yes" "$project-no" "$project-low" "$project-middle" "$project-high" "$project-red" "$project-green" "$project-blue" "$project-routes" >/dev/null 2>&1 || true
   "${media[@]}" down --volumes >/dev/null 2>&1 || true
   "${app[@]}" down --volumes >/dev/null 2>&1 || true
   [ -z "$built" ] || docker image rm "$built" >/dev/null 2>&1 || true
@@ -71,14 +72,15 @@ mkdir "$folder/app" "$folder/media"
 cp compose.media.yaml "$folder/media/"
 secret="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
 recorder_secret="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
+films_secret="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
 
-# The image of the recorder comes from this folder, under the name that the file asks for: its version can be a new one
+# The image of the recorder and of the film maker comes from this folder, under the name that the file asks for: its version can be a new one
 recorder_image="$(sed -n 's/^    image: \(ghcr.io\/knowii-oss\/knowii-media:.*\)$/\1/p' compose.media.yaml | sort -u)"
 docker image inspect "$recorder_image" >/dev/null 2>&1 || built="$recorder_image"
 docker build --quiet --tag "$recorder_image" media >/dev/null
 
 # The two folders of a server. The application is a container with the image that is there already: it answers 200 to each message
-# of the media server, and keeps it. The second one leads the calls of PHP to the recorder, which has no port of its own
+# of the media server, and keeps it. The other two lead the calls of PHP to the recorder and to the film maker, which have no port of their own
 image="$(sed -n 's/^    image: \(livekit\/livekit-server:.*\)$/\1/p' compose.media.yaml)"
 printf 'COMPOSE_PROJECT_NAME=%s\n' "$project" >"$folder/app/.env"
 cat >"$folder/app/keep-message.sh" <<'KEEP'
@@ -101,7 +103,7 @@ services:
   app:
     image: $image
     entrypoint: ['nc', '-lk', '-p', '8000', '-e', 'sh', '/keep-message.sh']
-    volumes: ['./keep-message.sh:/keep-message.sh:ro', 'media-work:/media-work']
+    volumes: ['./keep-message.sh:/keep-message.sh:ro', 'media-work:/media-work', 'media-films:/media-films']
     networks: [default, media]
     init: true
   way-in:
@@ -110,11 +112,18 @@ services:
     ports: ['127.0.0.1:$recorder_port:8090']
     networks: [default, media]
     init: true
+  way-to-films:
+    image: $image
+    entrypoint: ['nc', '-lk', '-p', '8091', '-e', 'nc', 'films', '8091']
+    ports: ['127.0.0.1:$films_port:8091']
+    networks: [default, media]
+    init: true
 networks:
   media:
     internal: true
 volumes:
   media-work:
+  media-films:
 YAML
 cat >"$folder/media/.env" <<ENV
 KNOWII_PROJECT=$project
@@ -126,15 +135,17 @@ ROOMS_TCP_PORT=$tcp_port
 ROOMS_UDP_PORT=$udp_port
 ROOMS_RELAY_PORT=$relay_port
 MEDIA_SECRET=$recorder_secret
+FILMS_SECRET=$films_secret
 ENV
 
 echo '== The start, beside the application'
 "${app[@]}" up --detach --wait
-# The image of the application gives the volume its owner
-"${app[@]}" exec -T app chown 1000:1000 /media-work </dev/null
+# The image of the application gives the volumes their owner
+"${app[@]}" exec -T app chown 1000:1000 /media-work /media-films </dev/null
 "${media[@]}" up --detach --wait
 container="$("${media[@]}" ps --quiet livekit)"
 recorder="$("${media[@]}" ps --quiet recorder)"
+films="$("${media[@]}" ps --quiet films)"
 
 # It changes the routes of the media server. One container that stays: a new one for each command is a load for Docker
 docker run --detach --init --name "$project-routes" --network "container:$container" --user 0 --cap-add NET_ADMIN --entrypoint sleep "$image" infinity >/dev/null
@@ -290,6 +301,38 @@ done < <(grep . "$files/heard.txt")
 [ "$heard" -eq "$(find "$files/recordings/voices0000001" -name '*.mkv' | wc -l)" ] || fail 'a file is in no list'
 docker rm --force "$project-low" "$project-middle" "$project-high" >/dev/null
 
+echo '== A film shows and plays nobody without a yes (#1939)'
+# One color and one height for each guest. A whole picture each second: this guest makes none when somebody asks. The noise
+# gives each picture some bytes, as a camera does
+declare -A sounds=([red]=low [green]=middle [blue]=high)
+for name in red green blue; do
+  docker run --rm --network none --user "$(id -u):$(id -g)" --volume "$folder/guest:/guest" "$ffmpeg_image" \
+    -loglevel error -f lavfi -i "color=c=$name:s=640x360:r=15:d=120,noise=alls=24:allf=t" -c:v libvpx -deadline realtime -cpu-used 8 -b:v 400k -g 15 "/guest/$name.ivf"
+  docker run --detach --init --name "$project-$name" --network host --volume "$folder/guest:/guest:ro" \
+    --env LIVEKIT_URL="ws://127.0.0.1:$port" --env LIVEKIT_API_KEY=rooms-test --env LIVEKIT_API_SECRET="$secret" --env LIVEKIT_LEGACY_AUTH=1 \
+    --entrypoint sh "$go_image" -c 'while true; do /guest/lk room join "$@"; sleep 1; done' sh \
+    --identity "rooms-test-$name" --fps 15 --publish "/guest/$name.ivf" --publish "/guest/${sounds[$name]}.ogg" contract-film >/dev/null
+done
+export ROOMS_TEST_FILMS_URL="http://$host:$films_port" ROOMS_TEST_FILMS_SECRET="$films_secret"
+film() {
+  ROOMS_TEST_FILES="$files" "${pest[@]}" --fail-on-skipped "$@" </dev/null || {
+    docker logs --tail 20 "$films" >&2
+    fail 'the film is not good'
+  }
+}
+film --filter 'the recorder stores one person the whole time' tests/Unit/RecordingOfAFilmTest.php
+docker rm --force "$project-red" "$project-green" "$project-blue" >/dev/null
+docker cp --quiet "$recorder:/media-work/." "$files/"
+chmod -R a+rwX "$files"
+film tests/Unit/FilmMakerContractTest.php
+# Each picture as 160 by 90 points without a mix of two colors, and the sound with 8,000 numbers a second
+docker cp --quiet "$films:/media-films/contractfilm0001/film.mp4" "$files/film.mp4"
+docker run --rm --network none --user "$(id -u):$(id -g)" --volume "$root/$files:/files" "$ffmpeg_image" -loglevel error -i /files/film.mp4 \
+  -map 0:v -vf scale=160:90:flags=neighbor -pix_fmt rgb24 -f rawvideo /files/film.rgb -map 0:a -ac 1 -ar 8000 -f s16le /files/film.pcm || fail 'the film does not play'
+chmod -R a+rwX "$files"
+film --filter 'no picture and no sound of the film' tests/Unit/RecordingOfAFilmTest.php
+"${app[@]}" exec -T --user 1000:1000 app rm -r /media-films/contractfilm0001 </dev/null || fail 'the application cannot delete the film'
+
 echo '== A stop by force leaves files that play'
 "${pest[@]}" --fail-on-skipped --filter 'begins and goes on' tests/Unit/RecordingByForceTest.php </dev/null || fail 'no recording to stop'
 
@@ -329,9 +372,16 @@ for file in "$files"/recordings/forced0000001/*.mkv; do
 done
 [ "$parts" -ge 2 ] || fail 'the voice and the picture are not both there'
 
-echo '== The recorder has no way out, and the relay has no way in'
+echo '== The recorder and the film maker have no way out, and the relay has no way in'
 [ "$(docker network inspect --format '{{.Internal}}' "${project}_media")" = true ] || fail 'the network of the recorder has a way out'
-[ "$(docker inspect --format '{{len .NetworkSettings.Networks}} {{len .HostConfig.PortBindings}}' "$recorder")" = '1 0' ] || fail 'the recorder has another network or a port'
+for one in "$recorder" "$films"; do
+  [ "$(docker inspect --format '{{len .NetworkSettings.Networks}} {{len .HostConfig.PortBindings}}' "$one")" = '1 0' ] || fail 'the recorder or the film maker has another network or a port'
+done
+# The film maker reads the recordings, and has one secret
+[ "$(docker inspect --format '{{range .Mounts}}{{.Destination}} {{.RW}} {{end}}' "$films" | tr ' ' '\n' | paste -d ' ' - - | sort | tr '\n' ' ')" = '  /media-films true /media-work false ' ] || fail 'the film maker has other volumes'
+if docker inspect --format '{{json .Config.Env}}' "$films" | grep --extended-regexp "$secret|$recorder_secret" >/dev/null; then
+  fail 'the film maker has a secret of another program'
+fi
 if docker run --rm --network "container:$recorder" --entrypoint ip "$image" route | grep default; then
   fail 'the recorder has a way out'
 fi
@@ -356,15 +406,18 @@ echo '== An update of the application leaves the media server alone'
 "${app[@]}" up --detach --wait --force-recreate --remove-orphans
 [ "$("${media[@]}" ps --quiet livekit)" = "$container" ] || fail 'the container of the media server is another one'
 [ "$("${media[@]}" ps --quiet recorder)" = "$recorder" ] || fail 'the container of the recorder is another one'
-for one in "$container" "$recorder"; do
-  [ "$(docker inspect --format '{{.State.Running}} {{.RestartCount}}' "$one")" = 'true 0' ] || fail 'the media server or the recorder stopped'
+[ "$("${media[@]}" ps --quiet films)" = "$films" ] || fail 'the container of the film maker is another one'
+for one in "$container" "$recorder" "$films"; do
+  [ "$(docker inspect --format '{{.State.Running}} {{.RestartCount}}' "$one")" = 'true 0' ] || fail 'a media service stopped'
 done
 
 echo '== The logs name nobody and no room'
 docker logs "$container" >"$folder/media.log" 2>&1 || fail 'the log of the media server could not be read'
 docker logs "$recorder" >"$folder/recorder.log" 2>&1 || fail 'the log of the recorder could not be read'
+docker logs "$films" >"$folder/films.log" 2>&1 || fail 'the log of the film maker could not be read'
 grep --quiet forced0000001 "$folder/recorder.log" || fail 'the log of the recorder does not name the recording'
-if grep --extended-regexp "rooms-test-|contract-|first|second|eyJ|$secret|$recorder_secret" "$folder/media.log" "$folder/recorder.log"; then
+grep --quiet contractfilm0001 "$folder/films.log" || fail 'the log of the film maker does not name the film'
+if grep --extended-regexp "rooms-test-|contract-|first|second|eyJ|$secret|$recorder_secret|$films_secret" "$folder/media.log" "$folder/recorder.log" "$folder/films.log"; then
   fail 'a log holds a person, a room or a secret'
 fi
 
