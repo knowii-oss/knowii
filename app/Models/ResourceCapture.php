@@ -6,14 +6,15 @@ use App\Casts\TextWithAddresses;
 use App\Constants;
 use App\Enums\KnowiiCaptureSource;
 use App\Http\Resources\ResourceCaptureResource;
+use App\Support\ArticleImages;
 use App\Support\CommunityResourceFiles;
+use App\Support\Files\LooseFiles;
 use Carbon\Carbon;
 use Database\Factories\ResourceCaptureFactory;
 use Illuminate\Database\Eloquent\Attributes\UseResource;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Support\Facades\DB;
 
 /**
  * The captured content of one community resource (ADR 0018): Markdown only, for the members of its community.
@@ -81,18 +82,43 @@ class ResourceCapture extends Model
     }
 
     /**
-     * A deleted capture takes the stored images of its article with it (#1247), once the transaction commits
+     * The text of an article is the row of its images (#1247, #1943): the ones that a new text does not name any more go once the
+     * transaction commits, and a deleted capture takes all of them
      */
     protected static function booted(): void
     {
-        static::deleted(static function (ResourceCapture $capture) {
-            $resource = CommunityResource::query()->whereKey($capture->community_resource_id)->first(['id', 'cuid', 'community_id', 'captured_images_disk']);
-            if ($resource !== null) {
-                $places = CommunityResourceFiles::places($resource->captured_images_disk, $resource->community_id);
-                CommunityResourceFiles::forgetImages($resource->id);
-                DB::afterCommit(static fn () => CommunityResourceFiles::deleteImages($resource->cuid, $places));
+        static::updated(static function (ResourceCapture $capture): void {
+            if ($capture->wasChanged('markdown')) {
+                self::letGo($capture, $capture->markdown);
             }
         });
+        static::deleted(static function (ResourceCapture $capture): void {
+            $resource = self::letGo($capture, '', isGone: true);
+            if ($resource !== null) {
+                // And the images that a capture left which was stopped: no text ever named them
+                ArticleImages::endStopped($resource);
+            }
+        });
+    }
+
+    /**
+     * @param  string  $text  The text of now
+     * @param  bool  $isGone  There is no text any more, so the resource has no images
+     * @return ?CommunityResource The resource, when it is still there
+     */
+    private static function letGo(ResourceCapture $capture, string $text, bool $isGone = false): ?CommunityResource
+    {
+        $resource = CommunityResource::query()->whereKey($capture->community_resource_id)->first(['id', 'cuid', 'community_id', 'captured_images_disk']);
+        $before = $capture->getOriginal('markdown');
+        if ($isGone && $resource !== null) {
+            CommunityResourceFiles::forgetImages($resource->id);
+        }
+        if ($resource?->captured_images_disk !== null && is_string($before)) {
+            $gone = array_diff(ArticleImages::named($resource->cuid, $before), ArticleImages::named($resource->cuid, $text));
+            LooseFiles::going([$resource->captured_images_disk => array_values($gone)]);
+        }
+
+        return $resource;
     }
 
     /**

@@ -7,6 +7,7 @@ use App\Models\CourseMaterial;
 use App\Models\User;
 use App\Support\ContentFiles;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 
@@ -22,10 +23,13 @@ class DeleteCourseMaterial implements DeletesCourseMaterials
     {
         Gate::forUser($user)->authorize('managePages', $material->space);
 
-        // Read before the row goes: the file is deleted after
-        $files = ContentFiles::ofCourseMaterial($material);
-        $material->delete();
-        $files->deleteAfterCommit();
+        DB::transaction(static function () use ($material): void {
+            // Another delete at the same moment ends first: this one then finds nothing (404)
+            CourseMaterial::query()->whereKey($material->id)->lockForUpdate()->firstOrFail(['id']);
+            $files = ContentFiles::ofCourseMaterial($material);
+            $material->delete();
+            $files->go();
+        });
 
         Log::info('Course material deleted', ['material' => $material->cuid]);
     }

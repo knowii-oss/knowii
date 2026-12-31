@@ -22,6 +22,7 @@ use App\Models\User;
 use App\Support\ByteSizes;
 use App\Support\StorageMessages;
 use App\Support\StorageUse;
+use App\Support\UploadFiles;
 use GuzzleHttp\Psr7\Response;
 use Illuminate\Database\QueryException;
 use Illuminate\Filesystem\FilesystemAdapter;
@@ -79,7 +80,7 @@ function storageOneImage(): int
 {
     $other = Community::factory()->create(['owner_id' => test()->owner->id]);
     $upload = StorageFiles::image(test()->owner, $other);
-    $upload->deleteFiles();
+    Storage::disk('public')->delete(UploadFiles::paths($upload->path, $upload->sizes));
     $upload->delete();
 
     return (int) $upload->stored_bytes;

@@ -5,7 +5,6 @@ namespace App\Support\Files;
 use App\Enums\KnowiiFileKind;
 use App\Exceptions\StorageUnavailableException;
 use App\Models\Community;
-use Closure;
 use Generator;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Facades\Log;
@@ -40,10 +39,16 @@ final class FilePlaces
     ];
 
     /**
-     * The folders that a delete takes: the one of an item (a file of a course, an article or its images, a web page, an account), and
-     * the one of the films of a community. A folder goes with all that is in it, so no other one ever does
+     * The folders that a delete takes: the one of an item (a file of a course, an article, a web page, an account), and the ones of a
+     * community. A folder goes with all that is in it, so no other one ever does
      */
-    private const string FOLDERS = '~\A(course-materials/[a-z0-9]+/[a-z0-9]+|films/[a-z0-9]+|community-resources/[a-z0-9]+(/images)?|resources/[a-z0-9]+|avatars/[a-z0-9]+)\z~i';
+    private const string FOLDERS = '~\A(uploads/[a-z0-9]+|course-materials/[a-z0-9]+(/[a-z0-9]+)?|films/[a-z0-9]+|community-resources/[a-z0-9]+|resources/[a-z0-9]+|avatars/[a-z0-9]+)\z~i';
+
+    /**
+     * A path that a delete takes: its parts have names of their own, and only "/" is between them. The library reads other signs as "/", and
+     * two dots as "the folder above"
+     */
+    private const string PLAIN_PATH = '~\A(?!\.{1,2}(/|\z))[^/\\\\\x00-\x1f]+(/(?!\.{1,2}(/|\z))[^/\\\\\x00-\x1f]+)*\z~';
 
     /**
      * Where a new file of a community goes. Ask once, and keep the answer until the row of the file is written
@@ -305,77 +310,96 @@ final class FilePlaces
     }
 
     /**
-     * Delete the image that a row held
+     * A writer takes back its own file, which no row names: a refusal, an error. The file of a row goes with a line of LooseFiles, never
+     * here. The log has the disk, the path and the reason when the file can still be there: nothing else says it
      */
-    public static function deleteFile(?string $disk, ?string $path): void
+    public static function takeBack(string $place, string $path): void
     {
-        if ($disk !== null && $path !== null) {
-            self::deleteFiles($disk, [$path]);
+        $reason = self::take($place, [$path])[$path] ?? null;
+        if ($reason !== null) {
+            Log::error('Files that a delete could not take are still on their disk', ['disk' => $place, 'path' => $path, 'reason' => $reason]);
         }
     }
 
     /**
-     * Delete the files that a row held
+     * Take files away, and folders with all that is in them (a path that ends with "/"). Only LooseFiles and the writer of a file ask this
      *
-     * @param  non-empty-list<string>  $paths
-     * @return bool Whether the disk has none of them any more
+     * @param  list<string>  $paths
+     * @param  int  $end  When to stop (LooseFiles::in)
+     * @return array<string, ?string> By the path: why it can still be there, in the words of the disk or of the place. Null: the place has
+     *                                it no more, for sure. A path that is not in the answer waits: the time was over
      */
-    public static function deleteFiles(string $disk, array $paths): bool
+    public static function take(string $place, array $paths, int $end = PHP_INT_MAX): array
     {
-        return self::deleteFrom($disk, $paths[0], static fn (FilesystemAdapter $storage): bool => $storage->delete($paths));
-    }
-
-    /**
-     * Delete the folder of a row that goes, on each disk that can hold its images
-     */
-    public static function deleteFolder(string $folder, ?string ...$named): void
-    {
-        foreach (self::disksOf(...$named) as $disk) {
-            self::deleteFolderOn($disk, $folder);
+        $answers = $taken = [];
+        foreach ($paths as $path) {
+            $isFolder = str_ends_with($path, '/');
+            $at = $isFolder ? substr($path, 0, -1) : $path;
+            try {
+                $answer = match (true) {
+                    hrtime(true) > $end => false,
+                    $isFolder && preg_match(self::FOLDERS, $at) !== 1 => 'This is not the folder of one item',
+                    preg_match(self::PLAIN_PATH, $at) !== 1 => 'This path can lead to another file',
+                    default => self::whyNot($place, $at) ?? self::takeOne($place, $at, $isFolder, $end),
+                };
+            } catch (Throwable $e) {
+                $answer = $e->getMessage();
+            }
+            if ($answer === false) {
+                break;
+            }
+            $answers[$path] = $answer;
+            if ($answer === null) {
+                $taken[] = $path;
+            }
         }
+
+        return $taken === [] ? $answers : [...$answers, ...self::stillThere($place, $taken)];
     }
 
     /**
-     * @return bool Whether the disk has the folder no more
+     * @return string|false|null What the disk said. False: the time was over in the middle of a folder
      */
-    public static function deleteFolderOn(string $disk, string $folder): bool
+    private static function takeOne(string $place, string $path, bool $isFolder, int $end): string|false|null
     {
-        if (preg_match(self::FOLDERS, $folder) !== 1) {
-            self::tell($disk, $folder, 'This is not the folder of one item');
-
+        $disk = Storage::disk($place);
+        if (! $isFolder) {
+            return $disk->delete($path) ? null : 'The disk refused';
+        }
+        // One file after the other: a folder can have all the files of a community, and the work of a request has an end
+        if (self::folderOnThisServer($place)?->empty($path, $end, self::isAdded($place)) === false) {
             return false;
         }
 
-        return self::deleteFrom($disk, $folder, static fn (FilesystemAdapter $storage): bool => $storage->deleteDirectory($folder));
+        return $disk->deleteDirectory($path) ? null : 'The disk refused';
     }
 
     /**
-     * A disk that does not answer stops nothing: the log has the disk, the path and the reason for the operator. Most callers have
-     * no row any more, so nothing else says it
+     * What the disk took, asked again for all of it: the library says "it is gone" also for a disk that gives no answer, for a folder that
+     * nobody can open, and for a disk that went away in between. An added place gives the list of the folder above. On the disk of the
+     * server, the word of the system is enough: the list of a folder with the articles of all communities would be slow
      *
-     * @param  Closure(FilesystemAdapter): bool  $delete
+     * @param  list<string>  $paths
+     * @return array<string, string> Why the ones can still be there that nobody knows to be gone
      */
-    private static function deleteFrom(string $place, string $path, Closure $delete): bool
+    private static function stillThere(string $place, array $paths): array
     {
         try {
-            $reason = self::whyNot($place, $path) ?? match (true) {
-                ! $delete(Storage::disk($place)) => 'The disk refused',
-                // The library says "it is gone" also for a disk that gives no answer, and for a disk that went away in between
-                self::folderOf($place)?->isWithout($path) === false => 'The disk does not say that they are gone',
-                default => self::whyNot($place, $path),
-            };
+            $folder = self::folderOnThisServer($place);
+            $gone = $folder === null ? $paths : (self::isAdded($place) ? $folder->without($paths) : $folder->lacks($paths));
+            $problem = self::whyNot($place, '');
         } catch (Throwable $e) {
-            $reason = $e->getMessage();
-        }
-        if ($reason !== null) {
-            self::tell($place, $path, $reason);
+            [$gone, $problem] = [[], $e->getMessage()];
         }
 
-        return $reason === null;
+        return array_fill_keys($problem === null ? array_values(array_diff($paths, $gone)) : $paths, $problem ?? 'The disk does not say that it is gone');
     }
 
-    private static function tell(string $disk, string $path, string $reason): void
+    /**
+     * The folder of any place that is on this server, as its disk has it
+     */
+    private static function folderOnThisServer(string $place): ?PlaceFolder
     {
-        Log::error('Files that a delete could not take are still on their disk', ['disk' => $disk, 'path' => $path, 'reason' => $reason]);
+        return config("filesystems.disks.{$place}.driver") === 'local' ? PlaceFolder::of($place, Storage::disk($place)->path('')) : null;
     }
 }

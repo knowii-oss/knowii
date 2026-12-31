@@ -73,7 +73,9 @@ class UploadImage implements UploadsImages
             ]));
         } catch (Throwable $e) {
             // No row holds these files: without room, or after an error, they go
-            UploadFiles::delete($new->place, $new->path, null);
+            foreach (UploadFiles::paths($new->path, null) as $path) {
+                FilePlaces::takeBack($new->place, $path);
+            }
 
             throw $e;
         }

@@ -30,7 +30,7 @@ class RemoveReplay implements RemovesReplays
         return ReplayChange::of($user, $event, $validated['expected_version'] ?? null, static function (Event $locked, ?Replay $replay): void {
             $files = ContentFiles::ofEvent($locked);
             $replay?->delete();
-            $files->deleteAfterCommit();
+            $files->go();
         });
     }
 }

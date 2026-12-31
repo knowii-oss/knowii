@@ -6,6 +6,7 @@ use App\Constants;
 use App\Exceptions\BusinessException;
 use App\Models\Resource;
 use App\Support\Files\FilePlaces;
+use App\Support\Files\LooseFiles;
 use App\Support\Files\NewFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -43,15 +44,22 @@ final class ResourceImages
                 return;
             }
 
-            $previous = DB::transaction(static function () use ($resource, $changes): ?Resource {
+            DB::transaction(static function () use ($resource, $changes, $cover, $favicon): void {
                 // Asked after the files are written: when the page is deleted later than this, its deletion takes them
                 $stored = Resource::query()->whereKey($resource->id)->lock('for no key update')->first(['id', ...self::COLUMNS]);
-                if ($stored !== null) {
-                    // The row can be newer than this model: what is stored now goes, and each path is written with its disk
-                    $resource->forceFill($stored->only(self::COLUMNS))->syncOriginalAttributes(self::COLUMNS)->update($changes);
-                }
+                if ($stored === null) {
+                    LooseFiles::going(self::folders($resource));
 
-                return $stored;
+                    return;
+                }
+                // The row can be newer than this model: what is stored now goes, and each path is written with its disk
+                $resource->forceFill($stored->only(self::COLUMNS))->syncOriginalAttributes(self::COLUMNS)->update($changes);
+                if ($cover !== null) {
+                    LooseFiles::goingOne($stored->cover_image_disk, $stored->cover_image_path);
+                }
+                if ($favicon !== null) {
+                    LooseFiles::goingOne($stored->favicon_disk, $stored->favicon_path);
+                }
             });
         } catch (Throwable $e) {
             // No row holds these files
@@ -60,28 +68,16 @@ final class ResourceImages
 
             throw $e;
         }
-        if ($previous === null) {
-            self::deleteAll($resource);
-
-            return;
-        }
-
-        DB::afterCommit(static function () use ($previous, $cover, $favicon): void {
-            if ($cover !== null) {
-                FilePlaces::deleteFile($previous->cover_image_disk, $previous->cover_image_path);
-            }
-            if ($favicon !== null) {
-                FilePlaces::deleteFile($previous->favicon_disk, $previous->favicon_path);
-            }
-        });
     }
 
     /**
-     * Delete the image folder of a resource that no community uses any more (#1265).
+     * The folder of a page that is gone (#1265), at each place that can have it, as LooseFiles takes it
+     *
+     * @return array<string, list<string>>
      */
-    public static function deleteAll(Resource $resource): void
+    public static function folders(Resource $resource): array
     {
-        FilePlaces::deleteFolder('resources/'.$resource->cuid, $resource->cover_image_disk, $resource->favicon_disk);
+        return array_fill_keys(FilePlaces::disksOf($resource->cover_image_disk, $resource->favicon_disk), ['resources/'.$resource->cuid.'/']);
     }
 
     private static function put(Resource $resource, string $name, ?string $bytes, int $maxDimension): ?NewFile

@@ -10,6 +10,7 @@ use App\Models\CommunityResource;
 use App\Models\ResourceCapture;
 use App\Support\Files\FileAddress;
 use App\Support\Files\FilePlaces;
+use App\Support\Files\LooseFiles;
 use App\Support\Files\NewFile;
 use Closure;
 use Illuminate\Support\Facades\DB;
@@ -81,7 +82,8 @@ final class ArticleImages
      */
     public static function endStopped(CommunityResource $communityResource): void
     {
-        DB::afterCommit(static function () use ($communityResource): void {
+        // The change is stored: a place that does not give its list is no error of it
+        DB::afterCommit(static fn () => rescue(static function () use ($communityResource): void {
             if (self::lock($communityResource)) {
                 try {
                     self::keepNamed($communityResource);
@@ -89,7 +91,7 @@ final class ArticleImages
                     self::unlock($communityResource);
                 }
             }
-        });
+        }));
     }
 
     /**
@@ -131,6 +133,18 @@ final class ArticleImages
         return $result ?? $markdown;
     }
 
+    /**
+     * The paths of the stored images that a text of an article names. The text comes from another site, so only a plain name counts
+     *
+     * @return list<string>
+     */
+    public static function named(string $communityResourceCuid, string $text): array
+    {
+        preg_match_all('~/('.preg_quote(CommunityResourceFiles::imagesFolder($communityResourceCuid), '~').'/[a-z0-9-]{1,100}\.[a-z]{2,5})\)~i', $text, $found);
+
+        return array_values(array_unique($found[1]));
+    }
+
     private static function lock(CommunityResource $communityResource): bool
     {
         $result = DB::selectOne('select pg_try_advisory_lock(?, ?) as locked', [AdvisoryLocks::ARTICLE_CAPTURE, $communityResource->id % 2147483647]);
@@ -169,16 +183,15 @@ final class ArticleImages
                     $bytes += $file->fileSize() ?? 0;
                     $keeper = $disk;
                 } else {
-                    $others[] = [$disk, $file->path()];
+                    $others[$disk][] = $file->path();
                 }
             }
         }
 
-        // The row last: until then it names the disk of the ones that go, so a stop in between leaves nothing that no delete finds
-        foreach ($others as [$disk, $path]) {
-            FilePlaces::deleteFile($disk, $path);
-        }
-        DB::table('community_resources')->where('id', $communityResource->id)->update(['captured_images_bytes' => $bytes, 'captured_images_disk' => $keeper]);
+        DB::transaction(static function () use ($communityResource, $bytes, $keeper, $others): void {
+            DB::table('community_resources')->where('id', $communityResource->id)->update(['captured_images_bytes' => $bytes, 'captured_images_disk' => $keeper]);
+            LooseFiles::going($others);
+        });
     }
 
     /**
@@ -236,7 +249,7 @@ final class ArticleImages
             $ownBytes = max(0, $ownBytes - $bytes);
             // Asked after the file is written: when the resource is deleted later than this, its deletion takes the file
             if (CommunityResource::query()->whereKey($communityResource->id)->doesntExist()) {
-                CommunityResourceFiles::delete([['cuid' => $communityResource->cuid, 'places' => [$new->place]]]);
+                LooseFiles::going(CommunityResourceFiles::folders($communityResource->cuid, [$new->place]));
 
                 return null;
             }

@@ -32,20 +32,18 @@ class DeleteSpace implements DeletesSpaces
         // A group space stays out of reach of the managers who cannot read it (#1325, ADR 0025)
         Gate::forUser($user)->authorize('view', $space);
 
-        $files = DB::transaction(static function () use ($community, $space): ContentFiles {
+        DB::transaction(static function () use ($community, $space): void {
             // The order of rules.md: the community, then the space. The deletion of the community ends first, or waits. The delete
             // can write the row of the community too (its first space), so it takes the lock of a write now
             Community::query()->whereKey($community->id)->lock('for no key update')->firstOrFail(['id']);
             // Another delete at the same moment ends first: this one then finds nothing (404)
             Space::query()->whereKey($space->id)->lockForUpdate()->firstOrFail(['id']);
-            // Under the lock and before the rows go: the list holds every file. The files are deleted after (#1265)
+            // Under the lock and before the rows go: the list holds every file (#1265)
             $files = ContentFiles::ofSpace($space);
             RoomSessions::endWith(Event::query()->where('space_id', $space->id));
             $space->delete();
-
-            return $files;
+            $files->go();
         }, self::ATTEMPTS);
-        $files->deleteAfterCommit();
         // A reported item can go with the space: only the owner and the admins may decide on its case now (#1480)
         PruneUnviewableNotifications::dispatch($community);
 

@@ -117,9 +117,9 @@ test('a link in a place that leads out of it gives no file, takes none and loses
     expect(fn () => FilePlaces::find('disk2', $path))->toThrow(StorageUnavailableException::class)
         ->and(FilePlaces::pathOnThisServer('disk2', $path))->toBeNull()
         ->and(FilePlaces::whyNot('disk2', $path))->toContain('leads out of the place')
-        ->and(FilePlaces::deleteFiles('disk2', [$path]))->toBeFalse()
+        ->and(placeTake('disk2', $path))->toContain('leads out of the place')
         // The folder of an item goes with the links that are in it, and never with what they lead to
-        ->and(FilePlaces::deleteFolderOn('disk2', dirname($path)))->toBe(! is_link($this->root.'/course-materials/c2'))
+        ->and(placeTake('disk2', dirname($path).'/') === null)->toBe(! is_link($this->root.'/course-materials/c2'))
         ->and(OtherDisk::everythingIn($this->outside))->toBe($before);
     // No list of what is outside. The lists above it leave the link out, and they still give the rest
     if (is_link($this->root.'/course-materials/c2')) {
@@ -136,7 +136,7 @@ test('a delete of a folder never goes into a link that is in it', function () {
     symlink($this->outside, $this->root.'/course-materials/c1/m1/more');
     $before = OtherDisk::everythingIn($this->outside);
 
-    expect(FilePlaces::deleteFolderOn('disk2', 'course-materials/c1/m1'))->toBeTrue()->and(is_dir($this->root.'/course-materials/c1/m1'))->toBeFalse()
+    expect(placeTake('disk2', 'course-materials/c1/m1/'))->toBeNull()->and(is_dir($this->root.'/course-materials/c1/m1'))->toBeFalse()
         ->and(OtherDisk::everythingIn($this->outside))->toBe($before)->not->toBe([]);
 });
 
@@ -154,7 +154,7 @@ test('a folder that nobody can read, and a link to nothing, do not say that a fi
     chmod($this->root.'/course-materials/c1', 0);
     expect($folder->isWithout('course-materials/c1/m1/a.pdf'))->toBeFalse()
         ->and(fn () => FilePlaces::find('disk2', 'course-materials/c1/m1/a.pdf'))->toThrow(StorageUnavailableException::class)
-        ->and(FilePlaces::deleteFolderOn('disk2', 'course-materials/c1/m1'))->toBeFalse()
+        ->and(placeTake('disk2', 'course-materials/c1/m1/'))->toBeString()
         ->and(fn () => iterator_to_array(FilePlaces::files('disk2', 'course-materials')))->toThrow(StorageUnavailableException::class)
         // The folder is there, or nobody knows it: no empty list
         ->and(fn () => FilePlaces::folders('disk2', 'course-materials/c1'))->toThrow(StorageUnavailableException::class)
@@ -182,7 +182,7 @@ test('opening a place makes no folder', function () {
     rmdir(OtherDisk::root());
     PlaceState::of('disk2');
     FilePlaces::pathOnThisServer('disk2', 'films');
-    FilePlaces::deleteFolder('films/c1', 'disk2');
+    placeTake('disk2', 'films/c1/');
 
     expect(is_dir(OtherDisk::root()))->toBeFalse();
 });
@@ -245,7 +245,7 @@ test('two containers with two folders under one name: the wrong one changes noth
     config()->set('filesystems.disks.disk2.root', $wrong);
     Storage::forgetDisk('disk2');
 
-    expect(FilePlaces::whyNot('disk2', 'films/c1/a.mp4'))->toContain('its folder has no mark')->and(FilePlaces::deleteFolderOn('disk2', 'course-materials/c1/m1'))->toBeFalse()
+    expect(FilePlaces::whyNot('disk2', 'films/c1/a.mp4'))->toContain('its folder has no mark')->and(placeTake('disk2', 'course-materials/c1/m1/'))->toBeString()
         ->and(OtherDisk::everythingIn($wrong))->toBe([])->and(OtherDisk::everythingIn($this->root))->toBe($before);
 
     config()->set('filesystems.disks.disk2.root', $this->root);
