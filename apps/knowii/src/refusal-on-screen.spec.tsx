@@ -38,6 +38,7 @@ import { SpaceDialog } from '@/Components/Spaces/SpaceDialog';
 import { SpaceGroupDialog } from '@/Components/Spaces/SpaceGroupDialog';
 import { Toaster } from '@/Components/ui';
 import TransferOwnershipForm from '@/Pages/Communities/Partials/TransferOwnershipForm';
+import { choiceEnds } from '@/test-utils/choice-ends';
 import { chooseInMenu } from '@/test-utils/content-menu';
 import { WithModerationRules } from '@/test-utils/moderation-rules';
 import { write as writeIn } from '@/test-utils/write';
@@ -139,11 +140,6 @@ const show = (form: ReactNode) =>
 const field = async (label: string | RegExp) =>
   (await screen.findAllByLabelText<HTMLInputElement>(label, { selector: 'input, textarea' })).at(-1) as HTMLInputElement;
 const write = async (label: string | RegExp, words: string) => writeIn(await field(label), words);
-// The list closes, and gives the focus back to its field in a later frame. On a fast machine the test would type before that
-const choiceEnds = async () => {
-  await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
-  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-};
 const press = async (name: string) => userEvent.click(await screen.findByRole('button', { name }));
 
 const comments = (

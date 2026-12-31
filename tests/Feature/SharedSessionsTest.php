@@ -763,3 +763,26 @@ test('a new password that ends after the sign-out of its browser signs nobody in
         // The session of after the sign-out is the only one
         ->and(DB::table('sessions')->where('payload', '!=', base64_encode('replaced'))->count())->toBe(1);
 });
+
+test('a cookie of a sign-in that nobody can read counts as none', function () {
+    useSessionDriver('database');
+    $user = User::factory()->withUserProfile()->withPersonalCommunity()->create();
+    $earlier = [config()->string('session.cookie') => array_first(signInWithForm($user)['session'])];
+
+    browserWith($earlier)->withUnencryptedCookie(SharedSessions::accountCookie(), 'not-a-value-of-this-server')->get('/dashboard')->assertOk();
+    $this->assertAuthenticatedAs($user);
+});
+
+test('the link that the person opened last wins, also when they opened another one as a signed-in person', function () {
+    useSessionDriver('database');
+    $links = [];
+    foreach (['Writers Club', 'Readers Club'] as $name) {
+        $community = communityWithMembers()['community'];
+        $community->forceFill(['name' => $name, 'visibility' => KnowiiCommunityVisibility::Public, 'join_policy' => KnowiiCommunityJoinPolicy::Open])->save();
+        $links[] = '/invite/'.InviteLink::factory()->create(['community_id' => $community->id])->token;
+    }
+    $signedIn = signInWithForm(User::factory()->withUserProfile()->withPersonalCommunity()->create())['session'];
+    browserWith($signedIn)->get($links[0])->assertRedirect();
+
+    browserWith([...$signedIn, ...cookiesOfAFirstVisit($links[1])])->get('/invite')->assertOk()->assertSee('Readers Club')->assertDontSee('Writers Club');
+});

@@ -1481,10 +1481,10 @@ docker run --rm -v <project>_storage:/data:ro -v "$PWD":/backup alpine tar czf /
 
 The exports stay out: each one is a copy of the data of people, for a few days only (`RETENTION_EXPORTS_DAYS`).
 
-These commands delete nothing, and an old file holds the data that people deleted since. So run a clean-up beside them every day, in the same folder. This one keeps the files of the last 7 days (`RETENTION_BACKUPS_DAILY`):
+These commands delete nothing, and an old file holds the data that people deleted since. So run a clean-up beside them every day, in the same folder. This one keeps the files of the last 7 days (`RETENTION_BACKUPS_DAILY`), the ones of [another disk](#the-backup-of-the-disk) too. `test` looks for a dump of the last day that is not empty first, so that a backup that stopped never costs you the last good one:
 
 ```bash
-find . -maxdepth 1 \( -name 'knowii-db-*.sql.gz' -o -name 'knowii-storage-*.tar.gz' \) -mtime +6 -delete
+test -n "$(find . -maxdepth 1 -name 'knowii-db-*.sql.gz' -mtime -1 -size +1k)" && find . -maxdepth 1 \( -name 'knowii-db-*.sql.gz' -o -name 'knowii-storage-*.tar.gz' -o -name 'knowii-disk*-*.tar.gz' \) -mtime +6 -delete || echo "Nothing deleted: is there a good dump of today?"
 ```
 
 To keep one file for each week and each month too, use a script of your own, and never keep a file longer than `RETENTION_BACKUPS_*` say: your privacy policy names these periods.

@@ -172,7 +172,7 @@ return [
     |
     | Leave this value empty: the session cookie, the cookie "XSRF-TOKEN"
     | and the cookie "Remember me" then belong to the one host of the
-    | instance (ADR 0068). With a value, the three cookies belong to that
+    | instance (ADR 0068). With a value, all of them belong to that
     | domain and to every host under it.
     |
     */

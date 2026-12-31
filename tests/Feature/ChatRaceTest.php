@@ -5,15 +5,18 @@ use App\Contracts\Chat\DeletesChatMessages;
 use App\Contracts\Chat\UpdatesChatMessages;
 use App\Contracts\Conversations\SendsDirectMessages;
 use App\Contracts\Conversations\StartsConversations;
+use App\Contracts\Notifications\FollowsThreads;
 use App\Contracts\Reactions\TogglesReactions;
 use App\Contracts\Users\DeletesMemberContent;
 use App\Enums\KnowiiCommunityMemberRole;
+use App\Enums\KnowiiFollowReason;
 use App\Enums\KnowiiSpaceType;
 use App\Exceptions\BusinessException;
 use App\Models\ChatMessage;
 use App\Models\Community;
 use App\Models\Conversation;
 use App\Models\Mention;
+use App\Models\NotificationFollow;
 use App\Models\Reaction;
 use App\Models\Space;
 use App\Models\User;
@@ -194,3 +197,75 @@ test('a write in a chat starts again after a deadlock', function (string $act, s
     'direct message' => ['direct message', 'insert into "chat_messages"'],
     'start' => ['start', 'insert into "chat_messages"'],
 ]);
+
+test('a reply beside the end of the account that wrote the first message is stored, and this account follows nothing', function () {
+    chatRace(function (Community $community, User $member, ChatMessage $first, Closure $do): void {
+        $gone = User::factory()->withUserProfile()->create();
+        $community->users()->attach($gone->id, ['role' => KnowiiCommunityMemberRole::Member]);
+        $first->update(['author_id' => $gone->id]);
+        $said = changesAtTheSameMoment(
+            fn () => DB::table('users')->where('id', $gone->id)->delete(),
+            fn (): string => $do('reply'),
+            // Both accounts, before anything else: the delete of an account then never waits for a row that this write holds
+            '/from "users" where "users"\."id" in \(\d+, \d+\) .* for key share$/',
+        );
+
+        expect($said)->toBe('done')->and(chatRaceCounts($first))->toBe([1, 1, true])
+            ->and(NotificationFollow::query()->where('chat_message_id', $first->id)->pluck('user_id')->all())->toBe([$member->id]);
+    });
+});
+
+test('a reply of a person who follows the thread at the same moment is stored', function () {
+    chatRace(function (Community $community, User $member, ChatMessage $first, Closure $do): void {
+        $first->update(['author_id' => $member->id]);
+        $said = changesAtTheSameMoment(
+            fn () => app(FollowsThreads::class)->follow(User::query()->findOrFail($member->id), ChatMessage::query()->findOrFail($first->id)),
+            fn (): string => $do('reply'),
+            '/^insert into "notification_follows"/',
+        );
+
+        expect($said)->toBe('done')->and(chatRaceCounts($first))->toBe([1, 1, true])
+            ->and(NotificationFollow::query()->where('user_id', $member->id)->sole()->reason)->toBe(KnowiiFollowReason::Manual);
+    });
+});
+
+test('an account that a message names is held before its mention is stored', function () {
+    chatRace(function (Community $community, User $member, ChatMessage $first): void {
+        $gone = User::factory()->withUserProfile()->create();
+        $community->users()->attach($gone->id, ['role' => KnowiiCommunityMemberRole::Member]);
+        $body = "Hello @{$gone->username}";
+        $space = $first->space_id;
+        changesAtTheSameMoment(
+            fn () => DB::table('users')->where('id', $gone->id)->delete(),
+            fn () => app(CreatesChatMessages::class)->create(User::query()->findOrFail($member->id), Space::query()->findOrFail($space), ['body' => $body]),
+            '/from "users" where "users"\."id" in \('.$gone->id.'\) .* for key share$/',
+        );
+
+        expect(ChatMessage::query()->where('body', $body)->count())->toBe(1)->and(Mention::query()->count())->toBe(0);
+    });
+});
+
+test('a direct message beside the end of its conversation says so, and stores nothing', function (string $act) {
+    chatRace(function (Community $community, User $member, ChatMessage $first, Closure $do) use ($act): void {
+        $before = ChatMessage::query()->max('id');
+        $said = changesAtTheSameMoment(
+            fn () => DB::table('conversations')->where('community_id', $community->id)->delete(),
+            fn (): string => $do($act),
+            '/from "conversations" .* for no key update$/',
+        );
+
+        expect($said)->toBe(ChatWrites::GONE_MESSAGE)->and(ChatMessage::query()->where('id', '>', $before)->count())->toBe(0);
+    });
+})->with(['direct message', 'start']);
+
+test('an edit that gives the message the words that the page had before stores them', function () {
+    ['community' => $community, 'member' => $member] = communityWithMembers();
+    $space = Space::factory()->create(['community_id' => $community->id, 'type' => KnowiiSpaceType::Chat]);
+    $message = app(CreatesChatMessages::class)->create($member, $space, ['body' => 'First words']);
+    // Another tab changes it after this request read it
+    app(UpdatesChatMessages::class)->update($member, $message->fresh(), ['body' => 'Other words']);
+
+    app(UpdatesChatMessages::class)->update($member, $message, ['body' => 'First words']);
+
+    expect($message->fresh()->only(['body', 'body_html']))->toBe(['body' => 'First words', 'body_html' => $message->body_html]);
+});

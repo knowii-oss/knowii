@@ -5,6 +5,7 @@ import axe from 'axe-core';
 import type { CommunityMember, CommunityRole, EndedOwnershipOffer, OwnershipOffer, Paginated } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient, secondFactorIsOn } from '@knowii/common';
 import { Toaster } from '@/Components/ui';
+import { choiceEnds } from '@/test-utils/choice-ends';
 import TransferOwnershipForm from './TransferOwnershipForm';
 
 const member = (cuid: string, name: string, role: CommunityRole): CommunityMember => ({
@@ -80,6 +81,7 @@ const newOwnerField = (dialog: HTMLElement) => within(dialog).findByRole('combob
 async function choose(dialog: HTMLElement, name: RegExp) {
   await userEvent.click(await newOwnerField(dialog));
   await userEvent.click(await screen.findByRole('option', { name }));
+  await choiceEnds();
 }
 
 async function send(dialog: HTMLElement) {
