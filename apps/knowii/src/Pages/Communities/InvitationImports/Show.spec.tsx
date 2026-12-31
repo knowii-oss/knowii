@@ -110,6 +110,44 @@ describe('an import of invitations (#1390)', () => {
     expect(screen.queryByText(message)).toBeNull();
   });
 
+  it.each([
+    ['the file', 'Send 1 invitation', importOf({ counts: counts({ rows: 1, valid: 1 }) }), 'confirm' as const],
+    [
+      'the mails that were not sent',
+      INVITATION_WORDS.sendNotSent,
+      importOf({ state: 'done', counts: counts({ rows: 1, failed: 1, not_sent: 1 }) }),
+      'resend' as const,
+    ],
+    [
+      'the people who did not join',
+      INVITATION_WORDS.inviteAgain,
+      importOf({ state: 'done', counts: counts({ rows: 1, sent: 1 }), can_resend_not_joined_from: '2020-01-01T00:00:00Z' }),
+      'resend' as const,
+    ],
+  ])('a full community asks before it sends %s: nothing goes after "Cancel", all after a yes', async (_, label, shown, way) => {
+    const sends = vi
+      .spyOn(knowiiApiClient.communities.invitationImports, way)
+      .mockResolvedValueOnce({ ok: false, status: 500, message: 'The mails did not go out', errors: {} })
+      .mockResolvedValue({ ok: true, message: '', data: { ...shown, state: 'sending' } });
+    renderPage(shown, { closed_gates: { members: { message: 'Full' } } });
+    const press = async () => {
+      await userEvent.click(screen.getByRole('button', { name: label }));
+      return within(await screen.findByRole('dialog', { name: INVITATION_WORDS.fullQuestion }));
+    };
+
+    await userEvent.click((await press()).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(sends).not.toHaveBeenCalled();
+
+    const dialog = await press();
+    await userEvent.click(dialog.getByRole('button', { name: label }));
+    expect(await dialog.findByRole('alert')).toHaveTextContent('The mails did not go out');
+    await userEvent.click(dialog.getByRole('button', { name: label }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(sends).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(screen.getAllByRole('status')[0]?.parentElement).toHaveFocus());
+  });
+
   it('says both beside each button that sends again, and nothing when nothing goes out any more (#1910)', () => {
     const message = 'All 5 places for members are in use.';
     const gates = { closed_gates: { members: { message }, team: { message: 'No place in the team' } } };

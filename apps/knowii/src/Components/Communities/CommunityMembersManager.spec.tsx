@@ -168,6 +168,52 @@ describe('CommunityMembersManager', () => {
     expect(within(screen.getByRole('region', { name: 'Pending invitations' })).getByText(INVITATION_WORDS.pendingFull)).toBeInTheDocument();
   });
 
+  describe('an invitation of a full community', () => {
+    const create = () => vi.spyOn(knowiiApiClient.communities.invitations, 'create');
+    const fill = async () => {
+      renderManager('owner', allRights, { full: { message: 'Full' } });
+      await screen.findByText('grace@example.com');
+      await userEvent.type(screen.getByLabelText('Invite by email'), 'ada@example.com');
+      await userEvent.click(screen.getByRole('button', { name: 'Invite' }));
+      return within(await screen.findByRole('dialog', { name: INVITATION_WORDS.fullQuestion }));
+    };
+
+    it('asks first: "Cancel" sends nothing, and the address stays', async () => {
+      const sends = create();
+      const dialog = await fill();
+      expect(dialog.getByText(INVITATION_WORDS.fullText)).toBeInTheDocument();
+      await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(sends).not.toHaveBeenCalled();
+      expect(screen.getByLabelText('Invite by email')).toHaveValue('ada@example.com');
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Invite' })).toHaveFocus());
+    });
+
+    it('goes out after a yes, and the focus goes to the field for the next one', async () => {
+      const sends = create().mockResolvedValue({ ok: true, message: '', data: { ...invitation, email: 'ada@example.com' } });
+      const dialog = await fill();
+      await userEvent.click(dialog.getByRole('button', { name: 'Invite' }));
+
+      expect(await screen.findByText('Invitation sent to ada@example.com')).toBeInTheDocument();
+      expect(sends).toHaveBeenCalledOnce();
+      expect(sends).toHaveBeenCalledWith('c1', expect.objectContaining({ email: 'ada@example.com', role: 'member' }));
+      await waitFor(() => expect(screen.getByLabelText('Invite by email')).toHaveFocus());
+      expect(screen.getByLabelText('Invite by email')).toHaveValue('');
+    });
+
+    it('shows a refused address at its field, with the address in it', async () => {
+      create().mockResolvedValue({ ok: false, status: 400, message: 'No', errors: { email: ['This person is a member already.'] } });
+      const dialog = await fill();
+      await userEvent.click(dialog.getByRole('button', { name: 'Invite' }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(screen.getByLabelText('Invite by email')).toHaveAccessibleDescription('This person is a member already.');
+      await waitFor(() => expect(screen.getByLabelText('Invite by email')).toHaveFocus());
+      expect(screen.getByLabelText('Invite by email')).toHaveValue('ada@example.com');
+    });
+  });
+
   it('says nothing at the invitations of a full community when there is none, or when there is a place', async () => {
     vi.spyOn(knowiiApiClient.communities.invitations, 'list').mockResolvedValue({
       ok: true,
