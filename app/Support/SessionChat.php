@@ -112,6 +112,18 @@ final class SessionChat
     }
 
     /**
+     * Whether the person may hear the live updates of this session: it is the open one, they may join it, and they have a place in it
+     */
+    public static function hears(User $user, Event $event, string $sessionCuid): bool
+    {
+        $session = self::openSessionOf($event);
+
+        return $session?->cuid === $sessionCuid
+            && Gate::forUser($user)->allows('joinRoom', $event)
+            && in_array($user->cuid, self::withPlace($session), true);
+    }
+
+    /**
      * In the transaction that writes the message: the event is still published and its session is still open. The shared lock holds
      * the event so until the commit: messages do not wait for each other, and "back to a draft" waits for them
      *

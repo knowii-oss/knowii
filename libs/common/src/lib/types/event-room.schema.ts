@@ -61,6 +61,8 @@ export type RoomRecording = z.infer<typeof roomRecordingSchema>;
  */
 export const eventRoomSchema = z.object({
   open: z.boolean(),
+  // The open session: the live channel of its chat has its name (useSocket, #1935)
+  session: z.string().nullable(),
   opened_at: z.coerce.date().nullable(),
   // From this moment on, the people who run the room can open it
   opens_at: z.coerce.date(),

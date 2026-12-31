@@ -80,7 +80,7 @@ class ModerateRoom implements ModeratesRooms
                 throw RoomRights::notFound($event);
             }
             RoomSessionRemoval::query()->createOrFirst(['room_session_id' => $session->id, 'user_id' => $person->id], ['community_id' => $event->community_id]);
-            RoomPlaces::checkOf($event);
+            RoomPlaces::checkOf($event, $person);
         });
         Log::info('A person was removed from a room session', ['event' => $event->cuid, 'session' => $session->cuid]);
     }

@@ -288,6 +288,7 @@ describe('the calls of events (#1514, ADR 0053)', () => {
     it('reads why a live room cannot open, with the way to the plans when there is one (#1910)', async () => {
       const room = {
         open: false,
+        session: null,
         opened_at: null,
         opens_at: '2026-11-18T15:00:00.000000Z',
         closes_at: null,
@@ -316,6 +317,7 @@ describe('the calls of events (#1514, ADR 0053)', () => {
     it('reads, opens and ends the live room of an event, and acts on the people in it (#1931)', async () => {
       const room = {
         open: true,
+        session: 'cksession',
         opened_at: '2026-11-18T16:10:00.000000Z',
         opens_at: '2026-11-18T15:00:00.000000Z',
         closes_at: '2026-11-18T18:20:00.000000Z',
@@ -650,6 +652,7 @@ describe('the live rooms (#1933)', () => {
   it('reads why the room closes, and why its last session ended', async () => {
     const room = {
       open: true,
+      session: 'cksession',
       opened_at: '2026-11-18T15:50:00Z',
       opens_at: '2026-11-18T15:00:00Z',
       closes_at: '2026-11-18T16:20:00Z',
@@ -674,6 +677,7 @@ describe('the live rooms (#1933)', () => {
       data: {
         ...room,
         open: false,
+        session: null,
         opened_at: null,
         closes_at: null,
         closes_because: null,

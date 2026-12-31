@@ -91,6 +91,8 @@ class EventRoomResource extends AbstractKnowiiJsonResource
 
         return [
             'open' => $this->session !== null,
+            // The open session: the live channel of its chat has its name (#1935)
+            'session' => $this->session?->cuid,
             'opened_at' => $this->session?->opened_at,
             // From this moment on, the people who run the room can open it
             'opens_at' => RoomSessions::opensAt($event),

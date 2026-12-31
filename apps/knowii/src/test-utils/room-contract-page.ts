@@ -87,6 +87,7 @@ function ourServer(room: string, cuid: string): OurServer {
       message: '',
       data: {
         open: true,
+        session: 'cksession',
         opened_at: new Date(),
         opens_at: new Date(),
         closes_at: null,
