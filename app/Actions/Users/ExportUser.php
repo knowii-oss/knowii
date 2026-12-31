@@ -54,6 +54,7 @@ use App\Models\User;
 use App\Models\UserEntitlement;
 use App\Models\UserIdentity;
 use App\Support\ExportFolder;
+use App\Support\ExportRoom;
 use App\Support\Files\FilePlaces;
 use App\Support\Files\TextAddresses;
 use App\Support\ItemReaders;
@@ -117,6 +118,11 @@ final class ExportUser implements ExportsUsers
         $this->folder = ExportFolder::open();
 
         try {
+            // No row has the size of an avatar
+            [$disk, $path] = $this->avatarOf($user);
+            $avatar = $disk === null ? 0 : (int) FilePlaces::find($disk, $path)?->size();
+            app(ExportRoom::class)->assertRoom((int) Upload::query()->where('user_id', $user->id)->sum('size_bytes') + $avatar);
+
             $json = [
                 'account.json' => [$this->accountHead($user), [
                     'connected_accounts' => $this->connectedAccounts($user),
@@ -1436,14 +1442,22 @@ final class ExportUser implements ExportsUsers
      */
     private function collectAvatar(User $user): ?string
     {
-        ['avatar_path' => $path, 'avatar_disk' => $disk] = [...['avatar_path' => null, 'avatar_disk' => null], ...$user->getAttributes()];
-        if (! is_string($path) || ! is_string($disk)) {
-            return null;
-        }
-
-        $extension = pathinfo($path, PATHINFO_EXTENSION);
+        [$disk, $path] = $this->avatarOf($user);
+        $extension = pathinfo((string) $path, PATHINFO_EXTENSION);
 
         return $this->collectFile('avatar'.($extension === '' ? '' : '.'.$extension), $disk, $path);
+    }
+
+    /**
+     * The place of the avatar and its path there, or two times null
+     *
+     * @return array{string, string}|array{null, null}
+     */
+    private function avatarOf(User $user): array
+    {
+        ['avatar_path' => $path, 'avatar_disk' => $disk] = [...['avatar_path' => null, 'avatar_disk' => null], ...$user->getAttributes()];
+
+        return is_string($path) && $path !== '' && is_string($disk) ? [$disk, $path] : [null, null];
     }
 
     /**

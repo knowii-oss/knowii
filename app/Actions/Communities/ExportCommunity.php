@@ -40,6 +40,7 @@ use App\Models\Upload;
 use App\Models\User;
 use App\Support\CommunityPlan;
 use App\Support\ExportFolder;
+use App\Support\ExportRoom;
 use App\Support\Files\FilePlaces;
 use App\Support\Files\TextAddresses;
 use App\Support\Films\MediaDisk;
@@ -119,9 +120,13 @@ final class ExportCommunity implements ExportsCommunities
         $this->folder = ExportFolder::open();
 
         try {
-            if ($withFilms) {
+            $copied = (int) Upload::query()->where('community_id', $community->id)->sum('size_bytes')
+                + (int) CourseMaterial::query()->where('community_id', $community->id)->sum('size_bytes');
+            if (! $withFilms) {
+                app(ExportRoom::class)->assertRoom($copied);
+            } else {
                 $films = Replay::query()->where('community_id', $community->id)->whereNotNull('path');
-                app(MediaDisk::class)->assertRoom((int) $films->sum('size_bytes'));
+                app(ExportRoom::class)->assertRoom($copied, (int) $films->sum('size_bytes'), MediaDisk::MIN_FREE_BYTES);
                 // Each film stays open until the file is written (`zip`)
                 app(OpenFiles::class)->assertRoom($films->count());
             }

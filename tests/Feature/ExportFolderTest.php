@@ -5,7 +5,7 @@ use App\Actions\Users\ExportUser;
 use App\Contracts\Files\SettlesFiles;
 use App\Exceptions\BusinessException;
 use App\Support\ExportFolder;
-use App\Support\Films\MediaDisk;
+use App\Support\ExportRoom;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -240,13 +240,13 @@ test('the files of a stopped export go although storage:settle has no database',
     expect(fn () => Artisan::call('storage:settle'))->toThrow(RuntimeException::class, 'The database went away')->and(exportFiles())->toBe([]);
 });
 
-test('an export with films asks for the space after the files of a stopped one went', function () {
+test('an export asks for the space after the files of a stopped one went', function () {
     $c = communityWithMembers();
     mkdir(exportWork('/abc'), 0700, true);
     touch(exportWork('/abc/archive.zip'));
-    $this->partialMock(MediaDisk::class, fn ($disk) => $disk->shouldReceive('freeBytes')->andReturnUsing(fn (): int => MediaDisk::MIN_FREE_BYTES - (is_dir(exportWork('/abc')) ? 1 : 0)));
+    $this->partialMock(ExportRoom::class, fn ($room) => $room->shouldReceive('freeBytes')->andReturnUsing(fn (): int => ExportRoom::STAYS_FREE_BYTES - (is_dir(exportWork('/abc')) ? 1 : 0)));
 
-    expect(app(ExportCommunity::class)->export($c['community']->fresh(), withFilms: true))->toEndWith('.zip');
+    expect(app(ExportCommunity::class)->export($c['community']->fresh()))->toEndWith('.zip');
 });
 
 test('root makes no export for the user of the application', function () {
