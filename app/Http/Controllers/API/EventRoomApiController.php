@@ -44,7 +44,8 @@ class EventRoomApiController extends Controller
      * readers of the meeting address of the event) and the people who run it: the host, the owner and the admins. 404 for everybody
      * else, and for a person who was removed from the open session, until it ends: "The team removed you from this session." `people` is null while the media server does not
      * answer. `can_join`, `can_run` and `can_moderate` are about you. When you can moderate, each person has `can_remove`: whether you
-     * can remove them from the session.
+     * can remove them from the session. `hand_raised_at` says since when the hand of a person is up, and null when it is down: the
+     * earliest one asked first, and two are never alike.
      *
      * `turned_off` says what somebody of the team turned off for you in the last minute: `what`, `microphone` or `screen`,
      * and `at`, the moment of the last time. After a lost connection, leave it off, unless you turned it on again after you read
@@ -152,10 +153,14 @@ class EventRoomApiController extends Controller
     }
 
     /**
-     * Turn your camera or your shared screen on or off in the live room, one of them in a call. With `true`, you get the right to
-     * send it, for this connection: send it within half a minute. With `false`, somebody else can have it, also when you were not
-     * there. What you stop sending is free too. 422 when as many cameras are on as the instance allows, and 404 when you are not in
-     * the room.
+     * Turn your camera or your shared screen on or off in the live room, or raise and lower your hand, one of them in a call. With `true`
+     * for the camera or the screen, you get the right to send it, for this connection: send it within half a minute. With `false`,
+     * somebody else can have it, also when you were not there. What you stop sending is free too. 422 when as many cameras are on as the
+     * instance allows, and 404 when you are not in the room.
+     *
+     * Everybody in the room sees a raised hand, and the time of our server says who asked first. A second `true` keeps the first time.
+     * The hand keeps its place in the line when you come back by yourself after a lost connection, or go on with another device. It goes
+     * when you leave the room, with your access and with the session, and the people who moderate the room can lower it.
      *
      * One person shares a screen at a time, with the sound of a browser tab. While somebody else does, the answer is 409, and
      * `metadata.shared_by` names them. The same call with their cuid in `instead_of` ends their shared screen and gives you the right.
@@ -163,17 +168,18 @@ class EventRoomApiController extends Controller
      *
      * @throws AuthenticationException
      */
-    #[BodyParameter('camera', description: 'true: you may send a camera. false: not any more. Send this or screen', required: false, type: 'bool', example: true)]
-    #[BodyParameter('screen', description: 'true: you may share a screen, with its sound. false: not any more. Send this or camera', required: false, type: 'bool')]
+    #[BodyParameter('camera', description: 'true: you may send a camera. false: not any more. Send this, screen or hand', required: false, type: 'bool', example: true)]
+    #[BodyParameter('screen', description: 'true: you may share a screen, with its sound. false: not any more. Send this, camera or hand', required: false, type: 'bool')]
+    #[BodyParameter('hand', description: 'true: your hand is up. false: it is down, also when it was not up. Send this, camera or screen', required: false, type: 'bool')]
     #[BodyParameter('instead_of', description: 'With screen: the cuid of the person whose shared screen ends for yours', required: false, type: 'string')]
-    #[OpenApiResponse(204, 'You may send it, or not any more')]
+    #[OpenApiResponse(204, 'It is done: you may send it or not any more, and your hand is up or down')]
     #[OpenApiResponse(409, 'Somebody else shares the screen: "Ben Achterberg is sharing the screen."', type: 'array{message: string, metadata: array{shared_by: array{cuid: string, name: string}}}')]
     #[OpenApiResponse(422, 'The most cameras are on: "12 cameras are on, and that is the most. You can still speak and see the others."', type: 'array{message: string}')]
     #[OpenApiResponse(503, 'The media server does not answer. Try again', type: 'array{message: string}')]
     final public function change(Request $request, Community $community, Space $space, Event $event): JsonResponse|Response
     {
         $user = $request->user() ?? throw new AuthenticationException;
-        $input = $request->only(['camera', 'screen', 'instead_of']);
+        $input = $request->only(['camera', 'screen', 'hand', 'instead_of']);
 
         return self::ask(static function () use ($user, $event, $input): Response {
             app(JoinsRooms::class)->change($user, $event, $input);
@@ -226,19 +232,20 @@ class EventRoomApiController extends Controller
     }
 
     /**
-     * Turn off the microphone or the shared screen of a person in the live room: the host, the owner, the admins, and the
-     * moderators of the space who can join. The person can turn the microphone on again, and ask again for the right to share. Nobody
-     * turns something of another person on: `true` is a field error. 404 when the person is not in the room.
+     * Turn off the microphone or the shared screen of a person in the live room, or lower their hand: the host, the owner, the admins,
+     * and the moderators of the space who can join. The person can turn the microphone on again, ask again for the right to share, and
+     * raise the hand again. Nobody turns something of another person on: `true` is a field error. 404 when the person is not in the room.
      *
      * @throws AuthenticationException
      */
     #[BodyParameter('microphone', description: 'false: turn the microphone of the person off', required: false, type: 'bool', example: false)]
     #[BodyParameter('screen', description: 'false: turn the shared screen of the person off, with its sound', required: false, type: 'bool', example: false)]
+    #[BodyParameter('hand', description: 'false: lower the hand of the person', required: false, type: 'bool', example: false)]
     #[OpenApiResponse(503, 'The media server does not answer. Try again', type: 'array{message: string}')]
     final public function turnOff(Request $request, Community $community, Space $space, Event $event, string $userCuid): JsonResponse
     {
         $user = $request->user() ?? throw new AuthenticationException;
-        $input = $request->only(['microphone', 'screen']);
+        $input = $request->only(['microphone', 'screen', 'hand']);
 
         return self::ask(static function () use ($user, $event, $userCuid, $input): JsonResponse {
             app(ModeratesRooms::class)->turnOff($user, $event, $userCuid, $input);
@@ -262,6 +269,26 @@ class EventRoomApiController extends Controller
 
         return self::ask(static function () use ($user, $event, $userCuid): Response {
             app(ModeratesRooms::class)->remove($user, $event, $userCuid);
+
+            return self::deleted();
+        });
+    }
+
+    /**
+     * Lower the hands of everybody in the live room: the host, the owner, the admins, and the moderators of the space who can join.
+     * 204, also when no hand is up. Send the `hand_raised_at` of the newest hand that you saw in `until`: a hand that came after it stays up.
+     *
+     * @throws AuthenticationException
+     */
+    #[BodyParameter('until', description: 'Only the hands that were up at this moment: the latest hand_raised_at that you saw. Without it, every hand', required: false, type: 'string', format: 'date-time', example: '2026-11-18T17:24:09.042000Z')]
+    #[OpenApiResponse(503, 'The media server does not answer. Try again', type: 'array{message: string}')]
+    final public function lowerHands(Request $request, Community $community, Space $space, Event $event): JsonResponse|Response
+    {
+        $user = $request->user() ?? throw new AuthenticationException;
+        $input = $request->only(['until']);
+
+        return self::ask(static function () use ($user, $event, $input): Response {
+            app(ModeratesRooms::class)->lowerHands($user, $event, $input);
 
             return self::deleted();
         });

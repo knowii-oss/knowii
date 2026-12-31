@@ -225,7 +225,7 @@ test('a removed person who runs the room or moderates it gets a 404 on every add
     roomCall('DELETE', '/people/'.$this->c[$person]->cuid, $reader)->assertNoContent();
 
     $member = '/people/'.$this->c['member']->cuid;
-    foreach ([['GET', ''], ['POST', '/sessions'], ['POST', '/end'], ['POST', '/place'], ['PATCH', '/place'], ['DELETE', '/place'], ['PATCH', $member], ['DELETE', $member]] as [$method, $path]) {
+    foreach ([['GET', ''], ['POST', '/sessions'], ['POST', '/end'], ['POST', '/place'], ['PATCH', '/place'], ['DELETE', '/place'], ['PATCH', $member], ['DELETE', $member], ['DELETE', '/hands']] as [$method, $path]) {
         roomCall($method, $path, $person, ['microphone' => false, 'camera' => false])->assertNotFound()->assertJsonPath('message', RoomRemovedException::WORDS);
     }
     expect(roomPeople())->toBe(['member'])->and(RoomSession::query()->open()->sole()->id)->toBe($session->id);

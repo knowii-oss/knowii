@@ -633,7 +633,7 @@ test('each route of a feature says that it answers 404 when the instance has the
         }
     }
 
-    expect($says)->toEqualCanonicalizing($routes)->toHaveCount(40)
+    expect($says)->toEqualCanonicalizing($routes)->toHaveCount(41)
         ->and($paths['/v1/features']['get']['responses'])->toHaveKey(200);
 });
 

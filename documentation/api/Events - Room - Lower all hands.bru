@@ -1,0 +1,26 @@
+meta {
+  name: Events - Room - Lower all hands
+  type: http
+  seq: 349
+}
+
+delete {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of an events space>/events/<cuid of an event with a live room>/room/hands
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "until": "<hand_raised_at of the newest hand that you saw>"
+  }
+}
+
+docs {
+  Lowers the hands of everybody in the live room (#1935): the host, the owner, the admins, and the moderators of the space who can join. 204, also when no hand is up. With until, a hand that came after this moment stays up; without it, every hand goes down. To lower one hand, send "hand": false to the person (Turn off a microphone). 503 when the media server does not answer. Ability rooms:run.
+}

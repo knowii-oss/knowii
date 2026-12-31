@@ -11,12 +11,14 @@ use App\Models\RoomSession;
 use App\Models\RoomSessionRemoval;
 use App\Models\User;
 use App\Support\Rooms\MediaPerson;
+use App\Support\Rooms\RoomHands;
 use App\Support\Rooms\RoomNote;
 use App\Support\Rooms\RoomPlaces;
 use App\Support\Rooms\RoomRights;
 use App\Support\Rooms\RoomSessions;
 use App\Support\Rooms\RoomSources;
 use App\Support\Rooms\RoomTurnedOff;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -36,10 +38,11 @@ class ModerateRoom implements ModeratesRooms
     {
         RoomRights::assertModerates($user, $event);
         // Only off: nobody turns the microphone of another person on
-        /** @var array{microphone?: false, screen?: false} $validated */
+        /** @var array{microphone?: false, screen?: false, hand?: false} $validated */
         $validated = Validator::make($input, [
-            'microphone' => ['required_without:screen', Rule::in([false])],
-            'screen' => ['required_without:microphone', Rule::in([false])],
+            'microphone' => ['required_without_all:screen,hand', Rule::in([false])],
+            'screen' => ['required_without_all:microphone,hand', Rule::in([false])],
+            'hand' => ['required_without_all:microphone,screen', Rule::in([false])],
         ], ['in' => self::ONLY_OFF_MESSAGE])->validate();
 
         $session = RoomSessions::openOf($event) ?? throw RoomRights::notFound($event);
@@ -57,7 +60,23 @@ class ModerateRoom implements ModeratesRooms
         if (isset($validated['screen']) && $person->maySend(KnowiiMediaSource::Screen)) {
             RoomSources::endScreen($session, $person->identity);
         }
-        Log::info('Something of a person in a live room was turned off', ['event' => $event->cuid, 'what' => array_keys($validated)]);
+        if (isset($validated['hand'])) {
+            RoomHands::lower($session, $person->identity);
+        }
+        // Who asked to speak is in no log line (ADR 0093)
+        $logged = array_values(array_diff(array_keys($validated), ['hand']));
+        if ($logged !== []) {
+            Log::info('Something of a person in a live room was turned off', ['event' => $event->cuid, 'what' => $logged]);
+        }
+    }
+
+    final public function lowerHands(User $user, Event $event, array $input): void
+    {
+        RoomRights::assertModerates($user, $event);
+        /** @var array{until?: string|null} $validated */
+        $validated = Validator::make($input, ['until' => ['nullable', 'string', 'date']])->validate();
+        $session = RoomSessions::openOf($event) ?? throw RoomRights::notFound($event);
+        RoomHands::lowerAll($session, isset($validated['until']) ? CarbonImmutable::parse($validated['until'])->getTimestampMs() : null);
     }
 
     final public function remove(User $user, Event $event, string $personCuid): void

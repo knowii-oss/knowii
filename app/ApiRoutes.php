@@ -279,6 +279,9 @@ final class ApiRoutes
 
     public const COMMUNITY_SPACE_EVENT_ROOM_PERSON = self::COMMUNITY_SPACE_EVENT_ROOM.'/people/{'.self::PARAM_USER_CUID.'}';
 
+    // Every raised hand of the open room (#1935)
+    public const COMMUNITY_SPACE_EVENT_ROOM_HANDS = self::COMMUNITY_SPACE_EVENT_ROOM.'/hands';
+
     // The recording of the open room, and the answer of a person about it (#1939, ADR 0095 and 0101)
     public const COMMUNITY_SPACE_EVENT_ROOM_RECORDING = self::COMMUNITY_SPACE_EVENT_ROOM.'/recording';
 

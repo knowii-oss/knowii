@@ -85,7 +85,8 @@ final class RoomPlaces
             throw new RoomChangedException(self::TRY_AGAIN_MESSAGE);
         }
         $id = Recordings::exist() ? self::beginAnswer($session, $user->cuid, array_find($people, static fn (MediaPerson $person): bool => $person->identity === $user->cuid && ! $person->isHidden)?->place, $isAgain, $isRecorded, $askedAt) : '';
-        $signed = app(MediaServer::class)->signPlace(new MediaPlace($session->room_name, $user->cuid, self::SOURCES, $id));
+        $hand = RoomHands::bring($session, $user->cuid, $isAgain || in_array($user->cuid, $there, true));
+        $signed = app(MediaServer::class)->signPlace(new MediaPlace($session->room_name, $user->cuid, self::SOURCES, $id, $hand));
         $expiresAt = now()->addSeconds(MediaPlace::SECONDS);
 
         // Everything again, from the database and not from what the request loaded
@@ -152,6 +153,7 @@ final class RoomPlaces
             app(MediaServer::class)->removePerson($session->room_name, $user->cuid);
             RoomNote::taken($session, [$user->cuid => $given]);
             RoomSources::left($session, $user->cuid);
+            RoomHands::left($session, $user->cuid);
         }
     }
 
@@ -249,6 +251,7 @@ final class RoomPlaces
             return [];
         } finally {
             RoomNote::taken($session, $taken);
+            RoomHands::left($session, ...array_keys($taken));
         }
 
         if ($isOpen) {
@@ -262,6 +265,7 @@ final class RoomPlaces
 
         $stay = array_values(array_filter($people, static fn (MediaPerson $person): bool => ! array_key_exists($person->identity, $taken)));
         RoomSources::trim($session, $stay);
+        RoomHands::trim($session, $stay);
 
         return $stay;
     }
