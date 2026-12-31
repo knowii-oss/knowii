@@ -174,7 +174,7 @@ test('a slow writer that lost its connection keeps its file while the disk takes
         });
 
         // The writer has a new connection now. Without its line, its row is refused
-        expect($signal)->toBe($isKept ? SIGTERM : SIGABRT)->and(CourseMaterial::query()->count())->toBe($isKept ? 1 : 0)
+        expect($signal)->toBe($isKept ? SIGTERM : SIGUSR1)->and(CourseMaterial::query()->count())->toBe($isKept ? 1 : 0)
             ->and(newFilesByRow()[$isKept ? 0 : 1])->toHaveCount($isKept ? 1 : 0);
     });
 })->with([

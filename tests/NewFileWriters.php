@@ -136,7 +136,8 @@ final class NewFileWriters
         } catch (Throwable $e) {
             fwrite(STDERR, $e->getMessage()."\n");
         }
-        posix_kill(getmypid(), SIGABRT);
+        // A signal that ends the process without a dump of its memory (SignalsOfTheTestsTest)
+        posix_kill(getmypid(), SIGUSR1);
         exit;
     }
 
@@ -234,7 +235,7 @@ final class NewFileWriters
     /**
      * Wait for the end of the process, and of its connection: the database sees a moment later that it is gone
      *
-     * @return int The signal that ended it: SIGTERM when its work was over, SIGABRT after an error
+     * @return int The signal that ended it: SIGTERM when its work was over, SIGUSR1 after an error
      */
     public static function end(int $child): int
     {
