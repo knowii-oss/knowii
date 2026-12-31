@@ -444,8 +444,8 @@ test('the lines of a place that left the settings wait, and the ones of files th
     OtherDisk::open();
     OtherDisk::goAway();
     $away = $line('films/c/', now()->subHour()->toDateTimeString(), 'disk2');
-    // A later version has other lines: this one leaves them alone
-    $new = LooseFile::query()->create(['place' => 'public', 'path' => 'avatars/a/b.webp', 'state' => 'new', 'next_try_at' => now()]);
+    // Somebody adds this file now
+    $new = LooseFile::query()->create(['place' => 'public', 'path' => 'avatars/a/b.webp', 'state' => LooseFile::NEW, 'next_try_at' => now()]);
     Storage::disk('public')->put('avatars/a/b.webp', 'x');
 
     $this->artisan('storage:settle')->assertSuccessful();
@@ -727,3 +727,27 @@ test('the folder of an article whose capture is under way goes with its space', 
 
     expect(preg_grep('~^community-resources/~', Storage::disk('public')->allFiles()))->toBe([]);
 })->with(['pending', 'capturing']);
+
+test('an operator ends the lines of a disk that never gives its files up', function () {
+    $line = static fn (string $place, string $path, array $more = []): LooseFile => LooseFile::query()->create(['place' => $place, 'path' => $path, 'state' => LooseFile::GOING, 'next_try_at' => now()->addHour(), 'tries' => 5, 'problem' => 'Read-only file system', ...$more]);
+    $line('local', 'course-materials/a/b/');
+    [$other, $gone] = [$line('local', 'course-materials/a/c/'), $line('local', 'course-materials/a/d/', ['gone_at' => now()])];
+    [$new, $elsewhere] = [$line('local', 'course-materials/a/e/', ['state' => LooseFile::NEW]), $line('replays', 'films/a/b.mp4')];
+    Storage::disk('local')->put('course-materials/a/b/c.pdf', 'x');
+    // The check of the instance has the command
+    expect(LooseFiles::problems()[0])->toContain("php artisan storage:settle --forget='local:course-materials/a/b/'");
+
+    $question = 'Stop asking the disk for it?';
+    $this->artisan('storage:settle', ['--forget' => 'local:course-materials/a/b'])->expectsOutputToContain('No deleted file waits at local:course-materials/a/b.')->assertFailed();
+    $this->artisan('storage:settle', ['--forget' => 'local:course-materials/a/b/'])->expectsConfirmation($question)->expectsOutput('Nothing changed.')->assertFailed();
+    expect(LooseFile::query()->count())->toBe(5);
+
+    Log::spy();
+    $this->artisan('storage:settle', ['--forget' => 'local:course-materials/a/b/'])->expectsOutputToContain('1 deleted file or folder waits at local:course-materials/a/b/.')->expectsConfirmation($question, 'yes')->assertSuccessful();
+    expect(LooseFile::query()->orderBy('id')->pluck('id')->all())->toBe([$other->id, $gone->id, $new->id, $elsewhere->id])->and(Storage::disk('local')->exists('course-materials/a/b/c.pdf'))->toBeTrue();
+    Log::shouldHaveReceived('warning')->with('An operator said that nobody asks for these deleted files again', ['which' => 'local:course-materials/a/b/', 'files' => 1])->once();
+
+    // All of one place
+    $this->artisan('storage:settle', ['--forget' => 'local'])->expectsConfirmation($question, 'yes')->expectsOutput('Nobody asks for it again.')->assertSuccessful();
+    expect(LooseFile::query()->orderBy('id')->pluck('id')->all())->toBe([$gone->id, $new->id, $elsewhere->id]);
+});
