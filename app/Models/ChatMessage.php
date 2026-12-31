@@ -17,9 +17,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * A message of a chat space (#1185) or of a conversation (direct messages, #1186, ADR 0028), never both. With a
- * parent, a reply in the thread of that message (one level, chat spaces only). A deleted message keeps its row as a
- * marker, without its text. A line with a `notice` says what happened in a conversation instead of a text: `left`
+ * A message of a chat space (#1185), of a conversation (direct messages, #1186, ADR 0028) or of the sessions of an event (#1935,
+ * ADR 0103): exactly one of the three. With a parent, a reply in the thread of that message (one level, never in a conversation).
+ * A deleted message keeps its row as a marker, without its text. A line with a `notice` says what happened in a conversation instead of a text: `left`
  * when its author left the group (ADR 0028).
  *
  * @property-read int $id
@@ -27,6 +27,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $community_id
  * @property ?int $space_id
  * @property ?int $conversation_id
+ * @property ?int $event_id
  * @property ?int $author_id
  * @property ?int $parent_id
  * @property string $body
@@ -41,6 +42,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property-read Community $community
  * @property-read ?Space $space
  * @property-read ?Conversation $conversation
+ * @property-read ?Event $event
  * @property-read ?User $author
  * @property-read ?ChatMessage $parent
  * @property-read ?NotificationFollow $follow What the current member chose for the thread (set for a page of first-level messages, not stored)
@@ -78,6 +80,7 @@ class ChatMessage extends Model
         'community_id',
         'space_id',
         'conversation_id',
+        'event_id',
         'author_id',
         'parent_id',
         'body',
@@ -97,6 +100,7 @@ class ChatMessage extends Model
         'community_id',
         'space_id',
         'conversation_id',
+        'event_id',
         'author_id',
         'parent_id',
     ];
@@ -141,9 +145,32 @@ class ChatMessage extends Model
         return $this->belongsTo(Conversation::class);
     }
 
+    /**
+     * The event whose sessions the message belongs to (#1935); null for every other message
+     *
+     * @return BelongsTo<Event, covariant $this>
+     */
+    final public function event(): BelongsTo
+    {
+        return $this->belongsTo(Event::class);
+    }
+
     final public function isDirectMessage(): bool
     {
         return $this->conversation_id !== null;
+    }
+
+    final public function isOfSession(): bool
+    {
+        return $this->event_id !== null;
+    }
+
+    /**
+     * The space whose readers and whose team the message has: its chat space, or the space of its event. Null for a direct message
+     */
+    final public function spaceOfPlace(): ?Space
+    {
+        return $this->isOfSession() ? $this->event?->space : $this->space;
     }
 
     /**

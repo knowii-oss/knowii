@@ -409,6 +409,17 @@ class Event extends Model implements HoldsComments
         return 'event_id';
     }
 
+    /**
+     * The chat of the sessions of the event (#1935): every message, whoever reads. SessionChat says which ones a reader gets. The name
+     * is the one of the route parameter {message}, for scoped bindings
+     *
+     * @return HasMany<ChatMessage, covariant $this>
+     */
+    final public function messages(): HasMany
+    {
+        return $this->hasMany(ChatMessage::class);
+    }
+
     public static function commentPayloadKey(): string
     {
         return 'event_cuid';
