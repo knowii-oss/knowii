@@ -143,13 +143,18 @@ describe('the stop page of a notification email (#1478)', () => {
     renderPage('done');
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('You will not get emails about events any more.');
-    expect(screen.getByText(MAIL_STOP_WORDS.doneEveryCommunity)).toBeInTheDocument();
+    expect(screen.getByText('This counts for every community that you are in.')).toBeInTheDocument();
     expect(screen.getByText(MAIL_STOP_WORDS.doneStillArrives)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: PAGE_NAMES.notificationSettings })).toHaveAttribute('href', '/profile.notifications');
 
     await user.click(screen.getByRole('button', { name: MAIL_STOP_WORDS.undo }));
     expect(fetchSpy.mock.calls[0]?.[0]).toBe(urls.undoUrl);
     expect(shared.visit).toHaveBeenCalledWith(urls.undoneUrl);
+  });
+
+  it('the emails about places for members are for the people who manage a community: the page speaks of these communities only', () => {
+    renderPage('done', ['member_places']);
+    expect(screen.getByText('This counts for every community that you manage.')).toBeInTheDocument();
   });
 
   it('an email of two groups: the page names both, in every state (#1393)', () => {
