@@ -1,0 +1,27 @@
+meta {
+  name: Event Chat - Create
+  type: http
+  seq: 343
+}
+
+post {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of an events space>/events/<cuid of an event>/messages
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "body": "Hello everyone!"
+  }
+}
+
+docs {
+  Writes a message in the chat of the open session. Add parent_cuid (a first-level message of this session) to reply in its thread; threads have one level. The people who are in the room write, while the session is open. 422 with the reason when no session is open, or when you are not in the room. A person who may not join gets 404, whether a session is open or not.
+  Rate limited. Ability chat:write.
+}

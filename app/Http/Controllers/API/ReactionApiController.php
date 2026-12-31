@@ -17,6 +17,7 @@ use App\Models\Page;
 use App\Models\Post;
 use App\Models\Reaction;
 use App\Models\Space;
+use App\Support\SessionChat;
 use App\Traits\ApiResponses;
 use Dedoc\Scramble\Attributes\BodyParameter;
 use Illuminate\Auth\AuthenticationException;
@@ -196,6 +197,33 @@ class ReactionApiController extends Controller
     final public function listDirectMessage(Community $community, Conversation $conversation, ChatMessage $message): JsonResponse
     {
         Gate::authorize('view', $conversation);
+
+        return self::whoReacted($message);
+    }
+
+    /**
+     * Add or remove a reaction of the current member on a message of the open session of an event (#1935), while they are in the room.
+     * A person who may not join gets a 404, whether a session is open or not.
+     *
+     * @throws AuthenticationException
+     */
+    #[BodyParameter('emoji', description: self::EMOJI_DESCRIPTION, required: true, type: 'string', example: '👍')]
+    final public function toggleEventMessage(Request $request, Community $community, Space $space, Event $event, ChatMessage $message): JsonResponse
+    {
+        EventMessageApiController::of(EventMessageApiController::in($community, $space, $event), [$message]);
+
+        return $this->toggle($request, $message);
+    }
+
+    /**
+     * Who reacted to a message of a session of an event, per emoji (#1935): for the people who read the message.
+     *
+     * @throws AuthenticationException
+     */
+    final public function listEventMessage(Request $request, Community $community, Space $space, Event $event, ChatMessage $message): JsonResponse
+    {
+        EventMessageApiController::of(EventMessageApiController::in($community, $space, $event), [$message]);
+        SessionChat::assertReads($request->user() ?? throw new AuthenticationException, $event, $message);
 
         return self::whoReacted($message);
     }

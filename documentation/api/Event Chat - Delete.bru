@@ -1,0 +1,29 @@
+meta {
+  name: Event Chat - Delete
+  type: http
+  seq: 345
+}
+
+delete {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of an events space>/events/<cuid of an event>/messages/<cuid of a message>
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "ground": "policy_spam",
+    "note": "The same link in every session"
+  }
+}
+
+docs {
+  The author, or a member who moderates the space, deletes a message, at any time. It stays as a marker without text and author. The host of the event has no right of their own over the messages of others.
+  
+  For the message of another member, send `ground` and, when it needs one, `note`, as in Chat - Delete. For your own message, leave both out (400). Ability chat:write.
+}

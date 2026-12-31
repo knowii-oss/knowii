@@ -20,6 +20,7 @@ use App\Http\Controllers\API\EventAnswerApiController;
 use App\Http\Controllers\API\EventApiController;
 use App\Http\Controllers\API\EventCalendarFileApiController;
 use App\Http\Controllers\API\EventCommentApiController;
+use App\Http\Controllers\API\EventMessageApiController;
 use App\Http\Controllers\API\EventReplayApiController;
 use App\Http\Controllers\API\EventRoomApiController;
 use App\Http\Controllers\API\EventRoomRecordingApiController;
@@ -345,6 +346,16 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
             Route::delete(ApiRoutes::COMMUNITY_SPACE_EVENT_COMMENT, [EventCommentApiController::class, 'destroy'])->middleware('ability:events:write');
             Route::get(ApiRoutes::COMMUNITY_SPACE_EVENT_COMMENT_REACTIONS, [ReactionApiController::class, 'listEventComment'])->middleware('ability:events:read');
             Route::post(ApiRoutes::COMMUNITY_SPACE_EVENT_COMMENT_REACTIONS, [ReactionApiController::class, 'toggleEventComment'])->middleware('ability:events:write')->middleware('throttle:reactions');
+            // The chat of the live sessions of an event (#1935, ADR 0103). Not a part of the live rooms: what people wrote is read
+            // also when the rooms are switched off
+            Route::get(ApiRoutes::COMMUNITY_SPACE_EVENT_MESSAGES, [EventMessageApiController::class, 'index'])->middleware('ability:chat:read');
+            Route::post(ApiRoutes::COMMUNITY_SPACE_EVENT_MESSAGES, [EventMessageApiController::class, 'store'])->middleware('ability:chat:write')->middleware('throttle:messages');
+            Route::get(ApiRoutes::COMMUNITY_SPACE_EVENT_MESSAGE, [EventMessageApiController::class, 'show'])->middleware('ability:chat:read');
+            Route::patch(ApiRoutes::COMMUNITY_SPACE_EVENT_MESSAGE, [EventMessageApiController::class, 'update'])->middleware('ability:chat:write')->middleware('throttle:messages');
+            Route::delete(ApiRoutes::COMMUNITY_SPACE_EVENT_MESSAGE, [EventMessageApiController::class, 'destroy'])->middleware('ability:chat:write');
+            Route::get(ApiRoutes::COMMUNITY_SPACE_EVENT_MESSAGE_THREAD, [EventMessageApiController::class, 'thread'])->middleware('ability:chat:read');
+            Route::get(ApiRoutes::COMMUNITY_SPACE_EVENT_MESSAGE_REACTIONS, [ReactionApiController::class, 'listEventMessage'])->middleware('ability:chat:read');
+            Route::post(ApiRoutes::COMMUNITY_SPACE_EVENT_MESSAGE_REACTIONS, [ReactionApiController::class, 'toggleEventMessage'])->middleware('ability:chat:write')->middleware('throttle:reactions');
 
             // Comments on resources (#1034)
             Route::post(ApiRoutes::COMMUNITY_SPACE_RESOURCE_COMMENTS, [CommunityResourceCommentApiController::class, 'store'])->middleware('ability:resources:write')->middleware('throttle:comments');
