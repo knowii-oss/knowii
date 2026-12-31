@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
@@ -136,6 +136,14 @@ function page(moderationCase: ModerationCase) {
 function renderPage(moderationCase: ModerationCase) {
   return render(page(moderationCase));
 }
+
+// A date of another year is written with its year
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-20T12:00:00Z') });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe('the page of a report (#1394, design 6.4 points 5 to 9)', () => {
   afterEach(() => {

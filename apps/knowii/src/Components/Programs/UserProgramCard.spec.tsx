@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
@@ -43,6 +43,14 @@ const cardOf = (program: UserProgram | null, more: { showCommunity?: boolean; is
     <Toaster />
   </AppDataProvider>
 );
+
+// A date of another year is written with its year
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-30T12:00:00Z') });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe('the card of a program that the person started (#1864, #1868)', () => {
   it('names the program and its next step, with one press to go on', async () => {
