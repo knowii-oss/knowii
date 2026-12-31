@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Support\SessionChat;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
 
@@ -77,14 +78,14 @@ test('nothing says to a reader who may not join that a session is open', functio
         ['GET', '', []], ['GET', '/thread', []], ['GET', '/reactions', []], ['PATCH', '', ['body' => 'Changed']], ['DELETE', '', ['ground' => 'policy_spam']], ['POST', '/reactions', ['emoji' => '👍']],
     ]);
     $write = fn (): array => [($answer = sessionChatCall('POST', $reader, input: ['body' => 'Hello']))->status(), $answer->json('message')];
-    $closed = [sessionChatCall('GET', $reader)->json(), $write()];
+    $closed = [sessionChatCall('GET', $reader)->json(), $write(), sessionChatCount($reader)];
 
     roomOpen();
     roomEnter('host');
     $now = ChatMessage::factory()->inSessionOf($this->event)->create(['author_id' => $this->c['host']->id]);
     ChatMessage::factory()->replyTo($now)->create(['author_id' => $this->c['host']->id]);
 
-    expect([sessionChatCall('GET', $reader)->json(), $write()])->toBe($closed)
+    expect([sessionChatCall('GET', $reader)->json(), $write(), sessionChatCount($reader)])->toBe($closed)
         ->and($answers($now))->toBe($answers(null))
         ->and(array_column($answers($now), 1))->each->toBe(404);
     // The cursor of a hidden message is the one of no message
@@ -96,6 +97,47 @@ test('nothing says to a reader who may not join that a session is open', functio
     roomCall('POST', '/end', 'host')->assertSuccessful();
     sessionChatCall('GET', $reader)->assertOk()->assertJsonCount(2, 'data');
 })->with(['member', 'moderator']);
+
+/**
+ * What a read of the event says about its chat
+ */
+function sessionChatCount(string $reader): mixed
+{
+    app('auth')->forgetGuards();
+    test()->actingAs(test()->c[$reader]->fresh(), 'web');
+
+    return test()->getJson(Str::beforeLast(sessionChatPath(), '/'))->assertOk()->json('data.chat_count');
+}
+
+test('each message names its session, and the event counts the messages that the reader reads', function () {
+    $write = fn (): ChatMessage => ChatMessage::factory()->inSessionOf($this->event)->create(['author_id' => $this->c['host']->id]);
+    expect(sessionChatCount('member'))->toBe(0);
+    $first = roomOpen();
+    $message = $write();
+    ChatMessage::factory()->replyTo($message)->create();
+    $write()->update(['deleted_at' => now()]);
+    $this->travel(1)->minutes();
+    roomCall('POST', '/end', 'host')->assertSuccessful();
+    $second = roomOpen();
+    $now = $write();
+
+    // The member may not join: no session, no message and no number of now
+    expect(sessionChatCount('member'))->toBe(2)->and(sessionChatCount('admin'))->toBe(3);
+    expect(sessionChatCall('GET', 'member')->json('data.*.session.cuid'))->toBe([$first->cuid, $first->cuid])
+        ->and(sessionChatCall('GET', 'admin')->json('data.*.session.cuid'))->toBe([$first->cuid, $first->cuid, $second->cuid])
+        ->and(sessionChatCall('GET', 'member', $message, '/thread')->json('data.replies.0.session.cuid'))->toBe($first->cuid)
+        ->and(sessionChatCall('GET', 'admin', $now)->json('data.session'))->toBe(['cuid' => $second->cuid, 'opened_at' => $second->opened_at->toJSON()]);
+    roomCall('POST', '/end', 'host')->assertSuccessful();
+    expect(sessionChatCount('member'))->toBe(3);
+
+    // In a public space too, a person who is not a member gets no number. A token needs the ability of the chat
+    $this->space->update(['visibility' => KnowiiSpaceVisibility::Public]);
+    expect(sessionChatCount('outsider'))->toBeNull()->and(SessionChat::countFor($this->c['outsider'], $this->event))->toBeNull();
+    foreach ([['events:read', null], ['chat:read', 3]] as [$ability, $count]) {
+        Sanctum::actingAs($this->c['member'], ['events:read', $ability]);
+        expect($this->getJson(Str::beforeLast(sessionChatPath(), '/'))->assertOk()->json('data.chat_count'))->toBe($count);
+    }
+});
 
 test('a visitor and a person who is not a member get no chat, also in a public space', function () {
     $this->space->update(['visibility' => KnowiiSpaceVisibility::Public]);

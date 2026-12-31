@@ -47,6 +47,8 @@ class ChatMessageResource extends AbstractKnowiiJsonResource
             // Whether the reader may delete it: their own message, or a message of a person below their rank in a space that
             // they moderate (#1394). The controllers set it for a whole page with one query (ItemDeleteRights)
             'can_delete' => $this->when($this->canDelete !== null, fn () => $this->canDelete),
+            // The live session of a message of an event (#1935): the page of the event parts the messages with it
+            'session' => $this->when($this->session !== null, fn () => ['cuid' => $this->session?->cuid, 'opened_at' => $this->session?->opened_at]),
             'deleted_at' => $this->deleted_at,
             'reactions' => $this->when($this->relationLoaded('reactions'), fn () => $deleted ? [] : $this->reactionSummary($request->user())),
             'created_at' => $this->created_at,

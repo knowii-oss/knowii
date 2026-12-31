@@ -39,6 +39,8 @@ class EventMessageApiController extends Controller
      * For the members of the community who can open the event, with or without a replay; everybody else gets a 404. While a session
      * is open, a person who may not join it gets the messages of the sessions before it.
      *
+     * `session` of a message names its live session: `cuid` and `opened_at`.
+     *
      * `can_open` of the `author` says whether the member page of this person opens; a token needs the ability `communities:read` for
      * it. Without it, the field is absent.
      *
@@ -60,7 +62,7 @@ class EventMessageApiController extends Controller
         $items = $query->orderByDesc('id')->limit(Constants::CHAT_MESSAGES_PER_PAGE + 1)->get();
         $hasMore = $items->count() > Constants::CHAT_MESSAGES_PER_PAGE;
         $page = $items->take(Constants::CHAT_MESSAGES_PER_PAGE)->reverse()->values();
-        ItemDeleteRights::attach($reader, self::of($event, $page));
+        self::attach($reader, $event, $page);
 
         return self::success('Messages', ['has_more' => $hasMore], $page->toResourceCollection());
     }
@@ -73,7 +75,7 @@ class EventMessageApiController extends Controller
     final public function show(Request $request, Community $community, Space $space, Event $event, ChatMessage $message): JsonResponse
     {
         $reader = self::reader($request, $community, $space, $event, $message);
-        ItemDeleteRights::attach($reader, [$message]);
+        self::attach($reader, $event, [$message]);
 
         return self::success('Message', null, $message->load(['author', 'reactions', 'parent'])->toResource());
     }
@@ -93,7 +95,7 @@ class EventMessageApiController extends Controller
         $replies = $message->replies()->with(['author', 'reactions'])->get();
         // The answer names the first message of each reply: it is known
         $replies->each(static fn (ChatMessage $reply) => $reply->setRelation('parent', $message));
-        ItemDeleteRights::attach($reader, self::of($event, [$message, ...$replies]));
+        self::attach($reader, $event, [$message, ...$replies]);
         // The authors of the thread, with one query (#1586)
         AuthorLinks::preload($request, [$message, ...$replies]);
 
@@ -117,7 +119,7 @@ class EventMessageApiController extends Controller
         self::in($community, $space, $event);
         $author = $request->user() ?? throw new AuthenticationException;
         $message = app(CreatesChatMessages::class)->create($author, $event, $request->only(['body', 'parent_cuid']));
-        ItemDeleteRights::attach($author, self::of($event, [$message]));
+        self::attach($author, $event, [$message]);
 
         return self::created($message->load(['author', 'reactions', 'parent'])->toResource(), 'Message sent');
     }
@@ -134,7 +136,7 @@ class EventMessageApiController extends Controller
         self::of(self::in($community, $space, $event), [$message]);
         $author = $request->user() ?? throw new AuthenticationException;
         $message = app(UpdatesChatMessages::class)->update($author, $message, $request->only(['body']));
-        ItemDeleteRights::attach($author, [$message]);
+        self::attach($author, $event, [$message]);
 
         return self::success('Message updated', null, $message->load(['author', 'reactions', 'parent'])->toResource());
     }
@@ -170,6 +172,18 @@ class EventMessageApiController extends Controller
         SessionChat::assertReads($reader, $event, $message);
 
         return $reader;
+    }
+
+    /**
+     * What an answer says about each message to this person: its session, and whether they may delete it
+     *
+     * @param  iterable<ChatMessage>  $messages
+     */
+    private static function attach(User $person, Event $event, iterable $messages): void
+    {
+        $known = self::of($event, $messages);
+        ItemDeleteRights::attach($person, $known);
+        SessionChat::nameSessions($event, $known);
     }
 
     /**

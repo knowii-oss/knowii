@@ -12,6 +12,7 @@ use App\Support\CommunityRoles;
 use App\Support\EventAnswers;
 use App\Support\MentionLinks;
 use App\Support\Rooms\RoomSessions;
+use App\Support\SessionChat;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -35,6 +36,8 @@ use Laravel\Sanctum\TransientToken;
  *
  * After the event (#1516): `replay` (#1936, EventReplayResource) is for the readers who pass EventPolicy::viewReplay. A
  * visitor and a person who is not a member get null, and nothing that says whether a replay exists. `notes` and `notes_html` are large fields, for every reader of the event.
+ * `chat_count` (#1935) counts the messages of the live sessions that the reader reads: a token needs `chat:read` for it. While a session
+ * is open, a member who may not join it reads the number of before.
  *
  * WARNING: aligned with eventSchema (event.schema.ts)
  *
@@ -45,6 +48,8 @@ class EventResource extends AbstractKnowiiJsonResource
     use HasAuthor;
 
     private const string ANSWERS_ABILITY = 'event-answers:read';
+
+    private const string CHAT_ABILITY = 'chat:read';
 
     /**
      * @return array<string, mixed>
@@ -61,7 +66,7 @@ class EventResource extends AbstractKnowiiJsonResource
             EventAnswers::preload(new Collection([$event]), $member);
         }
         $canViewLocation = Gate::forUser($user)->check('viewLocation', $event);
-        $seesCapacity = $member !== null && self::tokenReadsAnswers($member)
+        $seesCapacity = $member !== null && self::tokenCan($member, self::ANSWERS_ABILITY)
             && (Gate::forUser($member)->check('viewAnswers', $event) || Gate::forUser($member)->check('update', $event));
 
         return [
@@ -113,6 +118,8 @@ class EventResource extends AbstractKnowiiJsonResource
             // For every reader of the event, with the description. Empty: no notes
             'notes' => $this->sendsSource($request, $event->community_id) ? $event->notes : null,
             'notes_html' => $this->serializeLargeFields ? MentionLinks::forReader($event->notes_html, $request, $event->community_id) : null,
+            // How many messages of its live sessions the reader reads (#1935, ADR 0103), in a read of one event. Null for the others
+            'chat_count' => $this->when($this->serializeLargeFields, fn () => $member !== null && self::tokenCan($member, self::CHAT_ABILITY) ? SessionChat::countFor($member, $event) : null),
             'created_at' => $event->created_at,
             'updated_at' => $event->updated_at,
         ];
@@ -120,13 +127,14 @@ class EventResource extends AbstractKnowiiJsonResource
 
     /**
      * `capacity` with the places that are left gives the number of Yes answers: with an API token it needs the ability
-     * of the list of the answers. A session has every ability (a TransientToken, or no token in a page request).
+     * of the list of the answers, and `chat_count` the one of the chat. A session has every ability (a TransientToken, or no token in a
+     * page request).
      */
-    private static function tokenReadsAnswers(User $user): bool
+    private static function tokenCan(User $user, string $ability): bool
     {
         /** @var PersonalAccessToken|TransientToken|null $token */
         $token = $user->currentAccessToken();
 
-        return ! $token instanceof PersonalAccessToken || $token->can(self::ANSWERS_ABILITY);
+        return ! $token instanceof PersonalAccessToken || $token->can($ability);
     }
 }
