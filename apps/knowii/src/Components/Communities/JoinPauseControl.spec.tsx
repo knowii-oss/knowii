@@ -13,7 +13,7 @@ const paused = { ...community, joins_paused_until: '2031-01-06T13:05:27Z' };
 const START = 'Nobody new for 7 days';
 const END = 'End the pause';
 const NO_PAUSE =
-  'You can stop the joins for 7 days: nobody can then join by themselves, also not with an invite link. People whom the team invites by email can still join.';
+  'You can pause new members for 7 days: nobody can then join by themselves, not even with an invite link. People whom the team invites by email can still join.';
 const PAUSE =
   'Nobody new can join until Mon 6 Jan 2031, 14:05 Central European Standard Time. People whom the team invites by email can still join.';
 
@@ -36,7 +36,7 @@ describe('JoinPauseControl (#1910)', () => {
   it('says what the pause does, and what still works, before the press', async () => {
     render(pageOf(community));
 
-    expect(screen.getByRole('heading', { level: 3, name: 'A break from new members' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'Pause new members' })).toBeInTheDocument();
     expect(screen.getByRole('status').textContent).toBe(NO_PAUSE);
     expect(screen.getByRole('button', { name: START })).toHaveAccessibleDescription(NO_PAUSE);
     expect(screen.queryByRole('button', { name: END })).toBeNull();

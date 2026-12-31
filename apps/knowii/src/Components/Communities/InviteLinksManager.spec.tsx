@@ -129,7 +129,7 @@ describe('the invite links during a pause of the joins (#1910)', () => {
     await rowOf('Course buyers');
 
     expect(
-      screen.getByText('Nobody new can join until Mon 6 Jan 2031, 14:05 Central European Standard Time, also not with a link.'),
+      screen.getByText('Nobody new can join until Mon 6 Jan 2031, 14:05 Central European Standard Time, not even with a link.'),
     ).toBeInTheDocument();
     expect(screen.queryByText(INVITE_LINK_WORDS.fullCommunity)).toBeNull();
     expect(screen.getByRole('button', { name: INVITE_LINK_WORDS.newLink })).toBeEnabled();

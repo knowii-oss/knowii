@@ -57,10 +57,10 @@ export function JoinPauseControl({ community, onSaved }: JoinPauseControlProps) 
 
   return (
     <div className="mt-6 flex flex-col items-start gap-3 border-t border-border pt-6">
-      <h3 className="text-base font-bold">A break from new members</h3>
+      <h3 className="text-base font-bold">Pause new members</h3>
       <p id={`${id}-state`} role="status" className="text-sm text-muted">
         {until === null
-          ? `${isEnded ? 'The pause is over. ' : ''}You can stop the joins for ${JOIN_PAUSE_DAYS} days: nobody can then join by themselves, also not with an invite link. People whom the team invites by email can still join.`
+          ? `${isEnded ? 'The pause is over. ' : ''}You can pause new members for ${JOIN_PAUSE_DAYS} days: nobody can then join by themselves, not even with an invite link. People whom the team invites by email can still join.`
           : `Nobody new can join until ${formatEventStart(until, zone)}. People whom the team invites by email can still join.`}
       </p>
       <Button
