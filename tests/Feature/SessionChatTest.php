@@ -15,6 +15,7 @@ use App\Models\ModerationCase;
 use App\Models\NotificationFollow;
 use App\Models\RoomSession;
 use App\Models\Space;
+use App\Support\ChatWrites;
 use App\Support\ItemDeleteRights;
 use App\Support\SessionChat;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -198,3 +199,14 @@ test('the page that writes does not get its own message back, and a message hold
     // In the transaction of the message: "back to a draft" waits for it
     expect($locks)->toBe([DB::transactionLevel() + 1]);
 });
+
+test('a change of a message whose event went meanwhile says that the chat is gone', function (string $act) {
+    $message = ($this->write)('member', 'Hello')->fresh();
+    DB::table('events')->where('id', $this->event->id)->delete();
+
+    expect(fn () => match ($act) {
+        'edit' => app(UpdatesChatMessages::class)->update($this->c['member'], $message, ['body' => 'Other words']),
+        'reaction' => app(TogglesReactions::class)->toggle($this->c['other'], $message, ['emoji' => '👍']),
+        'delete' => app(DeletesChatMessages::class)->delete($this->c['member'], $message),
+    })->toThrow(BusinessException::class, ChatWrites::GONE_MESSAGE);
+})->with(['edit', 'reaction', 'delete']);

@@ -5,6 +5,7 @@ import type { AccessGroup, Community, CommunityPermissions, OwnershipOffer, Spac
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { router } from '@inertiajs/react';
 import * as history from '@/history-moves';
+import { choiceEnds } from '@/test-utils/choice-ends';
 import { MODERATION_RULES, SPAM_RULE } from '@/test-utils/moderation-rules';
 import { sentenceText } from '@/test-utils/sentence-text';
 import { spaceGroupFixture } from '@/test-utils/spaces';
@@ -346,6 +347,7 @@ describe('the section "New members" of the community settings (#1398, design 6.1
       const dialog = await screen.findByRole('dialog', { name: /^Ask a member to become the owner of/ });
       await userEvent.click(await within(dialog).findByRole('combobox', { name: 'New owner (a member of the community)' }));
       await userEvent.click(await screen.findByRole('option', { name: /^Grace/ }));
+      await choiceEnds();
       await userEvent.type(within(dialog).getByLabelText('Your password, to confirm'), 'secret');
       await userEvent.click(within(dialog).getByRole('button', { name: 'Send the question' }));
 

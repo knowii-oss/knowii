@@ -62,6 +62,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 /*
  * The export of the data of a member (#1343): the copy that the privacy policy promises (section 8).
@@ -808,7 +809,9 @@ test('the export lists the recordings that the member said yes to, and none with
 });
 
 test('the export of an account needs two times the space of the images and of the avatar', function () {
-    ['member' => $member] = userExportFixture();
+    ['member' => $member, 'other' => $other] = userExportFixture();
+    // The image of another person is not in the export
+    Upload::query()->where('user_id', $member->id)->firstOrFail()->replicate()->forceFill(['cuid' => Str::random(24), 'user_id' => $other->id, 'size_bytes' => 4096])->save();
     // 12 bytes each
     $free = ExportRoom::STAYS_FREE_BYTES + 2 * 24 - 1;
     $this->partialMock(ExportRoom::class, function ($room) use (&$free): void {
@@ -824,7 +827,25 @@ test('the export of an account needs two times the space of the images and of th
 });
 
 test('the space for an export is the one of the disk where it works', function () {
-    Storage::fake('local');
+    // Another file system, on each Linux
+    $folder = '/dev/shm/knowii-export-room-'.Str::random(8);
+    mkdir($folder);
+    config()->set('filesystems.disks.local.root', $folder);
+    Storage::forgetDisk('local');
+    try {
+        $free = (int) app(ExportRoom::class)->freeBytes();
+        $here = (int) disk_free_space($folder);
+        $root = (int) disk_free_space('/');
+    } finally {
+        rmdir($folder);
+    }
 
-    expect(app(ExportRoom::class)->freeBytes())->toBeGreaterThan(0);
+    expect($free)->toBeGreaterThan(0)->and(abs($free - $here))->toBeLessThan(abs($free - $root));
+})->skip(fn (): bool => ! is_dir('/dev/shm') || stat('/dev/shm')['dev'] === stat('/')['dev'], 'needs a second file system');
+
+test('an export starts when the disk does not say its free space', function () {
+    ['member' => $member] = userExportFixture();
+    $this->partialMock(ExportRoom::class, fn ($room) => $room->shouldReceive('freeBytes')->andReturn(null));
+
+    $this->artisan('users:export', ['email' => $member->email])->assertSuccessful();
 });
