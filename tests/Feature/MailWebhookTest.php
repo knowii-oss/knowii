@@ -366,6 +366,7 @@ test('without a row, a report about a mail of another sender of the team changes
 // The limiter
 
 test('the webhook is limited per IP address: the 601st call in a minute gives 429 (#1478)', function () {
+    $this->freezeTime();
     Queue::fake();
     for ($i = 0; $i < 600; $i++) {
         mwCall('{}', ['svix-id' => 'msg_1', 'svix-timestamp' => (string) now()->getTimestamp(), 'svix-signature' => 'v1,AAAA']);

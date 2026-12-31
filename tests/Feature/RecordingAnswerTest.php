@@ -596,7 +596,7 @@ test('nobody reads the answer of another person, and the host reads no number', 
     expect(array_keys($other))->toBe(['id', 'state', 'started_by', 'is_planned', 'notice', 'your_answer'])
         ->and($other['your_answer'])->toBeFalse();
     // And nothing of it is on the media server
-    expect(json_encode([$this->media->people($this->session->room_name), $this->media->rooms()]))->not->toContain('yes')->not->toContain('true,"at"');
+    expect(json_encode([$this->media->people($this->session->room_name), $this->media->rooms()]))->not->toMatch('/\byes\b/')->not->toContain('true,"at"');
 });
 
 test('no log line names a person who answered', function () {

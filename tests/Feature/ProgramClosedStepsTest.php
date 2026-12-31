@@ -30,7 +30,7 @@ beforeEach(function () {
 /**
  * The words that no answer about a closed step holds: they are in the row of the page and in the row of its space
  */
-const PROGRAM_SECRET = 'zebra';
+const PROGRAM_SECRET = 'zebra-crossing';
 
 /**
  * A step of the program to a page of a new space. Each value of the page and of the space holds the secret word
@@ -72,7 +72,7 @@ test('an open step gives its type, its title and the address of its target', fun
         'cuid' => $this->stage->cuid, 'title' => null, 'text' => null, 'result' => 'Ten notes',
         'counts' => ['steps' => 1, 'minutes' => 10, 'done' => 0], 'has_result' => false,
         'steps' => [[
-            'cuid' => $step->cuid, 'type' => $word, 'title' => 'Page zebra', 'minutes' => 10, 'required' => true, 'only_if' => null, 'can_open' => true,
+            'cuid' => $step->cuid, 'type' => $word, 'title' => 'Page '.PROGRAM_SECRET, 'minutes' => 10, 'required' => true, 'only_if' => null, 'can_open' => true,
             'target' => ['type' => 'page', 'cuid' => $page->cuid, 'slug' => $page->slug, 'space' => ['cuid' => $page->space->cuid, 'slug' => $page->space->slug]], 'free_preview' => false, 'done' => false, 'is_new' => false,
         ]],
     ]]);
@@ -109,7 +109,7 @@ test('a closed step gives nothing of its target, to a member and to a moderator 
 })->with([[KnowiiSpaceType::Course, 'lesson'], [KnowiiSpaceType::Pages, 'page']])->with(['member', 'moderator']);
 
 test('a closed step in a space that shows locked gives the locked shape of the space, and nothing more', function (string $role) {
-    $step = programStepTo(KnowiiSpaceType::Course, ['visibility' => KnowiiSpaceVisibility::Groups, 'show_locked' => true, 'name' => 'Advanced course', 'description' => 'About the zebra']);
+    $step = programStepTo(KnowiiSpaceType::Course, ['visibility' => KnowiiSpaceVisibility::Groups, 'show_locked' => true, 'name' => 'Advanced course', 'description' => 'About the '.PROGRAM_SECRET]);
     $space = $step->page->space;
 
     $answer = programAsReadBy($this->c[$role]);
@@ -143,14 +143,14 @@ test('the title that shows and the title that the managers wrote are two fields,
     programStepTo(KnowiiSpaceType::Pages, step: ['title' => 'Read the guide']);
 
     $managed = programAsReadBy($this->c['owner'], true);
-    expect(array_column($managed['stages'][0]['steps'], 'title'))->toBe(['Page zebra', 'Read the guide'])
+    expect(array_column($managed['stages'][0]['steps'], 'title'))->toBe(['Page '.PROGRAM_SECRET, 'Read the guide'])
         ->and(array_column($managed['stages'][0]['steps'], 'own_title'))->toBe([null, 'Read the guide'])
         // The editor says which title shows when the managers write none
-        ->and(array_column($managed['stages'][0]['steps'], 'target_title'))->toBe(['Page zebra', 'Page zebra'])
+        ->and(array_column($managed['stages'][0]['steps'], 'target_title'))->toBe(['Page '.PROGRAM_SECRET, 'Page '.PROGRAM_SECRET])
         ->and($managed)->toHaveKeys(['state', 'version']);
 
     $member = programAsReadBy($this->c['member']);
-    expect(array_column($member['stages'][0]['steps'], 'title'))->toBe(['Page zebra', 'Read the guide'])
+    expect(array_column($member['stages'][0]['steps'], 'title'))->toBe(['Page '.PROGRAM_SECRET, 'Read the guide'])
         ->and($member['stages'][0]['steps'][0])->not->toHaveKeys(['own_title'])
         ->and($member['stages'][0]['steps'][0])->not->toHaveKeys(['target_title'])
         ->and($member['stages'][0]['steps'][0])->not->toHaveKeys(['gone'])
@@ -245,7 +245,7 @@ test('a step to a free lesson is open for a member without access to its space, 
     $steps = $answer['stages'][0]['steps'];
 
     expect(array_column($steps, 'can_open', 'cuid'))->toBe([$free->cuid => true, $closed->cuid => false, $whole->cuid => false])
-        ->and($steps[0]['title'])->toBe('Page zebra')
+        ->and($steps[0]['title'])->toBe('Page '.PROGRAM_SECRET)
         // A hidden space: what the address of the lesson needs, without the identifier of the space
         ->and($steps[0]['target'])->toBe(['type' => 'page', 'cuid' => $free->page->cuid, 'slug' => $free->page->slug, 'space' => ['slug' => $free->page->space->slug]])
         ->and(json_encode($answer))->not->toContain($free->page->space->cuid)

@@ -239,14 +239,14 @@ describe('The direction of the texts of members', () => {
     expect(plainSentences(source)).toEqual(found);
   });
 
-  it('is the one of the text, on every screen', () => {
-    const found = files.flatMap((path) =>
-      withoutDirection(readFileSync(`${import.meta.dirname}/${path}`, 'utf8'), path, HELD_TEXTS[path]).map((place) => `${path}:${place}`),
-    );
-
+  it('is checked on every screen', () => {
     expect(files.length).toBeGreaterThan(100);
     expect(files).toEqual(expect.arrayContaining(Object.keys(HELD_TEXTS)));
-    expect(found).toEqual([]);
+  });
+
+  // One test for each file: to read them all takes seconds, more than one test has on a busy machine
+  it.each(files)('is the one of the text in %s', (path) => {
+    expect(withoutDirection(readFileSync(`${import.meta.dirname}/${path}`, 'utf8'), path, HELD_TEXTS[path])).toEqual([]);
   });
 
   it.each([

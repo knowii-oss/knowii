@@ -377,6 +377,7 @@ test('an admin who cannot replace the invitation of an admin reads that, and not
 });
 
 test('the plan answers before a hold of the mail and before a daily cap: another day would not help', function () {
+    $this->freezeTime();
     DB::table('mail_usage_months')->insert(['cuid' => 'teamplanmonth00000000001', 'month' => now()->utc()->startOfMonth()->toDateString(), 'sent_count' => 0, 'held_until' => now()->addDay(), 'created_at' => now(), 'updated_at' => now()]);
     teamInvite('owner', 'new@example.com', 'member')->assertStatus(422)->assertJsonPath('category', 'business');
     teamInvite('owner', 'new@example.com', 'moderator')->assertForbidden()->assertJsonPath('message', TEAM_FULL);

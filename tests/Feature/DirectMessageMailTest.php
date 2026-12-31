@@ -490,7 +490,7 @@ test('the line of a leave, an own message and the message of a closed account ar
     dmmQueueAndRun($this->ada);
 
     expect(dmmSent()[0]->getSubject())->toBe('2 messages for you in Knowledge Club')
-        ->and(dmmText())->not->toContain('My own words')->not->toContain('Nobody wrote this')->not->toContain('left');
+        ->and(dmmText())->not->toContain('My own words')->not->toContain('Nobody wrote this')->not->toMatch('/\bleft\b/');
 });
 
 test('the owner of the community has no membership row, and gets the email (#1393)', function () {

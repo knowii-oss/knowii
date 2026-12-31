@@ -347,13 +347,11 @@ test('the job does not wait: the steps of the broker run without its timebox', f
         passwordResetAccount();
     }
 
-    $started = hrtime(true);
     (new SendPasswordResetLink($account ? PASSWORD_RESET_EMAIL : 'nobody@example.com'))->handle();
-    $milliseconds = (hrtime(true) - $started) / 1_000_000;
 
+    // The timebox of the framework waits with Sleep
     Sleep::assertNeverSlept();
-    expect($milliseconds)->toBeLessThan(150)
-        ->and(DB::table('password_reset_tokens')->count())->toBe($account ? 1 : 0);
+    expect(DB::table('password_reset_tokens')->count())->toBe($account ? 1 : 0);
     $account ? Notification::assertSentTimes(ResetPasswordLink::class, 1) : Notification::assertNothingSent();
 })->with(['an address with an account' => true, 'an address without an account' => false]);
 

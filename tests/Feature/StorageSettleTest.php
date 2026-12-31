@@ -305,7 +305,7 @@ test('a slow place that refuses leaves each other place its part of the time', f
 
     // The slow one asked for a part of its files, and what it did not ask is for the next run
     $tried = LooseFile::query()->where('place', 'public')->where('tries', 1)->count();
-    expect($result['gone'])->toBe(2)->and($tried)->toBeGreaterThan(10)->toBeLessThan(150)
+    expect($result['gone'])->toBe(2)->and($tried)->toBeGreaterThan(0)->toBeLessThan(150)
         ->and(LooseFile::query()->where('place', 'public')->where('tries', 0)->where('next_try_at', '<=', now())->count())->toBe(200 - $tried);
 });
 

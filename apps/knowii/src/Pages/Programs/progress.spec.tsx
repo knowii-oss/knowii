@@ -591,7 +591,6 @@ describe('"I know this already" (#1864)', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'I know this already' }));
     const dialog = await screen.findByRole('dialog', { name: 'Mark 2 steps as done?' });
-    expect(await violations()).toEqual([]);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Mark 2 steps as done' }));
 
     expect(markStage).toHaveBeenCalledWith('c1', 'p1', 's1');
@@ -601,6 +600,14 @@ describe('"I know this already" (#1864)', () => {
     await userEvent.click(undo);
     expect(unmarkStage).toHaveBeenCalledWith('c1', 'p1', 's1', { steps: ['b', 'c'], lessons: ['l1'] });
     expect(await screen.findByRole('button', { name: 'I know this already' })).toHaveFocus();
+  });
+
+  it('has no automated violation in the question', async () => {
+    show(followedOf(programOf(doneOf(steps, ['a']))));
+    await userEvent.click(screen.getByRole('button', { name: 'I know this already' }));
+    await screen.findByRole('dialog', { name: 'Mark 2 steps as done?' });
+
+    expect(await violations()).toEqual([]);
   });
 
   it('keeps the question with the reason when it did not work', async () => {

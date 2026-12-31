@@ -353,6 +353,7 @@ test('an email that waits does not go to an address that gets no mail any more',
 });
 
 test('while the mail budget holds mail, the email does not go: its row is held, and the line stays', function () {
+    $this->freezeTime();
     storageAlertAdd(81);
     $mail = Mail::queued(StorageNotice::class, fn (StorageNotice $mail): bool => $mail->reader->is($this->owner))->sole();
     DB::table('mail_usage_months')->insert(['cuid' => 'mailbudgetrowfortestsaac', 'month' => now()->startOfMonth()->toDateString(), 'sent_count' => 0, 'held_until' => now()->addMonth()->startOfMonth(), 'created_at' => now(), 'updated_at' => now()]);

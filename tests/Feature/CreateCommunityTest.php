@@ -217,6 +217,7 @@ test('a community can be created through the API without a description (#1331)',
 });
 
 test('a shared community records the acceptance of the DPA and its version (#1353)', function () {
+    $this->freezeTime();
     $user = User::factory()->withUserProfile()->create();
 
     $community = (new CreateCommunity)->create($user, ['name' => 'Shared Garden', 'visibility' => KnowiiCommunityVisibility::Private->value])->fresh();
@@ -227,6 +228,7 @@ test('a shared community records the acceptance of the DPA and its version (#135
 });
 
 test('a shared community records the version of the agreement text of the instance (#1653)', function () {
+    $this->freezeTime();
     $this->useLegalFolder(['dpa.md' => "---\ntitle: Agreement\nupdated: 2027-03-04\n---\n\n# Agreement\n"]);
     $user = User::factory()->withUserProfile()->create();
 
