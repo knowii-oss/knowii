@@ -183,7 +183,8 @@ const question = {
   refusal: null,
   owned_max: 10,
 } as OwnershipOffer;
-const quizOf = (labels: string[], result: Quiz['result']): Quiz => ({
+const LABELS = ['In the search', 'Its description', 'Environments'];
+const quizOf = (result: Quiz['result']): Quiz => ({
   quiz: {
     cuid: 'quiz',
     pass_mark: 80,
@@ -192,12 +193,11 @@ const quizOf = (labels: string[], result: Quiz['result']): Quiz => ({
       position,
       kind,
       prompt_html: '<p>What makes a note understandable for somebody else?</p>',
-      choices: labels.map((label, at) => ({ cuid: `${kind}-${at}`, position: at, label })),
+      choices: LABELS.map((label, at) => ({ cuid: `${kind}-${at}`, position: at, label })),
     })),
   } as Quiz['quiz'],
   result,
 });
-const LABELS = ['In the search', 'Its description', 'Environments'];
 const lessons = ['Find a note again', 'Environments'].map(
   (title, position) => ({ cuid: title, title, position, kind: 'page', has_quiz: true, video: position === 0 ? {} : null }) as Page,
 );
@@ -221,26 +221,20 @@ const onAPage =
   (content: ReactNode): Case['show'] =>
   async (render) =>
     render(<main className="page-container py-6">{content}</main>);
+const quizPage = (result: Quiz['result']) =>
+  onAPage(<LessonQuiz communityCuid="c1" spaceCuid="s1" pageCuid="p1" quiz={quizOf(result)} canAnswer />);
 
 const CASES: Record<string, Case> = {
-  'a quiz': { show: onAPage(<LessonQuiz communityCuid="c1" spaceCuid="s1" pageCuid="p1" quiz={quizOf(LABELS, null)} canAnswer />) },
+  'a quiz': { show: quizPage(null) },
   'the result of a quiz': {
-    show: onAPage(
-      <LessonQuiz
-        communityCuid="c1"
-        spaceCuid="s1"
-        pageCuid="p1"
-        quiz={quizOf(LABELS, {
-          attempts: 2,
-          best_score: 50,
-          last_score: 50,
-          passed: false,
-          passed_at: null,
-          review: [{ question: 'single', correct: true, selected: ['single-0'], correct_choices: ['single-0'], explanation_html: null }],
-        })}
-        canAnswer
-      />,
-    ),
+    show: quizPage({
+      attempts: 2,
+      best_score: 50,
+      last_score: 50,
+      passed: false,
+      passed_at: null,
+      review: [{ question: 'single', correct: true, selected: ['single-0'], correct_choices: ['single-0'], explanation_html: null }],
+    }),
   },
   'the lessons of a course': {
     show: onAPage(

@@ -14,11 +14,8 @@ export function useJoinPauseEnd(until: string | null | undefined, readAgain: () 
     latest.current = readAgain;
   });
   useEffect(() => {
-    if (!until) {
-      return undefined;
-    }
     const timer = setInterval(() => {
-      if (Date.parse(until) <= Date.now()) {
+      if (until && Date.parse(until) <= Date.now()) {
         latest.current();
       }
     }, CHECK_MS);
