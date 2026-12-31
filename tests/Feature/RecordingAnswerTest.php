@@ -310,6 +310,7 @@ test('a no whose process stops before the answer of the recorder is one that nob
     recordingAnswer('member', false)->assertServerError();
 
     expect(array_values($recording->refresh()->noes))->toBe([[$saidAt->getTimestampMs(), null]]);
+    recordingFiles($recording, []);
     roomCall('DELETE', '/recording', 'host')->assertOk();
     expect($recording->refresh())->noes->toBeNull()->unconfirmed_at->equalTo($saidAt->startOfSecond())->toBeTrue();
 });
@@ -336,6 +337,7 @@ test('a recording that ended after the no came in has the no too, and is checked
     recordingAnswer('member', true)->assertOk();
     $saidAt = now();
     $this->travel(2)->seconds();
+    recordingFiles($recording, []);
     roomCall('DELETE', '/recording', 'host')->assertOk();
     expect($recording->refresh()->parts_checked_at)->not->toBeNull();
 
