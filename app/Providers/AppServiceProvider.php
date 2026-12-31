@@ -76,6 +76,7 @@ use App\Actions\Files\ChangeFileAddresses;
 use App\Actions\Files\CheckPlace;
 use App\Actions\Files\ListPlaces;
 use App\Actions\Files\SettleFiles;
+use App\Actions\Films\FinishFilms;
 use App\Actions\InvitationImports\ConfirmInvitationImport;
 use App\Actions\InvitationImports\CreateInvitationImport;
 use App\Actions\InvitationImports\DeleteInvitationImport;
@@ -259,6 +260,7 @@ use App\Contracts\Files\ChecksPlaces;
 use App\Contracts\Files\ListsPlaces;
 use App\Contracts\Files\SettlesFiles;
 use App\Contracts\Films\FilmMaker;
+use App\Contracts\Films\FinishesFilms;
 use App\Contracts\InvitationImports\ConfirmsInvitationImports;
 use App\Contracts\InvitationImports\CreatesInvitationImports;
 use App\Contracts\InvitationImports\DeletesInvitationImports;
@@ -513,6 +515,7 @@ class AppServiceProvider extends ServiceProvider
             config()->string('films.url'),
             config()->string('films.secret'),
         ));
+        app()->singleton(FinishesFilms::class, FinishFilms::class);
 
         // Register singletons implementing contracts (cfr \App\Contracts)
         app()->singleton(VerifiesUsernameAvailability::class, VerifyUsernameAvailability::class);

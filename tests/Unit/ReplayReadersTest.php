@@ -68,6 +68,8 @@ test('only these classes see the row of a replay', function () {
         'app/Actions/Events/SaveReplay.php',
         // An event that is over and has a replay, published or not, does not move to a later time
         'app/Actions/Events/UpdateEvent.php',
+        // The film of a recording becomes the replay (#1939)
+        'app/Actions/Films/FinishFilms.php',
         // The files of a community and their sizes: the row of a film has its path and what it takes
         'app/Actions/Uploads/CompareStorage.php',
         // Which replays the person published

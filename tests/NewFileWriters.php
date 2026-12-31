@@ -2,9 +2,12 @@
 
 namespace Tests;
 
+use App\Contracts\Films\FilmMaker;
+use App\Contracts\Films\FinishesFilms;
 use App\Contracts\Uploads\BuildsUploadSizes;
 use App\Contracts\Users\UpdatesAvatars;
-use App\Enums\KnowiiFileKind;
+use App\Enums\KnowiiReplaySource;
+use App\Enums\KnowiiReplayState;
 use App\Enums\KnowiiSpaceType;
 use App\Jobs\CaptureCommunityResource;
 use App\Models\CommunityResource;
@@ -12,9 +15,8 @@ use App\Models\Event as EventModel;
 use App\Models\Replay;
 use App\Models\Resource;
 use App\Support\AdvisoryLocks;
-use App\Support\Files\FilePlaces;
+use App\Support\Films\FilmWork;
 use App\Support\ResourceImages;
-use App\Support\StorageUse;
 use Closure;
 use GuzzleHttp\Psr7\Response;
 use Illuminate\Database\DatabaseTransactionsManager;
@@ -24,9 +26,10 @@ use Illuminate\Http\File;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Override;
+use Tests\Fakes\FakeFilmMaker;
 use Throwable;
 
 /**
@@ -79,34 +82,29 @@ final class NewFileWriters
 
                 return static fn () => (new CaptureCommunityResource($article))->handle(fakeCapturer($html, more: [new Response(404), $image(), $image()]));
             },
-            // As the maker of the films writes one (#1939): a file of the server, and the row under the lock of the storage
             'a film' => static function (array $c): Closure {
+                $films = new FakeFilmMaker;
+                recorderConfigured(roomsConfigured());
+                app()->instance(FilmMaker::class, $films);
+                serverHas(90);
+                // The command writes an error to the log, and here the test has to see it
+                Exceptions::fake()->throwOnReport();
                 // An event has one film, and the writer runs again and again
                 $space = StorageFiles::space($c['community'], KnowiiSpaceType::Events);
-                foreach (range(1, 15) as $ignored) {
+                foreach (range(1, 25) as $ignored) {
                     StorageFiles::event($c['community'], $space);
                 }
 
-                return static function () use ($c): void {
+                return static function () use ($films): void {
+                    // The one of a writer that was stopped before its row
+                    Replay::query()->where('state', KnowiiReplayState::Making)->delete();
                     $event = EventModel::query()->whereDoesntHave('replay')->firstOrFail();
-                    $new = FilePlaces::forNew($c['community'], KnowiiFileKind::Films, "films/{$c['community']->cuid}/".Str::random(40).'.mp4');
-                    $made = (string) tempnam(sys_get_temp_dir(), 'knowii-film-');
-                    file_put_contents($made, 'the bytes of a film');
-                    try {
-                        expect($new->write(new File($made)))->toBeTrue();
-                        StorageUse::record($c['community'], static function () use ($event, $new): Replay {
-                            $film = Replay::factory()->of($event)->film()->create(['path' => $new->path, 'disk' => $new->place]);
-                            $new->named();
-
-                            return $film;
-                        });
-                    } catch (Throwable $e) {
-                        $new->giveUp();
-
-                        throw $e;
-                    } finally {
-                        @unlink($made);
-                    }
+                    $film = Replay::factory()->of($event)->create([
+                        'source' => KnowiiReplaySource::Recording, 'url' => null, 'state' => KnowiiReplayState::Making, 'published_at' => null, 'progress' => 100,
+                        'work_order' => FilmWork::sumOf($event->id), 'work_sum' => 'the-order', 'waiting_since' => now(),
+                    ]);
+                    $films->has($film->cuid, 'the-order');
+                    expect(app(FinishesFilms::class)->finish())->toBe(1);
                 };
             },
         ];
@@ -241,7 +239,7 @@ final class NewFileWriters
     public static function end(int $child): int
     {
         pcntl_waitpid($child, $status);
-        for ($tries = 0; $tries < 500 && DB::table('pg_locks')->where('locktype', 'advisory')->where('objsubid', 2)->whereRaw('classid::bigint = ?', [AdvisoryLocks::NEW_FILE])->whereRaw('database = (SELECT oid FROM pg_database WHERE datname = current_database())')->exists(); $tries++) {
+        for ($tries = 0; $tries < 500 && DB::table('pg_locks')->where('locktype', 'advisory')->where('objsubid', 2)->whereRaw('classid::bigint IN (?, ?)', [AdvisoryLocks::NEW_FILE, AdvisoryLocks::FINISH_FILMS])->whereRaw('database = (SELECT oid FROM pg_database WHERE datname = current_database())')->exists(); $tries++) {
             usleep(10_000);
         }
 

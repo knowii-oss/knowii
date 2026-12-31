@@ -22,5 +22,5 @@ test('each advisory lock has a number of its own, and no other class writes one'
             ->and(preg_match('/const int LOCK_\w+ = (?!AdvisoryLocks::)/', str_replace(['const int LOCK_SECONDS', 'const int LOCK_WAIT_SECONDS'], '', $code)))->toBe(0, $file->getFilename());
     }
     sort($callers);
-    expect($callers)->toBe(['ArticleImages', 'BuildSearch', 'CheckPlace', 'ImportAudience', 'InvitationMailCaps', 'NewLines', 'RoomSlots']);
+    expect($callers)->toBe(['ArticleImages', 'BuildSearch', 'CheckPlace', 'FinishFilms', 'ImportAudience', 'InvitationMailCaps', 'NewLines', 'RoomSlots']);
 });

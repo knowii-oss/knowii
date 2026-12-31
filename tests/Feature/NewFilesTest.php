@@ -214,11 +214,11 @@ test('a place that has a new file stays in the settings, and a new file of a pla
     expect(LooseFile::query()->sole()->state)->toBe(LooseFile::GOING)->and(PlacesInUse::all()['disk9']['files'])->toBe(1);
 });
 
-test('a writer that is refused leaves nothing, and says so with the error of the refusal', function (string $table, string $writer) {
+test('a writer that is refused leaves nothing, and says so with the error of the refusal', function (string $table, string $writer, string $allowed = 'false') {
     $act = NewFileWriters::all()[$writer](communityWithMembers());
     $before = StorageFiles::paths();
     LooseFile::query()->delete();
-    DB::statement("ALTER TABLE {$table} ADD CONSTRAINT test_no_row CHECK (false) NOT VALID");
+    DB::statement("ALTER TABLE {$table} ADD CONSTRAINT test_no_row CHECK ({$allowed}) NOT VALID");
 
     expect($act)->toThrow(Exception::class, 'test_no_row')
         ->and(StorageFiles::paths())->toBe($before)->and(LooseFile::query()->stillThere()->count())->toBe(0)->and(LooseFile::query()->where('state', LooseFile::NEW)->count())->toBe(0);
@@ -228,7 +228,8 @@ test('a writer that is refused leaves nothing, and says so with the error of the
     ['users', 'the picture of an account'],
     ['resources', 'the cover and the icon of a web page'],
     ['resource_captures', 'the images of an article'],
-    ['replays', 'a film'],
+    // Its row is there before its file
+    ['replays', 'a film', "state <> 'ready'"],
 ]);
 
 test('an error after the commit leaves the row and its file', function () {

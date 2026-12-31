@@ -5,6 +5,7 @@ namespace App\Support;
 use App\ApiRoutes;
 use App\Console\Commands\CheckPlansCommand;
 use App\Console\Commands\EndPlanCommand;
+use App\Console\Commands\FinishFilmsCommand;
 use App\Console\Commands\GivePlanCommand;
 use App\Console\Commands\RoomsIdleCommand;
 use App\Console\Commands\RoomsSettleCommand;
@@ -124,7 +125,7 @@ final readonly class FeatureParts
             // The recordings of the live rooms (#1939, ADR 0094 and 0095). They use the abilities of the rooms
             KnowiiFeature::Recordings => new self(
                 apiPaths: [ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_RECORDING, ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_ANSWER],
-                alsoWhileOff: [AdvanceRecording::class, CheckRecordingParts::class, HoldFilmsBack::class],
+                alsoWhileOff: [AdvanceRecording::class, CheckRecordingParts::class, FinishFilmsCommand::class, HoldFilmsBack::class],
                 words: ['recording', 'films'],
                 // A stored film (#1937) shows the people of a session
                 holdsPersonalData: static fn (): bool => Recording::query()->exists() || Replay::query()->whereNotNull('path')->exists(),
