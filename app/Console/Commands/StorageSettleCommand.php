@@ -4,6 +4,8 @@ namespace App\Console\Commands;
 
 use App\Contracts\Files\SettlesFiles;
 use App\Models\LooseFile;
+use App\Support\Files\LooseFiles;
+use App\Support\Files\StoredFiles;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -19,8 +21,9 @@ class StorageSettleCommand extends Command
     public function handle(SettlesFiles $settles): int
     {
         $forget = $this->option('forget');
-        if ($forget !== null) {
-            return $this->forget($forget);
+        // Without a value it is no normal run: the operator wanted to name something
+        if ($forget !== null || $this->input->hasParameterOption('--forget', true)) {
+            return $this->forget((string) $forget);
         }
         $result = $settles->settle();
 
@@ -30,20 +33,36 @@ class StorageSettleCommand extends Command
     }
 
     /**
-     * For an operator whose disk died, or only gives its files to read: the lines go, and the files stay as they are
+     * For an operator whose disk died, or only gives its files to read: the lines go, and the files stay as they are. A file that a row names
+     * at another place keeps its line: this copy can be the only good one
      */
     private function forget(string $what): int
     {
-        [$place, $path] = [...explode(':', $what, 2), null];
+        $parts = explode(':', $what, 2);
+        [$place, $path] = [$parts[0], $parts[1] ?? null];
         $lines = LooseFile::query()->stillThere()->where('place', $place);
+        $isWhole = $path === null && LooseFiles::isOpen($place);
         if ($path !== null) {
             $lines->where('path', $path);
+        } elseif ($isWhole) {
+            // The disk refused none of the other ones: they go by themselves
+            $lines->where('tries', '>', 0);
         }
         // Only these: people can delete more until the answer comes
-        $ids = $lines->pluck('id');
-        $count = $ids->count();
+        /** @var array<int, string> $waiting */
+        $waiting = $lines->pluck('path', 'id')->all();
+        $named = [];
+        foreach (array_chunk($waiting, 1000) as $some) {
+            $named += StoredFiles::placesOf($some);
+        }
+        $needed = array_filter($waiting, static fn (string $path): bool => isset($named[$path]));
+        if ($needed !== []) {
+            $this->warn(number_format(count($needed)).(count($needed) === 1 ? ' file stays' : ' files stay').' in the list, for example '.array_first($needed).': the database names it, and this copy can be the only good one. Do not delete it. php artisan app:health says what to do.');
+        }
+        $ids = array_keys(array_diff_key($waiting, $needed));
+        $count = count($ids);
         if ($count === 0) {
-            $this->error("No deleted file waits at {$what}. php artisan app:health names the ones that wait, as place:path.");
+            $this->error("No deleted file waits at {$what}. php artisan app:health names the ones that wait, as place:path.".($isWhole ? ' What the disk did not refuse goes by itself.' : ''));
 
             return self::FAILURE;
         }
@@ -53,7 +72,7 @@ class StorageSettleCommand extends Command
 
             return self::FAILURE;
         }
-        foreach ($ids->chunk(1000) as $some) {
+        foreach (array_chunk($ids, 1000) as $some) {
             LooseFile::inOrder(LooseFile::query()->stillThere()->whereKey($some))->delete();
         }
         Log::warning('An operator said that nobody asks for these deleted files again', ['which' => $what, 'files' => $count]);

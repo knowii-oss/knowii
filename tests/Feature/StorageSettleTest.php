@@ -751,3 +751,43 @@ test('an operator ends the lines of a disk that never gives its files up', funct
     $this->artisan('storage:settle', ['--forget' => 'local'])->expectsConfirmation($question, 'yes')->expectsOutput('Nobody asks for it again.')->assertSuccessful();
     expect(LooseFile::query()->orderBy('id')->pluck('id')->all())->toBe([$gone->id, $new->id, $elsewhere->id]);
 });
+
+test('an operator who ends the lines of a disk keeps the ones of a file that a row names', function () {
+    OtherDisk::open();
+    $c = communityWithMembers();
+    $image = StorageFiles::image($c['member'], $c['community']);
+    // The good copy is at the other disk only, and the row names the first place
+    Storage::disk('disk2')->put($image->path, (string) Storage::disk('public')->get($image->path));
+    Storage::disk('public')->put($image->path, 'half');
+    foreach ([$image->path, 'films/a/b.mp4'] as $path) {
+        LooseFile::query()->create(['place' => 'disk2', 'path' => $path, 'state' => LooseFile::GOING, 'next_try_at' => now(), 'tries' => 4, 'problem' => 'no']);
+    }
+
+    $question = 'Stop asking the disk for it?';
+    $this->artisan('storage:settle', ['--forget' => 'disk2'])->expectsOutputToContain("1 file stays in the list, for example {$image->path}: the database names it, and this copy can be the only good one. Do not delete it.")
+        ->expectsOutputToContain('1 deleted file or folder waits at disk2.')->expectsConfirmation($question, 'yes')->assertSuccessful();
+    expect(LooseFile::query()->sole()->path)->toBe($image->path);
+    $this->artisan('storage:settle', ['--forget' => "disk2:{$image->path}"])->expectsOutputToContain('Do not delete it.')->assertFailed();
+    expect(LooseFile::query()->count())->toBe(1);
+});
+
+test('an operator who names a whole disk that is open ends the refused files only', function () {
+    OtherDisk::open();
+    $line = static fn (string $path, int $tries): LooseFile => LooseFile::query()->create(['place' => 'disk2', 'path' => $path, 'state' => LooseFile::GOING, 'next_try_at' => now()->addHour(), 'tries' => $tries]);
+    [$waits] = [$line('films/a/new.mp4', 0), $line('films/a/old.mp4', 4)];
+    $question = 'Stop asking the disk for it?';
+    $this->artisan('storage:settle', ['--forget' => 'disk2'])->expectsOutputToContain('1 deleted file or folder waits at disk2.')->expectsConfirmation($question, 'yes')->assertSuccessful();
+    expect(LooseFile::query()->sole()->id)->toBe($waits->id);
+    $this->artisan('storage:settle', ['--forget' => 'disk2'])->expectsOutputToContain('What the disk did not refuse goes by itself.')->assertFailed();
+
+    // Nothing is tried at a disk that is away
+    OtherDisk::goAway();
+    $this->artisan('storage:settle', ['--forget' => 'disk2'])->expectsConfirmation($question, 'yes')->assertSuccessful();
+    expect(LooseFile::query()->count())->toBe(0);
+});
+
+test('an operator who names nothing gets no normal run', function () {
+    LooseFile::query()->create(['place' => 'local', 'path' => 'course-materials/a/b/', 'state' => LooseFile::GOING, 'next_try_at' => now()]);
+    $this->artisan('storage:settle', ['--forget' => null])->expectsOutputToContain('php artisan app:health names the ones that wait')->assertFailed();
+    expect(LooseFile::query()->sole()->gone_at)->toBeNull();
+});

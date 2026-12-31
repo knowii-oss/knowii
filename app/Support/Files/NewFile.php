@@ -11,6 +11,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
 use League\Flysystem\FilesystemException;
+use NoDiscard;
 use Throwable;
 
 /**
@@ -56,10 +57,11 @@ final readonly class NewFile
 
     /**
      * Whether the place has the whole file now. When the place refuses, for example because its disk is full, nothing of the file
-     * stays there
+     * stays there, and the log has the reason. Look at the answer: after a "no", `named` has nothing of this file to end, so it refuses no row
      *
      * @throws StorageUnavailableException When an added place refuses, or when another folder is there after the last byte
      */
+    #[NoDiscard('no row may name a file that is not there')]
     public function write(string|File|UploadedFile $contents): bool
     {
         $isAdded = FilePlaces::isAdded($this->place);
@@ -81,6 +83,10 @@ final readonly class NewFile
         }
         if ($problem !== null) {
             $this->takeBack();
+        }
+        if ($problem !== null && ! $isAdded) {
+            // The exception of an added place says it by itself
+            Log::error('The disk of the server did not take a new file', ['place' => $this->place, 'path' => $this->path, 'problem' => $problem]);
         }
 
         return match (true) {

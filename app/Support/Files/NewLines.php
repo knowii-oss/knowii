@@ -6,6 +6,7 @@ use App\Exceptions\TechnicalException;
 use App\Models\LooseFile;
 use App\Support\AdvisoryLocks;
 use Illuminate\Database\DatabaseTransactionsManager;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use LogicException;
@@ -25,11 +26,13 @@ final class NewLines
     public const int MINUTES = 60;
 
     /**
-     * The lock of a line: its key is the line itself
+     * The key of the lock of a line: the line itself
      */
-    private const string LOCK = 'pg_try_advisory_lock('.AdvisoryLocks::NEW_FILE.', (id % 2147483647)::int)';
+    public const string KEY = 'id % 2147483647';
 
-    private const string UNLOCK = 'pg_advisory_unlock('.AdvisoryLocks::NEW_FILE.', (id % 2147483647)::int)';
+    private const string LOCK = 'pg_try_advisory_lock('.AdvisoryLocks::NEW_FILE.', ('.self::KEY.')::int)';
+
+    private const string UNLOCK = 'pg_advisory_unlock('.AdvisoryLocks::NEW_FILE.', ('.self::KEY.')::int)';
 
     private const string ADD = 'INSERT INTO loose_files (place, path, state, next_try_at, created_at) SELECT ?, path, ?, ?, ? FROM json_array_elements_text(?::json) AS paths (path) ORDER BY path COLLATE "C"
         ON CONFLICT (place, path) DO NOTHING RETURNING path, '.self::LOCK;
@@ -45,6 +48,15 @@ final class NewLines
     private array $paths = [];
 
     public function __construct(private readonly string $place) {}
+
+    /**
+     * The keys of the lines whose writer is alive, for `whereIn` and `whereNotIn` with KEY
+     */
+    public static function held(QueryBuilder $locks): QueryBuilder
+    {
+        return $locks->from('pg_locks')->selectRaw('objid::bigint')->where('locktype', 'advisory')
+            ->whereRaw('database = (SELECT oid FROM pg_database WHERE datname = current_database()) AND classid::bigint = ?', [AdvisoryLocks::NEW_FILE]);
+    }
 
     public function has(string $path): bool
     {
@@ -100,15 +112,17 @@ final class NewLines
     public function giveUp(?string $only = null): void
     {
         $paths = $only === null ? array_keys($this->paths) : [$only];
-        rescue(function () use ($paths): void {
+        $letGo = fn (): array => $paths === [] ? [] : DB::select('SELECT '.self::UNLOCK.' FROM loose_files WHERE place = ? AND path IN (SELECT json_array_elements_text(?::json))', array_slice($this->ours($paths), 1));
+        rescue(function () use ($paths, $letGo): void {
             /** @var list<object{path: string}> $lines */
             $lines = $paths === [] ? [] : DB::select('UPDATE loose_files SET state = ?, next_try_at = ? WHERE '.self::OURS.' SKIP LOCKED) RETURNING path, '.self::UNLOCK, [LooseFile::GOING, now()->addMinute(), ...$this->ours($paths)]);
             if (count($lines) < count($paths)) {
                 // The writer does not hold the other ones any more either, whoever has them
-                DB::select('SELECT '.self::UNLOCK.' FROM loose_files WHERE place = ? AND path IN (SELECT json_array_elements_text(?::json))', array_slice($this->ours($paths), 1));
+                $letGo();
             }
             LooseFiles::takeAfterCommit([$this->place => self::among($paths, $lines)]);
-        });
+            // A process that goes on, as a worker of the queue, never keeps the lock of a line that it could not change
+        }, static fn () => rescue($letGo, null, false));
         $this->paths = array_diff_key($this->paths, array_flip($paths));
     }
 
