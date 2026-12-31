@@ -20,7 +20,15 @@ export interface TakeMeOutProps {
   /**
    * The person went out a moment ago
    */
-  onOut?: () => void;
+  onOut?: (now: UserRecording) => void;
+  /**
+   * The question opened, or it is closed and gave the focus back
+   */
+  onAsking?: (isOpen: boolean) => void;
+  /**
+   * The replay is made again without somebody else, on the page of the event: the members read it there too
+   */
+  isMadeAgain?: boolean;
   /**
    * In a list, the button needs the name of its event
    */
@@ -31,7 +39,7 @@ export interface TakeMeOutProps {
  * "Take me out" (#1941, ADR 0104), for the person themselves: whether they are in the replay, the question that is true for this replay, and
  * what is true after it. The words stand where the button was, and take the focus: nobody has to look at another page to know that it is done.
  */
-export function TakeMeOut({ own: given, look, onOut, isInList = false }: TakeMeOutProps) {
+export function TakeMeOut({ own: given, look, onOut, onAsking, isMadeAgain = false, isInList = false }: TakeMeOutProps) {
   // The last answer of our server, until the page brings the row again
   const [answer, setAnswer] = useState<{ to: UserRecording; now: UserRecording } | null>(null);
   const own = answer?.to === given ? answer.now : given;
@@ -86,14 +94,29 @@ export function TakeMeOut({ own: given, look, onOut, isInList = false }: TakeMeO
           ) : (
             WORDS.isInUnseen
           )
+        ) : own.replay === 'other' ? (
+          <>
+            {!own.files_deleted && `${WORDS.saidYesOnly} `}
+            {WORDS.isOther}
+            <OrWrite />
+          </>
         ) : own.files_deleted ? (
           WORDS.nothingStored
+        ) : isMadeAgain ? (
+          WORDS.comesAgain
         ) : (
           WORDS.saidYes
         )}
       </p>
       {!isOut && (own.in_the_replay || !own.files_deleted) && (
-        <Button variant="secondary" className="h-11 md:h-10" onClick={() => setIsAsking(true)}>
+        <Button
+          variant="secondary"
+          className="h-11 md:h-10"
+          onClick={() => {
+            setIsAsking(true);
+            onAsking?.(true);
+          }}
+        >
           {WORDS.press}
           {isInList && <span className="sr-only">: {isolate(own.title)}</span>}
         </Button>
@@ -101,7 +124,10 @@ export function TakeMeOut({ own: given, look, onOut, isInList = false }: TakeMeO
       <ConfirmDialog
         open={isAsking}
         onClose={() => setIsAsking(false)}
-        onAfterClose={focus.onAfterClose}
+        onAfterClose={() => {
+          focus.onAfterClose();
+          onAsking?.(false);
+        }}
         title={own.in_the_replay ? WORDS.questionReplay : WORDS.questionRecording}
         description={
           <>
@@ -118,7 +144,7 @@ export function TakeMeOut({ own: given, look, onOut, isInList = false }: TakeMeO
           setAnswer({ to: given, now: result.data });
           setIsAsking(false);
           focus.removed(undefined);
-          onOut?.();
+          onOut?.(result.data);
           return undefined;
         }}
       />
@@ -138,8 +164,6 @@ function whatFollows(own: UserRecording): string {
 
 function WhatIsTrueNow({ own }: { own: UserRecording }) {
   const zone = useAccountTimeZone();
-  // Without an address, this instance has no page to write to
-  const canWrite = (useTypedPage().props.instance?.contactEmail ?? '') !== '';
   const day = dayInWords(own.taken_out_at ?? new Date(), zone);
   return (
     <>
@@ -153,15 +177,12 @@ function WhatIsTrueNow({ own }: { own: UserRecording }) {
           {own.replay === 'published' ? (
             <>
               {WORDS.notInIt}
-              {canWrite && (
-                <>
-                  , or{' '}
-                  <Link href={CONTACT_URL} className="font-bold underline underline-offset-2 hover:no-underline">
-                    {WORDS.orWrite}
-                  </Link>
-                </>
-              )}
-              .
+              <OrWrite />
+            </>
+          ) : own.replay === 'other' ? (
+            <>
+              {WORDS.isOther}
+              <OrWrite />
             </>
           ) : own.replay === 'none' ? (
             WORDS.noReplay
@@ -170,6 +191,24 @@ function WhatIsTrueNow({ own }: { own: UserRecording }) {
           )}
         </>
       )}
+    </>
+  );
+}
+
+/**
+ * The end of "Tell the host": ", or write to us." Without an address, this instance has no page to write to
+ */
+function OrWrite() {
+  if ((useTypedPage().props.instance?.contactEmail ?? '') === '') {
+    return '.';
+  }
+  return (
+    <>
+      , or{' '}
+      <Link href={CONTACT_URL} className="font-bold underline underline-offset-2 hover:no-underline">
+        {WORDS.orWrite}
+      </Link>
+      .
     </>
   );
 }

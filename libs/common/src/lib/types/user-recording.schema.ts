@@ -14,8 +14,9 @@ export const userRecordingSchema = z.object({
   // Null: their yes counts
   taken_out_at: z.coerce.date().nullable(),
   taken_out_by_team: z.boolean(),
-  // What the members have. `not_published`: also a replay that is made again, or that failed
-  replay: z.enum(['published', 'not_published', 'none']),
+  // What the members have. `other`: a link or a film that the people who run the event added, and nobody knows who is in it.
+  // `not_published`: also a replay that is made again, or that failed
+  replay: z.enum(['published', 'other', 'not_published', 'none']),
   in_the_replay: z.boolean(),
   // Whether the replay can be made again without them. Null: they are in none
   can_be_made_again: z.boolean().nullable(),

@@ -315,7 +315,25 @@ describe('"Take out", for a person who asked for it (#1941)', () => {
     ['published', 'published', { can_be_made_again: true, people: [ADA, BOB] }, OUT.comesBack('Bob')],
     ['not published', 'planned', { can_be_made_again: true, people: [ADA, BOB] }, `${OUT.comes('Bob')} ${OUT.afterPublish}`],
     ['the only person who is left', 'published', { can_be_made_again: true, people: [BOB, GONE] }, OUT.isLast],
-    ['it cannot be made again', 'published', { can_be_made_again: false, people: [ADA, BOB] }, OUT.staysOffline('Bob')],
+    ['it cannot be made again', 'published', { can_be_made_again: false, people: [ADA, BOB] }, OUT.staysOffline('Bob', true, false)],
+    [
+      'the same one, and nobody else is in it',
+      'published',
+      { can_be_made_again: false, people: [BOB] },
+      OUT.staysOffline('Bob', true, true),
+    ],
+    [
+      'the same one before it is published',
+      'planned',
+      { can_be_made_again: false, people: [ADA, BOB] },
+      OUT.staysOffline('Bob', false, false),
+    ],
+    [
+      'nobody knows whether it can: nothing is promised',
+      'published',
+      { can_be_made_again: null, people: [ADA, BOB] },
+      OUT.staysOffline('Bob', true, false),
+    ],
   ])('asks to be sure, and says what happens to the replay: %s', async (_case, state, changes, follows) => {
     stubFilm(3720);
     mount({ ...ready(changes), state });
@@ -380,7 +398,11 @@ describe('"Take out", for a person who asked for it (#1941)', () => {
       'Somebody was taken out of this replay, and it could not be made again. The recording is safe until 23 January, so you can try again.',
       ['Try again', 'Remove'],
     ],
-    [{ reason: 'empty' }, 'There is no replay any more: the last person in it was taken out.', ['Remove']],
+    [
+      { reason: 'empty' },
+      'There is no replay any more: somebody was taken out of it, and nothing that we can use is left in the recording.',
+      ['Remove'],
+    ],
     [
       { reason: 'expired' },
       'There is no replay any more: somebody was taken out of it, and its recording was deleted before we could make it again.',
@@ -412,14 +434,43 @@ describe('"Take out", for a person who asked for it (#1941)', () => {
     expect(title()).toHaveAccessibleName('Replay: Cannot be published');
     expect(
       screen.getByText(
-        /^Bob was taken out of this replay, and we cannot make it again without them\. Members cannot watch it any more\. You can keep the talk: download the film, cut them out with another tool, delete this replay, and add your new film as a link\. Then delete the copy that shows them\./,
+        /^Bob was taken out of this replay, and we cannot make it again without them\. Members cannot watch it\. You can keep the talk: download the film, cut them out with another tool, delete this replay, and add your new film as a link\. Then delete the copy that shows them\./,
       ),
     ).toBeInTheDocument();
+    // A long name breaks, and the page does not get wider
+    expect(screen.getByText(/^Bob was taken out/)).toHaveClass('wrap-anywhere');
     expect(screen.queryByText(/ready to check|Not yet\.|When you publish it/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Publish the replay' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Download the film' })).toBeInTheDocument();
     expect(button('Delete the replay')).toBeInTheDocument();
     expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
+  });
+
+  it('tells to delete a downloaded copy only of a film where somebody can be taken out', () => {
+    stubFilm(3720);
+    const { come } = mount(ready());
+    expect(screen.getByText(/If you download the film/)).toBeInTheDocument();
+    // The people who run the event uploaded this one: nobody knows who is in it
+    come(ready({ source: 'file' }));
+    expect(screen.queryByText(/If you download the film/)).toBeNull();
+  });
+
+  it('has nothing to keep of a film where everybody is out', () => {
+    stubFilm(3720);
+    mount(ready({ taken_out_at: new Date('2026-12-31T10:00:00Z'), people: [{ ...BOB, is_out: true }] }));
+    expect(screen.getByText(/^Bob was taken out of this replay/)).toHaveTextContent(OUT.keptNobody);
+    expect(screen.queryByText(/You can keep the talk/)).toBeNull();
+  });
+
+  it('says what came of it when the recording went away while the question was open', async () => {
+    stubFilm(3720);
+    const kept = ready({ taken_out_at: new Date('2026-12-31T10:00:00Z'), people: [ADA, { ...BOB, is_out: true }], version: 'v2' });
+    vi.spyOn(replay, 'takeOut').mockResolvedValue({ ok: true, message: '', data: kept });
+    mount({ ...ready({ can_be_made_again: true, people: [ADA, BOB] }), state: 'published' }, kept);
+    await userEvent.click(within(await open('Bob')).getByRole('button', { name: 'Take out' }));
+    await waitFor(() => expect(title()).toHaveAccessibleName('Replay: Cannot be published'));
+    // Never "Bob is out of the replay": the film that this team keeps shows him
+    expect(showToast).toHaveBeenCalledExactlyOnceWith({ severity: 'success', summary: OUT.doneKept });
   });
 
   it('says once that somebody was taken out, and that the replay is back, and never "in another place"', () => {

@@ -1,4 +1,4 @@
-import type { EventReplay as EventReplayData, SpaceEvent } from '@knowii/common';
+import type { EventReplay as EventReplayData, SpaceEvent, UserRecording } from '@knowii/common';
 import { formatShortStart, knowiiApiClient, toDate, useAppData } from '@knowii/common';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { FaPen } from 'react-icons/fa6';
@@ -119,7 +119,23 @@ export function EventAfter({ communityCuid, spaceCuid, event, canUpdate, editHre
     </div>
   );
 
-  const mine = replay?.mine ?? null;
+  // A question that is open stays, with what is true now, when the replay goes away from the members under it: a person who is about to
+  // press must not think that it is done. The words after such a press stay too, until the replay changes again
+  const [held, setHeld] = useState<{ own: UserRecording; until: EventReplayData['state'] | null } | null>(null);
+  const row = replay?.mine ?? null;
+  const isHeld = row === null && held !== null && (held.until === null || held.until === state);
+  const mine = isHeld ? held.own : row;
+  const wasHeld = useRef(false);
+  useEffect(() => {
+    // The question was closed without a press, and its button is gone
+    if (wasHeld.current && mine === null && focusWentAway()) {
+      const heading = title.current ?? document.getElementById('event-title');
+      if (heading !== null) {
+        focusInView(heading);
+      }
+    }
+    wasHeld.current = isHeld;
+  }, [isHeld, mine]);
   const takeMeOut = mine !== null && (
     <TakeMeOut
       own={mine}
@@ -127,7 +143,17 @@ export function EventAfter({ communityCuid, spaceCuid, event, canUpdate, editHre
         const now = await knowiiApiClient.communities.events.replay.get(...ids);
         return now.ok ? now.data.mine : null;
       }}
-      onOut={() => {
+      isMadeAgain={state === 'again'}
+      onAsking={(isOpen) => {
+        if (isOpen) {
+          // The members have no replay when this row is the one that shows
+          setHeld({ own: { ...mine, replay: 'not_published' }, until: null });
+        } else {
+          setHeld((before) => (before?.until === null ? null : before));
+        }
+      }}
+      onOut={(out) => {
+        setHeld(isHeld ? { own: out, until: replay?.state ?? null } : null);
         setLeftOf(replay);
         onChanged();
       }}
@@ -191,7 +217,10 @@ export function EventAfter({ communityCuid, spaceCuid, event, canUpdate, editHre
         <>
           {watched}
           {replay?.state === 'again' && <p className="text-muted">{EVENT_WORDS.replayAgain}</p>}
-          {replay?.state === 'planned' && <p className="text-muted">{EVENT_WORDS.replayPlanned}</p>}
+          {/* Whoever is out reads about this replay below, and not that one is planned */}
+          {replay?.state === 'planned' && (mine === null || mine.taken_out_at === null) && (
+            <p className="text-muted">{EVENT_WORDS.replayPlanned}</p>
+          )}
           {replay?.state === 'unavailable' && <p className="text-muted">{EVENT_WORDS.replayUnavailable}</p>}
           <p role="status" className="sr-only">
             {isBack ? EVENT_WORDS.replayIsBack : null}

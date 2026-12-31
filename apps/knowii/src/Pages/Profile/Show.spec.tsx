@@ -99,7 +99,8 @@ describe('the parts of the page for a person who did not verify their address (#
     close();
 
     notVerified();
-    renderPage();
+    // Also with the rows of the server: the button of each row does not work for them
+    render(<UserProfile confirmsTwoFactorAuthentication={false} sessions={[]} recordings={recordings} />);
     expect(parts()).toEqual(['Profile information', 'Password', 'Sessions', 'Delete the account']);
   });
 });
