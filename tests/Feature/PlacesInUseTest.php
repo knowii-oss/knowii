@@ -2,6 +2,7 @@
 
 use App\Enums\KnowiiFileKind;
 use App\Enums\KnowiiSpaceType;
+use App\Models\LooseFile;
 use App\Support\Files\PlacesInUse;
 use App\Support\Files\StorageCheck;
 use Illuminate\Support\Facades\DB;
@@ -24,6 +25,8 @@ test('each column of the database that names a place is known', function () {
     $known = [
         ...array_map(static fn (array $file): string => $file[0].'.'.$file[1], PlacesInUse::FILES),
         ...array_map(static fn (KnowiiFileKind $kind): string => 'communities.'.$kind->column(), array_filter(KnowiiFileKind::cases(), static fn (KnowiiFileKind $kind): bool => $kind->column() !== null)),
+        // A deleted file that is still there: it counts as a file
+        'loose_files.place',
         // Where an event takes place, in the words of its host
         'events.place',
     ];
@@ -43,13 +46,18 @@ test('it counts the rows, the bytes and the communities of each place', function
     DB::table('communities')->where('id', $c['community']->id)->update(['course_files_place' => 'disk2', 'films_place' => 'disk2']);
     DB::table('course_materials')->update(['disk' => 'disk2']);
     $total = DB::table('communities')->count();
+    // A deleted file that waits counts, and one that is gone does not
+    foreach ([['disk2', null], ['disk2', now()], ['left', null]] as $number => [$place, $goneAt]) {
+        LooseFile::query()->create(['place' => $place, 'path' => "films/a/{$number}.mp4", 'state' => LooseFile::GOING, 'gone_at' => $goneAt, 'next_try_at' => now()]);
+    }
 
     $all = PlacesInUse::all();
-    expect($all['disk2'])->toBe(['files' => 1, 'bytes' => $material->size_bytes, 'communities' => 1])
+    expect($all['disk2'])->toBe(['files' => 2, 'bytes' => $material->size_bytes, 'communities' => 1])
+        ->and($all['left'])->toBe(['files' => 1, 'bytes' => 0, 'communities' => 0])
         ->and($all['public'])->toBe(['files' => 1, 'bytes' => $image->fresh()->stored_bytes, 'communities' => $total])
         ->and($all['local'])->toBe(['files' => 0, 'bytes' => 0, 'communities' => $total - 1])
         ->and($all['replays'])->toBe(['files' => 1, 'bytes' => 30 * 1024, 'communities' => $total - 1])
-        ->and(PlacesInUse::inWords($all['disk2']))->toBe('1 file and 1 community')->and(PlacesInUse::inWords(null))->toBeNull();
+        ->and(PlacesInUse::inWords($all['disk2']))->toBe('2 files and 1 community')->and(PlacesInUse::inWords(null))->toBeNull();
 });
 
 test('the health check names a place that left the settings while files are there', function () {

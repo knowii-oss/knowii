@@ -56,9 +56,9 @@ test('the files of each kind and their rows are the same', function () {
 });
 
 test('a row without its file is found, for each kind of file', function () {
-    UploadFiles::delete('public', $this->image->path, $this->image->sizes);
+    Storage::disk('public')->delete(UploadFiles::paths($this->image->path, $this->image->sizes));
     Storage::disk('local')->delete($this->material->path);
-    CommunityResourceFiles::deleteImages($this->article->cuid, ['public']);
+    Storage::disk('public')->deleteDirectory(CommunityResourceFiles::imagesFolder($this->article->cuid));
     Storage::disk('replays')->delete((string) $this->film->path);
 
     expect(storageCompare())->toBe([4, 0, 0]);
@@ -106,7 +106,7 @@ test('an image that is not measured yet has no size to compare, but its file mus
     DB::table('uploads')->update(['stored_bytes' => null]);
     expect(storageCompare())->toBe([0, 0, 0]);
 
-    UploadFiles::delete('public', $this->image->path, $this->image->sizes);
+    Storage::disk('public')->delete(UploadFiles::paths($this->image->path, $this->image->sizes));
     expect(storageCompare())->toBe([1, 0, 0]);
 });
 

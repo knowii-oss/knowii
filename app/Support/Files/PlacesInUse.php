@@ -3,13 +3,14 @@
 namespace App\Support\Files;
 
 use App\Enums\KnowiiFileKind;
+use App\Models\LooseFile;
 use Illuminate\Support\Facades\DB;
 
 /**
  * What names a place now (#1943, ADR 0100): the rows of files, and the communities whose new files go there. A place that something names
  * must stay in the settings.
  *
- * WARNING: each column of the database that names a place is here. PlacesInUseTest compares them
+ * WARNING: each column of the database that names a place is here, `loose_files.place` too. PlacesInUseTest compares them
  */
 final class PlacesInUse
 {
@@ -45,6 +46,11 @@ final class PlacesInUse
             foreach ($rows as $row) {
                 $add($row->place, $row->files, (int) $row->bytes, 0);
             }
+        }
+        // A file that still has to go: nobody can delete it at a place that left the settings
+        /** @var object{place: string, files: int} $row */
+        foreach (LooseFile::query()->stillThere()->toBase()->groupBy('place')->selectRaw('place, count(*) as files')->get() as $row) {
+            $add($row->place, $row->files, 0, 0);
         }
         // One community counts once at a place, also when two of its kinds go there
         $columns = array_values(array_filter(array_map(static fn (KnowiiFileKind $kind): ?string => $kind->column(), KnowiiFileKind::cases())));

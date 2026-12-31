@@ -27,7 +27,7 @@ afterEach(fn () => OtherDisk::clean());
 
 test('an instance with the places of today has no line', function () {
     expect(storageLine())->toBeNull();
-    $this->artisan('app:health', ['--only' => 'storage'])->expectsOutputToContain('This instance has the places of today only')->assertSuccessful();
+    $this->artisan('app:health', ['--only' => 'storage'])->expectsOutputToContain('This instance has no other disk (STORAGE_PLACES is empty), and there is nothing to say about its files.')->assertSuccessful();
 });
 
 test('a wrong setting is a warning that names it, and it never stops an update', function () {

@@ -5,14 +5,16 @@ namespace App\Support\Files;
 use App\Models\StoragePlace;
 use App\Support\ByteSizes;
 use App\Support\Films\MediaDisk;
+use Throwable;
 
 /**
- * The check `storage` of `app:health` (#1943, ADR 0100): the added places. An instance with the places of today only has no line. It is a
- * warning in a full run: a place that is closed never stops a start or an update.
+ * The check `storage` of `app:health` (#1943, ADR 0100): the added places, the deleted files that do not go, and what is not ours in the
+ * folder of the images. An instance with the places of today only, and with nothing of this, has no line. It is a warning in a full run: a
+ * place that is closed never stops a start or an update.
  */
 final class StorageCheck
 {
-    public const string NOTHING_TO_CHECK = 'This instance has the places of today only (STORAGE_PLACES is empty). Nothing was checked.';
+    public const string NOTHING_TO_CHECK = 'This instance has no other disk (STORAGE_PLACES is empty), and there is nothing to say about its files.';
 
     /**
      * How long the problem that another server or container found stays in the answer. A check of the place takes it away before
@@ -25,8 +27,9 @@ final class StorageCheck
     public static function applies(): bool
     {
         return config()->array('filesystems.added_places', []) !== [] || self::settings() !== []
-            // The settings can be gone while files are still at a place
-            || rescue(static fn (): bool => PlacesOfNewCommunities::problems() !== [] || self::left() !== [], false, false);
+            // The settings can be gone while files are still at a place, and a place of today can refuse a delete
+            || rescue(static fn (): bool => PlacesOfNewCommunities::problems() !== [] || self::left() !== [] || LooseFiles::problems() !== [], false, false)
+            || self::otherFolders() !== null;
     }
 
     /**
@@ -57,6 +60,8 @@ final class StorageCheck
             $problems[] = "The place \"{$name}\" is not in the settings, and ".PlacesInUse::inWords($use).' '.($use['files'] + $use['communities'] === 1 ? 'names' : 'name').' it. Write it in STORAGE_PLACES again. '.PlaceSettings::READ_AGAIN;
         }
 
+        $problems = [...$problems, ...LooseFiles::problems(), ...array_filter([self::otherFolders()])];
+
         return $problems === [] ? null : implode(' Also: ', array_map(static fn (string $problem): string => preg_match('/[.?!]\z/', $problem) === 1 ? $problem : $problem.'.', $problems));
     }
 
@@ -75,6 +80,26 @@ final class StorageCheck
             $folder?->isADiskOfItsOwn() === false => "The place \"{$name}\" is open, and it is on the disk of the server: no other disk is mounted at {$folder->root}. New files fill the disk of the server.",
             $free !== null && $free < $enough => "The place \"{$name}\" has ".ByteSizes::inWords($free).' free. When it is full, it takes no new file.',
             default => null,
+        };
+    }
+
+    /**
+     * The folder of the images has only the folders of the images. A name with a dot at its start, and the one that a disk makes for itself,
+     * are of the system
+     */
+    private static function otherFolders(): ?string
+    {
+        try {
+            $others = array_filter(array_diff(FilePlaces::folders(FilePlaces::PUBLIC, ''), StoredFiles::FOLDERS, ['lost+found']), static fn (string $name): bool => ! str_starts_with($name, '.'));
+        } catch (Throwable $e) {
+            return "The folder storage/app/public does not give its list: {$e->getMessage()}";
+        }
+        sort($others);
+
+        return match (count($others)) {
+            0 => null,
+            1 => "The folder storage/app/public has a folder that the instance does not use: {$others[0]}. Move it out of there.",
+            default => 'The folder storage/app/public has folders that the instance does not use: '.implode(', ', $others).'. Move them out of there.',
         };
     }
 
