@@ -26,6 +26,10 @@ const (
 )
 
 func main() {
+	if err := toItself(); err != nil {
+		fmt.Fprintln(os.Stderr, "The film maker cannot keep its settings to itself:", err)
+		os.Exit(1)
+	}
 	if len(os.Args) == 2 && os.Args[1] == "health" {
 		os.Exit(web.Look("http://127.0.0.1" + address + "/health/live"))
 	}
@@ -33,6 +37,14 @@ func main() {
 		fmt.Fprintln(os.Stderr, "The film maker does not start:", err)
 		os.Exit(1)
 	}
+}
+
+// toItself keeps the settings of this program to itself: no other program of the container, and so no FFmpeg, looks into it.
+func toItself() error {
+	if _, _, err := syscall.RawSyscall6(syscall.SYS_PRCTL, syscall.PR_SET_DUMPABLE, 0, 0, 0, 0, 0); err != 0 {
+		return err
+	}
+	return nil
 }
 
 type settings struct{ secret, recordings, films string }
