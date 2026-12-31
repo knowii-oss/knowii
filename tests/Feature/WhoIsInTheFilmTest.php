@@ -9,6 +9,7 @@ use App\Contracts\Films\FinishesFilms;
 use App\Contracts\Users\DeletesAccounts;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiEventAnswer;
+use App\Enums\KnowiiFilmProblem;
 use App\Enums\KnowiiNotificationKind;
 use App\Enums\KnowiiReplayState;
 use App\Enums\KnowiiSpaceVisibility;
@@ -27,9 +28,11 @@ use App\Models\User;
 use App\Support\Films\FilmOrder;
 use App\Support\Films\FilmWork;
 use App\Support\Rooms\RecordingParts;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
@@ -356,4 +359,113 @@ test('a run that begins while another one stores a film stores nothing', functio
 
         expect(witPeople())->toBe(['member', 'other'])->and(witFiles())->toBe([$film->refresh()->path]);
     });
+});
+
+// What came out of its review
+// ---------------------------------------------------------------------------------------------------------------------
+test('a film waits while the lists of its recordings are away, and nobody of it is left out later', function (bool $isOneOfTwo) {
+    $second = $isOneOfTwo ? recordedSession($this->event, 'host') : null;
+    $film = ($this->made)();
+    $list = "recordings/{$this->recording->cuid}/list.jsonl";
+    Storage::disk('media-work')->move($list, 'away');
+
+    expect(app(FinishesFilms::class)->finish())->toBe(0)->and($film->refresh())->state->toBe(KnowiiReplayState::Making)->failed_reason->toBe(KnowiiFilmProblem::NoPlace)->path->toBeNull()->tries->toBe(0)
+        ->and(Storage::disk('replays')->allFiles())->toBe([]);
+
+    Storage::disk('media-work')->move('away', $list);
+    expect(app(FinishesFilms::class)->finish())->toBe(1)
+        ->and(witPeople())->toBe(['member', ...($isOneOfTwo ? ['host'] : []), 'other'])
+        ->and(array_keys($film->refresh()->recordings))->toEqualCanonicalizing([$this->recording->cuid, ...($second === null ? [] : [$second->cuid])]);
+})->with(['the only one' => false, 'one of two' => true]);
+
+test('a session that began before a film was given up gets a film of its own, which nobody publishes', function () {
+    $film = ($this->stored)();
+    $later = recordedSession($this->event, 'host');
+    $film->update(['state' => KnowiiReplayState::Waiting, 'waiting_since' => now(), 'published_at' => now()]);
+    $this->recording->update(['size_bytes' => 0, 'parts_deleted_at' => now()]);
+    ($this->minute)();
+    expect($film->refresh())->state->toBe(KnowiiReplayState::Failed)->failed_reason->value->toBe('expired')->updated_at->gt($later->started_at)->toBeTrue();
+    ($this->stored)();
+
+    expect($film->refresh())->state->toBe(KnowiiReplayState::Ready)->published_at->toBeNull()->recordings->toEqual([$later->cuid => 0])->and(witPeople())->toBe(['host']);
+});
+
+test('a failed film that can be tried again keeps its place beside a session of before', function () {
+    $film = ($this->stored)();
+    recordedSession($this->event, 'host');
+    $this->travel(1)->minutes();
+    $film->update(['state' => KnowiiReplayState::Failed, 'failed_reason' => 'broken']);
+    ($this->minute)();
+
+    expect($film->refresh())->state->toBe(KnowiiReplayState::Failed)->recordings->toEqual([$this->recording->cuid => 0]);
+});
+
+test('the film and a yes of a new owner, who locks the community before the accounts, both come to their end', function () {
+    withoutTestTransaction(function (): void {
+        $this->recording = filmsSetUp($this, 'member', 'other');
+        $film = ($this->made)();
+        $accept = transferAsked($this->c['owner'], $this->c['community'], $this->c['member']);
+        witTogether(static fn () => expect(app(FinishesFilms::class)->finish())->toBe(1), '/from "communities".* for no key update/', $accept);
+
+        expect($film->refresh()->state)->toBe(KnowiiReplayState::Ready)->and(witPeople())->toBe(['member', 'other'])
+            ->and($this->c['community']->fresh()->owner_id)->toBe($this->c['member']->id)->and(witFiles())->toBe([$film->path]);
+    });
+});
+
+test('a film is stored in the same run after a deadlock, once', function () {
+    withoutTestTransaction(function (): void {
+        $this->recording = filmsSetUp($this, 'member', 'other');
+        $film = ($this->made)();
+        $ended = deadlockOnce('insert into "replay_people"');
+
+        expect(app(FinishesFilms::class)->finish())->toBe(1)->and($ended)->not->toBeEmpty()
+            ->and($film->refresh()->state)->toBe(KnowiiReplayState::Ready)->and(witPeople())->toBe(['member', 'other'])->and(witFiles())->toBe([$film->path]);
+    });
+});
+
+test('a session that no host has seen, because its files could not be read, takes a published film back', function (bool $isUnseen) {
+    $second = recordedSession($this->event, 'host');
+    $film = ($this->stored)();
+    // The first film had the first session only, and a host published it
+    $film->update(['state' => KnowiiReplayState::Waiting, 'waiting_since' => now(), 'published_at' => now(), 'published_by_id' => $this->c['host']->id,
+        'recordings' => [$this->recording->cuid => 0, $second->cuid => $isUnseen ? null : 11_000]]);
+    $this->event->update(['replay_notified_at' => now()]);
+    ($this->stored)();
+
+    expect($film->refresh())->state->toBe(KnowiiReplayState::Ready)->recordings->toEqual([$this->recording->cuid => 0, $second->cuid => 11_000])
+        ->and($this->event->fresh()->hasPublishedReplay())->toBe(! $isUnseen)->and($film->published_by_id)->toBe($isUnseen ? null : $this->c['host']->id)
+        ->and(Notification::query()->where('user_id', $this->c['host']->id)->where('kind', KnowiiNotificationKind::EventRecording)->exists())->toBe($isUnseen);
+})->with(['its files can be read now' => true, 'a host has seen it' => false]);
+
+test('a film keeps the session that could not be read, and says how much its order left out', function () {
+    $second = recordedSession($this->event, 'host');
+    // A no that nobody could confirm cuts off the end of the first session
+    $this->recording->update(['unconfirmed_at' => '2026-11-10 09:00:06']);
+    $film = ($this->made)();
+    $leftOut = FilmOrder::ofFilm($film)->missingMs;
+    $this->films->has($film->cuid, $film->work_sum, missingMs: 70, recordings: [$this->recording->cuid => 0]);
+    expect(app(FinishesFilms::class)->finish())->toBe(1)->and($leftOut)->toBeGreaterThan(0)
+        ->and($film->refresh())->recordings->toEqual([$this->recording->cuid => 0, $second->cuid => null])->missing_ms->toBe($leftOut + 70);
+});
+
+test('a film with nothing in its own files is not begun again each minute', function () {
+    $film = ($this->stored)();
+    $this->travel(1)->minutes();
+    $film->update(['state' => KnowiiReplayState::Failed, 'failed_reason' => 'empty']);
+    ($this->minute)();
+
+    expect($film->refresh())->state->toBe(KnowiiReplayState::Failed)->recordings->toEqual([$this->recording->cuid => 0]);
+});
+
+test('no line of the log names a person of a film', function () {
+    $lines = [];
+    Log::listen(static function (MessageLogged $line) use (&$lines): void {
+        $lines[] = $line->message.json_encode($line->context, JSON_THROW_ON_ERROR);
+    });
+    ($this->stored)();
+
+    expect($all = implode("\n", $lines))->toContain('A film is stored');
+    foreach (['member', 'other'] as $person) {
+        expect($all)->not->toContain($this->c[$person]->name)->not->toContain($this->c[$person]->cuid);
+    }
 });

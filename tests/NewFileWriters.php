@@ -12,6 +12,7 @@ use App\Enums\KnowiiSpaceType;
 use App\Jobs\CaptureCommunityResource;
 use App\Models\CommunityResource;
 use App\Models\Event as EventModel;
+use App\Models\Recording;
 use App\Models\Replay;
 use App\Models\Resource;
 use App\Support\AdvisoryLocks;
@@ -91,8 +92,9 @@ final class NewFileWriters
                 Exceptions::fake()->throwOnReport();
                 // An event has one film, and the writer runs again and again
                 $space = StorageFiles::space($c['community'], KnowiiSpaceType::Events);
+                test()->c = $c;
                 foreach (range(1, 25) as $ignored) {
-                    StorageFiles::event($c['community'], $space);
+                    recordedSession(StorageFiles::event($c['community'], $space), 'member');
                 }
 
                 return static function () use ($films): void {
@@ -103,7 +105,7 @@ final class NewFileWriters
                         'source' => KnowiiReplaySource::Recording, 'url' => null, 'state' => KnowiiReplayState::Making, 'published_at' => null, 'progress' => 100,
                         'work_order' => FilmWork::sumOf(new Replay(['event_id' => $event->id])), 'work_sum' => 'the-order', 'waiting_since' => now(),
                     ]);
-                    $films->has($film->cuid, 'the-order');
+                    $films->has($film->cuid, 'the-order', recordings: [Recording::query()->where('event_id', $event->id)->firstOrFail()->cuid => 0]);
                     expect(app(FinishesFilms::class)->finish())->toBe(1);
                 };
             },

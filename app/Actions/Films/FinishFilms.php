@@ -54,6 +54,11 @@ class FinishFilms implements FinishesFilms
 
     private const int MISSING_PERCENT = 2;
 
+    /**
+     * Another change of the same people, the community or the event can come in another order: the database ends one of the two
+     */
+    private const int ATTEMPTS = 3;
+
     final public function finish(): ?int
     {
         if (! FilmSettings::areSet()) {
@@ -108,10 +113,20 @@ class FinishFilms implements FinishesFilms
             return false;
         }
 
-        return self::copy($film, $state, $path);
+        // The order that made the film, as long as the sum of `isOfNow` is the same
+        $order = FilmOrder::ofFilm($film);
+        if ($order === null || array_diff_key($state->recordings, array_flip(array_column($order->content['recordings'], 'folder'))) !== []) {
+            // The lists of the recorder are away, so nobody can say who is in this film. It waits where it is, and that is no try
+            FilmMaking::change($film, ['failed_reason' => KnowiiFilmProblem::NoPlace]);
+            Log::warning('A film waits: the files that it was made from are away', ['replay' => $film->cuid]);
+
+            return false;
+        }
+
+        return self::copy($film, $state, $path, $order);
     }
 
-    private static function copy(Replay $film, FilmState $state, string $path): bool
+    private static function copy(Replay $film, FilmState $state, string $path, FilmOrder $order): bool
     {
         $community = $film->event->community;
         try {
@@ -128,7 +143,7 @@ class FinishFilms implements FinishesFilms
         try {
             if (FilmMaking::change($film, ['work_path' => $new->path, 'failed_reason' => $film->failed_reason])) {
                 $isWritten = $new->write(new File($path));
-                $stored = $isWritten ? self::store($film, $state, $new) : null;
+                $stored = $isWritten ? self::store($film, $state, $new, $order) : null;
                 $problem = $isWritten ? null : KnowiiFilmProblem::NoSpace;
             }
         } catch (StorageUnavailableException) {
@@ -158,15 +173,14 @@ class FinishFilms implements FinishesFilms
     /**
      * @return ?ReplayChange Null: nobody waits for this film any more, or it was made from something else than what is there now
      */
-    private static function store(Replay $film, FilmState $state, NewFile $new): ?ReplayChange
+    private static function store(Replay $film, FilmState $state, NewFile $new, FilmOrder $order): ?ReplayChange
     {
-        // The order that made the film, as long as the sum of `isOfNow` is the same
-        $order = FilmOrder::ofFilm($film);
-        $people = array_column($order->content['people'] ?? [], 'key');
-        $folders = array_column($order->content['recordings'] ?? [], 'folder');
+        $people = array_column($order->content['people'], 'key');
+        $folders = array_column($order->content['recordings'], 'folder');
         $change = null;
 
         DB::transaction(static function () use ($film, $state, $new, $order, $people, $folders, &$change): void {
+            $change = null;
             // Who deletes their account locks their own row first, and the recordings last. The rows of `replay_people` name these accounts
             $accounts = User::query()->whereIn('cuid', $people)->orderBy('id')->lock('for key share')->get(['id']);
             if ($accounts->count() !== count($people)) {
@@ -183,15 +197,18 @@ class FinishFilms implements FinishesFilms
 
                 $change = ReplayChange::in($event, static function () use ($now, $state, $new, $order, $accounts, $folders): void {
                     LooseFiles::goingOne($now->disk, $now->path);
+                    // A session of the list whose files could not be read before: nobody has watched it, so a person publishes this film
+                    $isUnseen = $now->recordings !== null && array_diff_key($state->recordings, array_filter($now->recordings, static fn (?int $from): bool => $from !== null)) !== [];
                     $now->update([
+                        ...($isUnseen ? ['published_at' => null, 'published_by_id' => null] : []),
                         'state' => KnowiiReplayState::Ready,
                         'disk' => $new->place,
                         'path' => $new->path,
                         'size_bytes' => $state->bytes,
                         'duration_ms' => $state->lengthMs,
-                        'missing_ms' => $state->missingMs + (int) $order?->missingMs,
+                        'missing_ms' => $state->missingMs + $order->missingMs,
                         // One that is in the order and not in the film stays in the list: its files could not be read
-                        'recordings' => [...array_fill_keys($folders, null), ...array_intersect_key($state->recordings, array_flip($folders))],
+                        'recordings' => [...array_fill_keys($folders, null), ...$state->recordings],
                         'progress' => null, 'failed_reason' => null, 'work_path' => null, 'work_order' => null, 'work_sum' => null,
                         'tries' => 0, 'waiting_since' => null, 'next_try_at' => null,
                     ]);
@@ -203,7 +220,7 @@ class FinishFilms implements FinishesFilms
 
                 return $now;
             });
-        });
+        }, self::ATTEMPTS);
 
         return $change;
     }
