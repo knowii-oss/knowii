@@ -243,6 +243,8 @@ describe('ResourceList', () => {
     expect(list).toHaveBeenCalledWith('c1', 's1', 24, 1);
     expect(screen.getAllByRole('listitem')).toHaveLength(2);
     expect(screen.queryByRole('button', { name: 'Load more resources' })).not.toBeInTheDocument();
+    // The button is gone: the focus is on the first new resource
+    await waitFor(() => expect(screen.getByRole('link', { name: /^Second Second/ })).toHaveFocus());
   });
 
   it('shows the number of resources and keeps it current (#1137)', async () => {

@@ -10,6 +10,14 @@ export function focusInView(element: HTMLElement): void {
 }
 
 /**
+ * The first link of an item in a list whose items have their cuid in `data-list-item`: after "Load more", the first new one
+ */
+export function linkOfListItem(list: HTMLElement | null, cuid: string): HTMLElement | null {
+  const rows = Array.from(list?.querySelectorAll<HTMLElement>('[data-list-item]') ?? []);
+  return rows.find((row) => row.dataset['listItem'] === cuid)?.querySelector<HTMLElement>('a[href]') ?? null;
+}
+
+/**
  * Moves the focus after the next render (#1624): a form that goes away after a save, a Cancel or Escape takes the focus
  * with it, and the element that must get it (the saved item, the button that opened the form) is only in the page
  * after the render. The returned function takes a finder that runs once, after the commit of the state changes made in

@@ -5,7 +5,16 @@ import { FaPlus } from 'react-icons/fa6';
 import { SignInPrompt, useIsVisitor } from '@/Components/Reader/Reader';
 import { FIRST_STEPS_WORDS } from '@/Components/Communities/first-steps-words';
 import { readersOf } from '@/Components/Spaces/readers';
-import { Button, cn, EmptyState, focusTargetClasses, LoadMoreButton, useFocusAfterEmptyBox } from '@/Components/ui';
+import {
+  Button,
+  cn,
+  EmptyState,
+  focusTargetClasses,
+  linkOfListItem,
+  LoadMoreButton,
+  useFocusAfterEmptyBox,
+  useFocusAfterRender,
+} from '@/Components/ui';
 import { useListAfterDrop } from '@/Components/ShownAgain/use-list-after-drop';
 import { CreateResourceDialog } from './CreateResourceDialog';
 import { ResourceCard } from './ResourceCard';
@@ -107,11 +116,13 @@ export function ResourceList({ community, space, initialResources, canContribute
     },
   });
 
+  const focusAfterRender = useFocusAfterRender();
   const loadMore = async () => {
     if (nextOffset === null) {
       return;
     }
     setLoading(true);
+    const pressed = document.activeElement;
     const result = await knowiiApiClient.resources.list(community.cuid, space.cuid, RESOURCES_PER_PAGE, nextOffset);
     setLoading(false);
     if (result.ok) {
@@ -120,6 +131,11 @@ export function ResourceList({ community, space, initialResources, canContribute
       result.data.items.forEach((item) => counted.current.add(item.cuid));
       setResources((current) => [...current, ...result.data.items.filter((item) => !current.some((shown) => shown.cuid === item.cuid))]);
       setNextOffset(result.data.pagination.nextOffset);
+      const first = result.data.items.find((item) => !resources.some((shown) => shown.cuid === item.cuid));
+      if (first && document.activeElement === pressed) {
+        // The button goes away with the last page: the reader continues on the first new resource
+        focusAfterRender(() => linkOfListItem(sectionRef.current, first.cuid));
+      }
     } else {
       showToast({ severity: 'error', summary: result.message });
     }
