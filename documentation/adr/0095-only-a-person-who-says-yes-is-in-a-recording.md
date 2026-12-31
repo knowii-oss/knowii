@@ -1,6 +1,6 @@
 # 0095. Only a person who says yes is in a recording
 
-- Status: Accepted (approved on 2026-12-27). Not built yet. Point 4 is superseded by [0101](0101-our-server-tells-the-recorder-who-may-be-stored.md)
+- Status: Accepted (approved on 2026-12-27). Not built yet. Point 4 is superseded by [0101](0101-our-server-tells-the-recorder-who-may-be-stored.md), and point 8 by [0104](0104-a-person-can-take-themselves-out-of-a-replay.md) where they differ
 - Date: 2026-12-27
 - Issue: #1412, and #1928 for points 9 and 10 (added on 2026-12-28 after the written assessment)
 - Design: [Live rooms, recordings and replays](../design/rooms/design.md), sections 7.2, 7.3 and 7.6
@@ -18,7 +18,7 @@ A voice and a picture are personal data. A yes counts only when it is given befo
 5. The mark "Recorded" is on every screen before the first track is stored, and it goes only after the recorder said that it stopped.
 6. A recording needs somebody in the room who can run the session.
 7. The proof of a yes is kept with the recording, also after the account is deleted: the time and the version. A no is not kept.
-8. The host publishes each replay by hand. A person can take themselves out: their parts and lines go at once, and the film is made again without them while the parts exist. After that, the host has 7 days to cut the passage or to delete the replay. Then the replay goes offline by itself until they do.
+8. The host publishes each replay by hand. A person can take themselves out: their parts and lines go at once, and the film is made again without them while the parts exist. After that, the host has 7 days to cut the passage or to delete the replay. Then the replay goes offline by itself until they do. (Superseded by [0104](0104-a-person-can-take-themselves-out-of-a-replay.md): the replay goes offline at once in both cases, and one that cannot be made again is deleted after the 7 days.)
 9. A person who said no, or whom nobody asked, can say "I am in this replay and did not agree". The host has the same 7 days, and can also answer that the person is not in it, with a reason.
 10. What was taken out stays out: the list of removals lives outside the backup of the database and is applied again after a restore.
 

@@ -78,7 +78,8 @@ test('a film that is done is the replay of its event, for the team only, and its
         ->and($file)->toStartWith("films/{$this->c['community']->cuid}/")
         ->and(Storage::disk('replays')->get($file))->toBe(FakeFilmMaker::mp4(20_000))
         ->and(StorageUse::of($this->c['community']) - $used)->toBe($film->size_bytes)->toBe(strlen(FakeFilmMaker::mp4(20_000)))
-        ->and([$this->recording->refresh()->film_from_ms, $second->refresh()->film_from_ms])->toBe([0, 11_000])
+        ->and($film->recordings)->toEqual([$this->recording->cuid => 0, $second->cuid => 11_000])
+        ->and($film->people()->orderBy('user_id')->pluck('user_id')->all())->toBe([$this->c['member']->id, $this->c['other']->id])
         ->and(FilmWork::folders())->toBe([])->and(LooseFile::query()->count())->toBe(0);
     Event::assertDispatchedTimes(ReplayChanged::class, 1);
 
@@ -218,7 +219,7 @@ test('an account that goes while its film is stored waits for it, or the film is
         $delete = fn () => app(DeletesAccounts::class)->delete($this->c['other']->fresh(), ['password' => 'password']);
         $store = static fn () => app(FinishesFilms::class)->finish();
         if ($isAccountFirst) {
-            filmsAtTheSameMoment($delete, $store, '/"recordings".* for update/');
+            filmsAtTheSameMoment($delete, $store, '/"users".* for key share/');
             expect(Storage::disk('replays')->allFiles())->toBe([])->and($film->refresh()->state)->toBe(KnowiiReplayState::Making);
             // The files are checked, and the next film is without them
             ($this->minute)();
@@ -228,7 +229,7 @@ test('an account that goes while its film is stored waits for it, or the film is
             return;
         }
         // The film was there first, and it stays: the terms say how somebody asks for its removal
-        filmsAtTheSameMoment($store, $delete, '/^update "recordings"/');
+        filmsAtTheSameMoment($store, $delete, '/"users".* for update/');
         ($this->minute)();
         expect($film->refresh()->state)->toBe(KnowiiReplayState::Ready)->and(Storage::disk('replays')->allFiles())->toHaveCount(1)
             ->and(Recording::query()->sole()->tracks()->pluck('user_id')->all())->toBe([$this->c['member']->id]);
@@ -252,17 +253,17 @@ test('a replay that is removed while its film is stored takes the film with it',
     });
 })->with(['the removal first' => true, 'the film first' => false]);
 
-test('the last transaction takes the rows in the order of every other one: community, event, replay, recordings', function () {
+test('the last transaction takes the rows in the order of every other one: the accounts, then community, event, replay, recordings', function () {
     ($this->setUpFilm)();
     ($this->made)();
     $locks = [];
     DB::listen(static function ($query) use (&$locks): void {
-        if (preg_match('/^select .* from "(\w+)" .* for (?:no key )?update$/', $query->sql, $table) === 1 && Storage::disk('replays')->allFiles() !== []) {
+        if (preg_match('/^select .* from "(\w+)" .* for (?:no key update|update|key share)$/', $query->sql, $table) === 1 && Storage::disk('replays')->allFiles() !== []) {
             $locks[] = $table[1];
         }
     });
 
-    expect(app(FinishesFilms::class)->finish())->toBe(1)->and(array_values(array_unique($locks)))->toBe(['communities', 'events', 'replays', 'recordings']);
+    expect(app(FinishesFilms::class)->finish())->toBe(1)->and(array_values(array_unique($locks)))->toBe(['users', 'communities', 'events', 'replays', 'recordings', 'notifications']);
 });
 
 test('a new film takes the place of the file before it', function () {

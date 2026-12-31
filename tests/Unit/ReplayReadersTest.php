@@ -17,6 +17,9 @@ const REPLAY_WAYS = [
     // The relation, and the table in a query of text
     '/->replay\b/',
     '/\breplays\b/i',
+    // Who is in the film (#1941)
+    '/\bReplayPerson\b/',
+    '/\breplay_people\b/',
     // The relation by its name in a text: $event['replay'], $event->getAttribute('replay'), data_get($event, 'replay.url')
     '/(?<=[\w)\]])\[[\'"]replay[\'"]\]/',
     '/\b(getAttribute|getAttributeValue|getRelation|getRelationValue|relationLoaded|data_get|pluck|value|only)\([^;]*?[\'"](\w+\.)*replay(\.\w+)*[\'"]/',
@@ -84,6 +87,9 @@ test('only these classes see the row of a replay', function () {
         'app/Http/Resources/EventReplayResource.php',
         // The one place
         'app/Models/Event.php',
+        // Who is in a film (#1941)
+        'app/Models/Replay.php',
+        'app/Models/ReplayPerson.php',
         // The films that go with their replay, their event, their space or their community
         'app/Support/ContentFiles.php',
         // Whether the instance stores a film: the legal texts then say so
@@ -98,12 +104,15 @@ test('only these classes see the row of a replay', function () {
         'app/Support/Films/FilmMaking.php',
         // The message about a film says whether it is there (#1940): for the people who run the event
         'app/Support/Films/FilmMessages.php',
+        // What a film is made from (#1939)
+        'app/Support/Films/FilmOrder.php',
         // The disk of the films, their sizes and their place
         'app/Support/Films/FilmResponse.php',
-        // What a film is made from (#1939)
         'app/Support/Films/FilmWork.php',
         'app/Support/Films/MediaDisk.php',
         'app/Support/LargestFiles.php',
+        // When the files that a film is made from go (#1939)
+        'app/Support/Rooms/RecordingParts.php',
         'app/Support/StorageMessages.php',
         'app/Support/StorageUse.php',
     ]);
@@ -141,5 +150,7 @@ test('a new reader that goes around the event is found', function (string $code,
     'a path through the event' => ['return data_get($step, "event.replay.url");', true],
     'the table' => ["return DB::table('replays')->count();", true],
     'a query of text' => ["return DB::select('SELECT 1 FROM replays');", true],
+    'who is in the film' => ['use App\Models\ReplayPerson; return ReplayPerson::query()->count();', true],
+    'the table of the people' => ["return DB::table('replay_people')->count();", true],
     'the event' => ['/* The replays of $event->replay */ return $event->hasPublishedReplay() && $answer === KnowiiEventAnswer::Replay;', false],
 ]);

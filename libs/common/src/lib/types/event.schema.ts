@@ -58,6 +58,9 @@ export const eventReplaySchema = z.object({
       is_recorded: z.boolean(),
       recording_until: z.coerce.date().nullable(),
       missing_ms: z.number().nullable(),
+      // Who is in the film (#1941), once it is ready: both are null for an account that was deleted. Null in a list, and for a token that
+      // cannot read events
+      people: z.array(z.object({ cuid: z.string().nullable(), name: z.string().nullable() })).nullable(),
       url: z.string().nullable(),
       video: pageVideoSchema.nullable(),
       // Only a film that can be watched, published or not

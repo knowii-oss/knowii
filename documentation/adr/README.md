@@ -125,3 +125,4 @@ Do not write an ADR for a bug fix, a refactor that keeps the structure, or a fea
 | [0101](0101-our-server-tells-the-recorder-who-may-be-stored.md)                                              | Our server tells the recorder who may be stored                                              | Accepted |
 | [0102](0102-a-request-writes-in-the-session-only-what-it-changed.md)                                         | A request writes in the session only what it changed                                         | Accepted |
 | [0103](0103-the-chat-of-a-session-belongs-to-the-event.md)                                                   | The chat of a session belongs to the event, and only people in the room write in it          | Accepted |
+| [0104](0104-a-person-can-take-themselves-out-of-a-replay.md)                                                 | A person can take themselves out of a replay                                                 | Accepted |

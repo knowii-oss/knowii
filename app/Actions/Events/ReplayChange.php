@@ -18,8 +18,8 @@ use Closure;
 use Illuminate\Support\Facades\DB;
 
 /**
- * One change of the replay of an event (#1936), for SaveReplay and RemoveReplay. The change is decided from the locked row of
- * the event, as in UpdateEvent, AnswerEvent and the lines of the members (EventAnswerFanOut).
+ * One change of the replay of an event (#1936), for SaveReplay and RemoveReplay, and for a film that is stored (FinishFilms). The change is
+ * decided from the locked row of the event, as in UpdateEvent, AnswerEvent and the lines of the members (EventAnswerFanOut).
  *
  * A change can name the version that the person saw (`expected_version`, Event::replayVersion()). When the replay is another one
  * under the lock, nothing is saved, and the refusal (409) says what is there now.
@@ -29,7 +29,7 @@ use Illuminate\Support\Facades\DB;
  * event has a published replay for the first time, once (`replay_notified_at`, #1482). The message about a film (#1940) goes with the
  * first change: somebody took care of it.
  */
-final class ReplayChange
+final readonly class ReplayChange
 {
     public const string FIELD_EXPECTED_VERSION = 'expected_version';
 
@@ -44,6 +44,12 @@ final class ReplayChange
     public const string FILM_CAME_MEANWHILE = 'The replay changed meanwhile, and nothing was saved.';
 
     /**
+     * @param  bool  $isRead  The members read something else than before
+     * @param  bool  $isFirst  The event has a published replay for the first time
+     */
+    private function __construct(public Event $event, private bool $isRead, private bool $isChanged, private bool $isFirst) {}
+
+    /**
      * @param  ?string  $expectedVersion  The version that the person saw; null: none was sent
      * @param  Closure(Event, ?Replay): void  $write  Gets the locked event and its replay of now
      *
@@ -51,43 +57,61 @@ final class ReplayChange
      */
     public static function of(User $user, Event $event, ?string $expectedVersion, Closure $write): Event
     {
-        [$isRead, $isChanged, $isFirst] = DB::transaction(static function () use ($event, $expectedVersion, $write): array {
+        $change = DB::transaction(static function () use ($event, $expectedVersion, $write): self {
             $locked = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
             if ($expectedVersion !== null && ! hash_equals($locked->replayVersion(), $expectedVersion)) {
                 throw new ConflictException(self::whatIsThere($locked->replay));
             }
-            $before = self::whatMembersRead($locked);
-            $versionBefore = $locked->replayVersion();
-            $write($locked, $locked->replay);
-            $locked->unsetRelation('replay');
-            $isFirst = $locked->replay_notified_at === null && $locked->hasPublishedReplay();
-            if ($isFirst) {
-                // The date of the event stays: nothing of the event itself changed, and its calendar file holds that date
-                $locked->timestamps = false;
-                $locked->update(['replay_notified_at' => now()]);
-            }
+            $change = self::in($locked, $write);
             $event->setRawAttributes($locked->getAttributes(), true);
             $event->setRelation('replay', $locked->replay);
 
-            $isChanged = $locked->replayVersion() !== $versionBefore;
-            if ($isChanged) {
-                app(PrunesNotifications::class)->forEventFilm($locked);
-            }
-
-            return [self::whatMembersRead($locked) !== $before, $isChanged, $isFirst];
+            return $change;
         });
-
-        // The space of a draft hears nothing: its replay is a matter of the people who run it
-        if ($isRead && ! $event->isDraft()) {
-            EventPublication::broadcast(SpaceContentChanged::EVENT_UPDATED, $event, $user);
-        } elseif ($isChanged) {
-            event(ReplayChanged::for($event));
-        }
-        if ($isFirst) {
-            app(Notifies::class)->notifyAnswers($event, KnowiiEventNotice::Replay, $user->id);
-        }
+        $change->tell($user);
 
         return $event;
+    }
+
+    /**
+     * The change itself, in the transaction of a caller that has locked this row of the event. After the commit the caller calls `tell`
+     *
+     * @param  Closure(Event, ?Replay): void  $write
+     */
+    public static function in(Event $locked, Closure $write): self
+    {
+        $before = self::whatMembersRead($locked);
+        $versionBefore = $locked->replayVersion();
+        $write($locked, $locked->replay);
+        $locked->unsetRelation('replay');
+        $isFirst = $locked->replay_notified_at === null && $locked->hasPublishedReplay();
+        if ($isFirst) {
+            // The date of the event stays: nothing of the event itself changed, and its calendar file holds that date
+            $locked->timestamps = false;
+            $locked->update(['replay_notified_at' => now()]);
+        }
+        $isChanged = $locked->replayVersion() !== $versionBefore;
+        if ($isChanged) {
+            app(PrunesNotifications::class)->forEventFilm($locked);
+        }
+
+        return new self($locked, self::whatMembersRead($locked) !== $before, $isChanged, $isFirst);
+    }
+
+    /**
+     * @param  ?User  $user  Who made the change. Null: a film came by itself
+     */
+    public function tell(?User $user = null): void
+    {
+        // The space of a draft hears nothing: its replay is a matter of the people who run it
+        if ($this->isRead && ! $this->event->isDraft()) {
+            event(SpaceContentChanged::forEvent(SpaceContentChanged::EVENT_UPDATED, $this->event));
+        } elseif ($this->isChanged) {
+            event(ReplayChanged::for($this->event));
+        }
+        if ($this->isFirst) {
+            app(Notifies::class)->notifyAnswers($this->event, KnowiiEventNotice::Replay, $user?->id);
+        }
     }
 
     /**

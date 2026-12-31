@@ -101,7 +101,7 @@ final class NewFileWriters
                     $event = EventModel::query()->whereDoesntHave('replay')->firstOrFail();
                     $film = Replay::factory()->of($event)->create([
                         'source' => KnowiiReplaySource::Recording, 'url' => null, 'state' => KnowiiReplayState::Making, 'published_at' => null, 'progress' => 100,
-                        'work_order' => FilmWork::sumOf($event->id), 'work_sum' => 'the-order', 'waiting_since' => now(),
+                        'work_order' => FilmWork::sumOf(new Replay(['event_id' => $event->id])), 'work_sum' => 'the-order', 'waiting_since' => now(),
                     ]);
                     $films->has($film->cuid, 'the-order');
                     expect(app(FinishesFilms::class)->finish())->toBe(1);

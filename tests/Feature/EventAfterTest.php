@@ -218,6 +218,8 @@ test('the notes are decided from the locked row of the event, not from the model
 test('the migration of the replay link and the notes goes down and up again', function () {
     $this->event->forceFill(['notes' => 'Notes'])->save();
     // The later migration takes the column away
+    // This table came later, and names it (#1941)
+    Schema::dropIfExists('replay_people');
     $later = require database_path('migrations/2027_01_02_100000_create_replays_table.php');
     $later->down();
     $migration = require database_path('migrations/2026_11_23_210000_add_replay_and_notes_to_events.php');

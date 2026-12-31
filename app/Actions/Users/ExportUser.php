@@ -1004,12 +1004,14 @@ final class ExportUser implements ExportsUsers
     }
 
     /**
-     * The recordings of live rooms that the member said yes to, and when (#1939). A no is written nowhere
+     * The recordings of live rooms that the member said yes to, and when (#1939), and whether they are in the replay that was made of it
+     * (#1941). A no is written nowhere
      *
      * @return Generator<int, Row>
      */
     private function recordings(User $user): Generator
     {
+        $films = Replay::query()->whereHas('people', static fn (Builder $people): Builder => $people->where('user_id', $user->id))->get(['event_id', 'recordings'])->keyBy('event_id');
         foreach (RecordingPerson::query()->where('user_id', $user->id)->with('recording.event.space')->lazyById(self::CHUNK) as $yes) {
             yield [
                 'cuid' => $yes->recording->cuid,
@@ -1020,6 +1022,7 @@ final class ExportUser implements ExportsUsers
                 'notice_version' => $yes->notice_version,
                 'started_at' => $this->date($yes->recording->started_at),
                 'ended_at' => $this->date($yes->recording->ended_at),
+                'in_the_replay' => isset(($films->get($yes->recording->event_id)->recordings ?? [])[$yes->recording->cuid]),
             ];
         }
     }

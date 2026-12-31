@@ -3,6 +3,7 @@
 use App\Enums\KnowiiMediaSource;
 use App\Models\Recording;
 use App\Models\RecordingTrack;
+use App\Models\Replay;
 use App\Models\User;
 use App\Support\Films\FilmOrder;
 use App\Support\Rooms\RecordingList;
@@ -55,6 +56,8 @@ function filmListOf(Recording $recording, array $files, bool $hasStart = true): 
 
 beforeEach(function () {
     $this->recording = filmsSetUp($this, 'member', 'other');
+    // The film that the event would get
+    $this->film = new Replay(['event_id' => $this->event->id]);
 });
 
 test('only a file with a row, an account and a proof for its list is in the order', function () {
@@ -69,15 +72,15 @@ test('only a file with a row, an account and a proof for its list is in the orde
     $row($other, 't4-1.mkv');
 
     // t2: no yes of the host. t4: a yes for another list. t5: no row
-    expect(orderedFiles(FilmOrder::ofEvent($this->event->id)))->toBe(['member' => ['t1-1.mkv 100-8500'], 'other' => ['t3-1.mkv 100-8500']]);
+    expect(orderedFiles(FilmOrder::ofFilm($this->film)))->toBe(['member' => ['t1-1.mkv 100-8500'], 'other' => ['t3-1.mkv 100-8500']]);
 
     // The row of a file names somebody else than the list
     RecordingTrack::query()->where('file', 't3-1.mkv')->update(['user_id' => $member->id]);
-    expect(orderedFiles(FilmOrder::ofEvent($this->event->id)))->toBe(['member' => ['t1-1.mkv 100-8500']]);
+    expect(orderedFiles(FilmOrder::ofFilm($this->film)))->toBe(['member' => ['t1-1.mkv 100-8500']]);
 
     // The proof is asked now, and not when the files were checked
     $this->recording->people()->where('user_id', $member->id)->delete();
-    expect(FilmOrder::ofEvent($this->event->id))->toBeNull();
+    expect(FilmOrder::ofFilm($this->film))->toBeNull();
 });
 
 test('a no ends the time of a person half a second before the last file of the track, and a yes later is a time of its own', function () {
@@ -85,7 +88,7 @@ test('a no ends the time of a person half a second before the last file of the t
     RecordingParts::check($this->recording);
 
     // t4 has nothing left
-    expect(orderedFiles(FilmOrder::ofEvent($this->event->id)))->toBe([
+    expect(orderedFiles(FilmOrder::ofFilm($this->film)))->toBe([
         'member' => ['t1-1.mkv 0-59500'], 'other' => ['t2-1.mkv 0-20000', 't2-2.mkv 20000-29500', 't3-1.mkv 45000-59300'],
     ]);
 });
@@ -99,7 +102,7 @@ test('a track that ended while a no was on its way ends at the no, in the list a
         RecordingParts::check($this->recording->refresh());
 
         $files = $isUntil === null ? ['t2-1.mkv 0-20000', 't2-2.mkv 20000-30100', 't2-3.mkv 30100-'.($end - 500)] : ['t2-1.mkv 0-20000', "t2-2.mkv 20000-{$isUntil}"];
-        expect(orderedFiles(FilmOrder::ofEvent($this->event->id)))->toBe(['member' => ['t1-1.mkv 0-59500'], 'other' => $files])
+        expect(orderedFiles(FilmOrder::ofFilm($this->film)))->toBe(['member' => ['t1-1.mkv 0-59500'], 'other' => $files])
             ->and($this->recording->refresh()->noes)->toBeNull()->and($this->recording->unconfirmed_at)->toBeNull()
             ->and(Storage::disk(RecordingList::DISK)->exists("recordings/{$this->recording->cuid}/t2-3.mkv"))->toBe($isUntil === null)
             ->and($this->recording->tracks()->where('file', 't2-2.mkv')->value('end_ms'))->toBe($isUntil === null ? 30_100 : 30_000);
@@ -148,7 +151,7 @@ test('a no that nobody could confirm ends the whole recording one second before 
     RecordingParts::check($this->recording);
     // The recorder began a quarter of a second after 9:00
     $this->recording->update(['unconfirmed_at' => '2026-11-10 09:00:31']);
-    $order = FilmOrder::ofEvent($this->event->id);
+    $order = FilmOrder::ofFilm($this->film);
 
     expect(orderedFiles($order))->toBe(['member' => ['t1-1.mkv 0-29750'], 'other' => ['t2-1.mkv 5000-19500']])
         ->and($order?->content['recordings'][0]['end_ms'])->toBe(29_750)->and($order?->missingMs)->toBe(30_250);
@@ -159,7 +162,7 @@ test('without the moment where the recording begins, a no that nobody confirmed 
     RecordingParts::check($this->recording);
     $this->recording->update(['unconfirmed_at' => $no]);
 
-    expect(FilmOrder::ofEvent($this->event->id) !== null)->toBe($isThere);
+    expect(FilmOrder::ofFilm($this->film) !== null)->toBe($isThere);
 })->with([
     'no first line' => [false, '2026-11-10 09:00:31', false],
     'no first line, and no such no' => [false, null, true],
@@ -170,12 +173,12 @@ test('without the moment where the recording begins, a no that nobody confirmed 
 test('a recording that runs, or whose files are not checked, is in no order', function (array $values) {
     $this->recording->forceFill($values)->save();
 
-    expect(FilmOrder::ofEvent($this->event->id))->toBeNull();
+    expect(FilmOrder::ofFilm($this->film))->toBeNull();
 })->with(['it runs' => [['ended_at' => null, 'state' => 'running', 'stop_reason' => null]], 'an account went' => [['parts_checked_at' => null]], 'its files are gone' => [['parts_deleted_at' => '2026-11-10 09:00:00', 'size_bytes' => 0]]]);
 
 test('all recordings of an event are in one film, in their order, and twenty at most', function () {
     $second = recordedSession($this->event, 'member');
-    expect(array_column(FilmOrder::ofEvent($this->event->id)->content['recordings'], 'folder'))->toBe([$this->recording->cuid, $second->cuid]);
+    expect(array_column(FilmOrder::ofFilm($this->film)->content['recordings'], 'folder'))->toBe([$this->recording->cuid, $second->cuid]);
 
     $source = ['recording' => $second->cuid, 'list' => RecordingList::read($second->cuid), 'unconfirmedAt' => null, 'may' => static fn (): bool => true];
     $order = FilmOrder::from(array_fill(0, 22, $source), [$this->c['member']->cuid => 'M']);
@@ -184,7 +187,7 @@ test('all recordings of an event are in one film, in their order, and twenty at 
 
 test('a person has the name of today, and the letters of the avatar', function (string $name, string $letters, int $bytes) {
     $this->c['member']->forceFill(['name' => $name])->save();
-    [$person] = array_values(array_filter(FilmOrder::ofEvent($this->event->id)->content['people'], fn (array $person): bool => $person['key'] === $this->c['member']->cuid));
+    [$person] = array_values(array_filter(FilmOrder::ofFilm($this->film)->content['people'], fn (array $person): bool => $person['key'] === $this->c['member']->cuid));
 
     expect($person['letters'])->toBe($letters)->and(strlen($person['name']))->toBe($bytes)->and(mb_check_encoding($person['name'], 'UTF-8'))->toBeTrue();
 })->with([

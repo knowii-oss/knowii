@@ -27,7 +27,8 @@ use Illuminate\Support\Facades\Log;
 
 /**
  * The films of the recordings, from the end of a session until the film maker has made one (#1939). The row of the replay says where a film
- * is: `waiting`, `making`, and then `ready` (App\Actions\Films\FinishFilms) or `failed`. A film has all recordings of its event.
+ * is: `waiting`, `making`, and then `ready` (App\Actions\Films\FinishFilms) or `failed`. Its first film has all recordings of the event, and
+ * each later one the same recordings (FilmWork::recordingsOf).
  *
  * `rooms:settle` makes one step each minute, and never waits for the film maker. Every step can run twice: a row changes only when it still
  * is what the step read.
@@ -91,7 +92,7 @@ final class FilmMaking
     public static function comesFor(int $event, bool $isChecked = false): bool
     {
         return self::isOn()
-            && FilmWork::recordingsWithFiles($event)->when($isChecked, static fn (Builder $files): Builder => $files->whereNotNull('parts_checked_at'))->exists()
+            && FilmWork::recordingsWithFiles(self::firstOf($event))->when($isChecked, static fn (Builder $files): Builder => $files->whereNotNull('parts_checked_at'))->exists()
             && RoomSession::query()->open()->where('event_id', $event)->doesntExist();
     }
 
@@ -100,7 +101,7 @@ final class FilmMaking
      */
     public static function isEmptyFor(int $event): bool
     {
-        return self::isOn() && FilmWork::recordingsOf($event)->exists() && FilmWork::recordingsWithFiles($event)->doesntExist()
+        return self::isOn() && FilmWork::recordingsOf(self::firstOf($event))->exists() && FilmWork::recordingsWithFiles(self::firstOf($event))->doesntExist()
             && RoomSession::query()->open()->where('event_id', $event)->doesntExist();
     }
 
@@ -298,14 +299,17 @@ final class FilmMaking
         foreach ($new->clone()->distinct()->pluck('event_id') as $id) {
             $film = DB::transaction(static function () use ($id, $new): ?Replay {
                 $event = Event::query()->whereKey($id)->lockForUpdate()->first();
-                if ($event === null || self::isRecorded($event->id) || ! $new->clone()->where('event_id', $event->id)->exists()) {
+                if ($event === null || self::isRecorded(self::firstOf($event->id)) || ! $new->clone()->where('event_id', $event->id)->exists()) {
                     return null;
                 }
 
-                // A line that says "There is no film" is about the one of before
+                // A line that says "There is no film" is about the one of before. So is a day of publication: nobody saw this session yet
                 app(PrunesNotifications::class)->forEventFilm($event);
 
-                return $event->replay()->updateOrCreate([], ['community_id' => $event->community_id, 'source' => KnowiiReplaySource::Recording, ...self::fromTheStart()]);
+                return $event->replay()->updateOrCreate([], [
+                    'community_id' => $event->community_id, 'source' => KnowiiReplaySource::Recording, ...self::fromTheStart(),
+                    'published_at' => null, 'published_by_id' => null, 'recordings' => null,
+                ]);
             });
             if ($film !== null) {
                 self::tell($film);
@@ -322,12 +326,14 @@ final class FilmMaking
         $films = Replay::query()->where('source', KnowiiReplaySource::Recording)->orderBy('id')
             ->where(static fn (Builder $film): Builder => $film->whereIn('state', [KnowiiReplayState::Waiting, KnowiiReplayState::Making])
                 ->orWhere(static fn (Builder $failed): Builder => $failed->where('state', KnowiiReplayState::Failed)->where('failed_reason', KnowiiFilmProblem::Broken)))
-            ->whereRaw('NOT EXISTS (SELECT 1 FROM recordings WHERE recordings.event_id = replays.event_id AND started_at IS NOT NULL AND parts_deleted_at IS NULL)')->get();
+            ->whereRaw('NOT EXISTS (SELECT 1 FROM recordings WHERE recordings.event_id = replays.event_id AND started_at IS NOT NULL AND parts_deleted_at IS NULL '
+                .'AND (replays.recordings IS NULL OR replays.recordings -> recordings.cuid IS NOT NULL))')->get();
         foreach ($films as $film) {
             self::change($film, ['state' => KnowiiReplayState::Failed, 'failed_reason' => KnowiiFilmProblem::Expired]);
         }
         $broken = Replay::query()->where('source', KnowiiReplaySource::Recording)->where('state', KnowiiReplayState::Failed)->where('failed_reason', KnowiiFilmProblem::Broken)->orderBy('id')
-            ->whereRaw('NOT EXISTS (SELECT 1 FROM recordings WHERE recordings.event_id = replays.event_id AND started_at IS NOT NULL AND parts_deleted_at IS NULL AND (parts_checked_at IS NULL OR size_bytes > 0))')->get();
+            ->whereRaw('NOT EXISTS (SELECT 1 FROM recordings WHERE recordings.event_id = replays.event_id AND started_at IS NOT NULL AND parts_deleted_at IS NULL AND (parts_checked_at IS NULL OR size_bytes > 0) '
+                .'AND (replays.recordings IS NULL OR replays.recordings -> recordings.cuid IS NOT NULL))')->get();
         foreach ($broken as $film) {
             self::change($film, ['failed_reason' => KnowiiFilmProblem::Empty]);
         }
@@ -362,7 +368,7 @@ final class FilmMaking
                 // The sessions wait for this step. A smaller film gets its try in the next minute
                 return;
             }
-            if (self::isRecorded($film->event_id) || self::mustWait($film)) {
+            if (self::isRecorded($film) || self::mustWait($film)) {
                 continue;
             }
             try {
@@ -388,12 +394,12 @@ final class FilmMaking
     private static function order(Replay $film): bool
     {
         // The sum first: what changes after it is found before the film is stored
-        $sum = FilmWork::sumOf($film->event_id);
-        $order = FilmOrder::ofEvent($film->event_id);
+        $sum = FilmWork::sumOf($film);
+        $order = FilmOrder::ofFilm($film);
         if ($order === null) {
             // An account that goes at this moment opens the check of the files again: then the film waits for it
-            if (! self::isRecorded($film->event_id)) {
-                self::change($film, ['state' => KnowiiReplayState::Failed, 'failed_reason' => FilmWork::recordingsOf($film->event_id)->exists() ? KnowiiFilmProblem::Empty : KnowiiFilmProblem::Expired]);
+            if (! self::isRecorded($film)) {
+                self::change($film, ['state' => KnowiiReplayState::Failed, 'failed_reason' => FilmWork::recordingsOf($film)->exists() ? KnowiiFilmProblem::Empty : KnowiiFilmProblem::Expired]);
             }
 
             return false;
@@ -414,7 +420,7 @@ final class FilmMaking
             }
             if ($refusal->reason === KnowiiFilmRefusal::File) {
                 // The rows say something else than the disk: the files are compared again
-                FilmWork::recordingsOf($film->event_id)->whereNotNull('ended_at')->update(['parts_checked_at' => null]);
+                FilmWork::recordingsOf($film)->whereNotNull('ended_at')->update(['parts_checked_at' => null]);
             }
             self::failed($film);
 
@@ -461,18 +467,27 @@ final class FilmMaking
         $open = RoomSession::query()->open();
 
         return ! Recordings::exist()
-            || $open->clone()->where('event_id', $film->event_id)->exists()
+            || ($film->recordings === null && $open->clone()->where('event_id', $film->event_id)->exists())
             || ($film->waiting_since?->gt(now()->subHours(self::WAITS_FOR_SESSIONS_HOURS)) === true && $open->exists());
     }
 
     /**
-     * Whether a recording of this event is not over, or its files are not checked yet
+     * Whether a recording of this film is not over, or its files are not checked yet. The recordings of a film that was stored are over, and a
+     * later session of the event is not in it
      */
-    private static function isRecorded(int $event): bool
+    private static function isRecorded(Replay $film): bool
     {
-        return RoomSession::query()->open()->where('event_id', $event)->exists()
-            || Recording::query()->where('event_id', $event)->whereNull('ended_at')->exists()
-            || FilmWork::recordingsOf($event)->whereNull('parts_checked_at')->exists();
+        return ($film->recordings === null && (RoomSession::query()->open()->where('event_id', $film->event_id)->exists()
+                || Recording::query()->where('event_id', $film->event_id)->whereNull('ended_at')->exists()))
+            || FilmWork::recordingsOf($film)->whereNull('parts_checked_at')->exists();
+    }
+
+    /**
+     * The film that an event without one would get
+     */
+    private static function firstOf(int $event): Replay
+    {
+        return new Replay(['event_id' => $event]);
     }
 
     /**

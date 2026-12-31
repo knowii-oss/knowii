@@ -40,6 +40,7 @@ const NO_FILM = {
   can_try_again: false,
   recording_until: null,
   missing_ms: null,
+  people: null,
 };
 
 /**

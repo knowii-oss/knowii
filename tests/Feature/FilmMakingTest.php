@@ -31,6 +31,8 @@ use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
     $this->recording = filmsSetUp($this, 'member', 'other');
+    // The film that the event would get
+    $this->film = new Replay(['event_id' => $this->event->id]);
     $this->minute = function (): ?Replay {
         $this->travel(1)->minutes();
         $this->artisan('rooms:settle')->assertSuccessful();
@@ -55,7 +57,7 @@ test('a film gets its order when the session is over, and its progress goes to t
 
     expect(filmIs($film))->toBe('making 0')->and($film->progress)->toBe(0)->and($film->published_at)->toBeNull()
         ->and($this->films->orders[$film->cuid]['recordings'][0]['folder'])->toBe($this->recording->cuid)
-        ->and($film->work_order)->toBe(FilmWork::sumOf($this->event->id));
+        ->and($film->work_order)->toBe(FilmWork::sumOf($this->film));
     $told = Event::dispatched(ReplayChanged::class)->count();
     foreach ([[400, 3, 0], [2000, 18, 1], [2100, 19, 1], [10_000, 94, 2]] as [$ms, $percent, $more]) {
         $this->films->goesOn($film->cuid, $ms);
@@ -280,11 +282,11 @@ test('an account that goes while the order is made is found before the film is s
 ]);
 
 test('each check of the files is another film, also twice in one second', function () {
-    $sum = FilmWork::sumOf($this->event->id);
-    expect(FilmWork::sumOf($this->event->id))->toBe($sum);
+    $sum = FilmWork::sumOf($this->film);
+    expect(FilmWork::sumOf($this->film))->toBe($sum);
     RecordingParts::check($this->recording);
 
-    expect(FilmWork::sumOf($this->event->id))->not->toBe($sum);
+    expect(FilmWork::sumOf($this->film))->not->toBe($sum);
 });
 
 test('nothing of a person stays in a folder whose order got no answer', function () {

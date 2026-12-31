@@ -1,6 +1,6 @@
 # 0094. A recording stores the tracks as they are, and the film is made after the session
 
-- Status: Accepted (approved on 2026-12-27). Built: the recorder (#1938)
+- Status: Accepted (approved on 2026-12-27). Built: the recorder (#1938). [ADR 0104](0104-a-person-can-take-themselves-out-of-a-replay.md) replaces how long the parts stay (point 5)
 - Date: 2026-12-27
 - Issue: #1412
 - Design: [Live rooms, recordings and replays](../design/rooms/design.md), sections 2, 7.1, 7.3 to 7.5 and 7.7
@@ -17,7 +17,7 @@ A small program with the official Go library of LiveKit entered a room of 10 cam
 2. **The list and the files are our format**, described in [recorder.md](../architecture/recorder.md). The application knows only `start`, `store`, `state`, `stop` and the list, so another recorder that writes the same list can take its place. The media server and the library change in one pull request, and the CI job "Rooms" decides. Only one file of the recorder imports the library of LiveKit and the one below it.
 3. **The way back.** When K0 fails, or the first five sessions lose a part, the recording goes to the recorder of LiveKit on a larger server. That is the choice of the owner.
 4. **During a session the server copies. After it, the server works.** The film (H.264 and AAC, 720p, 15 pictures a second) is made with FFmpeg on one processor. A session comes first, then the application, then the film, then the text: the last two stop when a session opens and go on later. After 2 hours of waiting the film runs beside a session, with the lowest weight. The weight is on the container, so the film maker is a container apart from the recorder.
-5. The film is made in pieces of one layout, so a second try goes on where the first one stopped. The parts stay until 7 days after the publication, at most 30 days, on a volume that is in no backup.
+5. The film is made in pieces of one layout, so a second try goes on where the first one stopped. The parts stay 30 days, also after the publication ([ADR 0104](0104-a-person-can-take-themselves-out-of-a-replay.md)), on a volume that is in no backup.
 6. The application asks the recorder, never the other way. A recorder that is gone gives the state `lost`, and a new recording starts by itself.
 7. The list is compared with the length of the recording, and a difference is told to the host.
 8. The parts and the film count in the storage of the community ([ADR 0089](0089-the-storage-of-a-community-is-the-sum-of-its-stored-files.md)). The limit of the community never stops a recording that runs. The free space of the disk does. The films of several communities need a storage service.
