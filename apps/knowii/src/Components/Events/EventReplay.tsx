@@ -331,7 +331,13 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
     const canCome = team.can_be_made_again === true;
     // The replay of a cancelled event comes back with its event: there is no "Publish" for it
     const later = notYet === null ? `${OUT.comes(name)} ${OUT.afterPublish}` : OUT.comes(name);
-    const follows = !canCome ? OUT.staysOffline(name) : isLast ? OUT.isLast : isPublished ? OUT.comesBack(name) : later;
+    const follows = !canCome
+      ? OUT.staysOffline(name, isPublished, isLast)
+      : isLast
+        ? OUT.isLast
+        : isPublished
+          ? OUT.comesBack(name)
+          : later;
     setQuestion({
       act: 'take-out',
       version,
@@ -361,7 +367,7 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
     filmSays,
     isMadeAgain && replay.state === 'again' ? OUT.byItself : null,
     isKept ? OUT.kept(new Intl.ListFormat('en').format(out.length === 0 ? [OUT.somebody] : out), out.length > 1) : null,
-    isKept ? OUT.keptWhat : null,
+    isKept ? ((team.people ?? []).some((person) => !person.is_out) ? OUT.keptWhat : OUT.keptNobody) : null,
     status === 'published' ? EVENT_WORDS.replayPublishedWho : null,
     canPublish ? (film === null ? EVENT_WORDS.replayUnpublishedWho : EVENT_WORDS.replayReadyToCheck) : null,
     canPublish ? notYet : null,
@@ -413,7 +419,8 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
           <p className="text-xs text-muted">{readsNow.join(' ')}</p>
         </div>
       ) : (
-        <p className="text-sm">{[...says, ...readsNow].join(' ')}</p>
+        // The names of who is out can be long
+        <p className="text-sm wrap-anywhere">{[...says, ...readsNow].join(' ')}</p>
       )}
       {team.state === 'ready' && !changing && (
         <div className="flex flex-col gap-2">
@@ -621,7 +628,9 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
           setIsAsking(false);
           // The dialog gives the focus back to its button, which is gone: the title takes it once the dialog is closed
           focusAfterRemoval.removed(undefined);
-          done(question?.done ?? EVENT_WORDS.replayDone.removed, result.data);
+          // What came of it, and not what the question said: the recording can have gone meanwhile
+          const isKeptNow = question?.act === 'take-out' && result.data?.team?.taken_out_at != null;
+          done(isKeptNow ? OUT.doneKept : (question?.done ?? EVENT_WORDS.replayDone.removed), result.data);
           return undefined;
         }}
       />

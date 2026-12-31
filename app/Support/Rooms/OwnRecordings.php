@@ -81,7 +81,8 @@ final class OwnRecordings
                 isTakenOutByTeam: ! $counts && $last?->taken_out_by_team === true,
                 isInReplay: $film !== null,
                 replay: match (true) {
-                    $event->hasPublishedReplay() => 'published',
+                    // The people who run the event added a link or a film of their own: nobody knows who is in it
+                    $event->hasPublishedReplay() => $event->replay?->source === KnowiiReplaySource::Recording ? 'published' : 'other',
                     $event->replay?->source === KnowiiReplaySource::Recording && $event->replay->failed_reason !== KnowiiFilmProblem::Empty => 'not_published',
                     default => 'none',
                 },

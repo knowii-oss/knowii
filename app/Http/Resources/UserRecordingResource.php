@@ -33,7 +33,7 @@ class UserRecordingResource extends AbstractKnowiiJsonResource
             // Null: your yes counts
             'taken_out_at' => $own->takenOutAt,
             'taken_out_by_team' => $own->isTakenOutByTeam,
-            // published, not_published or none
+            // published, other (a link or a film that the team added: nobody knows who is in it), not_published or none
             'replay' => $own->replay,
             'in_the_replay' => $own->isInReplay,
             // Whether the replay can be made again without you. Null: you are in none

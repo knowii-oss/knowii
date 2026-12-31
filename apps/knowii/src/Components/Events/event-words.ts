@@ -315,7 +315,8 @@ export const EVENT_WORDS = {
     expired: 'There is no replay: a recording stays for a limited time, and this time is over.',
     // After somebody was taken out (#1941)
     failedAgain: 'Somebody was taken out of this replay, and it could not be made again.',
-    emptyAgain: 'There is no replay any more: the last person in it was taken out.',
+    // Also when somebody is left, and nothing of them can be used
+    emptyAgain: 'There is no replay any more: somebody was taken out of it, and nothing that we can use is left in the recording.',
     expiredAgain: 'There is no replay any more: somebody was taken out of it, and its recording was deleted before we could make it again.',
   },
   replayRemoveFirst: 'To use a link in its place, remove this first.',
@@ -354,11 +355,11 @@ export const EVENT_WORDS = {
       `We make the replay again without the voice, the camera and the screen of ${isolate(name)}. Everybody else stays in it.`,
     afterPublish: 'Members see it only after you publish it.',
     isLast: 'Nobody else is in this replay, so it is deleted and it does not come back.',
-    staysOffline: (name: string) =>
-      `Members cannot watch the replay any more, because we cannot make it again without ${isolate(name)}. You keep the film: you can download it and cut ${isolate(name)} out with another tool.`,
+    staysOffline: (name: string, isPublished: boolean, isLast: boolean) =>
+      `${isPublished ? 'Members cannot watch the replay any more' : 'You cannot publish the replay after it'}, because we cannot make it again without ${isolate(name)}. ${isLast ? 'Nobody else is in it, so you can delete it then.' : `You keep the film: you can download it and cut ${isolate(name)} out with another tool.`}`,
     reads: (name: string) => `${isolate(name)} reads that the people who run this event did this.`,
     done: (name: string) => `${isolate(name)} is out of the replay.`,
-    doneKept: 'Saved. Members cannot watch the replay any more.',
+    doneKept: 'Saved. Members cannot watch this replay.',
     news: 'Somebody was taken out of this replay.',
     madeAgain: 'Somebody was taken out of this replay, so we make it again without them. Everybody else stays in it.',
     byItself: 'When it is ready, it is published again by itself.',
@@ -368,9 +369,10 @@ export const EVENT_WORDS = {
     madeAgainOn: (day: string) =>
       `This replay was made again on ${day}, without somebody who was taken out. Watch it once. If you downloaded it before, delete that copy.`,
     kept: (names: string, areMany: boolean) =>
-      `${names} ${areMany ? 'were' : 'was'} taken out of this replay, and we cannot make it again without them. Members cannot watch it any more.`,
+      `${names} ${areMany ? 'were' : 'was'} taken out of this replay, and we cannot make it again without them. Members cannot watch it.`,
     keptWhat:
       'You can keep the talk: download the film, cut them out with another tool, delete this replay, and add your new film as a link. Then delete the copy that shows them.',
+    keptNobody: 'Nobody else is in it. Delete this replay, and each copy that you downloaded.',
     somebody: 'Somebody',
     copy: 'If you download the film and somebody is taken out later, delete your copy too.',
   },
@@ -382,6 +384,12 @@ export const EVENT_WORDS = {
     isIn: 'You are in this replay.',
     isInUnseen: 'You are in this replay. Members cannot watch it now.',
     saidYes: 'You said yes to this recording. You are not in a replay now.',
+    // While the replay is made again without somebody else
+    comesAgain: 'You said yes to this recording. If you were in the replay before, you are in the new one too.',
+    // The people who run the event added a link or a film: nobody knows who is in it
+    saidYesOnly: 'You said yes to this recording.',
+    isOther:
+      'The people who run this event added another replay. We do not know if you are in it. If you can be heard or seen in it and do not want that, tell the host',
     nothingStored: 'You are not in a replay. Nothing that was recorded of you is stored any more.',
     press: 'Take me out',
     questionReplay: 'Take yourself out of this replay?',

@@ -66,12 +66,31 @@ describe('before the press', () => {
       WORDS.questionReplay,
       WORDS.staysOffline(false),
     ],
+    // The files go after some days, and the film goes on: the way out stays
+    [
+      'one whose files are gone',
+      { can_be_made_again: false, files_deleted: true },
+      WORDS.isIn,
+      WORDS.questionReplay,
+      WORDS.staysOffline(true),
+    ],
+    // Null is "nobody knows", and nobody promises then that it comes back
+    ['one of which nobody knows it', { can_be_made_again: null }, WORDS.isIn, WORDS.questionReplay, WORDS.staysOffline(true)],
     ['a replay that is not published', UNSEEN, WORDS.isInUnseen, WORDS.questionReplay, WORDS.notSeen],
     ['a recording without a replay', NO_REPLAY, WORDS.saidYes, WORDS.questionRecording, WORDS.notSeen],
+    [
+      'another replay that the team added, and nobody knows who is in it',
+      { ...NO_REPLAY, replay: 'other' },
+      `${WORDS.saidYesOnly} ${WORDS.isOther}, or write to us.`,
+      WORDS.questionRecording,
+      WORDS.notSeen,
+    ],
+    ['the same without files', { ...NO_REPLAY, replay: 'other', files_deleted: true }, `${WORDS.isOther}, or write to us.`, null, ''],
     ['nothing of them is stored: there is nothing to press', { ...NO_REPLAY, files_deleted: true }, WORDS.nothingStored, null, ''],
   ])('%s', async (_case, changes, says, question, follows) => {
-    mount(changes);
-    expect(screen.getByText(says)).toBeInTheDocument();
+    const { container } = mount(changes);
+    expect(container.querySelector('p')).toHaveTextContent(says);
+    expect(container.querySelector('p')?.textContent).toHaveLength(says.length);
     if (question === null) {
       expect(press()).toBeNull();
       return;
@@ -124,6 +143,10 @@ describe('after the press', () => {
     await act(() => vi.advanceTimersByTimeAsync(600_000));
     expect(look).toHaveBeenCalledTimes(5);
     expect(gone.look).not.toHaveBeenCalled();
+    // Nor while the people who run the event keep the film: nothing changes there by itself
+    const kept = mount({ ...OUT, kept_by_team: true });
+    await act(() => vi.advanceTimersByTimeAsync(600_000));
+    expect(kept.look).not.toHaveBeenCalled();
   });
 
   it('shows the words of a refusal in the question, and the person is still in it', async () => {
@@ -142,6 +165,11 @@ describe('after the press', () => {
       'the new replay is there',
       { replay: 'published', files_deleted: true },
       /are deleted\. You do not have to do anything\. You are not in this replay any more\. Can you still be heard or seen in it\? Tell the host, or write to us\.$/,
+    ],
+    [
+      'the people who run the event added another replay: nobody says that they are not in it',
+      { replay: 'other', files_deleted: true },
+      /are deleted\. You do not have to do anything\. The people who run this event added another replay\. We do not know if you are in it\. .* tell the host, or write to us\.$/,
     ],
     ['there is no replay', { replay: 'none', files_deleted: true }, /are deleted\. .* There is no replay of this event\.$/],
     [
@@ -223,6 +251,106 @@ describe('under a replay', () => {
     expect(film()).not.toBeNull();
   });
 
+  describe('while the question is open', () => {
+    const ask = async (canBeMadeAgain: boolean) => {
+      stubFilm(3720);
+      const page = render(at(published(ownRecordingFixture({ can_be_made_again: canBeMadeAgain }))));
+      await userEvent.click(press() as HTMLElement);
+      return { ...page, dialog: await screen.findByRole('dialog', { name: WORDS.questionReplay }) };
+    };
+    // For the members there is no such replay any more: the host took it back, or somebody else went out of one that is kept
+    const GONE = replayFixture({ state: 'absent' });
+
+    it.each<[string, boolean, string]>([
+      ['one that can be made again', true, WORDS.notSeen],
+      ['one that cannot', false, WORDS.staysOffline(false)],
+    ])('stays when the replay goes away under it, with what is true now: %s', async (_case, canBeMadeAgain, follows) => {
+      const { rerender, dialog } = await ask(canBeMadeAgain);
+      rerender(at(GONE));
+      expect(dialog).toBeInTheDocument();
+      expect(dialog).toHaveAccessibleDescription(follows + WORDS.whatStays);
+
+      const out = ownRecordingFixture({ ...OUT, files_deleted: true });
+      vi.spyOn(recordings, 'takeOut').mockResolvedValue(fine(out));
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Take me out' }));
+      const said = await screen.findByText(/You took yourself out/);
+      await waitFor(() => expect(said).toHaveFocus());
+      // The page brings the state of now, where the words are again
+      rerender(at(replayFixture({ state: 'absent', mine: out })));
+      expect(screen.getByText(/You took yourself out/)).toHaveFocus();
+    });
+
+    it('goes with "Cancel" when nothing is left to press, and the page takes the focus', async () => {
+      const { rerender, dialog } = await ask(true);
+      // The section stays: the replay is planned again
+      rerender(at(replayFixture({ state: 'planned' })));
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(press()).toBeNull());
+      expect(screen.queryByRole('dialog')).toBeNull();
+      await waitFor(() => expect(screen.getByRole('heading', { name: 'After the event' })).toHaveFocus());
+    });
+
+    it('keeps the words of the press also when the replay was deleted meanwhile, until another one comes', async () => {
+      const { rerender, dialog } = await ask(true);
+      rerender(at(GONE));
+      const out = ownRecordingFixture({ ...OUT, replay: 'none', files_deleted: true });
+      vi.spyOn(recordings, 'takeOut').mockResolvedValue(fine(out));
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Take me out' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      rerender(at(replayFixture({ state: 'absent' })));
+      expect(screen.getByText(/You took yourself out/)).toHaveTextContent(WORDS.noReplay);
+      rerender(at(replayFixture({ state: 'planned' })));
+      expect(screen.queryByText(/You took yourself out/)).toBeNull();
+    });
+  });
+
+  it('does not say that a replay is planned to a person who reads that they are out of it', () => {
+    const { rerender } = render(at(replayFixture({ state: 'planned', mine: ownRecordingFixture({ ...OUT, kept_by_team: true }) })));
+    expect(screen.getByText(/You took yourself out/)).toBeInTheDocument();
+    expect(screen.queryByText(EVENT_WORDS.replayPlanned)).toBeNull();
+    rerender(at(replayFixture({ state: 'planned' })));
+    expect(screen.getByText(EVENT_WORDS.replayPlanned)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['before the planned end', 'published', '2026-11-18T16:30:00Z'],
+    ['in a cancelled event', 'cancelled', '2026-11-18T18:00:00Z'],
+  ])('has the way out also for a host who is in the film, %s', (_case, state, now) => {
+    stubFilm(3720);
+    const team = {
+      state: 'ready',
+      source: 'recording',
+      film: { ...FILM, download_url: '/film', size_bytes: 1 },
+      version: 'v1',
+      people: [],
+    };
+    const mine = ownRecordingFixture({ replay: 'not_published' });
+    const event = eventFixture('e1', 'Weekly review', { is_past: true, state, replay: replayFixture({ team, mine }) });
+    render(
+      <AppDataProvider>
+        <EventAfter
+          communityCuid="c1"
+          spaceCuid="s1"
+          event={event}
+          canUpdate
+          editHref="/edit"
+          isFirst
+          now={new Date(now)}
+          onChanged={vi.fn()}
+        />
+      </AppDataProvider>,
+    );
+    expect(screen.getByText(WORDS.isInUnseen)).toBeInTheDocument();
+    expect(press()).not.toBeNull();
+  });
+
+  it('says to whoever is still in it that they are in the new one too, while it is made again', () => {
+    render(at(replayFixture({ state: 'again', mine: ownRecordingFixture({ ...NO_REPLAY, replay: 'not_published' }) })));
+    expect(screen.getByText(WORDS.comesAgain)).toBeInTheDocument();
+    expect(screen.queryByText(WORDS.saidYes)).toBeNull();
+    expect(press()).not.toBeNull();
+  });
+
   it('asks the replay whether the files are deleted, and stays where there is no replay any more', async () => {
     vi.useFakeTimers();
     const get = vi
@@ -245,6 +373,10 @@ describe('under a replay', () => {
     rerender(at(published(null)));
     expect(film()).not.toBeNull();
     expect(screen.getByText('You can watch the replay again.')).toHaveAttribute('role', 'status');
+    // The first time it is published, nothing is "again"
+    rerender(at(replayFixture({ state: 'planned' })));
+    rerender(at(published(null)));
+    expect(screen.queryByText('You can watch the replay again.')).toBeNull();
   });
 });
 
