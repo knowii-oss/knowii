@@ -38,6 +38,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property bool $had_people_left_out Somebody was there while it recorded, without a yes at the end of their place. No name and no number
  * @property ?Carbon $parts_checked_at When its files were compared with the proofs. Null: it has to be done, or done again
  * @property ?Carbon $parts_deleted_at
+ * @property ?int $film_from_ms Where it begins in the film of its event. Null: it is in no film
  * @property ?Carbon $created_at
  * @property ?Carbon $updated_at
  * @property-read Event $event
@@ -83,6 +84,7 @@ class Recording extends Model
         'had_people_left_out',
         'parts_checked_at',
         'parts_deleted_at',
+        'film_from_ms',
     ];
 
     /**

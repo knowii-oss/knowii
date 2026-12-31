@@ -406,6 +406,17 @@ test('the numbers of the lists never go back', function () {
     expect($number())->toBe($first + 2);
 });
 
+test('each minute a recording that runs is asked, also when the media server gives no answer', function () {
+    recordingAnswer('member', true)->assertOk();
+    $recording = recordingRuns();
+    $calls = count($this->recorder->calls);
+    $this->media->fail(1000);
+    Artisan::call('rooms:settle');
+
+    // A recorder that nobody asks stops by itself
+    expect(Artisan::output())->toContain('not checked')->and(array_map(static fn (array $call): array => [$call[0], $call[1]], array_slice($this->recorder->calls, $calls)))->toContain(['state', $recording->cuid]);
+});
+
 test('an instance without a recorder is as before', function () {
     config()->set('recorder.url', null);
     app()->forgetInstance(Recorder::class);

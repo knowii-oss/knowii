@@ -95,19 +95,25 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
   // The last version that this person made or was told about. Null: they made the next one, and no answer said which one it is
   const known = useRef<string | null>(version);
   const [isChangedElsewhere, setIsChangedElsewhere] = useState(false);
+  // The film of a recording comes by itself (#1939): it waits, it is made, and then it is there. Nobody changed it in another place
+  const isOnItsWay = isComing && status !== 'uploading';
+  const wasOnItsWay = useRef(isOnItsWay);
+  const hasFilm = film !== null;
   useEffect(() => {
     const isOwn = known.current === null || known.current === version;
     known.current = version;
+    const isByItself = isOnItsWay || (wasOnItsWay.current && hasFilm);
+    wasOnItsWay.current = isOnItsWay;
     if (isOwn) {
       return;
     }
-    setIsChangedElsewhere(true);
+    setIsChangedElsewhere(!isByItself);
     setError(null);
     // The control that had the focus went away with the state before
     if (heading.current !== null && wentAwayWith(lastFocused.current)) {
       focusInView(heading.current);
     }
-  }, [version]);
+  }, [version, isOnItsWay, hasFilm]);
 
   // A refusal can take the whole block away: the event was cancelled or moved meanwhile. Its words are then a message of the page
   const unsaid = useRef<string | null>(null);

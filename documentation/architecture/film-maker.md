@@ -107,6 +107,17 @@ FFmpeg is under the GPL 3 in this build, because of x264. The folder `/licenses`
 
 **How to take it.** Check the signature of the archive ([the key of FFmpeg](https://ffmpeg.org/ffmpeg-devel.asc)), write its address and its sum into `media/Dockerfile` (x264: into `media/ffmpeg/build.sh`), and raise `media/VERSION` and the version in `compose.media.yaml`. Two builds of the same sources give the same bytes, so `sha256sum /ffmpeg` in the stage `tools` tells whether something changed.
 
+## What the application does with it
+
+`App\Support\Films\FilmMaking` orders the films, in `rooms:settle`, each minute. `films:finish` stores the ones that are done.
+
+1. **Who is in a film.** `FilmOrder` makes the order from the files that were checked, with the rules of version 1 above. Each file needs a proof of the yes of its person, asked again now. The row keeps `work_order`, the sum of the recordings and files that the order was made from. The transaction that stores the film computes it again under its locks. With another sum, the film is thrown away and made again.
+2. **The live room comes first.** A session that opens anywhere on the instance stops the film. It goes on when no room is open. A film that waits for two hours is made beside the sessions, but never beside an open session of its own event.
+3. **The tries.** `broken`, a film maker that forgot the film, and a file that is not there count as a try. The second try comes in the next minute, the third one after ten minutes, and then the replay is `failed`. Too little space, a film maker that does not answer and a place of the films that is away count nothing: the film waits.
+4. **`done` alone does not say that everybody is there.** With `missing_ms` over 2 % of the film or over 30 seconds, the application deletes the folder and orders the film once more, ten minutes later. The second film is stored, and its replay keeps `missing_ms`.
+5. **The copy.** The film goes to its place in parts of 16 MB, and each part is on the disk before the next one is read. So an image that somebody adds at this moment does not wait for the whole film.
+6. **The delete.** A replay that is removed takes the files of its recordings and the folder of its film with it. A folder that no replay waits for goes in the next minute.
+
 ## Change it
 
 1. `bash tools/test/recorder.sh` runs the tests in the stage `tools` of `media/Dockerfile`, which has Go, this FFmpeg and the fonts.

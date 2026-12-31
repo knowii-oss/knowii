@@ -1,0 +1,380 @@
+<?php
+
+namespace App\Support\Films;
+
+use App\Contracts\Films\FilmMaker;
+use App\Enums\KnowiiFilmPhase;
+use App\Enums\KnowiiFilmProblem;
+use App\Enums\KnowiiFilmRefusal;
+use App\Enums\KnowiiReplaySource;
+use App\Enums\KnowiiReplayState;
+use App\Events\Events\ReplayChanged;
+use App\Exceptions\BusinessException;
+use App\Exceptions\FilmMakerException;
+use App\Exceptions\FilmMakerRejectedException;
+use App\Exceptions\FilmMakerUnavailableException;
+use App\Jobs\HoldFilmsBack;
+use App\Models\Event;
+use App\Models\Recording;
+use App\Models\Replay;
+use App\Models\RoomSession;
+use App\Support\Rooms\Recordings;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+
+/**
+ * The films of the recordings, from the end of a session until the film maker has made one (#1939). The row of the replay says where a film
+ * is: `waiting`, `making`, and then `ready` (App\Actions\Films\FinishFilms) or `failed`. A film has all recordings of its event.
+ *
+ * `rooms:settle` makes one step each minute, and never waits for the film maker. Every step can run twice: a row changes only when it still
+ * is what the step read.
+ *
+ * 1. The live room comes first: a session that opens stops the film. After two hours a film is made beside the sessions.
+ * 2. A film that fails has three tries. A film that waits for a machine counts none.
+ * 3. A film that is stored is never made again by itself: the members would lose it for that time.
+ */
+final class FilmMaking
+{
+    public const int TRIES = 3;
+
+    /**
+     * Before the last try, and before the second film of a session where something is missing
+     */
+    public const int LATER_MINUTES = 10;
+
+    /**
+     * After this time a film does not wait for the sessions of other events any more
+     */
+    public const int WAITS_FOR_SESSIONS_HOURS = 2;
+
+    /**
+     * The most that a film takes
+     */
+    private const int BYTES_PER_HOUR = 950_000_000;
+
+    /**
+     * The replay changes for the team at each step of this many percent
+     */
+    private const int PROGRESS_STEP = 5;
+
+    /**
+     * The step of `holdBack` at this moment, after the transaction of the caller
+     */
+    public static function holdBackNow(): void
+    {
+        if (FilmSettings::areSet()) {
+            HoldFilmsBack::dispatch();
+        }
+    }
+
+    /**
+     * The step of each minute
+     */
+    public static function settle(): void
+    {
+        self::begin();
+        self::expire();
+        if (! FilmSettings::areSet()) {
+            return;
+        }
+        self::holdBack();
+        foreach (self::pending()->where('state', KnowiiReplayState::Making)->where('progress', '<', 100)->get() as $film) {
+            self::follow($film);
+        }
+        if (Recordings::exist() && ! self::pending()->where('state', KnowiiReplayState::Making)->where('progress', '<', 100)->exists()) {
+            self::orderNext();
+        }
+    }
+
+    /**
+     * Stop each film that must not go on now, and delete what no film needs: a session opened, somebody deleted their account, or a replay
+     * is gone. A job calls it at that moment, and `rooms:settle` each minute
+     */
+    public static function holdBack(): void
+    {
+        if (! FilmSettings::areSet()) {
+            return;
+        }
+        // The folders first: a replay is there before its folder
+        $folders = FilmWork::folders();
+        $films = self::pending()->get()->keyBy('cuid');
+        foreach ($films as $film) {
+            if ($film->work_order !== null && ! FilmWork::isOfNow($film)) {
+                // Its pieces can show somebody who is not in the next order
+                self::forget($film->cuid);
+                self::change($film, ['state' => KnowiiReplayState::Waiting, 'work_order' => null]);
+            }
+        }
+        foreach ($folders as $name) {
+            if (! isset($films[$name])) {
+                self::forget($name);
+            }
+        }
+        try {
+            // Ask the film maker, and not the rows: the answer to an order can be lost, and then the row still waits
+            $busy = $films[app(FilmMaker::class)->health()->busy] ?? null;
+            if ($busy !== null && self::mustWait($busy)) {
+                app(FilmMaker::class)->stop($busy->cuid);
+                self::change($busy, ['state' => KnowiiReplayState::Waiting]);
+            }
+        } catch (FilmMakerException) {
+            // The next look comes within a minute
+        }
+    }
+
+    /**
+     * The rows change only when the film is still where the caller saw it
+     *
+     * @param  array{state?: KnowiiReplayState, failed_reason?: ?KnowiiFilmProblem, progress?: int, work_order?: ?string, work_sum?: string, work_path?: string, tries?: int, next_try_at?: ?\DateTimeInterface, missing_ms?: int}  $values
+     */
+    public static function change(Replay $film, array $values): bool
+    {
+        $state = $values['state'] ?? $film->state;
+        if ($state !== KnowiiReplayState::Making) {
+            $values = [...$values, 'progress' => null, 'work_sum' => null, 'work_path' => null];
+        }
+        $isChanged = Replay::query()->whereKey($film->id)->where('state', $film->state)->where('work_sum', $film->work_sum)->where('work_path', $film->work_path)
+            ->update(['failed_reason' => null, ...$values]) === 1;
+        if (! $isChanged) {
+            return false;
+        }
+        $before = [$film->state, $film->failed_reason, intdiv((int) $film->progress, self::PROGRESS_STEP)];
+        $film->refresh();
+        if ($before !== [$film->state, $film->failed_reason, intdiv((int) $film->progress, self::PROGRESS_STEP)]) {
+            self::tell($film);
+        }
+
+        return true;
+    }
+
+    /**
+     * What the film maker says about the film goes into its row
+     */
+    public static function take(Replay $film, ?FilmState $state): void
+    {
+        match (true) {
+            // It stopped by itself, for example because its memory was full: the same film would be sent for ever
+            $state === null => self::failed($film),
+            $state->order !== $film->work_sum => self::change($film, ['state' => KnowiiReplayState::Waiting]),
+            $state->problem === KnowiiFilmProblem::Broken => self::failed($film),
+            $state->problem === KnowiiFilmProblem::Empty => self::change($film, ['state' => KnowiiReplayState::Failed, 'failed_reason' => KnowiiFilmProblem::Empty]),
+            $state->phase === KnowiiFilmPhase::Failed => self::change($film, ['state' => KnowiiReplayState::Waiting, 'failed_reason' => $state->problem]),
+            default => self::change($film, ['progress' => $state->progress()]),
+        };
+    }
+
+    /**
+     * One try is over without a film
+     */
+    public static function failed(Replay $film): void
+    {
+        $tries = $film->tries + 1;
+        self::change($film, [
+            'state' => $tries >= self::TRIES ? KnowiiReplayState::Failed : KnowiiReplayState::Waiting,
+            'failed_reason' => KnowiiFilmProblem::Broken,
+            'tries' => $tries,
+            'next_try_at' => $tries === 1 ? null : now()->addMinutes(self::LATER_MINUTES),
+        ]);
+        Log::warning('A film was not made', ['replay' => $film->cuid, 'tries' => $tries]);
+    }
+
+    /**
+     * Nothing works on this film any more, and nothing of it stays. A film maker that does not answer can write again: then the next look
+     * finds the folder
+     */
+    public static function forget(string $film): void
+    {
+        rescue(static fn () => app(FilmMaker::class)->stop($film), report: false);
+        FilmWork::delete($film);
+    }
+
+    /**
+     * The people who run the event read the replay again
+     */
+    public static function tell(Replay $film): void
+    {
+        event(ReplayChanged::for($film->event));
+    }
+
+    /**
+     * A replay for each event whose recordings are over and checked. "There is no replay" from before a recording ends with it, and a link stays
+     */
+    private static function begin(): void
+    {
+        if (! Recordings::exist()) {
+            return;
+        }
+        $new = Recording::query()->whereNotNull('started_at')->whereNotNull('ended_at')->whereNotNull('parts_checked_at')->whereNull('parts_deleted_at')->where('size_bytes', '>', 0)
+            ->whereRaw("NOT EXISTS (SELECT 1 FROM replays WHERE replays.event_id = recordings.event_id AND NOT (replays.state IN ('none', 'failed') AND replays.updated_at < recordings.started_at))");
+        foreach ($new->clone()->distinct()->pluck('event_id') as $id) {
+            $film = DB::transaction(static function () use ($id, $new): ?Replay {
+                $event = Event::query()->whereKey($id)->lockForUpdate()->first();
+                if ($event === null || self::isRecorded($event->id) || ! $new->clone()->where('event_id', $event->id)->exists()) {
+                    return null;
+                }
+
+                return $event->replay()->updateOrCreate([], [
+                    'community_id' => $event->community_id, 'source' => KnowiiReplaySource::Recording, 'state' => KnowiiReplayState::Waiting,
+                    'waiting_since' => now(), 'tries' => 0, 'next_try_at' => null, 'failed_reason' => null, 'missing_ms' => null,
+                ]);
+            });
+            if ($film !== null) {
+                self::tell($film);
+            }
+        }
+    }
+
+    /**
+     * The files of a recording have a last day. A film that is not there until then never comes
+     */
+    private static function expire(): void
+    {
+        $films = self::pending()->whereRaw('NOT EXISTS (SELECT 1 FROM recordings WHERE recordings.event_id = replays.event_id AND started_at IS NOT NULL AND parts_deleted_at IS NULL)')->get();
+        foreach ($films as $film) {
+            self::change($film, ['state' => KnowiiReplayState::Failed, 'failed_reason' => KnowiiFilmProblem::Expired]);
+        }
+    }
+
+    /**
+     * Ask about the film that is made
+     */
+    private static function follow(Replay $film): void
+    {
+        try {
+            $state = app(FilmMaker::class)->state($film->cuid);
+        } catch (FilmMakerException) {
+            self::change($film, ['state' => KnowiiReplayState::Waiting, 'failed_reason' => KnowiiFilmProblem::NoAnswer]);
+
+            return;
+        }
+        self::take($film, $state);
+    }
+
+    /**
+     * The film that waits longest gets its order. One that failed comes after the others
+     */
+    private static function orderNext(): void
+    {
+        $films = self::pending()->where('state', KnowiiReplayState::Waiting)
+            ->where(static fn (Builder $due): Builder => $due->whereNull('next_try_at')->orWhere('next_try_at', '<=', now()))
+            ->reorder('tries')->orderBy('waiting_since')->orderBy('id')->get();
+        foreach ($films as $film) {
+            if (self::isRecorded($film->event_id) || self::mustWait($film)) {
+                continue;
+            }
+            try {
+                if (self::order($film)) {
+                    return;
+                }
+            } catch (BusinessException) {
+                self::change($film, ['failed_reason' => KnowiiFilmProblem::NoSpace]);
+            } catch (FilmMakerUnavailableException) {
+                self::change($film, ['failed_reason' => KnowiiFilmProblem::NoAnswer]);
+
+                return;
+            }
+        }
+    }
+
+    /**
+     * @return bool Whether the film maker makes it now
+     *
+     * @throws BusinessException Too little space on the server
+     * @throws FilmMakerUnavailableException
+     */
+    private static function order(Replay $film): bool
+    {
+        // The sum first: what changes after it is found before the film is stored
+        $sum = FilmWork::sumOf($film->event_id);
+        $order = FilmOrder::ofEvent($film->event_id);
+        if ($order === null) {
+            self::change($film, ['state' => KnowiiReplayState::Failed, 'failed_reason' => KnowiiFilmProblem::Empty]);
+
+            return false;
+        }
+        $bytes = 2 * intdiv($order->lengthMs * self::BYTES_PER_HOUR, 3_600_000);
+        app(MediaDisk::class)->assertRoom($bytes);
+        app(MediaDisk::class)->assertRoom($bytes, FilmWork::DISK);
+        try {
+            $state = self::send($film->cuid, $order);
+        } catch (FilmMakerRejectedException $refusal) {
+            if ($refusal->reason === KnowiiFilmRefusal::Space) {
+                throw new BusinessException(MediaDisk::NO_ROOM);
+            }
+            if ($refusal->reason === KnowiiFilmRefusal::Busy) {
+                return true;
+            }
+            if ($refusal->reason === KnowiiFilmRefusal::File) {
+                // The rows say something else than the disk: the files are compared again
+                FilmWork::recordingsOf($film->event_id)->whereNotNull('ended_at')->update(['parts_checked_at' => null]);
+            }
+            self::failed($film);
+
+            return false;
+        }
+        if (! self::change($film, ['state' => KnowiiReplayState::Making, 'progress' => $state->progress(), 'work_order' => $sum, 'work_sum' => $state->order])) {
+            // The replay is gone
+            app(FilmMaker::class)->stop($film->cuid);
+
+            return false;
+        }
+        Log::info('A film is made', ['replay' => $film->cuid, 'recordings' => count($order->content['recordings'])]);
+        // A session can have opened since the last look, before there was something to stop
+        if (self::mustWait($film)) {
+            self::holdBack();
+        }
+
+        return true;
+    }
+
+    /**
+     * @throws FilmMakerRejectedException|FilmMakerUnavailableException
+     */
+    private static function send(string $film, FilmOrder $order): FilmState
+    {
+        try {
+            return app(FilmMaker::class)->make($film, $order);
+        } catch (FilmMakerRejectedException $refusal) {
+            if ($refusal->reason !== KnowiiFilmRefusal::Busy || $refusal->film === null) {
+                throw $refusal;
+            }
+        }
+        // No row says that this other film is made
+        app(FilmMaker::class)->stop($refusal->film);
+
+        return app(FilmMaker::class)->make($film, $order);
+    }
+
+    /**
+     * Whether the live rooms come before this film
+     */
+    private static function mustWait(Replay $film): bool
+    {
+        $open = RoomSession::query()->open();
+
+        return ! Recordings::exist()
+            || $open->clone()->where('event_id', $film->event_id)->exists()
+            || ($film->waiting_since?->gt(now()->subHours(self::WAITS_FOR_SESSIONS_HOURS)) === true && $open->exists());
+    }
+
+    /**
+     * Whether a recording of this event is not over, or its files are not checked yet
+     */
+    private static function isRecorded(int $event): bool
+    {
+        return RoomSession::query()->open()->where('event_id', $event)->exists()
+            || Recording::query()->where('event_id', $event)->whereNull('ended_at')->exists()
+            || FilmWork::recordingsOf($event)->whereNull('parts_checked_at')->exists();
+    }
+
+    /**
+     * The replays that wait for a film of ours
+     *
+     * @return Builder<Replay>
+     */
+    private static function pending(): Builder
+    {
+        return Replay::query()->where('source', KnowiiReplaySource::Recording)->whereIn('state', [KnowiiReplayState::Waiting, KnowiiReplayState::Making])->orderBy('id');
+    }
+}
