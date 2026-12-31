@@ -8,6 +8,7 @@ use App\Models\Event;
 use App\Models\RoomSession;
 use App\Models\User;
 use Closure;
+use Illuminate\Cache\Lock;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Cache;
@@ -19,9 +20,12 @@ use Illuminate\Support\Facades\Cache;
  * - keeps its place in the line when its person loses the connection and comes back, or goes on with another device, and
  * - does not come back with a place that was signed before the hand went down: trim() makes the media server follow the note.
  *
- * The order is the one of our server. One lock for the session puts one of two people first, and each time is later than the ones that are
- * up. A hand goes with its person: "Leave", a removal and the end of the access take it away, and the note goes with the session. Of
- * somebody who does not come back it goes with their entry in RoomNote. No log line names a person.
+ * The order is the one of our server: the moment when somebody asked, and not the moment when it was their turn to write. Two hands never
+ * have the same one. A hand goes with its person: "Leave", a removal and the end of the access take it away, and the note goes with the
+ * session. Of somebody who does not come back it goes with their entry in RoomNote. No log line names a person.
+ *
+ * A session without a note is not one without a hand: a cache can be emptied. So the note of a session whose last hand went down is an
+ * empty list, and where there is none, what the media server shows is true.
  */
 final class RoomHands
 {
@@ -33,6 +37,11 @@ final class RoomHands
     private const int LOCK_WAIT_SECONDS = 3;
 
     /**
+     * Many people can ask at once, for example after "Who wants to speak?"
+     */
+    private const int LOOKS_EVERY_MS = 50;
+
+    /**
      * Raise the hand of this person, who is in the room. A hand that is up keeps its time
      *
      * @throws ModelNotFoundException<Event> The person is not in the room
@@ -40,10 +49,11 @@ final class RoomHands
      */
     public static function raise(User $user, Event $event): void
     {
+        $askedAt = now()->getTimestampMs();
         $session = RoomSessions::openOf($event) ?? throw RoomRights::notFound($event);
-        self::inOrder($session, static function () use ($session, $user, $event): void {
-            $before = self::read($session);
-            $raisedAt = $before[$user->cuid] ?? max([now()->getTimestampMs(), ...array_map(static fn (int $at): int => $at + 1, array_values($before))]);
+        self::inOrder($session, static function () use ($session, $user, $event, $askedAt): void {
+            $before = self::known($session);
+            $raisedAt = $before[$user->cuid] ?? self::placeOf($askedAt, array_values($before));
             self::keep($session, [...$before, $user->cuid => $raisedAt]);
             $isShown = false;
             try {
@@ -84,17 +94,19 @@ final class RoomHands
      * The hand that a person brings in with a new place. Somebody who comes in anew has none
      *
      * @param  bool  $isSameVisit  They come back by themselves after a lost connection, or are in the room now, on this device or another one
+     * @param  int|null  $shown  The hand that everybody sees of them now
      * @return int|null Since when it is up
      *
      * @throws LockTimeoutException
      */
-    public static function bring(RoomSession $session, string $cuid, bool $isSameVisit): ?int
+    public static function bring(RoomSession $session, string $cuid, bool $isSameVisit, ?int $shown = null): ?int
     {
-        $raisedAt = self::read($session)[$cuid] ?? null;
+        $note = self::read($session);
+        $raisedAt = $note === null ? $shown : $note[$cuid] ?? null;
         if ($raisedAt === null || $isSameVisit) {
             return $raisedAt;
         }
-        self::inOrder($session, static fn () => self::keep($session, array_diff_key(self::read($session), [$cuid => true])));
+        self::inOrder($session, static fn () => self::keep($session, array_diff_key(self::read($session) ?? [], [$cuid => true])));
 
         return null;
     }
@@ -104,11 +116,11 @@ final class RoomHands
      */
     public static function left(RoomSession $session, string ...$cuids): void
     {
-        if (array_intersect_key(self::read($session), array_flip($cuids)) === []) {
+        if (array_intersect_key(self::read($session) ?? [], array_flip($cuids)) === []) {
             return;
         }
         try {
-            self::inOrder($session, static fn () => self::keep($session, array_diff_key(self::read($session), array_flip($cuids))));
+            self::inOrder($session, static fn () => self::keep($session, array_diff_key(self::read($session) ?? [], array_flip($cuids))));
         } catch (LockTimeoutException) {
             // They are out already, and the note goes some minutes later
         }
@@ -132,7 +144,7 @@ final class RoomHands
      */
     public static function trim(RoomSession $session, array $people): void
     {
-        if (self::read($session) === [] && ! array_any($people, static fn (MediaPerson $person): bool => $person->hand !== null)) {
+        if ((self::read($session) ?? []) === [] && ! array_any($people, static fn (MediaPerson $person): bool => $person->hand !== null)) {
             return;
         }
         self::inOrder($session, static function () use ($session): void {
@@ -141,7 +153,7 @@ final class RoomHands
             // policy says
             $since = now()->subMinutes(RoomNote::MINUTES - 1)->getTimestamp();
             $canReturn = array_filter(RoomNote::read($session), static fn (array $entry): bool => $entry['seen'] > $since);
-            $hands = array_intersect_key(self::read($session), [...$there, ...$canReturn]);
+            $hands = array_intersect_key(self::read($session) ?? self::shownBy($there), [...$there, ...$canReturn]);
             self::keep($session, $hands);
             foreach ($there as $cuid => $person) {
                 if ($person->hand !== ($hands[$cuid] ?? null)) {
@@ -161,13 +173,51 @@ final class RoomHands
     private static function take(RoomSession $session, Closure $isMeant): void
     {
         self::inOrder($session, static function () use ($session, $isMeant): void {
-            self::keep($session, array_filter(self::read($session), static fn (int $at, string $cuid): bool => ! $isMeant($cuid, $at), ARRAY_FILTER_USE_BOTH));
+            self::keep($session, array_filter(self::known($session), static fn (int $at, string $cuid): bool => ! $isMeant($cuid, $at), ARRAY_FILTER_USE_BOTH));
             foreach (self::there($session) as $cuid => $person) {
                 if ($person->hand !== null && $isMeant($cuid, $person->hand)) {
                     app(MediaServer::class)->showHand($session->room_name, $cuid, null);
                 }
             }
         });
+    }
+
+    /**
+     * The hands of now, under the lock
+     *
+     * @return array<string, int>
+     *
+     * @throws MediaServerException
+     */
+    private static function known(RoomSession $session): array
+    {
+        return self::read($session) ?? self::shownBy(self::there($session));
+    }
+
+    /**
+     * @param  array<string, MediaPerson>  $there
+     * @return array<string, int>
+     */
+    private static function shownBy(array $there): array
+    {
+        return array_filter(array_map(static fn (MediaPerson $person): ?int => $person->hand, $there), is_int(...));
+    }
+
+    /**
+     * The first moment from this one on that no other hand has. Nobody waits longer than the lock lets them: an earlier moment comes from
+     * another clock, and goes behind the others
+     *
+     * @param  list<int>  $others
+     */
+    private static function placeOf(int $askedAt, array $others): int
+    {
+        $newest = max([0, ...$others]);
+        $at = $askedAt < $newest - self::LOCK_WAIT_SECONDS * 1000 ? $newest + 1 : $askedAt;
+        while (in_array($at, $others, true)) {
+            $at++;
+        }
+
+        return $at;
     }
 
     /**
@@ -191,19 +241,24 @@ final class RoomHands
      */
     private static function inOrder(RoomSession $session, Closure $change): void
     {
-        Cache::lock(self::key($session).':lock', self::LOCK_SECONDS)->block(self::LOCK_WAIT_SECONDS, $change);
+        $lock = Cache::lock(self::key($session).':lock', self::LOCK_SECONDS);
+        // Each lock of Laravel has it, and their contract does not name it
+        if ($lock instanceof Lock) {
+            $lock->betweenBlockedAttemptsSleepFor(self::LOOKS_EVERY_MS);
+        }
+        $lock->block(self::LOCK_WAIT_SECONDS, $change);
     }
 
     /**
-     * Since when each hand is up, by account
+     * Since when each hand is up, by account. Null: there is no note
      *
-     * @return array<string, int>
+     * @return array<string, int>|null
      */
-    private static function read(RoomSession $session): array
+    private static function read(RoomSession $session): ?array
     {
         $stored = Cache::get(self::key($session));
 
-        return is_array($stored) ? array_filter($stored, static fn ($at, $cuid): bool => is_int($at) && is_string($cuid), ARRAY_FILTER_USE_BOTH) : [];
+        return is_array($stored) ? array_filter($stored, static fn ($at, $cuid): bool => is_int($at) && is_string($cuid), ARRAY_FILTER_USE_BOTH) : null;
     }
 
     /**
@@ -211,12 +266,10 @@ final class RoomHands
      */
     private static function keep(RoomSession $session, array $hands): void
     {
-        if ($hands !== []) {
-            // The check of each minute writes it again
-            Cache::put(self::key($session), $hands, RoomNote::MINUTES * 60);
-        }
+        // The check of each minute writes it again. An empty one stays longer than a place of before opens the room with its hand
+        Cache::put(self::key($session), $hands, RoomNote::MINUTES * 60);
         // The end of the session forgets the note after its commit. One that is written later finds the end here
-        if ($hands === [] || ! RoomSession::query()->open()->whereKey($session->id)->exists()) {
+        if (! RoomSession::query()->open()->whereKey($session->id)->exists()) {
             self::forgetAll($session);
         }
     }

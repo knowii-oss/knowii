@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import axe from 'axe-core';
 import { knowiiApiClient } from '@knowii/common';
 import { EVENT_END } from '@/test-utils/events';
@@ -90,6 +90,17 @@ describe('the raised hand of this person (#1935)', () => {
         .people.filter((one) => one.hand !== null),
     ).toHaveLength(2);
 
+    // The hand of somebody who asked first can come to the page later: the line has the number that the host sees
+    world.api.hands.set('u4', 1);
+    world.api.hand('u4', true);
+    await passes(50);
+    expect(said('Your hand is up. You are number 3.')).toBe(true);
+    // Not over the line about something else
+    act(() => world.session.say('Another thing'));
+    world.api.hand('u4', false);
+    await passes(50);
+    expect(said('Another thing')).toBe(true);
+
     await pressHand(false);
     expect(said('Your hand is down.')).toBe(true);
     expect(picture('You')).not.toHaveTextContent('hand raised');
@@ -142,10 +153,13 @@ describe('the raised hand of this person (#1935)', () => {
     await goIn();
     await speaks(9000);
     await pressHand(true);
-    await speaks(2000);
-    await passes(4000);
+    // "Yes", four times: with a pause between them it is no speech
+    for (let yes = 0; yes < 4; yes += 1) {
+      await speaks(2000);
+      await passes(4000);
+    }
     expect(asks()).toBeNull();
-    await speaks(3500);
+    await speaks(4800);
     await passes(2500);
     await speaks(500);
     expect(asks()).toBeNull();

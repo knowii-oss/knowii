@@ -154,7 +154,7 @@ interface SpokeWithHandProps {
 }
 
 /**
- * A person who had the word forgets the hand. The page asks one time for each hand, in the first pause after five seconds of speech, and goes on
+ * A person who had the word forgets the hand. The page asks one time for each hand, in the pause after five seconds of speech, and goes on
  * without an answer. It lowers nothing by itself: a person who only says "I cannot hear you" keeps their place in the line
  */
 export function SpokeWithHand({ me, onLower, Banner }: SpokeWithHandProps) {
@@ -174,10 +174,12 @@ export function SpokeWithHand({ me, onLower, Banner }: SpokeWithHandProps) {
       const from = Date.now();
       return () => void (now.ms += Date.now() - from);
     }
-    if (now.ms < SPEAKS_FOR_MS) {
-      return undefined;
-    }
     const timer = setTimeout(() => {
+      if (now.ms < SPEAKS_FOR_MS) {
+        // Only a "yes": the ones of a whole session are no speech together
+        now.ms = 0;
+        return;
+      }
       now.isAsked = true;
       setAsksFor(hand);
     }, PAUSE_MS);

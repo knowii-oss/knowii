@@ -100,7 +100,7 @@ test('everybody in the room sees who raised a hand, in the order of our server',
 test('only a person who is in the open room raises a hand', function () {
     expect(handCall('member'))->toBe(404)->and(handCall('member', false))->toBe(204);
     $session = handRoom();
-    expect(handCall('member'))->toBe(404)->and(handCall('member', false))->toBe(204)->and(handNote($session))->toBeNull();
+    expect(handCall('member'))->toBe(404)->and(handCall('member', false))->toBe(204)->and(handNote($session))->toBe([]);
     // The answer of an event that does not exist, before the fields
     $stranger = User::factory()->withUserProfile()->create();
     expect(handCall($stranger))->toBe(404)->and(handCall($stranger, false))->toBe(404);
@@ -144,7 +144,7 @@ test('all hands go down at once, and one that came after the look at them stays 
     $this->media->leave($session->room_name, $this->c['moderator']->cuid);
     roomCall('DELETE', '/hands', 'moderator')->assertNoContent();
     roomCall('DELETE', '/hands', 'moderator')->assertNoContent();
-    expect(handNote($session))->toBeNull();
+    expect(handNote($session))->toBe([]);
     expect(roomCall('DELETE', '/hands', 'host')->headers->get('X-RateLimit-Limit'))->toBe((string) Constants::ROOM_PEOPLE_PER_MINUTE);
     roomCall('POST', '/end', 'host')->assertNoContent();
     roomCall('DELETE', '/hands', 'host')->assertNotFound();
@@ -284,6 +284,41 @@ test('two people who raise the hand at the same moment never have one place in t
         ->and(handsUp())->toBe(['member', 'other'])->and(handNote($session))->toHaveCount(2);
 });
 
+test('the first one who asked is the first one in the line, also when somebody else is faster at the lock', function () {
+    $session = handRoom();
+    roomEnter('member');
+    roomEnter('other');
+    $lock = Cache::lock('rooms:hands:'.$session->cuid.':lock', 60);
+    $lock->get();
+    $second = null;
+    Sleep::fake(syncWithCarbon: true);
+    // The first one waits, and the second one asks at the moment when the lock is free
+    Sleep::whenFakingSleep(function () use ($lock, &$second): void {
+        if ($second === null) {
+            $second = 0;
+            $lock->release();
+            $second = handCall('other');
+        }
+    });
+    expect(handCall('member'))->toBe(204)->and($second)->toBe(204)->and(handsUp())->toBe(['member', 'other']);
+});
+
+test('a cache that is emptied takes no hand away, and a hand that went down stays down', function (Closure $next, array $line) {
+    $session = handRoom('member', 'other');
+    roomEnter('moderator');
+    Cache::flush();
+    $next->call($this, $session);
+    expect(handsUp())->toBe($line);
+    RoomPlaces::check($session);
+    expect(handsUp())->toBe($line)->and(collect(handNote($session))->sort()->keys()->all())->toBe(array_map(fn (string $one): string => $this->c[$one]->cuid, $line));
+})->with([
+    'the check of each minute' => [fn (RoomSession $session) => RoomPlaces::check($session), ['member', 'other']],
+    'the next hand' => [fn () => expect(handCall('moderator'))->toBe(204), ['member', 'other', 'moderator']],
+    'one that goes down' => [fn () => expect(handCall('member', false))->toBe(204), ['other']],
+    'all of them' => [fn () => roomCall('DELETE', '/hands', 'host')->assertNoContent(), []],
+    'another device' => [fn () => handReturns('member', false, 'phone'), ['member', 'other']],
+]);
+
 test('a person who leaves while they raise the hand has none', function () {
     $session = handRoom();
     roomEnter('member');
@@ -292,7 +327,7 @@ test('a person who leaves while they raise the hand has none', function () {
 
         return $show();
     });
-    expect(handCall('member'))->toBe(404)->and(handNote($session))->toBeNull();
+    expect(handCall('member'))->toBe(404)->and(handNote($session))->toBe([]);
 });
 
 test('without an answer of the media server a hand stays as it was, and one that goes down follows', function () {
