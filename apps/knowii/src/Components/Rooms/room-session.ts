@@ -279,6 +279,8 @@ export class RoomSession extends Watched<RoomSessionState> {
   #hand: number | null = null;
   // They lower it themselves, and nobody of the team
   #lowersHand = false;
+  // "Your hand is up. You are number 2.", as it was said last
+  #handWords = '';
 
   // What this person sends, or what is on its way
   #sent: Record<RoomDeviceKind, MediaStreamTrack | null> = { microphone: null, camera: null };
@@ -1068,13 +1070,23 @@ export class RoomSession extends Watched<RoomSessionState> {
   };
 
   #followHand(hand: number | null, people: readonly ConnectedPerson[]): void {
-    if (hand === this.#hand) {
-      return;
-    }
+    const isNew = hand !== this.#hand;
     this.#hand = hand;
-    const isDown = this.#lowersHand ? ROOM_WORDS.handIsDown : ROOM_WORDS.handWasLowered;
-    this.#lowersHand = false;
-    this.say(hand === null ? isDown : ROOM_WORDS.handIsUp(people.filter((one) => one.hand !== null && one.hand <= hand).length));
+    if (hand !== null) {
+      const words = ROOM_WORDS.handIsUp(people.filter((one) => one.hand !== null && one.hand <= hand).length);
+      if (isNew) {
+        this.say(words);
+      } else if (words !== this.#handWords && this.getState().notice === this.#handWords) {
+        // The hand of somebody who asked first can come to this page after the own one: the line says the number that the host sees
+        this.set({ notice: words });
+      }
+      this.#handWords = words;
+    } else if (isNew) {
+      this.say(this.#lowersHand ? ROOM_WORDS.handIsDown : ROOM_WORDS.handWasLowered);
+    }
+    if (isNew) {
+      this.#lowersHand = false;
+    }
   }
 
   /**

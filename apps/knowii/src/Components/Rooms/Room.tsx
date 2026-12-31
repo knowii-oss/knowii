@@ -84,6 +84,8 @@ function BarButton({ label, icon, look = 'plain', words = label, count = 0, ...p
         'sm:h-15 sm:min-w-26 sm:grow-0 sm:basis-auto forced-colors:border',
         // Seven buttons with their words in one row, in a window that is narrow for its text: each one is as wide as its words
         'sm:max-[58rem]:min-w-16 sm:max-[58rem]:px-2',
+        // And eight of them, with "Record", in a narrower one
+        'sm:max-[46rem]:min-w-14 sm:max-[46rem]:px-1',
         look === 'plain' && 'bg-overlay/10 hover:bg-overlay/20',
         look === 'off' && 'bg-primary text-background hover:bg-primary/85',
         look === 'on' && 'bg-success/20 outline-2 -outline-offset-2 outline-success hover:bg-success/30',
@@ -572,7 +574,7 @@ export function Room({ session, connection, title, endsAt, me, backPresses, chat
             chat.close();
           }
         }}
-        className="z-10 -mx-2 flex flex-wrap items-stretch justify-center gap-1.5 bg-background px-2 pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:-mx-3 sm:gap-2 sm:px-3 [@media(height>=17rem)]:sticky [@media(height>=17rem)]:bottom-0"
+        className="z-10 -mx-2 flex flex-wrap items-stretch justify-center gap-1.5 bg-background px-2 pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:-mx-3 sm:gap-2 sm:px-3 sm:max-[46rem]:gap-1 [@media(height>=17rem)]:sticky [@media(height>=17rem)]:bottom-0"
       >
         {ROOM_DEVICE_KINDS.map((kind) => {
           const { on, asking } = devices[kind];

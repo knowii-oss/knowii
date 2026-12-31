@@ -84,8 +84,9 @@ final class RoomPlaces
         if (! RoomNote::give($session, $user->cuid, $askedAt, $token, $assertFree, $device, $isAgain)) {
             throw new RoomChangedException(self::TRY_AGAIN_MESSAGE);
         }
-        $id = Recordings::exist() ? self::beginAnswer($session, $user->cuid, array_find($people, static fn (MediaPerson $person): bool => $person->identity === $user->cuid && ! $person->isHidden)?->place, $isAgain, $isRecorded, $askedAt) : '';
-        $hand = RoomHands::bring($session, $user->cuid, $isAgain || in_array($user->cuid, $there, true));
+        $here = array_find($people, static fn (MediaPerson $person): bool => $person->identity === $user->cuid && ! $person->isHidden);
+        $id = Recordings::exist() ? self::beginAnswer($session, $user->cuid, $here?->place, $isAgain, $isRecorded, $askedAt) : '';
+        $hand = RoomHands::bring($session, $user->cuid, $isAgain || $here !== null, $here?->hand);
         $signed = app(MediaServer::class)->signPlace(new MediaPlace($session->room_name, $user->cuid, self::SOURCES, $id, $hand));
         $expiresAt = now()->addSeconds(MediaPlace::SECONDS);
 
