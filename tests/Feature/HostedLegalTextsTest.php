@@ -312,6 +312,10 @@ test('the privacy policy tells about the question to become the owner of a commu
     $this->get('/privacy-policy')->assertInertia(fn ($page) => $page->where('html', fn (string $html) => str_contains($html, 'When the owner of a community asks you to become its owner, or when you ask somebody, we keep who asked whom, and until when. We delete it with the answer, or within a day after its end.')));
 });
 
+test('the privacy policy tells that the communities of an account go with it (#1910)', function () {
+    $this->get('/privacy-policy')->assertInertia(fn ($page) => $page->where('html', fn (string $html) => str_contains($html, 'When you delete your account, we delete your personal data at once, and the communities that you own with everything in them. Your posts, comments, resources and messages in the communities of other people stay where you wrote them')));
+});
+
 test('the DPA speaks only about the countries of its sub-processors (#1470, approved 2026-11-15)', function () {
     $this->get('/dpa')->assertInertia(fn ($page) => $page->where('html', fn (string $html) => str_contains($html, 'These transfers use the EU-US Data Privacy Framework or the standard contractual clauses of the European Commission.')
         && ! str_contains($html, 'United Kingdom')

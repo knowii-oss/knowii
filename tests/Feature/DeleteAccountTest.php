@@ -3,6 +3,7 @@
 use App\Actions\DeleteUser;
 use App\Contracts\Reactions\TogglesReactions;
 use App\Enums\KnowiiCommunityMemberRole;
+use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiSpaceType;
 use App\Events\Spaces\SpaceTreeChanged;
 use App\Exceptions\TechnicalException;
@@ -15,6 +16,7 @@ use App\Models\InvitationImportRow;
 use App\Models\InviteLink;
 use App\Models\InviteLinkUse;
 use App\Models\MemberTag;
+use App\Models\OwnershipOffer;
 use App\Models\Post;
 use App\Models\Reaction;
 use App\Models\Space;
@@ -232,4 +234,44 @@ test('a deleted account loses its records of the joins through invite links, and
     expect(User::query()->whereKey($user->id)->exists())->toBeFalse()
         ->and(InviteLinkUse::query()->pluck('user_id')->all())->toBe([$other->id])
         ->and($link->fresh()?->uses_count)->toBe(2);
+});
+
+test('the page names the shared communities that go with the account, with the number of members and the member who is asked (#1910)', function () {
+    $c = communityWithMembers();
+    $c['community']->update(['name' => 'The Note Garden']);
+    $quiet = Community::factory()->create(['owner_id' => $c['owner']->id, 'name' => 'Quiet Club']);
+    Community::factory()->create(['owner_id' => $c['admin']->id, 'name' => 'Of another person'])->users()->attach($c['owner'], ['role' => KnowiiCommunityMemberRole::Admin]);
+    Community::factory()->create(['owner_id' => $c['owner']->id, 'name' => 'My notes', 'visibility' => KnowiiCommunityVisibility::Personal]);
+    $listOf = fn (User $user): array => $this->actingAs($user)->get('/user/profile')->assertOk()->inertiaProps('ownedCommunities');
+    $members = $c['community']->users()->count() + 1;
+    $garden = ['cuid' => $c['community']->cuid, 'name' => 'The Note Garden', 'slug' => $c['community']->slug, 'member_count' => $members, 'asked' => null];
+    $quietOne = ['cuid' => $quiet->cuid, 'name' => 'Quiet Club', 'slug' => $quiet->slug, 'member_count' => 1, 'asked' => null];
+
+    expect($listOf($c['owner']))->toBe([$quietOne, $garden])
+        ->and($listOf($c['member']))->toBe([]);
+
+    $yes = transferAsked($c['owner'], $c['community'], $c['member']);
+    expect($listOf($c['owner']))->toBe([$quietOne, [...$garden, 'asked' => $c['member']->name]]);
+    // The question ends, and nobody is asked any more
+    $this->travel(8)->days();
+    expect($listOf($c['owner']))->toBe([$quietOne, $garden]);
+    $this->travelBack();
+
+    // The way out: the member says yes, and the community stays when the account of the owner before goes
+    $yes();
+    expect($listOf($c['owner']->fresh()))->toBe([$quietOne]);
+    app(DeleteUser::class)->delete($c['owner']->fresh());
+    expect(Community::query()->find($quiet->id))->toBeNull()
+        ->and($c['community']->fresh()?->owner_id)->toBe($c['member']->id);
+});
+
+test('a question without a yes keeps nothing: the community and the question go with the account (#1910)', function () {
+    $c = communityWithMembers();
+    transferAsked($c['owner'], $c['community'], $c['member']);
+
+    app(DeleteUser::class)->delete($c['owner']);
+
+    expect($c['community']->fresh())->toBeNull()
+        ->and(OwnershipOffer::query()->count())->toBe(0)
+        ->and($c['member']->fresh())->not->toBeNull();
 });

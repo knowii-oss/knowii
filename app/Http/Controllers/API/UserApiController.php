@@ -189,7 +189,8 @@ class UserApiController extends Controller
     /**
      * Delete your own account (#1492, ADR 0043). It cannot be undone. The rules of the web deletion apply: your profile, the
      * communities that you own, your memberships, reactions, tokens and sessions go, and what you wrote in the communities of
-     * others stays under "Deleted member", unless you send `delete_content`. You prove the intent with your current password
+     * others stays under "Deleted member", unless you send `delete_content`. A shared community that you own goes for every member:
+     * to keep it, a member becomes its owner first (`POST /v1/communities/{community}/ownership-offer`, and the yes of the member). You prove the intent with your current password
      * and, when two-factor authentication is on, with a code or a recovery code (a recovery code that passes is consumed).
      *
      * An account without a password (it signs in only through the sign-in provider of the site, #1521, ADR 0052) sends no

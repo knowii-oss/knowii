@@ -63,9 +63,15 @@ const PROFILE = () => pageOf('Profile/Show', '/profile.show');
 interface Sent {
   method: string;
   url: string;
+  headers?: Record<string, string>;
 }
 const request = vi.fn<(sent: Sent) => Promise<unknown>>();
-const sent = () => request.mock.calls.map(([{ method, url }]) => `${method} ${new URL(url, window.location.origin).pathname}`);
+// The dialog of the deletion reads the communities of the person again (#1910): this opens no page
+const readsCommunities = ({ headers }: Sent) => headers?.['X-Inertia-Partial-Data'] === 'ownedCommunities';
+const sent = () =>
+  request.mock.calls
+    .filter(([one]) => !readsCommunities(one))
+    .map(([{ method, url }]) => `${method} ${new URL(url, window.location.origin).pathname}`);
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 40)));
 
 beforeAll(() => http.setClient({ request } as never));
@@ -125,6 +131,10 @@ describe('the words of the profile form on the page "Account settings" (#1580)',
     await open();
     await change();
     await press('button', first);
+
+    // This read asks nothing about the words
+    expect(request.mock.calls.filter(([one]) => readsCommunities(one))).toHaveLength(first === 'Delete my account' ? 1 : 0);
+    expect(question()).toBeNull();
 
     await press('button', 'Confirm with Example account');
     expect(question()).toBeInTheDocument();

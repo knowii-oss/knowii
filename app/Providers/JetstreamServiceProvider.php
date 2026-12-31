@@ -18,6 +18,7 @@ use App\Support\ActionProof;
 use App\Support\InstanceAdministrators;
 use App\Support\OidcEntitlements;
 use App\Support\OpenIdConnect;
+use App\Support\OwnedCommunities;
 use Illuminate\Http\Request;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Jetstream\Http\Controllers\Inertia\ApiTokenController as JetstreamApiTokenController;
@@ -67,6 +68,8 @@ class JetstreamServiceProvider extends ServiceProvider
         Jetstream::inertia()->whenRendering('Profile/Show', $this->withConnectedAccounts(...));
         // The deletion section: which proof the account needs, and the result of a new sign-in (#1521, ADR 0052)
         Jetstream::inertia()->whenRendering('Profile/Show', $this->withAccountDeletion(...));
+        // The communities that go with the account (#1910, ADR 0024)
+        Jetstream::inertia()->whenRendering('Profile/Show', $this->withOwnedCommunities(...));
         // The profile form asks for the current password with a change of the email address when the account has one (#1706)
         Jetstream::inertia()->whenRendering('Profile/Show', $this->withPasswordFlag(...));
         // The proof that the sensitive actions of the profile ask for (ADR 0078): a change of the address, the connected
@@ -120,6 +123,20 @@ class JetstreamServiceProvider extends ServiceProvider
         ];
 
         return $data;
+    }
+
+    /**
+     * The prop `ownedCommunities` of the profile page (#1910, ADR 0024): the shared communities that go with the account, with the number
+     * of members of each one, and the member who can still say yes to become its owner
+     *
+     * @param  array<string, bool|string|array<array-key, scalar|array<array-key, scalar|null>|null>|null>  $data
+     * @return array<string, bool|string|array<array-key, scalar|array<array-key, scalar|null>|null>|null>
+     */
+    final public function withOwnedCommunities(Request $request, array $data): array
+    {
+        $user = $request->user();
+
+        return $user instanceof User ? [...$data, 'ownedCommunities' => OwnedCommunities::listOf($user)] : $data;
     }
 
     /**

@@ -767,7 +767,7 @@ Each screen works with the keyboard and a screen reader, at 320 px, in both them
    - **"Give everything back and delete now" is always possible.** It gives back each payment in its 14 days, the money for the days that are left of each subscription, and the whole amount of each single payment that holds. It ends everything at the provider first.
    - "Stop the sales and end the subscriptions". The day is kept (`community_sellers.closing_on`), and every buyer gets an email with the last day of their access. The delete is possible after the last paid date, and not before the 14th day. A person who paid once reads that this day ends the access.
    - When the provider refuses the keys, the paid dates that are known count. The owner reads the last one, and the list of the subscriptions to end at the provider. The delete asks to confirm that this is done.
-5. **The account of an owner is deleted**: today it takes the communities with it. With a charging or a holding purchase in one of them, it has the same two ways, and "Give the community to a member who can own one".
+5. **The account of an owner is deleted**: it takes the communities with it, and the page names them before, with the way to give each one to a member. With a charging or a holding purchase in one of them, it has the same two ways, and "Give the community to a member who can own one".
 
 ### 8.3 The legal texts
 

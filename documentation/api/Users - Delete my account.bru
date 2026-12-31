@@ -24,7 +24,7 @@ body:json {
 }
 
 docs {
-  Delete your own account, for good (#1492, ADR 0024, ADR 0043). The rules of the web deletion apply: your profile, the communities that you own, your memberships, reactions, tokens and sessions go, and what you wrote in the communities of others stays under "Deleted member". With `delete_content` true, your posts, comments and messages go too (ADR 0043).
+  Delete your own account, for good (#1492, ADR 0024, ADR 0043). The rules of the web deletion apply: your profile, the communities that you own, your memberships, reactions, tokens and sessions go, and what you wrote in the communities of others stays under "Deleted member". With `delete_content` true, your posts, comments and messages go too (ADR 0043). A shared community that you own goes for every member. To keep it, a member becomes its owner first: "Communities - New owner - Ask", and the yes of the member (ADR 0035).
 
   Proof of the intent: `password`, your current password. With two-factor authentication turned on, `code` too: the code of the authenticator app, or a recovery code (a recovery code that is used is consumed). Remove the `code` line without two-factor authentication.
 
