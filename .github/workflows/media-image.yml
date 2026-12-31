@@ -45,6 +45,8 @@ jobs:
       - name: Publish the version, when it is not there yet
         env:
           IMAGE: ghcr.io/${{ github.repository }}-media
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PACKAGE: ${{ github.event.repository.owner.type == 'Organization' && 'orgs' || 'users' }}/${{ github.repository_owner }}/packages/container/${{ github.event.repository.name }}-media
         run: |
           version="$(cat media/VERSION)"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "media/VERSION is no version: $version"; exit 1; }
@@ -52,10 +54,12 @@ jobs:
             echo "$version is published already"
             exit 0
           fi
-          # Only a clear "it is not there" lets a version go out. Before the first publication the package itself is not there, and then
-          # the registry says "denied". Later the same word is a real refusal, so it counts for the first version only
+          # Only a clear "it is not there" lets a version go out. The registry says "denied" for a package that is not there, and also when
+          # it refuses. So this word counts only when the API of the packages does not know the package either
           absent='manifest unknown|no such manifest|not found'
-          [ "$version" != 0.3.0 ] || absent="$absent|denied"
+          if [[ "$answer" == *denied* ]] && ! package="$(gh api --silent "$PACKAGE" 2>&1)" && [[ "$package" == *'Package not found. (HTTP 404)'* ]]; then
+            absent="$absent|denied"
+          fi
           [[ "$answer" =~ $absent ]] || { echo "The registry gave no clear answer: $answer"; exit 1; }
           docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" --label "org.opencontainers.image.version=$version" --tag "$IMAGE:$version" media
           docker push "$IMAGE:$version"

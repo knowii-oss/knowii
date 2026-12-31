@@ -55,6 +55,9 @@ services:
           udp_port: ${ROOMS_RELAY_PORT:-443}
           relay_range_start: 30000
           relay_range_end: 30999
+          # On this server the relay reaches one port only, the one of the voices and the pictures (udp_port), also on ROOMS_NODE_IP.
+          # The other public addresses of the server have their place here: the relay sends nothing to them
+          deny_peer_cidrs: [${ROOMS_RELAY_DENY:-}]
         # Only the application makes a room, nobody unmutes another person, and the application ends an empty session
         room:
           auto_create: false

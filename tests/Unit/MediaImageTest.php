@@ -53,19 +53,20 @@ test('a version of the image is published from main, once, and only when the own
         ->and(strpos($workflow, 'docker manifest inspect'))->toBeLessThan((int) strpos($workflow, 'docker push'));
 });
 
-test('a version goes out only when the registry says that it is not there, and "denied" says so for the first one only (#1938)', function (string $version, int $status, string $answer, bool $goesOut) {
-    // The step of the workflow itself, with a docker that answers what the registry said
+test('a version goes out only when it is not there, and "denied" says so only for a package that the API does not know (#1938)', function (string $version, int $status, string $answer, string $api, bool $goesOut) {
+    // The step of the workflow itself, with a docker and a gh that answer what the registry and the API said
     $step = explode("      - name: Publish the version, when it is not there yet\n", mediaImageFile('.github/workflows/media-image.yml'))[1];
     $script = (string) preg_replace('/^ {10}/m', '', explode("        run: |\n", $step)[1]);
     $folder = sys_get_temp_dir().'/media-image-'.bin2hex(random_bytes(6));
     mkdir($folder.'/media', 0o755, true);
     file_put_contents($folder.'/media/VERSION', $version."\n");
     file_put_contents($folder.'/docker', '#!/bin/sh'."\n".'if [ "$1" = manifest ]; then echo "$ANSWER"; exit "$STATUS"; fi; echo "docker $1"'."\n");
-    chmod($folder.'/docker', 0o755);
+    file_put_contents($folder.'/gh', '#!/bin/sh'."\n".'[ "$*" = "api --silent $PACKAGE" ] || exit 2; [ -n "$API" ] || exit 0; echo "gh: $API" >&2; exit 1'."\n");
+    array_map(static fn (string $program): bool => chmod($program, 0o755), [$folder.'/docker', $folder.'/gh']);
     try {
-        $run = Process::path($folder)->env(['PATH' => $folder.':'.getenv('PATH'), 'IMAGE' => 'ghcr.io/a/b-media', 'GITHUB_SHA' => 'abc', 'ANSWER' => $answer, 'STATUS' => (string) $status])->run(['bash', '-e', '-c', $script]);
+        $run = Process::path($folder)->env(['PATH' => $folder.':'.getenv('PATH'), 'IMAGE' => 'ghcr.io/a/b-media', 'PACKAGE' => 'orgs/a/packages/container/b-media', 'GITHUB_SHA' => 'abc', 'ANSWER' => $answer, 'STATUS' => (string) $status, 'API' => $api])->run(['bash', '-e', '-c', $script]);
     } finally {
-        array_map(unlink(...), [$folder.'/docker', $folder.'/media/VERSION']);
+        array_map(unlink(...), [$folder.'/docker', $folder.'/gh', $folder.'/media/VERSION']);
         rmdir($folder.'/media');
         rmdir($folder);
     }
@@ -73,11 +74,14 @@ test('a version goes out only when the registry says that it is not there, and "
     expect(str_contains($run->output(), 'docker push'))->toBe($goesOut)
         ->and($run->successful())->toBe($goesOut || $status === 0);
 })->with([
-    'the first one, without a package' => ['0.3.0', 1, 'denied: requested access to the resource is denied', true],
-    'the first one, with an answer that is not clear' => ['0.3.0', 1, 'unauthorized: authentication required', false],
-    'the first one, when the registry is away' => ['0.3.0', 1, 'received unexpected HTTP status: 503', false],
-    'the first one again' => ['0.3.0', 0, '{"schemaVersion":2}', false],
-    'a later one' => ['0.3.1', 1, 'manifest unknown', true],
-    'a later one that is refused' => ['0.3.1', 1, 'denied: requested access to the resource is denied', false],
-    'one that begins as the first one' => ['0.3.01', 1, 'denied', false],
+    'no package yet' => ['0.3.0', 1, 'denied: requested access to the resource is denied', 'Package not found. (HTTP 404)', true],
+    'no package yet, another version' => ['1.2.0', 1, 'denied: requested access to the resource is denied', 'Package not found. (HTTP 404)', true],
+    'a package that refuses' => ['0.3.0', 1, 'denied: requested access to the resource is denied', '', false],
+    'an API that refuses too' => ['0.3.0', 1, 'denied: requested access to the resource is denied', 'Resource not accessible by integration (HTTP 403)', false],
+    'an API that does not know the owner' => ['0.3.0', 1, 'denied: requested access to the resource is denied', 'Not Found (HTTP 404)', false],
+    'an API that is away' => ['0.3.0', 1, 'denied: requested access to the resource is denied', 'Server Error (HTTP 503)', false],
+    'an answer that is not clear' => ['0.3.0', 1, 'unauthorized: authentication required', 'Package not found. (HTTP 404)', false],
+    'a registry that is away' => ['0.3.0', 1, 'received unexpected HTTP status: 503', 'Package not found. (HTTP 404)', false],
+    'a version that is there' => ['0.3.0', 0, '{"schemaVersion":2}', '', false],
+    'a new version of the package' => ['0.3.1', 1, 'manifest unknown', '', true],
 ]);

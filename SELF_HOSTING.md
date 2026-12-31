@@ -622,6 +622,13 @@ If you want automatic backups, schedule two commands every day, both or none (th
 1. `php artisan backup:run` writes an archive to `storage/app/<APP_NAME>`: the whole database, the files of the members and the `.env` file with your secrets. It leaves out the raw files of the [recordings](#recordings-of-live-rooms) and the exports (`storage/app/exports`). It needs a `pg_dump` of the version of your database or a newer one.
 2. `php artisan backup:clean` deletes the old archives. **Without it, every archive stays, with the data that people deleted since.** It keeps them as long as `RETENTION_BACKUPS_*` say, as your privacy policy does, and always the newest one. Over 5 GB, it deletes the oldest ones first.
 
+With cron, as the user of PHP-FPM (`crontab -u www-data -e`):
+
+```
+0 1 * * * cd /var/www/knowii && php artisan backup:run >> /dev/null 2>&1
+0 2 * * * cd /var/www/knowii && php artisan backup:clean >> /dev/null 2>&1
+```
+
 Each archive takes about the size of your files, on the same disk: look at the free space (`df -h`), and copy the archives to another machine. Only the user of PHP-FPM and root can open their folder. Set `BACKUP_ARCHIVE_PASSWORD` in `.env` to encrypt them, and keep this password at another place too. Whoever has an archive without a password reads everything in it.
 
 ## 7. Configure nginx
@@ -1104,6 +1111,8 @@ A network that lets only TCP on port 443 out cannot take part in both cases, bec
    | 7881 TCP | The same, for a network that lets no UDP out                              |
    | 443 UDP  | The relay, for a network that lets only port 443 out (`ROOMS_RELAY_PORT`) |
 
+   The relay passes the voices and the pictures of the people in a room. On this server it reaches only the port that carries them (`ROOMS_UDP_PORT`), and it sends nothing to a private address. **Does your server have more than one public IPv4 address?** Then write the other ones in `ROOMS_RELAY_DENY` (step 4).
+
 3. **A folder of its own** for the media project, beside the folder of the application, never the same one:
 
    ```bash
@@ -1129,6 +1138,7 @@ A network that lets only TCP on port 443 out cannot take part in both cases, bec
    | `ROOMS_API_KEY`                                           | A name for the application, for example `knowii`: 3 to 64 letters, digits, `-` and `_`                  |
    | `ROOMS_API_SECRET`                                        | The secret of step 3: 32 characters or more                                                             |
    | `ROOMS_NODE_IP`                                           | The public IPv4 address of the server                                                                   |
+   | `ROOMS_RELAY_DENY`                                        | Optional: the other public IPv4 addresses of the server, for example `203.0.113.5/32,203.0.113.6/32`    |
    | `KNOWII_ROOMS_PORT`                                       | Optional: the port on `127.0.0.1` for the proxy (`3402`)                                                |
    | `ROOMS_UDP_PORT`, `ROOMS_TCP_PORT` and `ROOMS_RELAY_PORT` | Optional: the public ports (`7882`, `7881`, `443`). Two instances on one server need different ones     |
    | `KNOWII_NETWORK`                                          | Optional: the Docker network of the application, when it is not `<KNOWII_PROJECT>_default`              |
@@ -1470,6 +1480,14 @@ docker run --rm -v <project>_storage:/data:ro -v "$PWD":/backup alpine tar czf /
 ```
 
 The exports stay out: each one is a copy of the data of people, for a few days only (`RETENTION_EXPORTS_DAYS`).
+
+These commands delete nothing, and an old file holds the data that people deleted since. So run a clean-up beside them every day, in the same folder. This one keeps the files of the last 7 days (`RETENTION_BACKUPS_DAILY`):
+
+```bash
+find . -maxdepth 1 \( -name 'knowii-db-*.sql.gz' -o -name 'knowii-storage-*.tar.gz' \) -mtime +6 -delete
+```
+
+To keep one file for each week and each month too, use a script of your own, and never keep a file longer than `RETENTION_BACKUPS_*` say: your privacy policy names these periods.
 
 [Another disk](#another-disk-for-the-files) needs [an archive of its own](#the-backup-of-the-disk).
 

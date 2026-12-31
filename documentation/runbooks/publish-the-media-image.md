@@ -12,7 +12,7 @@
    gh run list --workflow media-image.yml --limit 1
    ```
 
-   The job "Publish" must run, and not be skipped. The registry answers `denied` while the package is not there. The workflow takes this word as "not there" for the version 0.3.0 only.
+   The job "Publish" must run, and not be skipped. The registry answers `denied` while the package is not there, and also when it refuses. The workflow takes this word as "not there" only when the API of the packages does not know the package either. So the first publication can have any version.
 
 3. **Make the package public, once.** A new package is private, and a server pulls the image without an account. On the page of the organization: "Packages", `knowii-media`, "Package settings", "Change visibility", "Public". GitHub does not let you make it private again.
 4. **Check it without an account**, on any machine with Docker:
