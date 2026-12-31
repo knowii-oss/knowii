@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use App\Models\ChatMessage;
+use App\Models\Event;
 use App\Models\Space;
 use App\Models\User;
 use App\Support\Markdown;
@@ -36,8 +37,16 @@ class ChatMessageFactory extends Factory
         return $this->state(fn () => ['space_id' => $space->id, 'community_id' => $space->community_id]);
     }
 
+    /**
+     * A message of a session of this event (#1935)
+     */
+    final public function inSessionOf(Event $event): static
+    {
+        return $this->state(fn () => ['space_id' => null, 'event_id' => $event->id, 'community_id' => $event->community_id]);
+    }
+
     final public function replyTo(ChatMessage $parent): static
     {
-        return $this->state(fn () => ['space_id' => $parent->space_id, 'community_id' => $parent->community_id, 'parent_id' => $parent->id]);
+        return $this->state(fn () => ['space_id' => $parent->space_id, 'event_id' => $parent->event_id, 'community_id' => $parent->community_id, 'parent_id' => $parent->id]);
     }
 }
