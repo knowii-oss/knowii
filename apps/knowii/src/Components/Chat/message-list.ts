@@ -23,6 +23,10 @@ export interface Feed {
    * Whether the server has older ones
    */
   hasMore: boolean;
+  /**
+   * Whether the server has newer ones: only where a person reads on from the start (`listOn`)
+   */
+  hasNewer?: boolean;
 }
 
 /**

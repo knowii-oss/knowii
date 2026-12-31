@@ -2,10 +2,13 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { flushSync } from 'react-dom';
 import type { Author, SpaceEvent } from '@knowii/common';
 import { toDate, useTypedPage } from '@knowii/common';
-import { FaVideo } from 'react-icons/fa6';
+import { FaRegMessage, FaVideo } from 'react-icons/fa6';
 import { PlanRefusal } from '@/Components/Communities/PlanRefusal';
+import { UnsentWords } from '@/Components/Chat/UnsentWords';
+import { COPY_WORDS } from '@/Components/Comments/gone-words';
 import { canStillJoin, isOver } from '@/Components/Events/event-state';
 import { Button, cn, useAccountTimeZone } from '@/Components/ui';
+import { textsOf } from '@/typed-texts';
 import type { MakesConnection } from './connection';
 import { OPENS_BEFORE_MS, isInLiveRoom } from './live-room';
 import { PeopleThere, othersOf } from './PeopleThere';
@@ -38,6 +41,11 @@ export interface EventRoomProps {
    * What the page around the block must know of the room
    */
   onNow?: (now: RoomNow) => void;
+  /**
+   * The messages of the sessions that the reader reads, on this page
+   */
+  chatCount?: number;
+  onReadChat?: () => void;
 }
 
 export interface RoomNow {
@@ -65,7 +73,16 @@ const BACK_WORDS: Record<NonNullable<RoomSessionState['back']>, string> = {
  * changes by itself. The page can lose the room while the person is in it, for example when the event is cancelled: the block then stays
  * until it said what happened
  */
-export function EventRoom({ event, ids, now, makes = makesConnection, takesFocus = false, onNow }: EventRoomProps) {
+export function EventRoom({
+  event,
+  ids,
+  now,
+  makes = makesConnection,
+  takesFocus = false,
+  onNow,
+  chatCount = 0,
+  onReadChat,
+}: EventRoomProps) {
   const isHere = isInLiveRoom(event);
   const [session, setSession] = useState<RoomSession | null>(null);
   const { starts_at: startsAt, ends_at: endsAt } = event;
@@ -83,7 +100,7 @@ export function EventRoom({ event, ids, now, makes = makesConnection, takesFocus
     [session],
   );
 
-  return session === null ? null : <EventRoomBlock {...{ session, event, ids, now, isHere, takesFocus, onNow }} />;
+  return session === null ? null : <EventRoomBlock {...{ session, event, ids, now, isHere, takesFocus, onNow, chatCount, onReadChat }} />;
 }
 
 interface EventRoomBlockProps {
@@ -94,11 +111,13 @@ interface EventRoomBlockProps {
   isHere: boolean;
   takesFocus: boolean;
   onNow: EventRoomProps['onNow'];
+  chatCount: number;
+  onReadChat: EventRoomProps['onReadChat'];
 }
 
 const hasNoFocus = (): boolean => document.activeElement === null || document.activeElement === document.body;
 
-function EventRoomBlock({ session, event, ids, now, isHere, takesFocus, onNow }: EventRoomBlockProps) {
+function EventRoomBlock({ session, event, ids, now, isHere, takesFocus, onNow, chatCount, onReadChat }: EventRoomBlockProps) {
   const { room, isKnown, noAnswer, back, outWords, opening, step } = useSyncExternalStore(session.subscribe, session.getState);
   const user = useTypedPage().props.auth.user;
   const zone = useAccountTimeZone();
@@ -120,6 +139,10 @@ function EventRoomBlock({ session, event, ids, now, isHere, takesFocus, onNow }:
   const isIn = step === 'in';
   const isHappening = isOpen ? true : isHere && room !== null ? (hasSessionEnded(room, event) ? false : null) : undefined;
   useEffect(() => onNow?.({ isIn, isOpen, ...(isHappening === undefined ? {} : { isHappening }) }), [isIn, isOpen, isHappening, onNow]);
+
+  // What this account typed in the chat, and no room takes any more. It stays in the memory of the tab, and nobody else reads it
+  const [, setClosed] = useState(0);
+  const unsent = isOpen || step !== 'page' ? [] : textsOf(user?.cuid ?? null, { ...chatIds, cuid: chatIds.eventCuid }).unsent();
 
   // After the room, the focus and the eyes go to what happened. After the door, the button that opened it gets the focus from the
   // dialog; when that button is gone, the title gets it
@@ -280,6 +303,28 @@ function EventRoomBlock({ session, event, ids, now, isHere, takesFocus, onNow }:
         {closes !== null && <p>{closes}</p>}
         {closed !== undefined && room?.can_run && <PlanRefusal notice={closed} />}
       </div>
+      {!isOpen && chatCount > 0 && onReadChat && (
+        <Button variant="secondary" size="sm" className="max-sm:h-11" leftIcon={<FaRegMessage aria-hidden="true" />} onClick={onReadChat}>
+          {ROOM_WORDS.readChat(chatCount)}
+        </Button>
+      )}
+      {unsent.map((text, at) => (
+        <div key={at} className="w-full">
+          <UnsentWords
+            id={`session-unsent-${at}`}
+            text={text}
+            label={ROOM_WORDS.notSent}
+            button={COPY_WORDS.button}
+            words={COPY_WORDS}
+            onDiscard={() => {
+              text.reset();
+              setClosed((count) => count + 1);
+              // The button goes away
+              heading.current?.focus();
+            }}
+          />
+        </div>
+      ))}
       {isOpen && <PeopleThere people={people} form="pictures" />}
       {room &&
         !room.open &&

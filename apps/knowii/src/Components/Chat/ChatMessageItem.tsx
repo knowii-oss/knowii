@@ -128,7 +128,12 @@ export function ChatMessageItem(props: ChatMessageItemProps) {
       aria-label={`Message by ${authorName}`}
       className="group/item relative flex scroll-mt-24 flex-col rounded-lg px-2 py-1 outline-none focus:outline-2 focus:outline-solid focus:outline-primary focus-within:bg-overlay/5 hover:bg-overlay/5"
     >
-      <header className={cn('flex min-h-11 items-center justify-between gap-2 md:min-h-8', timeOf && 'pr-22 md:pr-16')}>
+      <header
+        className={cn(
+          'flex min-h-11 items-center justify-between gap-2 md:min-h-8',
+          timeOf && (props.canReact ? 'pr-22 md:pr-16' : 'pr-12 md:pr-9'),
+        )}
+      >
         <MemberIdentity
           // In a live room the name leads nowhere: the way to a profile leads out of the session
           author={message.author && props.arePlainNames ? { ...message.author, can_open: false } : message.author}

@@ -4,6 +4,7 @@ import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react';
 import type { Author, DateInput } from '@knowii/common';
 import { FaArrowLeft } from 'react-icons/fa6';
 import { Button } from '@/Components/ui';
+import { sessionChatBackend } from '@/Components/Chat/chat-backend';
 import { Door } from './Door';
 import { Room } from './Room';
 import type { ChatIds } from './RoomChat';
@@ -24,6 +25,11 @@ export interface RoomFrameProps {
   chatIds: ChatIds;
 }
 
+const newestMessage = async (ids: ChatIds): Promise<string | null> => {
+  const page = await sessionChatBackend(ids).list();
+  return page.ok ? (page.data.messages.at(-1)?.cuid ?? null) : null;
+};
+
 /**
  * The door, then the live room, over the whole page of the event (#1933). The page behind it is inert, so no press leads out of the room
  * by mistake. "Back" of the browser closes the door, and asks first in the room
@@ -33,6 +39,16 @@ export function RoomFrame({ session, title, when, endsAt, me, hostName, chatIds 
   const heading = useRef<HTMLHeadingElement>(null);
   const [backPresses, setBackPresses] = useState(0);
   const isIn = step === 'in' && connection !== null;
+
+  // What is in the chat at the press of "Join": what comes after it is new to this person, also while they go in
+  const [chatBefore, setChatBefore] = useState<Promise<string | null> | null>(null);
+  const [stepBefore, setStepBefore] = useState(step);
+  if (step !== stepBefore) {
+    setStepBefore(step);
+    if (step === 'joining') {
+      setChatBefore(newestMessage(chatIds));
+    }
+  }
 
   useWayBack(step !== 'page', () => (isIn ? setBackPresses((count) => count + 1) : session.toPage()));
 
@@ -62,7 +78,7 @@ export function RoomFrame({ session, title, when, endsAt, me, hostName, chatIds 
     <Dialog open onClose={() => (isIn ? undefined : session.toPage())} initialFocus={heading} className="relative z-50">
       <DialogPanel onKeyDown={keepsFocus} className="fixed inset-0 flex h-dvh flex-col bg-background text-primary">
         {isIn ? (
-          <Room {...{ session, connection, title, endsAt, me, backPresses, chatIds }} />
+          <Room {...{ session, connection, title, endsAt, me, backPresses, chatIds, chatBefore }} />
         ) : (
           <div className="grow overflow-y-auto overscroll-contain">
             <div className="mx-auto flex w-full max-w-5xl items-center gap-2 px-2 pt-2 md:px-4 md:pt-4">

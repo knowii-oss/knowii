@@ -33,6 +33,7 @@ import { EventAnswer } from '@/Components/Events/EventAnswer';
 import { EventHost } from '@/Components/Events/EventHost';
 import { EventMeeting } from '@/Components/Events/EventMeeting';
 import { EventStateLine } from '@/Components/Events/EventStateLine';
+import { SessionChats } from '@/Components/Events/SessionChats';
 import { EventWhen } from '@/Components/Events/EventWhen';
 import { EVENT_WORDS } from '@/Components/Events/event-words';
 import { useNow } from '@/Components/Events/event-state';
@@ -266,8 +267,31 @@ export default function EventPage({
 
   // The key keeps the session of the reader when the block moves
   const [roomNow, setRoomNow] = useState<RoomNow | null>(null);
+  const lastNow = useRef<RoomNow | null>(null);
+  const hearRoom = useCallback(
+    (next: RoomNow) => {
+      const before = lastNow.current;
+      lastNow.current = next;
+      setRoomNow(next);
+      // The session is over, or this person went out: the chat of the page has other messages now
+      if ((before?.isIn && !next.isIn) || (before?.isOpen && !next.isOpen)) {
+        reloadEvent();
+      }
+    },
+    [reloadEvent],
+  );
+  const [chatAsks, setChatAsks] = useState(0);
+  const chatIds = { communityCuid: community.cuid, spaceCuid: space.cuid, eventCuid: event.cuid, communitySlug: community.slug };
   const room = isMember && (
-    <LiveRoom key="room" event={event} ids={[community.cuid, space.cuid, event.cuid]} now={now} onNow={setRoomNow} />
+    <LiveRoom
+      key="room"
+      event={event}
+      ids={[community.cuid, space.cuid, event.cuid]}
+      now={now}
+      onNow={hearRoom}
+      chatCount={event.chat_count ?? 0}
+      onReadChat={() => setChatAsks((count) => count + 1)}
+    />
   );
   // The block asks for the room again and again, so its answer is newer than the one of the page
   const stated = roomNow?.isHappening === undefined ? event : { ...event, is_happening: roomNow.isHappening };
@@ -384,6 +408,15 @@ export default function EventPage({
                   canComment={permissions.canComment}
                   readers={readersOf(community, space)}
                   canModerate={permissions.canModerate}
+                />
+              )}
+              {user && (
+                <SessionChats
+                  ids={chatIds}
+                  meCuid={user.cuid}
+                  count={event.chat_count ?? 0}
+                  isInRoom={roomNow?.isIn === true}
+                  asks={chatAsks}
                 />
               )}
             </>

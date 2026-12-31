@@ -256,7 +256,7 @@ export class FalseRoomApi {
 
   install(): this {
     const { chat, room } = knowiiApiClient.communities.events;
-    vi.spyOn(chat, 'list').mockImplementation(async () => worked({ messages: this.messages, hasMore: false }));
+    vi.spyOn(chat, 'list').mockImplementation(async () => worked({ messages: this.messages, hasMore: false, hasNewer: false }));
     const first = <T>(call: keyof FalseRoomApi['next'], answer: () => ApiResult<T>): Promise<ApiResult<T>> =>
       Promise.resolve(this.isOffline ? refused(0, 'No connection.') : (this.next[call]?.shift() ?? answer()));
     vi.spyOn(room, 'get').mockImplementation((_community, _space, _event, place) => {
