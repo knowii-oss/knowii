@@ -13,6 +13,7 @@ use App\Support\PersonalCommunities;
 use App\Support\PlainText;
 use App\Support\PlanGate;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -63,19 +64,24 @@ class UpdateCommunity implements UpdatesCommunities
         }
 
         // The community of now: another person can have changed it since this request read it
-        [$community, $visibilityBefore, $directMessagesBefore] = DB::transaction(static function () use ($user, $community, $validated): array {
-            $gate = PlanGate::lockToChange($community);
-            $now = $gate->community;
-            // Its owner of now too
-            Gate::forUser($user)->authorize('update', $now);
-            $before = [$now->visibility, $now->allowsDirectMessages()];
-            if (($validated['visibility'] ?? null) === KnowiiCommunityVisibility::Private->value) {
-                $gate->private($user);
-            }
-            $now->update($validated);
+        try {
+            [$community, $visibilityBefore, $directMessagesBefore] = DB::transaction(static function () use ($user, $community, $validated): array {
+                $gate = PlanGate::lockToChange($community);
+                $now = $gate->community;
+                // Its owner of now too
+                Gate::forUser($user)->authorize('update', $now);
+                $before = [$now->visibility, $now->allowsDirectMessages()];
+                if (($validated['visibility'] ?? null) === KnowiiCommunityVisibility::Private->value) {
+                    $gate->private($user);
+                }
+                $now->update($validated);
 
-            return [$now, ...$before];
-        });
+                return [$now, ...$before];
+            });
+        } catch (UniqueConstraintViolationException) {
+            // Another community took the name after the rule above read it
+            throw ValidationException::withMessages(['name' => AvailableCommunityName::MESSAGE]);
+        }
 
         Log::info('Community updated', ['community' => $community->cuid, 'fields' => array_keys($validated)]);
 

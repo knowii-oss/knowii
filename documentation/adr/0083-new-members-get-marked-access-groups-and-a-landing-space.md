@@ -33,7 +33,7 @@ The owner decided the scope on 2026-12-19: the access groups of every new member
 
 ### The first page after a join
 
-11. `Landing::afterJoin(User $member, Community $community, ?string $from = null)` chooses the page after a join, after its commit: the page that the person opened (`from`), when it is a page in a space of the community that the member now reads (`SpacePolicy::view`); else the landing space, when the member reads it; else the community home. It never gives a page without access or a lock page. The link of an invitation and the page of an invite link redirect to it; both join answers of the API hold `metadata.landing`; the open join takes `from`.
+11. `Landing::afterJoin(User $member, Community $community, ?string $from = null)` chooses the page after a join, after its commit: the page that the person opened (`from`), when it is a page in a space of the community that the member now reads (`SpacePolicy::view`), or the search or the members of the community with a question (`?query=`), which goes along; else the landing space, when the member reads it; else the community home. It never gives a page without access or a lock page. The link of an invitation and the page of an invite link redirect to it; both join answers of the API hold `metadata.landing`; the open join takes `from`.
 12. The address check, the sign-in link and the other sign-ins do not change. A person who signs up is never a member at the address check, so `Landing::remember()` never sees a new member: the first page belongs to the join. This amends consequence 12 of [ADR 0057](0057-the-landing-after-the-address-check-travels-in-the-link.md).
 
 ### The "Getting started" card

@@ -257,6 +257,38 @@ test('a page that is not in a space of this community that the member reads give
     'a text that is too long' => ['/community/harbour-of-joins/space/members-talk/post/'.str_repeat('a', Landing::MAX_LENGTH)],
 ]);
 
+test('a link with a question to the search or to the members gives that page with the question, and nothing else of the link', function (string $page, string $address, string $question) {
+    afterJoinLandAt(($this->space)('welcome', KnowiiSpaceVisibility::Members));
+    $from = AFTER_JOIN_HOME.'/'.$address;
+    $this->actingAs($this->person)->get($from)->assertForbidden();
+
+    $landing = $this->actingAs($this->person)->postJson(afterJoinOpenJoinPath(), ['from' => $from])->assertCreated()->json('metadata.landing');
+    expect($landing)->toBe(AFTER_JOIN_HOME."/{$page}?query=".rawurlencode($question));
+
+    $this->app['auth']->forgetGuards();
+    $this->actingAs(User::query()->findOrFail($this->person->id))->get($landing)->assertOk()->assertInertia(fn ($props) => $props->where($page === 'search' ? 'search.query' : 'query', $question));
+})->with([
+    'the search' => ['search', 'search?query=atomic+notes', 'atomic notes'],
+    'the search, with more in the address' => ['search', 'search?kind=posts&query=%C3%A9t%C3%A9&next=https://other.example#x', 'été'],
+    'a question that looks like an address' => ['search', 'search?query='.rawurlencode('https://other.example:80/?a=b&c#d'), 'https://other.example:80/?a=b&c#d'],
+    'the members' => ['members', 'members?query=ada&sort=name', 'ada'],
+]);
+
+test('a link without a question, or to a page that takes none, gives the landing', function (string $from) {
+    afterJoinLandAt(($this->space)('welcome', KnowiiSpaceVisibility::Members));
+    $other = afterJoinOtherCommunity();
+    afterJoinBy('an open join', $this->person);
+
+    expect(afterJoinTarget($this->person, str_replace('{other}', $other, $from)))->toBe(AFTER_JOIN_WELCOME);
+})->with([
+    'no question' => [AFTER_JOIN_HOME.'/search'],
+    'an empty question' => [AFTER_JOIN_HOME.'/search?query=+'],
+    'a list' => [AFTER_JOIN_HOME.'/search?query[]=a'],
+    'bytes that are no text' => [AFTER_JOIN_HOME.'/search?query=%FF'],
+    'the search of another community' => ['/community/{other}/search?query=ada'],
+    'the programs' => [AFTER_JOIN_HOME.'/programs?query=ada'],
+]);
+
 test('a page in a space that the member sees locked gives the landing, never the lock page', function () {
     $locked = ($this->space)('locked-room', KnowiiSpaceVisibility::Groups, ['show_locked' => true]);
     $locked->accessGroups()->attach(afterJoinGroup('Staff', false));
