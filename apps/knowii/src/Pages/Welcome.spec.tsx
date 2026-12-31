@@ -42,7 +42,7 @@ describe('The home page (#1574)', () => {
 
   it('says to a person who deleted their account a moment ago that it is done, with the focus (#1910)', () => {
     const { unmount } = render(<WelcomePage canLogin={true} canRegister={true} accountDeleted />);
-    expect(document.activeElement).toHaveTextContent('Your account is deleted.');
+    expect(document.activeElement).toHaveTextContent(/^Your account is deleted\.$/);
     unmount();
     render(<WelcomePage canLogin={true} canRegister={true} />);
     expect(screen.queryByText(/is deleted/)).not.toBeInTheDocument();

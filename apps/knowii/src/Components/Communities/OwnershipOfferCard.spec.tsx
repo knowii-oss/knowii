@@ -138,6 +138,14 @@ describe('the question to a member who can become the owner (#1910)', () => {
     expect(messages()).toHaveTextContent('You said no to Olivia');
     screenOf.rerender(view(null));
     expect(screen.queryByText(/This question is over/)).not.toBeInTheDocument();
+
+    act(() => vi.mocked(router.reload).mock.calls[0]?.[0]?.onFinish?.({} as never));
+    // The next question on the same page, which its owner takes back
+    screenOf.rerender(view(offerOf({ cuid: 'q2' })));
+    screenOf.rerender(view(null));
+    expect(screen.getAllByRole('status').map((one) => one.textContent)).toContain(
+      'The question of Olivia is over. You do not need to answer it.',
+    );
   });
 
   it('shows the reason in the place of the yes, and the person can still say no', async () => {

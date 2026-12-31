@@ -130,9 +130,9 @@ function mailQueuedCase(string $class): Closure
             return $queue((new OwnershipAsked($member, $offer))->recordDelivery($member));
         case OwnershipQuestionSent::class:
             $community = Community::factory()->create(['owner_id' => ($owner = $account())->id]);
-            $offer = OwnershipOffer::query()->create(['community_id' => $community->id, 'owner_id' => $owner->id, 'user_id' => User::factory()->withUserProfile()->create()->id, 'ends_at' => now()->addDay()]);
+            $offer = OwnershipOffer::query()->create(['community_id' => $community->id, 'owner_id' => $owner->id, 'user_id' => ($member = User::factory()->withUserProfile()->create())->id, 'ends_at' => now()->addDay()]);
 
-            return $queue((new OwnershipQuestionSent($owner, $offer))->recordDelivery($owner));
+            return $queue((new OwnershipQuestionSent($owner, $offer, $member))->recordDelivery($owner));
         case OwnershipAnswered::class:
             $community = Community::factory()->create(['owner_id' => ($owner = $account())->id]);
 

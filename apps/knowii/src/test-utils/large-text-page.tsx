@@ -6,15 +6,27 @@ import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createInertiaApp } from '@inertiajs/react';
-import type { Author, Community, LessonQuiz as Quiz, OwnershipOffer, Page, RoomRecording } from '@knowii/common';
+import type { Author, Community, CommunityResource, LessonQuiz as Quiz, OwnershipOffer, Page, RoomRecording } from '@knowii/common';
 import { AppDataProvider, useAppData } from '@knowii/common';
 import { ApplicationToolkitProvider } from '@/Components/ApplicationToolkit';
 import AuthenticationCard from '@/Components/AuthenticationCard';
 import { OwnershipOfferCard } from '@/Components/Communities/OwnershipOfferCard';
 import { MemberIdentity } from '@/Components/Members/MemberIdentity';
 import { LessonQuiz } from '@/Components/SpacePages/LessonQuiz';
+import { SaveBar } from '@/Components/Programs/SaveBar';
+import { ResourceCard } from '@/Components/Resources/ResourceCard';
 import { PageRows } from '@/Components/SpacePages/PageRows';
-import { applyTheme, Badge, Button, ConfirmDialog, Dialog, DialogCloseButton, NoAccessPanel, Toaster } from '@/Components/ui';
+import {
+  applyTheme,
+  Badge,
+  Button,
+  ConfirmDialog,
+  Dialog,
+  DialogCloseButton,
+  MarkdownContent,
+  NoAccessPanel,
+  Toaster,
+} from '@/Components/ui';
 import ActionSection from '@/Components/ActionSection';
 import { OwnedCommunitiesNotice } from '@/Pages/Profile/Partials/OwnedCommunitiesNotice';
 import type { MakesConnection } from '@/Components/Rooms/connection';
@@ -202,6 +214,17 @@ const lessons = ['Find a note again', 'Environments'].map(
   (title, position) => ({ cuid: title, title, position, kind: 'page', has_quiz: true, video: position === 0 ? {} : null }) as Page,
 );
 
+const article = {
+  cuid: 'r1',
+  name: 'Environments',
+  description: null,
+  level: 'advanced',
+  type: 'other',
+  resource: { name: 'Environments', description: null, url: 'https://example.com/smart', cover_image_thumbnail_url: null },
+} as unknown as CommunityResource;
+const nothing = () => undefined;
+const longWord = 'withoutaspace'.repeat(12);
+
 function Message() {
   const { showToast } = useAppData();
   useEffect(
@@ -264,6 +287,39 @@ const CASES: Record<string, Case> = {
           <Button>Go to your communities</Button>
         </NoAccessPanel>
       </>,
+    ),
+  },
+  'a resource, and the words of a member': {
+    show: onAPage(
+      <>
+        <ResourceCard resource={article} href="/resource" />
+        <MarkdownContent html={`<p>One word: <a href="/post">${longWord}</a></p>`} />
+      </>,
+    ),
+  },
+  'the bar that saves a program': {
+    show: onAPage(
+      <SaveBar
+        isPublic={false}
+        isArchived={false}
+        isNew
+        dirty
+        hasSteps
+        busy={null}
+        note={null}
+        message={{ text: '', turn: 0 }}
+        missing={[]}
+        undoText={undefined}
+        saveId="save"
+        onUndo={nothing}
+        onRepair={nothing}
+        onSave={nothing}
+        onPublish={nothing}
+        onShowConflict={undefined}
+        onSaveAsNew={undefined}
+        programHref={undefined}
+        inert={false}
+      />,
     ),
   },
   'a message at the bottom': { show: async (render) => render(<Message />) },

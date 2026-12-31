@@ -13,11 +13,12 @@ use Carbon\Carbon;
 
 /**
  * The account of the owner asked a member to become the owner of a community (#1910, ADR 0035): to the owner, with the way to take the
- * question back. It does not go when the question is over at the send.
+ * question back. It does not go when the question is over at the send. The job holds the member by the cuid, and not as a model, so that its
+ * delivery says so also when this person deleted the account.
  */
 final class OwnershipQuestionSent extends AccountNotice
 {
-    public User $member;
+    public string $member;
 
     public Community $community;
 
@@ -25,10 +26,10 @@ final class OwnershipQuestionSent extends AccountNotice
 
     public Carbon $endsAt;
 
-    public function __construct(User $reader, OwnershipOffer $offer)
+    public function __construct(User $reader, OwnershipOffer $offer, User $member)
     {
         parent::__construct($reader);
-        [$this->member, $this->community, $this->question, $this->endsAt] = [$offer->member, $offer->community, $offer->cuid, $offer->ends_at];
+        [$this->member, $this->community, $this->question, $this->endsAt] = [$member->cuid, $offer->community, $offer->cuid, $offer->ends_at];
     }
 
     /**
@@ -36,7 +37,7 @@ final class OwnershipQuestionSent extends AccountNotice
      */
     public function build(): static
     {
-        $names = ['name' => $this->member->name, 'community' => $this->community->name];
+        $names = ['name' => User::query()->where('cuid', $this->member)->firstOrFail()->name, 'community' => $this->community->name];
         $words = __('You asked :name to become the owner of :community', $names);
 
         return $this->page(

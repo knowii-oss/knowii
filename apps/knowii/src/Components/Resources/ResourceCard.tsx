@@ -34,7 +34,7 @@ export function ResourceCard({ resource, href, titleAs: Title = 'h3' }: Resource
   return (
     <div className="flex h-full items-start gap-3 rounded-lg border border-border bg-well p-3 transition-colors hover:border-overlay/40">
       {cover && <img src={cover} alt="" loading="lazy" className="h-16 w-24 shrink-0 rounded-md bg-overlay/10 object-cover" />}
-      <Link href={href} preserveState={true} className="min-w-0 grow rounded">
+      <Link href={href} preserveState={true} className="min-w-0 grow rounded wrap-anywhere">
         <Title className="flex items-center gap-2 text-base font-bold">
           {/* The line under the description names the type */}
           <span aria-hidden="true" className="shrink-0">

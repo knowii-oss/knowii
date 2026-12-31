@@ -158,7 +158,7 @@ export function ResourceList({ community, space, initialResources, canContribute
       className={cn('flex flex-col gap-4', focusTargetClasses)}
     >
       {/* The count stays in the page while it is empty: a screen reader hears the first resource */}
-      <div className={cn('flex items-center justify-between gap-2', isEmpty && 'sr-only')}>
+      <div className={cn('flex items-center justify-between gap-2 large-text:flex-wrap', isEmpty && 'sr-only')}>
         <p className="text-sm text-muted" aria-live="polite">
           {isEmpty ? '' : totalCount === 1 ? '1 resource' : `${totalCount} resources`}
         </p>

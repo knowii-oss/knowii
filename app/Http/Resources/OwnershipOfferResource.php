@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Support\OwnedCommunities;
 use App\Support\OwnershipOffers;
 use Illuminate\Http\Request;
+use LogicException;
 
 /**
  * The open question of the owner of a community to a member (#1910, ADR 0035). For these two people only.
@@ -30,7 +31,8 @@ class OwnershipOfferResource extends AbstractKnowiiJsonResource
         return [
             'cuid' => $offer->cuid,
             'owner' => $offer->owner->toResource(AuthorResource::class),
-            'member' => $offer->member->toResource(AuthorResource::class),
+            // OwnershipOffers::for() gives no question without its member
+            'member' => ($offer->member ?? throw new LogicException('An open question has its member'))->toResource(AuthorResource::class),
             // The owner agrees to become a member when the team has no free place at the yes. Else they become an admin
             'accept_member_role' => $offer->accept_member_role,
             'created_at' => $offer->created_at,

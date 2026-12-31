@@ -325,7 +325,7 @@ describe('the section "New members" of the community settings (#1398, design 6.1
       created_at: '2026-12-30T09:00:00.000000Z',
       ends_at: '2027-01-06T09:00:00.000000Z',
     } as OwnershipOffer;
-    const RIGHTS = ['permissions', 'currentRole', 'ownershipOffer', 'endedOwnershipOffer', 'closed_gates'];
+    const RIGHTS = ['community', 'permissions', 'currentRole', 'ownershipOffer', 'endedOwnershipOffer', 'closed_gates'];
     const membersOf = (person: typeof grace) =>
       vi.spyOn(knowiiApiClient.communities.members, 'list').mockResolvedValue({
         ok: true,
@@ -392,17 +392,22 @@ describe('the section "New members" of the community settings (#1398, design 6.1
         expect(options?.onHttpException?.({ status: 409, data: null } as never)).toBeUndefined();
         expect(live.left).not.toHaveBeenCalled();
         // A member does not open the settings. No question about a change that they cannot save any more
+        const get = vi.spyOn(knowiiApiClient.communities, 'get');
+        get.mockResolvedValue({ ok: true, message: '', data: { ...community, is_member: true, owner: grace } } as never);
         let shown: unknown;
-        act(() => {
+        await act(async () => {
           shown = options?.onHttpException?.({ status: 403, data: null } as never);
         });
         expect(shown).toBe(false);
         if (ownershipOffer) {
-          // The page of a question that was open says who said yes, what the person is now, and where to go
+          // The history of the tab keeps no page of the settings
+          expect(router.clearHistory).toHaveBeenCalledOnce();
+          // The page of a question that was open says who owns the community, what the person is now, and where to go. Not who was asked: the
+          // question that got the yes can be a newer one
           expect(live.left).not.toHaveBeenCalled();
-          expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Ursula is the owner of Atlas Garden now');
+          expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Grace is the owner of Atlas Garden now');
           expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
-          expect(screen.getByText(/so you are a member now/)).toBeInTheDocument();
+          expect(screen.getByText(/^You are a member now/)).toBeInTheDocument();
           expect(screen.getByRole('link', { name: 'Go to Atlas Garden' })).toHaveAttribute('href', '/communities.show/atlas');
           expect(screen.queryByRole('form')).not.toBeInTheDocument();
         } else {
@@ -410,6 +415,23 @@ describe('the section "New members" of the community settings (#1398, design 6.1
         }
       },
     );
+
+    it.each([
+      ['is not in the community any more', { ok: true, message: '', data: { ...community, is_member: false, owner: grace } }],
+      ['has no connection', { ok: false, message: 'We could not load the community. Try again.' }],
+    ])('leads a former owner who %s to the page of the community', async (_who, answer) => {
+      membersOf(ursula);
+      renderPage({ canTransferOwnership: true }, { ownershipOffer: offer });
+      vi.mocked(router.reload).mockClear();
+      live.left.mockClear();
+      await act(async () => membersChanged());
+      vi.spyOn(knowiiApiClient.communities, 'get').mockResolvedValue(answer as never);
+      await act(async () => {
+        vi.mocked(router.reload).mock.calls[0]?.[0]?.onHttpException?.({ status: 403, data: null } as never);
+      });
+      expect(live.left).toHaveBeenCalledExactlyOnceWith('/communities.show/atlas');
+      expect(screen.queryByText(/is the owner of/)).not.toBeInTheDocument();
+    });
 
     const settings = (props: Partial<React.ComponentProps<typeof CommunitySettingsPage>>) => (
       <AppDataProvider>
@@ -450,13 +472,67 @@ describe('the section "New members" of the community settings (#1398, design 6.1
       membersOf(ursula);
       const { rerender } = render(settings({ permissions: { ...permissions, canTransferOwnership: true }, ownershipOffer: offer }));
       screen.getByRole('button', { name: 'Take the question back' }).focus();
-      rerender(settings({ permissions, currentRole: 'admin', ownershipOffer: null }));
+      rerender(settings({ community: { ...community, owner: ursula as never }, permissions, currentRole: 'admin', ownershipOffer: null }));
 
       const words = 'Ursula is the owner of Atlas Garden now. You are an admin.';
       const notice = within(screen.getByTestId('handover')).getByText(words);
       expect(notice.closest('[data-focus-place]')).toHaveFocus();
       expect(within(screen.getByRole('region', { name: 'Status messages' })).getByText(words)).toBeInTheDocument();
       expect(screen.queryByText('Transfer the ownership')).not.toBeInTheDocument();
+    });
+
+    it('leaves the focus where the person writes when the yes comes', () => {
+      membersOf(ursula);
+      const page = (props: Parameters<typeof settings>[0]) => (
+        <>
+          <input aria-label="Another field" />
+          {settings(props)}
+        </>
+      );
+      const { rerender } = render(page({ permissions: { ...permissions, canTransferOwnership: true }, ownershipOffer: offer }));
+      const field = screen.getByRole('textbox', { name: 'Another field' });
+      field.focus();
+      rerender(page({ community: { ...community, owner: ursula as never }, permissions, currentRole: 'admin', ownershipOffer: null }));
+      expect(screen.getByTestId('handover')).toBeInTheDocument();
+      expect(field).toHaveFocus();
+    });
+
+    it('names the owner that the server gives, also after a second question, and follows the role of now', () => {
+      membersOf(ursula);
+      const { rerender } = render(settings({ permissions: { ...permissions, canTransferOwnership: true }, ownershipOffer: offer }));
+      // The question to Ursula was taken back in another tab, and Grace said yes
+      const owned = { ...community, owner: grace as never };
+      rerender(settings({ community: owned, permissions, currentRole: 'admin', ownershipOffer: null }));
+      expect(screen.getByTestId('handover')).toHaveTextContent('Grace is the owner of Atlas Garden now. You are an admin.');
+      rerender(settings({ community: owned, permissions, currentRole: 'moderator', ownershipOffer: null }));
+      expect(screen.getByTestId('handover')).toHaveTextContent('Grace is the owner of Atlas Garden now. You are a moderator.');
+      // Grace gives it back
+      rerender(settings({ permissions: { ...permissions, canTransferOwnership: true }, currentRole: 'owner', ownershipOffer: null }));
+      expect(screen.queryByTestId('handover')).not.toBeInTheDocument();
+    });
+
+    it.each([
+      [{ member: 'Ursula', said_no: true }, 'Ursula said no to your question. You can ask again.'],
+      [{ member: 'Ursula', said_no: false }, 'Your question to Ursula ended without an answer. You can ask again.'],
+      [{ member: null, said_no: true }, 'The member said no to your last question. You can ask again.'],
+      [{ member: null, said_no: false }, 'Your last question ended without an answer. You can ask again.'],
+    ])('says how the last question ended, and only a no comes as a message: %o', (ended, words) => {
+      membersOf(ursula);
+      const owner = { permissions: { ...permissions, canTransferOwnership: true } };
+      const { rerender } = render(settings({ ...owner, ownershipOffer: offer }));
+      rerender(settings({ ...owner, ownershipOffer: null, endedOwnershipOffer: ended }));
+      expect(document.getElementById('owner')?.closest('div.md\\:grid')).toHaveTextContent(words);
+      expect(screen.getByRole('region', { name: 'Status messages' }).textContent.includes('question')).toBe(ended.said_no);
+    });
+
+    it('reads the community again when the time of a pause of the joins is over', () => {
+      membersOf(ursula);
+      vi.useFakeTimers();
+      render(settings({ community: { ...community, joins_paused_until: new Date(Date.now() + 10_000).toISOString() } as Community }));
+      vi.mocked(router.reload).mockClear();
+      act(() => void vi.advanceTimersByTime(30_000));
+      vi.useRealTimers();
+      expect(vi.mocked(router.reload).mock.calls.map(([options]) => options?.only)).toEqual([['community']]);
     });
 
     it('says that the community is deleted, before the page of the communities opens', () => {
@@ -613,7 +689,7 @@ describe('the storage in the community settings (#1909)', () => {
 });
 
 describe('the settings after "Back" (#1575)', () => {
-  const READ_AGAIN = 'spaceGroups,closed_gates,permissions,currentRole,ownershipOffer,endedOwnershipOffer';
+  const READ_AGAIN = 'community,permissions,currentRole,ownershipOffer,endedOwnershipOffer,spaceGroups,closed_gates';
   afterEach(() => {
     vi.restoreAllMocks();
   });
