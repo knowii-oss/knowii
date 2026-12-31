@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Enums\KnowiiNotificationKind;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Models\ChatMessage;
 use App\Models\Comment;
@@ -12,6 +13,7 @@ use App\Models\NotificationSpaceLevel;
 use App\Models\Post;
 use App\Models\Space;
 use App\Models\User;
+use App\Support\Films\FilmMessages;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -28,7 +30,8 @@ use Illuminate\Support\Facades\Gate;
  * about a full storage (#1909) stands while the person manages the community and the storage has a limit, and the one about a full
  * community (#1910) while its plan has the number that the line says. A line about a comment
  * of a lesson also needs what the comments need: the quiz of the lesson, when it gives a grade (LessonCommentAccess, #1440). A line
- * about a message of an open session needs the right to join it (SessionChat, #1935).
+ * about a message of an open session needs the right to join it (SessionChat, #1935). A line about a film stands while it waits for its
+ * person, who runs the event (FilmMessages, #1940).
  */
 final class NotificationAccess
 {
@@ -171,7 +174,7 @@ final class NotificationAccess
     public static function prune(Builder $rows): int
     {
         /** @var Collection<int, Notification> $candidates */
-        $candidates = (clone $rows)->get(['notifications.id', 'notifications.cuid', 'notifications.user_id', 'notifications.community_id', 'notifications.space_id', 'notifications.kind', 'notifications.comment_id', 'notifications.chat_message_id', 'notifications.moderation_case_id', 'notifications.storage_alert_id', 'notifications.member_alert_id']);
+        $candidates = (clone $rows)->get(['notifications.id', 'notifications.cuid', 'notifications.user_id', 'notifications.community_id', 'notifications.space_id', 'notifications.kind', 'notifications.comment_id', 'notifications.chat_message_id', 'notifications.moderation_case_id', 'notifications.storage_alert_id', 'notifications.member_alert_id', 'notifications.event_id']);
         if ($candidates->isEmpty()) {
             return 0;
         }
@@ -190,11 +193,12 @@ final class NotificationAccess
         $candidates->loadMissing('memberAlert');
         $ofCases = ModerationNotices::withStandingRole($candidates);
         $behindQuiz = self::behindQuiz($candidates, $spaces, $communities, $users);
+        $aboutFilms = FilmMessages::standing($candidates, $users);
         // All the messages here are of open sessions, so one answer stands for each person and event
         $readsSession = [];
         $ofSessions = SessionChat::ofOpenSessions(array_values(array_filter($candidates->pluck('chat_message_id')->unique()->all(), is_int(...))))->keyBy('id');
 
-        $doomed = $candidates->filter(function (Notification $row) use ($spaces, $communities, $users, $ofCases, $behindQuiz, $ofSessions, &$readsSession): bool {
+        $doomed = $candidates->filter(function (Notification $row) use ($spaces, $communities, $users, $ofCases, $behindQuiz, $aboutFilms, $ofSessions, &$readsSession): bool {
             if ($row->moderation_case_id !== null) {
                 return ! isset($ofCases[$row->id]);
             }
@@ -213,6 +217,9 @@ final class NotificationAccess
 
             if (isset($behindQuiz[$row->id]) || ! self::canView($user, $community, $space)) {
                 return true;
+            }
+            if ($row->kind === KnowiiNotificationKind::EventRecording) {
+                return ! isset($aboutFilms[$row->id]);
             }
             $ofSession = $ofSessions->get($row->chat_message_id);
 

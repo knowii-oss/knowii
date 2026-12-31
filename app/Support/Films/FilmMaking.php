@@ -3,6 +3,7 @@
 namespace App\Support\Films;
 
 use App\Contracts\Films\FilmMaker;
+use App\Contracts\Notifications\PrunesNotifications;
 use App\Enums\KnowiiFilmPhase;
 use App\Enums\KnowiiFilmProblem;
 use App\Enums\KnowiiFilmRefusal;
@@ -14,6 +15,7 @@ use App\Exceptions\FilmMakerException;
 use App\Exceptions\FilmMakerRejectedException;
 use App\Exceptions\FilmMakerUnavailableException;
 use App\Jobs\HoldFilmsBack;
+use App\Jobs\TellAboutFilms;
 use App\Models\Event;
 use App\Models\Recording;
 use App\Models\Replay;
@@ -166,8 +168,15 @@ final class FilmMaking
         if ($state !== KnowiiReplayState::Making) {
             $values = [...$values, 'progress' => null, 'work_sum' => null, 'work_path' => null];
         }
-        $isChanged = Replay::query()->whereKey($film->id)->where('state', $film->state)->where('work_sum', $film->work_sum)->where('work_path', $film->work_path)
-            ->update(['failed_reason' => null, ...$values]) === 1;
+        $isChanged = DB::transaction(static function () use ($film, $state, $values): bool {
+            $isChanged = Replay::query()->whereKey($film->id)->where('state', $film->state)->where('work_sum', $film->work_sum)->where('work_path', $film->work_path)
+                ->update(['failed_reason' => null, ...$values]) === 1;
+            if ($isChanged && $state === KnowiiReplayState::Failed && $film->state !== KnowiiReplayState::Failed) {
+                TellAboutFilms::dispatch($film->id);
+            }
+
+            return $isChanged;
+        });
         if (! $isChanged) {
             return false;
         }
@@ -271,6 +280,9 @@ final class FilmMaking
                 if ($event === null || self::isRecorded($event->id) || ! $new->clone()->where('event_id', $event->id)->exists()) {
                     return null;
                 }
+
+                // A line that says "There is no film" is about the one of before
+                app(PrunesNotifications::class)->forEventFilm($event);
 
                 return $event->replay()->updateOrCreate([], ['community_id' => $event->community_id, 'source' => KnowiiReplaySource::Recording, ...self::fromTheStart()]);
             });

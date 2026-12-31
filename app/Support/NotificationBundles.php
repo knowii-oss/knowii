@@ -13,6 +13,7 @@ use App\Models\NotificationFollow;
 use App\Models\Page;
 use App\Models\Post;
 use App\Models\User;
+use App\Support\Films\FilmMessages;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -32,8 +33,8 @@ use Illuminate\Support\Facades\DB;
  * - `space_chat`: the first-level messages of its chat space since its subject.
  * - `lesson_new`: the lessons of its course since its subject.
  * - `event_new`: one event, never bundled (#1513): its host, unless blocked, and a count of 1 while the event exists.
- * - `event_changed`, `event_reminder_24h`, `event_reminder_1h`, `event_replay`, `event_replay_yes` (#1482): one event, no
- *   author, and a count of 1 while the event exists.
+ * - `event_changed`, `event_reminder_24h`, `event_reminder_1h`, `event_replay`, `event_replay_yes` (#1482) and
+ *   `event_recording` (#1940): one event, no author, and a count of 1 while the event exists.
  * - `mention`: one author, one item.
  *
  * The rows of a thread also get the reason why the member follows it.
@@ -49,6 +50,7 @@ final class NotificationBundles
     public static function attach(User $user, Collection $rows): void
     {
         $rows->loadMissing(['community', 'space', 'actor', 'post', 'page', 'event', 'moderationCase.community', 'moderationCase.space', 'storageAlert', 'comment.post', 'comment.communityResource', 'comment.event', 'comment.page', 'chatMessage.parent', 'chatMessage.event', 'accessGroupGrant.accessGroup', 'memberAlert', 'ownershipOffer.member']);
+        FilmMessages::load($rows);
 
         $blocked = array_values(DB::table('user_blocks')->where('blocker_id', $user->id)->pluck('blocked_id')->map(static fn ($id): int => is_numeric($id) ? (int) $id : 0)->all());
         $bundles = self::bundles($user, $rows, $blocked);
@@ -125,12 +127,12 @@ final class NotificationBundles
         $bundles = [];
 
         // An event is one item: its host, unless the host is blocked or the member (#1513). The lines of an event that the
-        // member answered name nobody (#1482)
+        // member answered (#1482), and the ones about its film (#1940), name nobody
         foreach ($rows as $row) {
             $host = $row->event?->host_id;
             if ($row->kind === KnowiiNotificationKind::EventNew && $row->event !== null) {
                 $bundles[$row->id] = ['authors' => $host === null || $host === $user->id || in_array($host, $blocked, true) ? [] : [$host], 'count' => 1];
-            } elseif ($row->event !== null && in_array($row->kind, KnowiiNotificationKind::ofEventAnswers(), true)) {
+            } elseif ($row->event !== null && in_array($row->kind, [...KnowiiNotificationKind::ofEventAnswers(), KnowiiNotificationKind::EventRecording], true)) {
                 $bundles[$row->id] = ['authors' => [], 'count' => 1];
             }
         }

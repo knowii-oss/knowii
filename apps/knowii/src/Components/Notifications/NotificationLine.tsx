@@ -59,8 +59,8 @@ export interface NotificationLineProps {
 
 /**
  * A line of the Notifications panel (design 5.1): the avatar of the last author (a calendar mark for the lines of an event
- * that the member answered, a flag for a report or a decision on it, a disk for a full storage, a key for the end of an
- * access, two people for a full community: they name nobody, #1482, #1480, #1909, #1452, #1910), one sentence, the title, a 2-line excerpt, the space and the time.
+ * that the member answered and of its film, a flag for a report or a decision on it, a disk for a full storage, a key for the end of an
+ * access, two people for a full community: they name nobody, #1482, #1940, #1480, #1909, #1452, #1910), one sentence, the title, a 2-line excerpt, the space and the time.
  * One link (the sentence, stretched over the line) and real buttons: "Done" on a "Needs you" line,
  * "Stop following" on a thread line of "Following", and a small menu on each line (#1497).
  */
@@ -82,7 +82,7 @@ export function NotificationLine(props: NotificationLineProps) {
   const isAboutReport = MODERATION_KINDS.includes(notification.kind);
   const isAboutStorage = notification.kind === 'storage';
   const isAboutAccess = ACCESS_KINDS.includes(notification.kind);
-  const isAboutEvent = EVENT_ANSWER_KINDS.includes(notification.kind);
+  const isAboutEvent = EVENT_ANSWER_KINDS.includes(notification.kind) || notification.kind === 'event_recording';
   const isAboutMembers = notification.kind === 'member_places';
   const isAboutOwner = notification.kind === 'ownership_unanswered';
   const mark = isAboutReport

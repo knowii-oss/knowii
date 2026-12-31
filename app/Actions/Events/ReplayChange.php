@@ -3,6 +3,7 @@
 namespace App\Actions\Events;
 
 use App\Contracts\Notifications\Notifies;
+use App\Contracts\Notifications\PrunesNotifications;
 use App\Enums\KnowiiEventNotice;
 use App\Enums\KnowiiReplaySource;
 use App\Enums\KnowiiReplayState;
@@ -25,7 +26,8 @@ use Illuminate\Support\Facades\DB;
  *
  * The live update of the space goes only when what the members read changes. Another change goes to the people who run the event, and
  * to nobody else (ReplayChanged). The members who answered Yes or Replay only are told when the
- * event has a published replay for the first time, once (`replay_notified_at`, #1482).
+ * event has a published replay for the first time, once (`replay_notified_at`, #1482). The message about a film (#1940) goes with the
+ * first change: somebody took care of it.
  */
 final class ReplayChange
 {
@@ -67,7 +69,12 @@ final class ReplayChange
             $event->setRawAttributes($locked->getAttributes(), true);
             $event->setRelation('replay', $locked->replay);
 
-            return [self::whatMembersRead($locked) !== $before, $locked->replayVersion() !== $versionBefore, $isFirst];
+            $isChanged = $locked->replayVersion() !== $versionBefore;
+            if ($isChanged) {
+                app(PrunesNotifications::class)->forEventFilm($locked);
+            }
+
+            return [self::whatMembersRead($locked) !== $before, $isChanged, $isFirst];
         });
 
         // The space of a draft hears nothing: its replay is a matter of the people who run it

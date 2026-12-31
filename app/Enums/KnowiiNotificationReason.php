@@ -42,4 +42,6 @@ enum KnowiiNotificationReason: string
     case ManagesCommunity = 'manages_community';
     // You have an access group with an end, or had it until its end (#1452)
     case HasAccess = 'has_access';
+    // You host the event, recorded it, or manage its community (#1940)
+    case RunsEvent = 'runs_event';
 }

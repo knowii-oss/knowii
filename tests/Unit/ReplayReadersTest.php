@@ -96,6 +96,8 @@ test('only these classes see the row of a replay', function () {
         'app/Support/Files/StoredFiles.php',
         // The film of a recording, while it waits and while it is made (#1939)
         'app/Support/Films/FilmMaking.php',
+        // The message about a film says whether it is there (#1940): for the people who run the event
+        'app/Support/Films/FilmMessages.php',
         // The disk of the films, their sizes and their place
         'app/Support/Films/FilmResponse.php',
         // What a film is made from (#1939)
@@ -107,11 +109,13 @@ test('only these classes see the row of a replay', function () {
     ]);
 });
 
-test('a class that loads the replay with its events is a list of events, a path of a program, a report or an export', function () {
+test('a class that loads the replay with its events is a list of events, a path of a program, a report, an export or a message', function () {
     // The name of the relation in a load. "Replay only", an answer of a member, is the same word
     expect(replayFilesThatHold(["/\\b(with|without|load|loadMissing|has|whereHas|whereDoesntHave|whereRelation|withExists|withCount|withWhereHas|loadCount|loadExists)\\([^();]*'(\\w+\\.)*replay(:[\\w,]+)?'/", "/RELATIONS = \\[[^\\]]*'(\\w+\\.)*replay(:[\\w,]+)?'/"]))->toBe([
         'app/Actions/Communities/ExportCommunity.php',
         'app/Actions/Users/ExportUser.php',
+        // The message about a film (#1940)
+        'app/Support/Films/FilmMessages.php',
         'app/Support/MyEvents.php',
         'app/Support/ProgramPaths.php',
         'app/Support/ProgramTargets.php',

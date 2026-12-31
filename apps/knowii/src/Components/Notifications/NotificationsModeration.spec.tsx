@@ -278,6 +278,38 @@ describe('the line about a question to a new owner that ended without an answer 
   });
 });
 
+describe('the line about the film of an event, for the people who run it (#1940)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('opens the page of the event, names nobody, and shows no text of the event', async () => {
+    const text = 'The film of Harbour walk is ready';
+    spyOnNotificationApi().list.mockResolvedValue(
+      page([
+        makeNotification('a', {
+          kind: 'event_recording',
+          reason: 'runs_event',
+          message: text,
+          actor: null,
+          actors: [],
+          title: 'Harbour walk',
+          excerpt: 'We walk along the harbour.',
+          target: { ...decisionLine('a', {}).target, decision_cuid: null, event_cuid: 'e1', event_slug: 'harbour-walk' },
+        }),
+      ]),
+    );
+    const user = userEvent.setup();
+    renderBell();
+    await user.click(screen.getByRole('button', { name: /^Notifications/ }));
+
+    expect((await within(panel()).findByRole('link', { name: new RegExp(text) })).getAttribute('href')).toContain('eventSlug=harbour-walk');
+    expect(lineOf(text).querySelector('[data-line-icon="event"] svg')).not.toBeNull();
+    expect(lineOf(text)).not.toHaveTextContent('We walk along the harbour.');
+    expect(lineOf(text)).not.toHaveTextContent('Deleted member');
+  });
+});
+
 describe('the line about the end of an access (#1452)', () => {
   beforeEach(() => {
     spyOnNotificationApi().list.mockResolvedValue(

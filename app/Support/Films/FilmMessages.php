@@ -1,0 +1,136 @@
+<?php
+
+namespace App\Support\Films;
+
+use App\Enums\KnowiiNotificationKind;
+use App\Enums\KnowiiReplaySource;
+use App\Enums\KnowiiReplayState;
+use App\Models\Community;
+use App\Models\Event;
+use App\Models\Notification;
+use App\Models\Recording;
+use App\Models\Replay;
+use App\Models\User;
+use App\Support\CommunityRoles;
+use App\Support\EventTeam;
+use App\Support\NotificationEvents;
+use App\Support\SpaceNotificationLevels;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Visus\Cuid2\Cuid2;
+
+/**
+ * The message `event_recording` (#1940, ADR 0042): "The film of <event> is ready", or "There is no film of <event>".
+ *
+ * It is for the host and for who started a recording, while they run the event. An event whose host does not run it any more tells the
+ * owner and the admins. Nobody who muted the space.
+ *
+ * The line waits for a decision, so it stands as long as there is one to make: until the replay is published, removed or tried again. It
+ * holds no words: they are the ones of the replay of now.
+ */
+final class FilmMessages
+{
+    public static function tell(int $replayId): void
+    {
+        DB::transaction(static function () use ($replayId): void {
+            $ofReplay = Replay::query()->whereKey($replayId)->first(['event_id', 'community_id']);
+            // The community, the event, the replay, as every other one
+            Community::query()->whereKey($ofReplay?->community_id)->lock('for key share')->first(['id']);
+            $event = Event::query()->with(['community.owner', 'space', 'host'])->whereKey($ofReplay?->event_id)->lockForUpdate()->first();
+            $event?->setRelation('replay', $event->replay()->lockForUpdate()->first());
+            if ($event === null || $event->replay?->id !== $replayId || ! self::waitsForTheTeam($event)) {
+                return;
+            }
+            $ids = self::whoIsTold($event);
+            // An account that is deleted at this moment gets no line
+            $people = User::query()->whereKey(array_diff($ids, SpaceNotificationLevels::mutedAmong($event->space, null, $ids)))->orderBy('id')->lock('for key share')->get(['id']);
+            $rows = $people->map(static fn (User $user): array => [
+                'cuid' => (new Cuid2(24))->toString(), 'user_id' => $user->id, 'community_id' => $event->community_id, 'space_id' => $event->space_id, 'event_id' => $event->id,
+                'kind' => KnowiiNotificationKind::EventRecording->value, 'dedupe_key' => KnowiiNotificationKind::EventRecording->value.':event:'.$event->id,
+                'created_at' => now(), 'updated_at' => now(),
+            ])->all();
+            // One line for a person and an event: the unique index makes a second run harmless
+            Notification::query()->insertOrIgnore($rows);
+            NotificationEvents::changed(Notification::query()->whereIn('cuid', array_column($rows, 'cuid'))->get(['id', 'cuid', 'user_id', 'community_id']));
+        });
+    }
+
+    /**
+     * The words of a line, or null for a line of another kind. The title keeps the direction of its own letters
+     */
+    public static function ofLine(Notification $notification): ?string
+    {
+        if ($notification->kind !== KnowiiNotificationKind::EventRecording || $notification->event === null) {
+            return null;
+        }
+        $title = "\u{2068}{$notification->event->title}\u{2069}";
+
+        return $notification->event->replay?->state === KnowiiReplayState::Failed ? "There is no film of {$title}" : "The film of {$title} is ready";
+    }
+
+    /**
+     * What the lines about a film need, with the same number of queries for one as for many
+     *
+     * @param  Collection<int, Notification>  $rows
+     */
+    public static function load(Collection $rows): void
+    {
+        self::among($rows)->loadMissing('event.replay');
+    }
+
+    /**
+     * The lines about a film that their person can still act on, by id
+     *
+     * @param  Collection<int, Notification>  $rows
+     * @param  Collection<int, User>  $users  By id
+     * @return array<int, true>
+     */
+    public static function standing(Collection $rows, Collection $users): array
+    {
+        $rows = self::among($rows)->loadMissing(['event.replay', 'event.community', 'event.space']);
+        $communities = $rows->map(static fn (Notification $row): ?Community => $row->event?->community)->filter()->unique('id')->values()->all();
+
+        return CommunityRoles::withKnownAdminsIn($communities, array_values($rows->map(static fn (Notification $row): int => $row->user_id)->unique()->all()), static function () use ($rows, $users): array {
+            $standing = [];
+            foreach ($rows as $row) {
+                $user = $users->get($row->user_id);
+                if ($user !== null && $row->event !== null && self::waitsForTheTeam($row->event) && Gate::forUser($user)->allows('manageReplay', $row->event)) {
+                    $standing[$row->id] = true;
+                }
+            }
+
+            return $standing;
+        });
+    }
+
+    /**
+     * @param  Collection<int, Notification>  $rows
+     * @return Collection<int, Notification>
+     */
+    private static function among(Collection $rows): Collection
+    {
+        return $rows->filter(static fn (Notification $row): bool => $row->kind === KnowiiNotificationKind::EventRecording);
+    }
+
+    private static function waitsForTheTeam(Event $event): bool
+    {
+        $film = $event->replay;
+
+        return $film?->source === KnowiiReplaySource::Recording && $film->published_at === null && in_array($film->state, [KnowiiReplayState::Ready, KnowiiReplayState::Failed], true);
+    }
+
+    /**
+     * @return list<int>
+     */
+    private static function whoIsTold(Event $event): array
+    {
+        $team = EventTeam::of($event);
+        if ($team->contains('id', $event->host_id)) {
+            $starters = Recording::query()->where('event_id', $event->id)->whereNotNull('started_by_id')->pluck('started_by_id')->push($event->host_id);
+            $team = $team->whereIn('id', $starters);
+        }
+
+        return array_values($team->map(static fn (User $user): int => $user->id)->all());
+    }
+}

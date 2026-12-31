@@ -106,6 +106,12 @@ interface PrunesNotifications
     public function forEventReplay(Event $event): int;
 
     /**
+     * The film of the event was published, removed or tried again, or a new one is on its way (#1940): the lines about the one of before
+     * go, for the people who run the event
+     */
+    public function forEventFilm(Event $event): int;
+
+    /**
      * The member changed or cleared their answer to the event (#1482): their lines of the event that the new answer does
      * not give go (Replay only keeps the change and the replay, No and no answer keep nothing).
      */

@@ -1,0 +1,27 @@
+meta {
+  name: Events - Replay - Try again
+  type: http
+  seq: 309
+}
+
+patch {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of an events space>/events/<cuid of an event whose film was not made>/replay
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "state": "waiting",
+    "expected_version": "<team.version of the last read>"
+  }
+}
+
+docs {
+  Tries again to make the film of a recording that could not be made (#1940): only while team.can_try_again is true, else 422 with the reason. Without url and published. It gets three tries again, and team says what happens. Send the team.version of your last read as expected_version: when the replay is another one now, nothing is changed, and the 409 says what is there and holds the replay of now in data. Ability events:write.
+}
