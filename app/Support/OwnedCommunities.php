@@ -61,6 +61,16 @@ final class OwnedCommunities
     }
 
     /**
+     * Whether the account owns a shared community that is not one of these
+     *
+     * @param  array<array-key, string>  $cuids
+     */
+    public static function hasOtherThan(User $user, array $cuids): bool
+    {
+        return self::shared($user)->whereNotIn('cuid', $cuids)->exists();
+    }
+
+    /**
      * @return Builder<Community>
      */
     private static function shared(User $user): Builder

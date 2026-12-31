@@ -313,7 +313,7 @@ test('the privacy policy tells about the question to become the owner of a commu
 });
 
 test('the privacy policy tells that the communities of an account go with it (#1910)', function () {
-    $this->get('/privacy-policy')->assertInertia(fn ($page) => $page->where('html', fn (string $html) => str_contains($html, 'When you delete your account, we delete your personal data at once, and the communities that you own with everything in them. Your posts, comments, resources and messages in the communities of other people stay where you wrote them')));
+    $this->get('/privacy-policy')->assertInertia(fn ($page) => $page->where('html', fn (string $html) => str_contains($html, 'When you delete your account, we delete your personal data at once, and the communities that you own with everything in them. When the storage of some files is away or refuses at that moment, we try again until these files are gone. Your posts, comments, resources and messages in the communities of other people stay where you wrote them')));
 });
 
 test('the DPA speaks only about the countries of its sub-processors (#1470, approved 2026-11-15)', function () {
@@ -794,7 +794,7 @@ test('the privacy policy and the data processing agreement tell about the progra
 
 test('the agreement says when the files of a deleted community go (#1943)', function (string $folder) {
     expect((string) file_get_contents(base_path($folder.'/dpa.md')))->toContain('When the Controller deletes its community, the Processor deletes its data at once, including the uploaded files. When the storage of some files is away or refuses at that moment, the Processor tries again until these files are gone.');
-    expect((string) file_get_contents(base_path($folder.'/policy.md')))->toContain('When you delete your account, we delete your personal data at once. When the storage of some files is away or refuses at that moment, we try again until these files are gone.');
+    expect((string) file_get_contents(base_path($folder.'/policy.md')))->toContain('When you delete your account, we delete your personal data at once, and the communities that you own with everything in them. When the storage of some files is away or refuses at that moment, we try again until these files are gone.');
 })->with(['resources/legal-templates', 'deploy/knowii.net/legal']);
 
 test('the texts tell about the films that the server stores once there is one, and about the place in a replay always (#1937)', function (string $folder) {

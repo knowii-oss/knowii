@@ -53,17 +53,11 @@ class DeleteAccountController extends Controller
                 ]);
             }
 
-            // The option is valid before a recovery code can be used up
-            Validator::make($request->only(['delete_content', 'code']), [
-                'delete_content' => ['sometimes', 'boolean'],
-                'code' => ['nullable', 'string', 'max:64'],
-            ])->validate();
-            $code = $request->input('code');
-            AccountDeletion::checkSecondFactor($user, is_string($code) ? $code : null);
+            $this->checkChoicesAndCode($request, $user);
 
             // The model of the request, whose password was checked: the action compares its version of the sessions with the
             // row that it locks (ADR 0059)
-            app(DeletesAccounts::class)->delete($user, $request->only(['delete_content']));
+            app(DeletesAccounts::class)->delete($user, $request->only(['delete_content', 'communities']));
         }
 
         $guard->logout();
@@ -93,20 +87,33 @@ class DeleteAccountController extends Controller
             throw ValidationException::withMessages(['sign_in' => AccountDeletion::webSignInNeededMessage()]);
         }
 
-        // The option is valid before a recovery code can be used up
-        Validator::make($request->only(['delete_content', 'code']), [
-            'delete_content' => ['sometimes', 'boolean'],
-            'code' => ['nullable', 'string', 'max:64'],
-        ])->validate();
-
-        $code = $request->input('code');
-        AccountDeletion::checkSecondFactor($user, is_string($code) ? $code : null);
+        $this->checkChoicesAndCode($request, $user);
 
         try {
-            app(DeletesAccounts::class)->deleteAfterSignIn($user->fresh() ?? $user, $request->only(['delete_content']));
+            app(DeletesAccounts::class)->deleteAfterSignIn($user->fresh() ?? $user, $request->only(['delete_content', 'communities']));
         } catch (BusinessException) {
             // The proof expired or was used in the meantime
             throw ValidationException::withMessages(['sign_in' => AccountDeletion::webSignInNeededMessage()]);
         }
+    }
+
+    /**
+     * What the form sent beside the proof, before a recovery code can be used up: the choices are valid, and the account owns no shared
+     * community that the page did not name (#1910). The last check is the code
+     *
+     * @throws ValidationException
+     */
+    private function checkChoicesAndCode(Request $request, User $user): void
+    {
+        /** @var array{delete_content?: bool, communities?: array<array-key, string>, code?: ?string} $input */
+        $input = Validator::make($request->only(['delete_content', 'communities', 'code']), [
+            'delete_content' => ['sometimes', 'boolean'],
+            'communities' => ['sometimes', 'array', 'max:1000'],
+            'communities.*' => ['string', 'max:64'],
+            'code' => ['nullable', 'string', 'max:64'],
+        ])->validate();
+
+        AccountDeletion::checkCommunities($user, $input['communities'] ?? null);
+        AccountDeletion::checkSecondFactor($user, $input['code'] ?? null);
     }
 }

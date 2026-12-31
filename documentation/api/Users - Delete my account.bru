@@ -24,7 +24,7 @@ body:json {
 }
 
 docs {
-  Delete your own account, for good (#1492, ADR 0024, ADR 0043). The rules of the web deletion apply: your profile, the communities that you own, your memberships, reactions, tokens and sessions go, and what you wrote in the communities of others stays under "Deleted member". With `delete_content` true, your posts, comments and messages go too (ADR 0043). A shared community that you own goes for every member. To keep it, a member becomes its owner first: "Communities - New owner - Ask", and the yes of the member (ADR 0035).
+  Delete your own account, for good (#1492, ADR 0024, ADR 0043). The rules of the web deletion apply: your profile, the communities that you own, your memberships, reactions, tokens and sessions go, and what you wrote in the communities of others stays under "Deleted member". With `delete_content` true, your posts, comments and messages go too (ADR 0043). A shared community that you own goes for every member. To keep it, a member becomes its owner first: "Communities - New owner - Ask", and the yes of the member (ADR 0035). Send `communities`, the cuids of the shared communities that you read about, to be sure that no other one goes (optional): the deletion is refused when you own another one by now.
 
   Proof of the intent: `password`, your current password. With two-factor authentication turned on, `code` too: the code of the authenticator app, or a recovery code (a recovery code that is used is consumed). Remove the `code` line without two-factor authentication.
 
@@ -32,5 +32,5 @@ docs {
 
   Token ability: `account:delete`, never in the default set of a new token (the token screen shows it as its own choice).
 
-  Answers 204 and every token of the account is gone. Errors: 400 for a missing or wrong `password`, a missing or wrong `code`, or an invalid `delete_content` (the field is named in `errors`), 401 without a token, 403 without the ability or with an unverified email address, 422 when the account has no password and no valid confirmation (the message and `metadata.sign_in_url` give the address of the page where you confirm), or no connected sign-in account (write to the operator of the site), 429 after 3 requests in a minute.
+  Answers 204 and every token of the account is gone. Errors: 400 for a missing or wrong `password`, a missing or wrong `code`, an invalid `delete_content`, or a shared community that is not in `communities` (the field is named in `errors`), 401 without a token, 403 without the ability or with an unverified email address, 422 when the account has no password and no valid confirmation (the message and `metadata.sign_in_url` give the address of the page where you confirm), or no connected sign-in account (write to the operator of the site), 429 after 3 requests in a minute.
 }

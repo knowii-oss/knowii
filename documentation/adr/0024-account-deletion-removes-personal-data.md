@@ -19,7 +19,7 @@ Under the GDPR, deleting an account must delete the personal data, and logs must
 3. A profile always belongs to an account: `user_profiles.user_id` is required, with a foreign key `cascadeOnDelete`. A migration deletes the detached profiles left by the old behavior.
 4. A new sign-up always gets a new profile. Nothing is taken back by email.
 5. Logs of account and community actions keep the cuid only, never a whole model.
-6. The person reads before the deletion which shared communities go with the account (2026-12-31, #1910): the name and the number of members of each one, in the section and again in the dialog, which reads the list again when it opens. For a community with other members, the section leads to the way out: ask a member to become the owner ([ADR 0035](0035-ownership-transfer.md)). A question without a yes keeps nothing: the community goes with the account.
+6. The person reads before the deletion which shared communities go with the account (2026-12-31, #1910): the name and the number of members of each one, in the section and again in the dialog, which reads the list again when it opens. The dialog sends the communities that it names (`communities`, their cuids), and the deletion compares them with the row of the account locked (`AccountDeletion::checkCommunities()`): when the account owns another shared community by now, for example after a yes in another tab, nothing is deleted, and the person reads the list again. On the API the field is optional. For a community with other members, the section leads to the way out: ask a member to become the owner ([ADR 0035](0035-ownership-transfer.md)). A question without a yes keeps nothing: the community goes with the account.
 
 ## Consequences
 
