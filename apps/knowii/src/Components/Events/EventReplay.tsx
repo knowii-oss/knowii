@@ -137,7 +137,10 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
   const hasFilm = film !== null;
   const news = hasFilm ? EVENT_WORDS.replayReadyToCheck : status === 'failed' ? filmSays : null;
   const newsNow = useRef(news);
-  newsNow.current = news;
+  // Before the effect that reads it
+  useEffect(() => {
+    newsNow.current = news;
+  }, [news]);
   useEffect(() => {
     const isOwn = known.current === null || known.current === version;
     known.current = version;
