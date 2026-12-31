@@ -108,11 +108,13 @@ final class NotificationMailWords
     }
 
     /**
-     * Where the member answers, or null for a conversation where nobody writes any more
+     * Where the member answers, or null for a conversation where nobody writes any more and for the chat of a session: only the people in
+     * the room write there (#1935)
      */
     public static function answer(NotificationMailItem|NotificationMailMessage $item): ?string
     {
         return match (true) {
+            $item->item instanceof ChatMessage && $item->item->isOfSession() => null,
             $item instanceof NotificationMailItem => 'Open the thread to answer.',
             $item->community->allowsDirectMessages() => 'Open the conversation to answer.',
             default => null,

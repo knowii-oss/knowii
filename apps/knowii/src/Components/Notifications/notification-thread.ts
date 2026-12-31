@@ -8,7 +8,8 @@ export type ThreadRef = { kind: 'post'; postCuid: string } | { kind: 'message'; 
 
 /**
  * The lines of a space or of a course (new posts, new messages, new lessons, new events) belong to no thread: only the space
- * can be muted.
+ * can be muted. A message of a session of an event (#1935) neither: nobody follows its threads. WARNING: aligned with
+ * NotificationItem::threadOf()
  */
 export function threadOf(notification: Notification): ThreadRef | null {
   if (
@@ -20,6 +21,9 @@ export function threadOf(notification: Notification): ThreadRef | null {
     return null;
   }
   const { target } = notification;
+  if (target.chat_message_cuid && target.event_cuid) {
+    return null;
+  }
   if (target.chat_message_cuid) {
     return { kind: 'message', messageCuid: target.thread_cuid ?? target.chat_message_cuid };
   }

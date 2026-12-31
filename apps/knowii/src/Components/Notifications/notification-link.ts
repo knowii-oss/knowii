@@ -76,6 +76,7 @@ export const messageInAddress = (): string | null => itemInAddress(messageAnchor
  * 10. the end of an access (#1452): "Your access" on the page about the community, which needs no space
  * 11. a community that is nearly full or full (#1910): its page "Plan", which needs no space
  * 12. a comment of a lesson or a page (#1440): its page with `#comment-{cuid}`
+ * 13. a message of a session of an event (#1935): the event page with `#message-{cuid}`, also for a reply
  *
  * A new lesson (#1475) opens its page. A line that bundles several new lessons opens the course.
  *
@@ -113,6 +114,9 @@ export function notificationHref(
   }
   const base = { communitySlug: community.slug, spaceSlug: space.slug };
 
+  if (target.chat_message_cuid && target.event_slug) {
+    return `${route(EVENT_URL, { ...base, eventSlug: target.event_slug })}#${messageAnchor(target.chat_message_cuid)}`;
+  }
   if (target.chat_message_cuid) {
     const thread = target.thread_cuid ? `?${THREAD_QUERY_PARAM}=${encodeURIComponent(target.thread_cuid)}` : '';
     return `${route(SPACE_URL, base)}${thread}#${messageAnchor(target.chat_message_cuid)}`;

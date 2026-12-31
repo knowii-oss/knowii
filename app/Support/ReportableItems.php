@@ -231,7 +231,7 @@ final class ReportableItems
             copy: $message->body,
             editedAt: $message->edited_at,
             hasEditTime: true,
-            pageUrl: $message->event !== null ? ItemAddress::ofPage($message->event, $community, $space) : route('spaces.show', ['communitySlug' => $community->slug, 'spaceSlug' => $space->slug]),
+            pageUrl: $message->event !== null ? ItemAddress::forMail($message, $community, $space, $message->event) : route('spaces.show', ['communitySlug' => $community->slug, 'spaceSlug' => $space->slug]),
         );
     }
 

@@ -223,7 +223,7 @@ final class NotificationMailItems
             $quoted = match (true) {
                 $item instanceof Post => null,
                 $item->parent !== null => $item->parent,
-                $page instanceof CommunityResource => null,
+                $page instanceof CommunityResource, $item instanceof ChatMessage => null,
                 default => $page,
             };
             $items[] = new NotificationMailItem(
@@ -347,7 +347,7 @@ final class NotificationMailItems
         $models = [
             'post_id' => $ids['post_id'] === [] ? new Collection : Post::query()->findMany($ids['post_id']),
             'comment_id' => $ids['comment_id'] === [] ? new Collection : Comment::query()->with($relations)->findMany($ids['comment_id']),
-            'chat_message_id' => $ids['chat_message_id'] === [] ? new Collection : ChatMessage::query()->with('parent')->findMany($ids['chat_message_id']),
+            'chat_message_id' => $ids['chat_message_id'] === [] ? new Collection : ChatMessage::query()->with(['parent', 'event'])->findMany($ids['chat_message_id']),
         ];
 
         $all = [...$models['post_id'], ...$models['comment_id'], ...$models['chat_message_id']];
@@ -368,9 +368,10 @@ final class NotificationMailItems
                 $page = match (true) {
                     $item instanceof Post => $item,
                     $item instanceof Comment => $item->subject(),
-                    default => null,
+                    // The event of a message of a session (#1935). A chat space is no page
+                    default => $item->event,
                 };
-                $spaceId = $item instanceof ChatMessage ? $item->space_id : $page->space_id;
+                $spaceId = $item instanceof ChatMessage ? $item->space_id ?? $page?->space_id : $page->space_id;
                 $spaceIds[] = $spaceId;
                 $found[] = ['line' => $line, 'item' => $item, 'page' => $page, 'space' => $spaceId];
             }

@@ -48,7 +48,7 @@ final class NotificationBundles
      */
     public static function attach(User $user, Collection $rows): void
     {
-        $rows->loadMissing(['community', 'space', 'actor', 'post', 'page', 'event', 'moderationCase.community', 'moderationCase.space', 'storageAlert', 'comment.post', 'comment.communityResource', 'comment.event', 'comment.page', 'chatMessage.parent', 'accessGroupGrant.accessGroup', 'memberAlert']);
+        $rows->loadMissing(['community', 'space', 'actor', 'post', 'page', 'event', 'moderationCase.community', 'moderationCase.space', 'storageAlert', 'comment.post', 'comment.communityResource', 'comment.event', 'comment.page', 'chatMessage.parent', 'chatMessage.event', 'accessGroupGrant.accessGroup', 'memberAlert']);
 
         $blocked = array_values(DB::table('user_blocks')->where('blocker_id', $user->id)->pluck('blocked_id')->map(static fn ($id): int => is_numeric($id) ? (int) $id : 0)->all());
         $bundles = self::bundles($user, $rows, $blocked);

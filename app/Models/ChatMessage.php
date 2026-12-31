@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * A message of a chat space (#1185), of a conversation (direct messages, #1186, ADR 0028) or of the sessions of an event (#1935,
@@ -217,6 +218,11 @@ class ChatMessage extends Model
      */
     protected function canMention(User $member): bool
     {
+        // In a session (#1935): who may join it. Everybody else learns nothing of it
+        if ($this->event !== null) {
+            return Gate::forUser($member->loadMissing(['communities', 'accessGroups']))->allows('joinRoom', $this->event);
+        }
+
         return $this->conversation_id === null || ($this->conversation?->hasParticipant($member) ?? false);
     }
 

@@ -37,6 +37,14 @@ describe('notificationHref (#1484)', () => {
     expect(notificationHref(mention, route)).toBe('/posts.show/knowii/open/my-post');
   });
 
+  it('has no thread to mute for a message of a session of an event (#1935)', () => {
+    const line = makeNotification('a', { kind: 'mention' });
+    const target = { ...line.target, post_slug: null, post_cuid: null, comment_cuid: null, chat_message_cuid: 'm1' };
+
+    expect(threadOf({ ...line, target })).toEqual({ kind: 'message', messageCuid: 'm1' });
+    expect(threadOf({ ...line, target: { ...target, event_cuid: 'e1', event_slug: 'weekly-review' } })).toBeNull();
+  });
+
   it('opens the chat space at the message, and at its thread for a reply', () => {
     const target: NotificationTarget = {
       post_slug: null,
