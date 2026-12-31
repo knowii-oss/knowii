@@ -36,6 +36,14 @@ Built with P1b:
 3. To point 9: the address of the instance in the mark is asked before the mark itself, because a copy of the instance has the same mark in its database. After a change of `APP_URL`, an added place can only be read until its check takes it again.
 4. The export of a community stops at a closed place, names it, and says what to do.
 
+Built with P2a:
+
+1. The line of a delete stays for an hour after its file: the place is asked a second time, for a write that ended late.
+2. "It is gone" counts only when it is sure. At an added place, the folder above gave its list. On the disk of the server, the system says that there is no such file.
+3. A place that is closed, or that only reads, is no try. Its lines wait, and nothing of them is an error of the delete.
+4. One request works 5 seconds on the files of its deletes, all together. The scheduled task goes on.
+5. A community that goes has one line for each folder at each place that its rows and its columns name. A page that no community shares goes with its cover and its icon.
+
 ## Consequences
 
 1. An instance without the settings works as before.

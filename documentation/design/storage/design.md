@@ -1,6 +1,6 @@
 # Storage of files: several places, and the move of a community (2026-12-30)
 
-Status: Approved (2026-12-30). Built: P1a and P1b. Tracking issues: #1943 (the places), #1944 (the films), #1946 (the move). Decision record: [ADR 0100](../../adr/0100-a-community-has-a-place-for-each-kind-of-file-and-a-move-goes-file-by-file.md).
+Status: Approved (2026-12-30). Built: P1a, P1b and P2a. Tracking issues: #1943 (the places), #1944 (the films), #1946 (the move). Decision record: [ADR 0100](../../adr/0100-a-community-has-a-place-for-each-kind-of-file-and-a-move-goes-file-by-file.md).
 
 The files of an instance are on the disk of its server. This design lets an operator add other places, with settings only: another disk of the server, or a storage service with the interface of S3. Each community has one place for its images, one for its course files and one for its films. An operator can move a community to another place while its members work.
 
@@ -195,7 +195,10 @@ The export of a community or of an account reads each file from the place of its
 | `kind`, `community_id`            | Plain values without a foreign key: a line outlives its community                    |
 | `state`, `until`                  | See below                                                                            |
 | `bytes`, `checksum`               | Of a copy that is whole (SHA-256)                                                    |
+| `gone_at`                         | When the place said "it is gone" for the first time                                  |
 | `tries`, `next_try_at`, `problem` | After 1, 5 and 30 minutes, then each hour. The last problem in plain words           |
+
+P2a has the columns that it reads: `place`, `path`, `state` with `going`, `gone_at`, `tries`, `next_try_at` and `problem`. The other ones and the other states come with the slice that reads them.
 
 | State    | What is there                                              | What ends it                                                                              |
 | -------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
@@ -212,14 +215,15 @@ The export of a community or of an account reads each file from the place of its
 **Who deletes a file**
 
 1. **The transaction in which a row goes, or stops naming a file, writes the lines `going`**: one for each file that the row can name, at the place of the row, and every line of these paths at another place becomes `going` too. The text of an article is such a row for its images.
-2. **One order for everybody**: the community, the event, the row of the file, then the lines in the order of their id. The insert of a new row counts as its lock.
-3. After the commit, the files on this server go at once, and the ones at a service within 5 seconds for one item. An empty folder goes with its last file. `storage:settle` goes on with the rest each minute. So a service that is down, or a server that stops after the commit, changes nothing about the end.
+2. **One order for everybody**: the community, the event, the row of the file, then the lines in the order of place and path. The insert of a new row counts as its lock.
+3. After the commit, the files on this server go at once, and the ones at a service within 5 seconds for one item. The folder of a course file goes with it. The empty folder of a month of images stays until its community goes, because a writer makes the folder first and then its file. One request works 5 seconds on its files at most. `storage:settle` goes on with the rest each minute, and each open place has its part of the time. So a service that is down, or a server that stops after the commit, changes nothing about the end.
 4. **Before a file goes, one question: where do the rows name this path?** (`StoredFiles::find`, with the course files and the films, and for an article also its text.)
    - Nowhere: the file goes.
    - Here: the line goes, and the file stays.
    - At another place: the file must be there, with its size. Then this copy goes. If it is not there, or that place is silent, the line waits, and the operator reads which file it is.
-5. **A line for a folder** is only for an owner that is gone for good and whose name is never used again: a community, an account, a web page, an article. It turns every line below it into `going`. A community that goes writes its folders at every place, for the kinds that the place holds, and its open move ends.
-6. A web page that no community uses goes with its cover and its icon: `storage:settle` looks for such rows.
+5. **A line for a folder** is only for an owner that is gone for good and whose name is never used again: a community, an account, a web page, an article. It turns every line below it into `going`. A community that goes writes its folders at each place that its rows and its three columns name, and at the place of today for each kind. P5 looks at this list again: its open move ends, with the copies.
+6. A web page that no community uses goes with its cover and its icon: right after its last share, and `storage:settle` looks for such rows.
+7. A place that is closed, or that only reads, is no try. "It is gone" counts only when it is sure: at an added place the folder above gave its list, and on the disk of the server the system says that there is no such file.
 
 ## 6. The move of a community
 
@@ -329,13 +333,13 @@ What the operator reads with `--status`:
 ### 7.2 What an operator reads
 
 1. **An email to `MAIL_ALERT_TO`**, each one once: a place is silent for 15 minutes, refuses the key, or lost its mark. A move needs a person. A move is over. `storage:move` says before the yes where these emails go, or that the setting is empty.
-2. `app:health` gets the line `storage`, on an instance with a place of the settings or with something to say: a wrong setting, a place that waits for its check or does not answer, a refused key, a full disk, a file with a problem, a line that waits for longer than a day, files that are at another place than their row says, a place that something names and the settings do not have. It is a `WARN` and never a part of `/up`, as `rooms` and `media`.
+2. `app:health` gets the line `storage`, on an instance with a place of the settings or with something to say: a wrong setting, a place that waits for its check or does not answer, a refused key, a full disk, a file with a problem, a line that waits for longer than a day, files that are at another place than their row says, a place that something names and the settings do not have, and a folder of the public disk that is not one of ours. It is a `WARN` and never a part of `/up`, as `rooms` and `media`.
 3. **A changed key.** Signed addresses of the old key end with it. So: make the new key, start the application with it, wait 10 minutes (2 days for a place that holds images), then delete the old key.
 4. **The free space** has three questions now. The limit of the plan counts the rows, so it is the same at every place, and a file that is being moved counts once. The server: a new film asks for 15 GB on the disk of `media-work`, where it is made, and on the disk of its place when that one is on this server. A service: nobody knows, so `storage:places` shows what the rows name there.
 
 ### 7.3 The comparison each night
 
-`storage:compare` compares each place with the rows and with `loose_files`: a file with a line is no "file without a row". "Not compared" came with P1b, the lines come with P2a. 100,000 files on a service are 100 requests a night. A place that does not answer is "not compared", never "all files are missing", and the exit code is 1. When a file is missing and lies at another place, it says "Run `storage:find`."
+`storage:compare` compares each place with the rows and with `loose_files`: a file with a line is no "file without a row". "Not compared" came with P1b, the lines with P2a. 100,000 files on a service are 100 requests a night. A place that does not answer is "not compared", never "all files are missing", and the exit code is 1. When a file is missing and lies at another place, it says "Run `storage:find`."
 
 ### 7.4 A restored database
 
@@ -353,8 +357,8 @@ After the restore of an older database, a row can name a place that its file has
 ## 8. Personal data
 
 1. **The end of a community** deletes its files at every place, with their old copies. **The end of an account** deletes its picture in the same way, and the files of the content that goes with it. A test does both in the middle of a move, with the new place silent, then lets it answer, and lists both places: nothing is left.
-2. `loose_files` holds identifiers, sizes and times. A line goes with its file.
-3. **The backups.** The archive of the volume `storage` does not hold the files of a service, or of another disk, and `backup:run` leaves `storage/places` out. Until P2a, the guide also says: after a disk was away, run `storage:compare` and delete what it lists. The guide has a worked example, tried in slice P3:
+2. `loose_files` holds identifiers in paths, times, and what the disk said. A line goes an hour after its file.
+3. **The backups.** The archive of the volume `storage` does not hold the files of a service, or of another disk, and `backup:run` leaves `storage/places` out. The guide has a worked example, tried in slice P3:
    - each night, first the dump of the database, then the files: `tar` for `KNOWII_PLACES_DIR`, and a copy of the bucket to a place outside this account. A file never changes, so each file that the dump names is in the copy;
    - the copy keeps a deleted file for as many days as the other backups (`RETENTION_BACKUPS_*`), and no longer;
    - the versions of a service help against a mistake. They are in the same account, so they are not the backup. Where they are on, a rule of the bucket ends them after the same number of days.
@@ -367,15 +371,15 @@ After the restore of an older database, a row can name a place that its file has
 
 **The words that change** (proposed: the owner reads them with P3; each slice changes the hosted text and the template together). A new block `{{#feature storage_service}}` shows them when a place is a service.
 
-| Text                          | Proposed words                                                                                                                                                                                                                                                                             | Slice       |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------- |
-| Privacy policy, a new line    | "Some files are at a storage service, which is in the list of our sub-processors. When you open such a file, your browser loads it from there with an address that ends after 5 minutes. The service then sees your IP address." With P7a: "after 5 minutes, or after 2 days for an image" | P3, P7a     |
-| Privacy policy, videos        | "A replay can also come from our own storage. Only the people who can open the event get the film, from our server or from our storage service. Your browser contacts no other video site."                                                                                                | P4          |
-| Privacy policy, 9 (backups)   | After the sentence of today: "The files at a storage service have backups of their own, for the same time."                                                                                                                                                                                | P3          |
-| Data processing, the deletion | "When the Controller deletes its community, the Processor deletes its data at once, including the uploaded files. When a storage service does not answer at that moment, its files are deleted as soon as it answers."                                                                     | P2a         |
-| Sub-processors                | The entry of the company gets the purpose "Storage of the files of courses, of the films of replays and of images", each kind with its slice. A company that is new comes with 14 days of notice (data processing, 5), before the first file goes there                                    | P3, P4, P7a |
+| Text                          | Proposed words                                                                                                                                                                                                                                                                                        | Slice       |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| Privacy policy, a new line    | "Some files are at a storage service, which is in the list of our sub-processors. When you open such a file, your browser loads it from there with an address that ends after 5 minutes. The service then sees your IP address." With P7a: "after 5 minutes, or after 2 days for an image"            | P3, P7a     |
+| Privacy policy, videos        | "A replay can also come from our own storage. Only the people who can open the event get the film, from our server or from our storage service. Your browser contacts no other video site."                                                                                                           | P4          |
+| Privacy policy, 9 (backups)   | After the sentence of today: "The files at a storage service have backups of their own, for the same time."                                                                                                                                                                                           | P3          |
+| Data processing, the deletion | "When the Controller deletes its community, the Processor deletes its data at once, including the uploaded files. When the storage of some files is away or refuses at that moment, the Processor tries again until these files are gone." In both texts since P2a, because it is true for a disk too | P2a         |
+| Sub-processors                | The entry of the company gets the purpose "Storage of the files of courses, of the films of replays and of images", each kind with its slice. A company that is new comes with 14 days of notice (data processing, 5), before the first file goes there                                               | P3, P4, P7a |
 
-The hosted instance changes its texts only when it uses a service.
+The other texts of this table change on the hosted instance only when it uses a service.
 
 ## 9. The films (#1944)
 
@@ -444,7 +448,7 @@ One pull request each, all of them for the release 1.0, in this order: each one 
 | ------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----- |
 | **P1a** | M    | **Each community has its places.** `KnowiiFileKind`, `FilePlaces::forNew`, the three columns, the test of the one door, `/storage/` as a redirect, the settings of before with what an operator does at the update                                                                                                                                                                                                                         | #1943 |
 | **P1b** | M    | **Another disk of this server.** The settings for the type `local`, `KNOWII_PLACES_DIR`, the group and the mark of a place, `storage:places`, `storage:check`, the line of `app:health`, the places of a new community, "not compared" in the comparison, the export of a community that stops at a closed place. The films of an added place go through the web server. An operator can put the files of new communities on a second disk | #1943 |
-| **P2a** | M    | **A delete is finished.** `loose_files`, `storage:settle`, every deleter of 1.1 in the order of section 5, the comparison, the words of the data processing                                                                                                                                                                                                                                                                                | #1943 |
+| **P2a** | M    | **A delete is finished.** `loose_files`, `storage:settle`, every deleter of 1.1 in the order of section 5, the comparison, the words of the data processing. Built                                                                                                                                                                                                                                                                         | #1943 |
 | **P2b** | M    | **A new file is known before it is there.** The state `new`, every writer of 1.1, `fsync`, the tests with `kill -9` for each writer                                                                                                                                                                                                                                                                                                        | #1943 |
 | **P3**  | M    | **A storage service for the files of courses.** The package, the type `s3`, the signed addresses, the policy of the pages, the time limits, the words of 7.1, the whole check, the emails, the job in CI, `SELF_HOSTING.md` with the plan by days, the rights of the key, the backup and the restore, the legal words                                                                                                                      | #1943 |
 | **P4**  | M    | **Films on a service.** `FileMover` (6.2, points 1 to 3), `storage:work`, the action that brings a film to its place, the signed address, the player that renews it, `assertRoom`, the export with films. It closes #1944                                                                                                                                                                                                                  | #1944 |
