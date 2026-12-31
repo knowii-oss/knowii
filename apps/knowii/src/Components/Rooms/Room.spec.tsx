@@ -6,7 +6,7 @@ import { EVENT_END, EVENT_START } from '@/test-utils/events';
 import { deviceError, falseTrack } from '@/test-utils/false-devices';
 import { refused } from '@/test-utils/false-room-api';
 import type { RoomWorld } from '@/test-utils/room-page';
-import { ROOM_TIMES, endRoomWorld, passes, show, startRoomWorld } from '@/test-utils/room-page';
+import { CHAT_IDS, ROOM_TIMES, endRoomWorld, passes, show, startRoomWorld } from '@/test-utils/room-page';
 import { RoomFrame } from './RoomFrame';
 
 vi.mock('@inertiajs/react', () => ({ router: { on: vi.fn() } }));
@@ -34,7 +34,15 @@ async function goIn(people = ['u2']) {
   await passes();
   world.session.toDoor();
   const view = await show(
-    <RoomFrame session={world.session} title="Review of the week" when="" endsAt={EVENT_END} me={me} hostName="Ben Host" />,
+    <RoomFrame
+      chatIds={CHAT_IDS}
+      session={world.session}
+      title="Review of the week"
+      when=""
+      endsAt={EVENT_END}
+      me={me}
+      hostName="Ben Host"
+    />,
   );
   await press('Join');
   await passes(100);
@@ -90,9 +98,7 @@ describe('a live room (#1933)', () => {
     world.browser.permission = 'denied';
     world.browser.refuses = { microphone: deviceError('NotAllowedError') };
     await press('Microphone off');
-    expect(screen.getByRole('dialog', { name: 'Camera and microphone' })).toHaveTextContent(
-      'Your browser does not give us the microphone.',
-    );
+    expect(screen.getByRole('dialog', { name: 'Settings' })).toHaveTextContent('Your browser does not give us the microphone.');
   });
 
   it('says the words of our server when no camera is left, and the camera goes off', async () => {

@@ -253,8 +253,19 @@ export class RoomScreen extends Watched<RoomScreenState> {
    * The person shares one tab, and not a window or the whole screen: they can choose another surface while they share
    */
   isTab(): boolean {
+    return this.#surface() === 'browser';
+  }
+
+  /**
+   * The whole screen: this page too, when it is in front
+   */
+  isWhole(): boolean {
+    return this.#surface() === 'monitor';
+  }
+
+  #surface(): string | undefined {
     const settings: MediaTrackSettings & { displaySurface?: string } = this.#stream?.getVideoTracks()[0]?.getSettings() ?? {};
-    return settings.displaySurface === 'browser';
+    return settings.displaySurface;
   }
 
   #other(): ScreenHolder | null {

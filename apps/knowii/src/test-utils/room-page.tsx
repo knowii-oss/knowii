@@ -12,6 +12,8 @@ import { FalseRoomApi, ROOM_IDS } from './false-room-api';
  */
 export const ROOM_TIMES = { starts_at: EVENT_START, ends_at: EVENT_END };
 
+export const CHAT_IDS = { communityCuid: ROOM_IDS[0], spaceCuid: ROOM_IDS[1], eventCuid: ROOM_IDS[2], communitySlug: 'pkm' };
+
 export const roomEvent = (changes: Partial<Record<keyof SpaceEvent, unknown>> = {}): SpaceEvent =>
   eventFixture('e1', 'Review of the week', { has_room: true, meeting_url: null, place: null, ...changes });
 

@@ -67,12 +67,13 @@ export function EventRoom({ event, ids, now, makes = makesConnection, takesFocus
     [session],
   );
 
-  return session === null ? null : <EventRoomBlock {...{ session, event, now, isHere, takesFocus }} />;
+  return session === null ? null : <EventRoomBlock {...{ session, event, ids, now, isHere, takesFocus }} />;
 }
 
 interface EventRoomBlockProps {
   session: RoomSession;
   event: SpaceEvent;
+  ids: RoomIds;
   now: Date;
   isHere: boolean;
   takesFocus: boolean;
@@ -80,7 +81,7 @@ interface EventRoomBlockProps {
 
 const hasNoFocus = (): boolean => document.activeElement === null || document.activeElement === document.body;
 
-function EventRoomBlock({ session, event, now, isHere, takesFocus }: EventRoomBlockProps) {
+function EventRoomBlock({ session, event, ids, now, isHere, takesFocus }: EventRoomBlockProps) {
   const { room, isKnown, noAnswer, back, outWords, opening, step } = useSyncExternalStore(session.subscribe, session.getState);
   const user = useTypedPage().props.auth.user;
   const zone = useAccountTimeZone();
@@ -95,6 +96,8 @@ function EventRoomBlock({ session, event, now, isHere, takesFocus }: EventRoomBl
       heading.current?.focus();
     }
   }, [takesFocus]);
+
+  const chatIds = { communityCuid: ids[0], spaceCuid: ids[1], eventCuid: ids[2], communitySlug: event.community?.slug ?? '' };
 
   // After the room, the focus and the eyes go to what happened. After the door, the button that opened it gets the focus from the
   // dialog; when that button is gone, the title gets it
@@ -288,7 +291,7 @@ function EventRoomBlock({ session, event, now, isHere, takesFocus }: EventRoomBl
       )}
       {Frame !== null && (
         <Frame
-          {...{ session, me }}
+          {...{ session, me, chatIds }}
           title={event.title}
           when={doorTime(event.starts_at, zone, now)}
           endsAt={event.ends_at}

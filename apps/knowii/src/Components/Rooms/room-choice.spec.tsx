@@ -6,7 +6,7 @@ import { EVENT_END } from '@/test-utils/events';
 import type { FalseTrack } from '@/test-utils/false-devices';
 import { ROOM_IDS, refused } from '@/test-utils/false-room-api';
 import type { RoomWorld } from '@/test-utils/room-page';
-import { ROOM_TIMES, endRoomWorld, passes, roomEvent, show, startRoomWorld } from '@/test-utils/room-page';
+import { CHAT_IDS, ROOM_TIMES, endRoomWorld, passes, roomEvent, show, startRoomWorld } from '@/test-utils/room-page';
 import { EventRoom } from './EventRoom';
 import { ROOM_DEVICES_KEY } from './room-devices';
 import type { RoomDeviceKind } from './room-devices';
@@ -54,7 +54,9 @@ async function stand(people = ['u2']) {
   stop = world.session.start(ROOM_TIMES);
   await passes();
   world.session.toDoor();
-  await show(<RoomFrame session={world.session} title="Review" when="" endsAt={EVENT_END} me={me} hostName="Ben Host" />);
+  await show(
+    <RoomFrame chatIds={CHAT_IDS} session={world.session} title="Review" when="" endsAt={EVENT_END} me={me} hostName="Ben Host" />,
+  );
 }
 async function goIn() {
   await stand();
@@ -418,7 +420,7 @@ describe('nobody hears or sees a person who did not choose it (#1933)', () => {
     await passes(500);
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
     await passes(500);
-    expect(screen.queryByRole('dialog', { name: 'Camera and microphone' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull();
     expect(world.session.getState().step).toBe('in');
   });
 

@@ -9,6 +9,7 @@ import {
   FaCircleDot,
   FaDisplay,
   FaEllipsis,
+  FaRegMessage,
   FaRectangleXmark,
   FaEllipsisVertical,
   FaMicrophoneSlash,
@@ -22,6 +23,7 @@ import {
   Avatar,
   Button,
   ConfirmDialog,
+  CountBadge,
   Dialog,
   Drawer,
   DropdownMenu,
@@ -37,22 +39,32 @@ import type { ConnectedPerson, RoomConnection } from './connection';
 import { DeviceControls, DeviceIcon, DeviceStates, useDevices } from './DeviceControls';
 import { LeaveRoomDialog } from './LeaveRoomDialog';
 import { ANY_LENGTH, OwnRecording, RecordDialog, RecordingLines, RecordingMark, RecordingQuestion, TALL, useRecording } from './Recording';
+import type { ChatIds } from './RoomChat';
+import { ChatSettings, NewMessagesAloud, NewestMessages, RoomChat, useAloud, useRoomChat } from './RoomChat';
 import type { RoomDeviceKind, RoomDevices } from './room-devices';
 import { ROOM_DEVICE_KINDS } from './room-devices';
 import { canShareScreen } from './room-screen';
 import type { RoomSession } from './room-session';
 import { ROOM_WORDS, problemWords, roomBrowser, roomTime } from './room-words';
-import { RoomStage } from './RoomStage';
+import { RoomStage, useSpeaker } from './RoomStage';
 import { useRoomKeys } from './use-room-keys';
 import type { RoomChoices } from './view';
 
 interface BarButtonProps extends ComponentProps<'button'> {
   label: string;
   icon: ReactNode;
-  look?: 'plain' | 'off' | 'on' | 'leave';
+  look?: 'plain' | 'off' | 'on' | 'open' | 'leave';
+  /**
+   * The words under the sign, when the name says more
+   */
+  words?: string;
+  /**
+   * A number of new things on the sign. The name says it too
+   */
+  count?: number;
 }
 
-function BarButton({ label, icon, look = 'plain', ...props }: BarButtonProps) {
+function BarButton({ label, icon, look = 'plain', words = label, count = 0, ...props }: BarButtonProps) {
   return (
     <button
       type="button"
@@ -69,15 +81,19 @@ function BarButton({ label, icon, look = 'plain', ...props }: BarButtonProps) {
         look === 'plain' && 'bg-overlay/10 hover:bg-overlay/20',
         look === 'off' && 'bg-primary text-background hover:bg-primary/85',
         look === 'on' && 'bg-success/20 outline-2 -outline-offset-2 outline-success hover:bg-success/30',
+        look === 'open' && 'bg-overlay/20 outline-2 -outline-offset-2 outline-primary hover:bg-overlay/30',
         look === 'leave' && 'bg-danger text-white hover:bg-danger-hover',
       )}
     >
-      <span aria-hidden="true" className="text-xl">
+      <span aria-hidden="true" className="relative text-xl">
         {icon}
+        <span className="absolute top-0 -right-2">
+          <CountBadge count={count} max={9} placement="corner" />
+        </span>
       </span>
       {/* A phone has no room for four words, and the sign of "Leave" is the one that people do not know */}
       <span aria-hidden="true" className={cn(look !== 'leave' && 'max-sm:hidden')}>
-        {label}
+        {words}
       </span>
     </button>
   );
@@ -201,13 +217,14 @@ export interface RoomProps {
    * How many times the person pressed "Back" of the browser: each one asks "Leave the session?"
    */
   backPresses: number;
+  chatIds: ChatIds;
 }
 
 /**
  * A live room (#1933, rooms design 6): the pictures, what a person must know now, and the controls. The names, the rights and the times
  * come from our server, the microphones, the cameras and the speech from the connection. The two meet here
  */
-export function Room({ session, connection, title, endsAt, me, backPresses }: RoomProps) {
+export function Room({ session, connection, title, endsAt, me, backPresses, chatIds }: RoomProps) {
   const { room, named, notice, isAway, kept } = useSyncExternalStore(session.subscribe, session.getState);
   const { people: connected, soundWaits } = useSyncExternalStore(connection.subscribe, connection.getState);
   // A connection that closed knows nobody any more, and the people stay on the screen while the page is "Connecting again" (#1934)
@@ -246,6 +263,20 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
   const [choices, setChoices] = useState<RoomChoices>({ pinned: null, everybody: false });
   const [panel, setPanel] = usePanel();
   const [hasKeys, setHasKeys] = useState(true);
+  const chat = useRoomChat({ ids: chatIds, sessionCuid: room?.session ?? null, meCuid: me.cuid, isSharing: screen.step === 'on' });
+  const [aloud, setAloud] = useAloud();
+  const speaker = useSpeaker(people);
+  const isBelow = chat.isOpen && chat.place === 'below';
+  const isBeside = chat.isOpen && chat.place === 'beside';
+  const chatButton = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    // The column goes away with the focus in it. The drawer gives it back itself
+    if (wasOpen.current && !chat.isOpen && (document.activeElement === null || document.activeElement === document.body)) {
+      chatButton.current?.focus({ preventScroll: true });
+    }
+    wasOpen.current = chat.isOpen;
+  }, [chat.isOpen]);
   const toggle = async (kind: RoomDeviceKind) => {
     const { on, asking } = session.devices.getState()[kind];
     if (on || asking) {
@@ -346,104 +377,149 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
 
   return (
     <div className="flex h-full flex-col gap-2 overflow-y-auto px-2 pt-2 sm:px-3 [@media(height>=17rem)]:scroll-pb-32">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="min-w-24 flex-1">
-          <DialogTitle
-            as="h2"
-            id="room-title"
-            tabIndex={-1}
-            dir="auto"
-            className="truncate rounded-sm text-base font-extrabold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary sm:text-lg"
-          >
-            {title}
-          </DialogTitle>
-          <p className="mt-0.5 text-xs text-muted">{ROOM_WORDS.ends(roomTime(endsAt, zone))}</p>
-        </div>
-        {/* The mark keeps its words whole beside the title. With large text, it goes below, as the buttons do */}
-        {!isCountedBelow && <RecordingMark recording={session.recording} onOpen={openOwn} />}
-        {canShowEverybody && !isPhone && (
-          <Button variant="ghost" size="sm" className={TALL} onClick={toggleEverybody}>
-            {everybodyLabel}
-          </Button>
-        )}
-        <Button
-          variant="secondary"
-          size="sm"
-          className={TALL}
-          leftIcon={<FaUsers aria-hidden="true" />}
-          aria-haspopup="dialog"
-          onClick={showPeople}
-        >
-          {ROOM_WORDS.peopleCount(people.length)}
-        </Button>
-      </div>
-
-      {isCountedBelow && <RecordingMark recording={session.recording} onOpen={openOwn} className="self-center" />}
-      <DeviceStates devices={session.devices} />
-      {/* Never over a picture. Always in the page, so that a screen reader reads what comes */}
-      <div role="status" aria-live="polite" className="flex flex-col gap-1 empty:sr-only">
-        {isAway && <Banner tone="warning">{ROOM_WORDS.again}</Banner>}
-        {sharer !== null && <p className="sr-only">{sharer.isMe ? ROOM_WORDS.youShare : ROOM_WORDS.shares(nameOf(sharer))}.</p>}
-        <RecordingLines {...{ session, canRun, Banner }} onRecord={() => setPanel('record')} />
-        {closes !== null && <Banner tone="warning">{closes}</Banner>}
-        {devices.microphone.on && devices.microphone.held && <Banner tone="warning">{ROOM_WORDS.held}</Banner>}
-        {ROOM_DEVICE_KINDS.filter((kind) => devices[kind].problem === 'gone').map((kind) => (
-          <Banner
-            key={kind}
-            tone="warning"
-            action={
-              <Button size="sm" variant="secondary" className={TALL} onClick={() => setPanel('more')}>
-                {ROOM_WORDS.devices}
+      <div className={cn('flex min-w-0 grow', isBelow ? 'flex-col gap-2' : 'gap-3', isBeside && 'min-h-56 basis-0')}>
+        {/* In a low window the pictures scroll beside the chat, which is as high as the room that is left */}
+        <div className={cn('flex min-w-0 flex-col gap-2', isBelow ? 'shrink-0' : 'grow basis-0', isBeside && 'overflow-y-auto')}>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="min-w-24 flex-1">
+              <DialogTitle
+                as="h2"
+                id="room-title"
+                tabIndex={-1}
+                dir="auto"
+                className="truncate rounded-sm text-base font-extrabold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary sm:text-lg"
+              >
+                {title}
+              </DialogTitle>
+              <p className="mt-0.5 text-xs text-muted">{ROOM_WORDS.ends(roomTime(endsAt, zone))}</p>
+            </div>
+            {/* The mark keeps its words whole beside the title. With large text, it goes below, as the buttons do */}
+            {!isCountedBelow && <RecordingMark recording={session.recording} onOpen={openOwn} />}
+            {canShowEverybody && !isPhone && (
+              <Button variant="ghost" size="sm" className={TALL} onClick={toggleEverybody}>
+                {everybodyLabel}
               </Button>
-            }
-          >
-            {problemWords(kind, 'gone', devices[kind].name, roomBrowser()).title}
-          </Banner>
-        ))}
-        {notice !== null && <Banner tone="plain">{notice}</Banner>}
-        {speaksMuted && <Banner tone="plain">{isTouch ? ROOM_WORDS.mutedTouch : ROOM_WORDS.muted}</Banner>}
-        {others.length === 0 && !isAway && (
-          <Banner tone="plain">
-            {hadOthers ? ROOM_WORDS.aloneAgain : ROOM_WORDS.alone} {canRun && <span className="font-normal">{ROOM_WORDS.aloneHost}</span>}
-          </Banner>
-        )}
-      </div>
-      {soundWaits && (
-        <Banner
-          tone="warning"
-          action={
+            )}
             <Button
+              variant="secondary"
               size="sm"
               className={TALL}
-              onClick={() => {
-                // The button goes with the banner
-                document.getElementById('room-title')?.focus();
-                void connection.unlockSound();
-              }}
+              leftIcon={<FaUsers aria-hidden="true" />}
+              aria-haspopup="dialog"
+              onClick={showPeople}
             >
-              {ROOM_WORDS.hearOthers}
+              {ROOM_WORDS.peopleCount(people.length)}
             </Button>
-          }
-        >
-          {ROOM_WORDS.soundWaits}
-        </Banner>
-      )}
+          </div>
 
-      <RoomStage
-        {...{ connection, authors, choices, isPhone }}
-        people={shown}
-        mark={<RecordingMark recording={session.recording} onOpen={openOwn} className={cn(isCountedBelow && 'order-last mx-auto')} />}
-        onPin={pin}
-        onShowPeople={showPeople}
-        hasSound={screen.hasSound}
-        onStopScreen={session.screen.stop}
-      />
+          {isCountedBelow && <RecordingMark recording={session.recording} onOpen={openOwn} className="self-center" />}
+          <DeviceStates devices={session.devices} />
+          {/* Never over a picture. Always in the page, so that a screen reader reads what comes */}
+          <div role="status" aria-live="polite" className="flex flex-col gap-1 empty:sr-only">
+            {isAway && <Banner tone="warning">{ROOM_WORDS.again}</Banner>}
+            {sharer !== null && <p className="sr-only">{sharer.isMe ? ROOM_WORDS.youShare : ROOM_WORDS.shares(nameOf(sharer))}.</p>}
+            <RecordingLines {...{ session, canRun, Banner }} onRecord={() => setPanel('record')} />
+            {closes !== null && <Banner tone="warning">{closes}</Banner>}
+            {devices.microphone.on && devices.microphone.held && <Banner tone="warning">{ROOM_WORDS.held}</Banner>}
+            {ROOM_DEVICE_KINDS.filter((kind) => devices[kind].problem === 'gone').map((kind) => (
+              <Banner
+                key={kind}
+                tone="warning"
+                action={
+                  <Button size="sm" variant="secondary" className={TALL} onClick={() => setPanel('more')}>
+                    {ROOM_WORDS.settings}
+                  </Button>
+                }
+              >
+                {problemWords(kind, 'gone', devices[kind].name, roomBrowser()).title}
+              </Banner>
+            ))}
+            {notice !== null && <Banner tone="plain">{notice}</Banner>}
+            {speaksMuted && <Banner tone="plain">{isTouch ? ROOM_WORDS.mutedTouch : ROOM_WORDS.muted}</Banner>}
+            {others.length === 0 && !isAway && (
+              <Banner tone="plain">
+                {hadOthers ? ROOM_WORDS.aloneAgain : ROOM_WORDS.alone}{' '}
+                {canRun && <span className="font-normal">{ROOM_WORDS.aloneHost}</span>}
+              </Banner>
+            )}
+          </div>
+          <NewMessagesAloud count={chat.newCount} aloud={aloud} />
+          {soundWaits && (
+            <Banner
+              tone="warning"
+              action={
+                <Button
+                  size="sm"
+                  className={TALL}
+                  onClick={() => {
+                    // The button goes with the banner
+                    document.getElementById('room-title')?.focus();
+                    void connection.unlockSound();
+                  }}
+                >
+                  {ROOM_WORDS.hearOthers}
+                </Button>
+              }
+            >
+              {ROOM_WORDS.soundWaits}
+            </Banner>
+          )}
+
+          <RoomStage
+            {...{ connection, authors, choices, isPhone }}
+            people={shown}
+            mark={<RecordingMark recording={session.recording} onOpen={openOwn} className={cn(isCountedBelow && 'order-last mx-auto')} />}
+            onPin={pin}
+            onShowPeople={showPeople}
+            hasSound={screen.hasSound}
+            onStopScreen={session.screen.stop}
+            isLow={isBelow}
+            aside={screen.step === 'on' && room?.session && <NewestMessages ids={chatIds} chat={chat} />}
+          />
+        </div>
+        {room?.session && (
+          <RoomChat
+            {...{ chat, aloud }}
+            ids={chatIds}
+            // Over the pictures, or beside a shared screen without the faces
+            speaker={
+              speaker !== null && (chat.place === 'over' || (isBelow && sharer !== null)) ? (authors.get(speaker)?.name ?? null) : null
+            }
+            isAway={isAway}
+            onRefused={() => void session.look()}
+            isWholeScreenShown={screen.step === 'on' && session.screen.isWhole()}
+            sessionCuid={room.session}
+            meCuid={me.cuid}
+            microphone={
+              <button
+                type="button"
+                aria-label={ROOM_WORDS.microphone(devices.microphone.on)}
+                aria-busy={devices.microphone.asking || undefined}
+                onClick={() => void toggle('microphone')}
+                className={cn(
+                  'flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-lg forced-colors:border',
+                  devices.microphone.on ? 'bg-overlay/10 hover:bg-overlay/20' : 'bg-primary text-background hover:bg-primary/85',
+                )}
+              >
+                <DeviceIcon kind="microphone" on={devices.microphone.on} />
+              </button>
+            }
+          />
+        )}
+      </div>
 
       {/* With large text it has a second row, and nothing pushes it out of the window: it stays at the foot, and the room scrolls under it.
           Not in a window that is too low for it (a phone on its side, a large zoom) */}
       <div
         role="group"
         aria-label={ROOM_WORDS.controls}
+        data-room-bar=""
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && !event.defaultPrevented && chat.isOpen) {
+            event.preventDefault();
+            chat.close();
+          }
+        }}
         className="z-10 -mx-2 flex flex-wrap items-stretch justify-center gap-1.5 bg-background px-2 pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:-mx-3 sm:gap-2 sm:px-3 [@media(height>=17rem)]:sticky [@media(height>=17rem)]:bottom-0"
       >
         {ROOM_DEVICE_KINDS.map((kind) => {
@@ -479,6 +555,18 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
             icon={isRecording ? <FaStop /> : <FaCircleDot />}
             {...(isRecording ? {} : { 'aria-haspopup': 'dialog' as const })}
             onClick={() => void pressRecord()}
+          />
+        )}
+        {room?.session && (
+          <BarButton
+            ref={chatButton}
+            label={ROOM_WORDS.chatNew(chat.newCount)}
+            words={ROOM_WORDS.chat}
+            count={chat.newCount}
+            aria-expanded={chat.isOpen}
+            look={chat.isOpen ? 'open' : 'plain'}
+            icon={<FaRegMessage />}
+            onClick={chat.isOpen ? chat.close : chat.open}
           />
         )}
         <BarButton label={ROOM_WORDS.more} icon={<FaEllipsis />} aria-haspopup="dialog" onClick={() => setPanel('more')} />
@@ -579,10 +667,11 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
         </ul>
       </Drawer>
 
-      <Dialog open={panel === 'more'} onClose={() => setPanel(null)} title={ROOM_WORDS.devices}>
+      <Dialog open={panel === 'more'} onClose={() => setPanel(null)} title={ROOM_WORDS.settings}>
         <div className="flex flex-col gap-4">
           <OwnRecording session={session} onDone={() => setPanel(null)} />
           <DeviceControls devices={session.devices} isAtDoor={false} />
+          {room?.session && <ChatSettings {...{ chat, aloud }} onAloud={setAloud} />}
           {canRecord && isPhone && (
             // Far from "Stop recording me", which stands at the top: this one is for everybody
             <Button
