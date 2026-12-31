@@ -24,6 +24,10 @@ export interface ConfirmDialogProps {
   onClose: () => void;
   onAfterClose?: (() => void) | undefined;
   /**
+   * As for `Dialog`: the question is out of the page and gave the focus back
+   */
+  onGone?: (() => void) | undefined;
+  /**
    * A question that names the object: "Delete Atlas Garden?"
    */
   title: ReactNode;
@@ -89,7 +93,7 @@ export interface ConfirmDialogProps {
  * ```
  */
 export function ConfirmDialog(props: ConfirmDialogProps) {
-  const { open, onClose, onAfterClose } = props;
+  const { open, onClose, onAfterClose, onGone } = props;
   // The question of the last time it was open: the words stay the same while the dialog fades out, also when the caller
   // forgot the object already
   const [question, setQuestion] = useState(props);
@@ -145,6 +149,7 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
       open={open}
       onClose={close}
       {...(onAfterClose ? { onAfterClose } : {})}
+      onGone={onGone}
       size={size}
       title={title}
       description={
