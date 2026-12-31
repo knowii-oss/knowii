@@ -131,6 +131,7 @@ KNOWII_ROOMS_PORT=$port
 ROOMS_API_KEY=rooms-test
 ROOMS_API_SECRET=$secret
 ROOMS_NODE_IP=127.0.0.1
+ROOMS_RELAY_DENY=1.0.0.1/32
 ROOMS_TCP_PORT=$tcp_port
 ROOMS_UDP_PORT=$udp_port
 ROOMS_RELAY_PORT=$relay_port
@@ -386,6 +387,8 @@ if docker run --rm --network "container:$recorder" --entrypoint ip "$image" rout
   fail 'the recorder has a way out'
 fi
 inside="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{println .IPAddress}}{{println .Gateway}}{{end}}' "$container" "$recorder" "$("${app[@]}" ps --quiet app)" | grep --line-regexp --extended-regexp "$an_address" | tr '\n' ' ')"
+# With the address that the .env names
+inside="$inside 1.0.0.1"
 place="$(docker run --rm --env LIVEKIT_API_KEY=rooms-test --env LIVEKIT_API_SECRET="$secret" --env LIVEKIT_LEGACY_AUTH=1 "$guest_image" \
   token create --join --room contract-recorded --identity rooms-test-relay --valid-for 5m --token-only)"
 docker run --rm --network host --volume "$root/media:/src:ro" --workdir /src "${cache[@]}" \

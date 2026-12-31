@@ -129,6 +129,12 @@ test('the media server names nobody in its log, and lets nobody but the applicat
         ->and((string) file_get_contents(dirname(__DIR__, 2).'/.env.media.example'))->not->toContain('ROOMS_LOG_LEVEL');
 });
 
+test('the relay sends to no private address and to no other address of the server (#1930)', function () {
+    // One fixed port for the voices and the pictures: on the server, the relay reaches nothing else
+    expect(mediaServices()['livekit'])->toContain("          udp_port: \${ROOMS_UDP_PORT:-7882}\n", '          node_ip: ${ROOMS_NODE_IP:?', "          deny_peer_cidrs: [\${ROOMS_RELAY_DENY:-}]\n")
+        ->not->toContain('allow_restricted_peer_cidrs')->not->toContain('port_range_start');
+});
+
 test('the media server tells the application about a room, by its name in the network of the application (#1931)', function () {
     preg_match("~urls: \\['http://([a-z]+):(\d+)(/[a-z/]+)'\\]~", mediaServices()['livekit'], $address);
     $application = (string) file_get_contents(dirname(__DIR__, 2).'/compose.production.yaml');
