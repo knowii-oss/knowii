@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Support\Films\FilmOrder;
 use App\Support\Rooms\RecordingList;
 use App\Support\Rooms\RecordingParts;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Storage;
 
 /*
@@ -87,6 +88,59 @@ test('a no ends the time of a person half a second before the last file of the t
     expect(orderedFiles(FilmOrder::ofEvent($this->event->id)))->toBe([
         'member' => ['t1-1.mkv 0-59500'], 'other' => ['t2-1.mkv 0-20000', 't2-2.mkv 20000-29500', 't3-1.mkv 45000-59300'],
     ]);
+});
+
+test('a track that ended while a no was on its way ends at the no, in the list and in the film', function (int $end, ?int $isUntil) {
+    filmListOf($this->recording, [['member', 't1-1.mkv', 0, 60_000], ['other', 't2-1.mkv', 0, 20_000], ['other', 't2-2.mkv', 20_000, 30_100], ['other', 't2-3.mkv', 30_100, $end]]);
+    // Three seconds from the no until the recorder had it. The recorder began a quarter of a second after 9:00
+    $saidAt = CarbonImmutable::parse('2026-11-10T09:00:30.250Z')->getTimestampMs();
+    $this->recording->update(['noes' => ['a' => [$saidAt, $saidAt + 3000]]]);
+    foreach ([1, 2] as $run) {
+        RecordingParts::check($this->recording->refresh());
+
+        $files = $isUntil === null ? ['t2-1.mkv 0-20000', 't2-2.mkv 20000-30100', 't2-3.mkv 30100-'.($end - 500)] : ['t2-1.mkv 0-20000', "t2-2.mkv 20000-{$isUntil}"];
+        expect(orderedFiles(FilmOrder::ofEvent($this->event->id)))->toBe(['member' => ['t1-1.mkv 0-59500'], 'other' => $files])
+            ->and($this->recording->refresh()->noes)->toBeNull()->and($this->recording->unconfirmed_at)->toBeNull()
+            ->and(Storage::disk(RecordingList::DISK)->exists("recordings/{$this->recording->cuid}/t2-3.mkv"))->toBe($isUntil === null)
+            ->and($this->recording->tracks()->where('file', 't2-2.mkv')->value('end_ms'))->toBe($isUntil === null ? 30_100 : 30_000);
+    }
+})->with([
+    'in between' => [32_000, 29_500],
+    'as the recorder had it, with a clock that is half a second off' => [33_500, 29_500],
+    'some time later: that person left by themselves' => [33_501, null],
+]);
+
+test('a track that ended before a no stays as it is, with its last file', function () {
+    filmListOf($this->recording, [['member', 't1-1.mkv', 0, 60_000], ['other', 't2-1.mkv', 0, 20_000], ['other', 't2-2.mkv', 20_000, 20_000]]);
+    $saidAt = CarbonImmutable::parse('2026-11-10T09:00:30.250Z')->getTimestampMs();
+    $this->recording->update(['noes' => ['a' => [$saidAt, $saidAt + 3000]]]);
+    RecordingParts::check($this->recording);
+
+    expect($this->recording->tracks()->orderBy('file')->pluck('end_ms', 'file')->all())->toBe(['t1-1.mkv' => 60_000, 't2-1.mkv' => 20_000, 't2-2.mkv' => 20_000]);
+});
+
+test('a no without a second moment, and one that has no place in the recording, are noes that nobody confirmed', function (bool $hasStart, ?int $heardAfter, ?string $before, string $counts) {
+    filmListOf($this->recording, [['member', 't1-1.mkv', 0, 60_000]], $hasStart);
+    $saidAt = CarbonImmutable::parse('2026-11-10T09:00:31.900Z')->getTimestampMs();
+    $this->recording->update(['noes' => ['a' => [$saidAt + 5000, $saidAt + 5100], 'b' => [$saidAt, $heardAfter === null ? null : $saidAt + $heardAfter]], 'unconfirmed_at' => $before]);
+    RecordingParts::check($this->recording);
+
+    expect($this->recording->refresh()->unconfirmed_at?->toDateTimeString())->toBe($counts)->and($this->recording->noes)->toBeNull();
+})->with([
+    'without a second moment' => [true, null, null, '2026-11-10 09:00:31'],
+    'an earlier one is there' => [true, null, '2026-11-10 09:00:20', '2026-11-10 09:00:20'],
+    'a later one is there' => [true, null, '2026-11-10 09:00:40', '2026-11-10 09:00:31'],
+    'nobody knows when the recording began' => [false, 100, null, '2026-11-10 09:00:31'],
+]);
+
+test('a list of a newer recorder is not read for a film', function () {
+    $source = ['recording' => $this->recording->cuid, 'unconfirmedAt' => null, 'may' => static fn (): bool => true];
+    $path = "recordings/{$this->recording->cuid}/list.jsonl";
+    $names = [$this->c['member']->cuid => 'M', $this->c['other']->cuid => 'O'];
+    expect(FilmOrder::from([[...$source, 'list' => RecordingList::read($this->recording->cuid)]], $names))->not->toBeNull();
+    Storage::disk(RecordingList::DISK)->put($path, str_replace('"version":1', '"version":2', (string) Storage::disk(RecordingList::DISK)->get($path)));
+
+    expect(FilmOrder::from([[...$source, 'list' => RecordingList::read($this->recording->cuid)]], $names))->toBeNull();
 });
 
 test('a no that nobody could confirm ends the whole recording one second before it', function () {

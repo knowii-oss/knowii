@@ -2,6 +2,7 @@
 
 use App\Constants;
 use App\Contracts\Rooms\MediaServer;
+use App\Contracts\Rooms\Recorder;
 use App\Enums\KnowiiRecorderRefusal;
 use App\Enums\KnowiiRecordingEnd;
 use App\Exceptions\RecorderException;
@@ -12,6 +13,7 @@ use App\Models\RecordingPerson;
 use App\Support\Rooms\MediaPerson;
 use App\Support\Rooms\RecorderList;
 use App\Support\Rooms\RecordingNotice;
+use App\Support\Rooms\RecordingParts;
 use App\Support\Rooms\Recordings;
 use App\Support\Rooms\RoomAnswers;
 use App\Support\Rooms\RoomNote;
@@ -282,6 +284,153 @@ test('a no is confirmed after a short silence of the recorder, and the recording
 
     recordingAnswer('member', false)->assertOk();
     expect($recording->refresh()->state->value)->toBe('running')->and($recording->unconfirmed_at)->toBeNull()->and(recordedPeople())->toBe([]);
+});
+
+test('the row keeps when a no came in and when the recorder had it, without a name, until the files are checked', function () {
+    $recording = recordingRuns();
+    recordingAnswer('member', true)->assertOk();
+    Sleep::fake(syncWithCarbon: true);
+    $saidAt = now()->getTimestampMs();
+    $this->recorder->fail(2);
+    recordingAnswer('member', false)->assertOk();
+
+    // Two tries, and the pauses of a quarter and of three quarters of a second
+    expect(array_values($recording->refresh()->noes))->toBe([[$saidAt, $saidAt + 1000]])->and($recording->unconfirmed_at)->toBeNull();
+    recordingFiles($recording, []);
+    roomCall('DELETE', '/recording', 'host')->assertOk();
+    expect($recording->refresh()->ended_at)->not->toBeNull()->and($recording->noes)->toBeNull()->and($recording->unconfirmed_at)->toBeNull();
+});
+
+test('a no whose process stops before the answer of the recorder is one that nobody confirmed', function () {
+    $recording = recordingRuns();
+    recordingAnswer('member', true)->assertOk();
+    $this->travel(2500)->milliseconds();
+    $saidAt = now();
+    $this->recorder->before('people', static fn () => throw new RuntimeException('the process stops'));
+    recordingAnswer('member', false)->assertServerError();
+
+    expect(array_values($recording->refresh()->noes))->toBe([[$saidAt->getTimestampMs(), null]]);
+    roomCall('DELETE', '/recording', 'host')->assertOk();
+    expect($recording->refresh())->noes->toBeNull()->unconfirmed_at->equalTo($saidAt->startOfSecond())->toBeTrue();
+});
+
+test('of two noes that nobody confirmed the first moment counts, in whatever order they are given up', function () {
+    $recording = recordingRuns();
+    foreach (['member', 'other'] as $person) {
+        recordingAnswer($person, true)->assertOk();
+    }
+    $first = now()->startOfSecond();
+    $this->recorder->fail(1000);
+    $this->recorder->before('people', function () use ($recording): void {
+        $this->travel(2)->seconds();
+        recordingAnswer('other', false)->assertServiceUnavailable();
+        expect($recording->refresh()->unconfirmed_at)->not->toBeNull();
+    });
+    recordingAnswer('member', false)->assertServiceUnavailable();
+
+    expect($recording->refresh()->unconfirmed_at?->equalTo($first))->toBeTrue();
+});
+
+test('a recording that ended after the no came in has the no too, and is checked again', function () {
+    $recording = recordingRuns();
+    recordingAnswer('member', true)->assertOk();
+    $saidAt = now();
+    $this->travel(2)->seconds();
+    roomCall('DELETE', '/recording', 'host')->assertOk();
+    expect($recording->refresh()->parts_checked_at)->not->toBeNull();
+
+    expect(Recordings::confirmNo($this->session, $saidAt))->toBeTrue()
+        ->and(array_values($recording->refresh()->noes))->toBe([[$saidAt->getTimestampMs(), now()->getTimestampMs()]])->and($recording->parts_checked_at)->toBeNull();
+    RecordingParts::check($recording);
+    // One that ended before the no has nothing of it
+    $this->travel(2)->seconds();
+    expect(Recordings::confirmNo($this->session, now()))->toBeTrue()->and($recording->refresh())->noes->toBeNull()->parts_checked_at->not->toBeNull();
+});
+
+test('a yes that overtakes the list of a no waits for a list without the person', function () {
+    $recording = recordingRuns();
+    recordingAnswer('member', true)->assertOk();
+    recordingAnswer('other', true)->assertOk();
+    $this->recorder->calls = [];
+    $this->travel(20)->milliseconds();
+    // The list of the no is on its way, and the person says yes again
+    $this->recorder->before('people', fn () => recordingAnswer('member', true)->assertOk()->assertJsonPath('data.in_recording', true));
+    recordingAnswer('member', false)->assertOk();
+
+    $names = fn (array $call): array => array_map(fn ($one): string => (string) array_find_key($this->c, static fn ($account): bool => $account->cuid === $one->person), $call[3]);
+    $lists = array_values(array_filter($this->recorder->calls, static fn (array $call): bool => $call[0] === 'people'));
+    usort($lists, static fn (array $one, array $other): int => $one[2] <=> $other[2]);
+    // The no, then the list before the new yes, then the new yes
+    expect(array_map($names, $lists))->toBe([['other'], ['other'], ['member', 'other']])->and(recordedPeople())->toBe(['member', 'other']);
+
+    // A list later in the same yes needs no other one before it
+    $this->recorder->calls = [];
+    RecorderList::send($recording, $this->session);
+    expect($this->recorder->calls)->toHaveCount(1);
+});
+
+test('the moment of a no is the one when its request came in', function (Closure $say, int $question) {
+    $recording = recordingRuns();
+    recordingAnswer('member', true)->assertOk();
+    $saidAt = now()->getTimestampMs();
+    // The server is slow between the request and the question to the recorder
+    DB::beforeExecuting(function (string $query) use (&$question): void {
+        if (str_contains($query, 'from "room_sessions"') && --$question === 0) {
+            $this->travel(2)->seconds();
+        }
+    });
+    $say();
+
+    [[$from, $until]] = array_values($recording->refresh()->noes);
+    // A place counts from the first moment of its request, which is a little earlier
+    expect($from)->toBeLessThanOrEqual($saidAt)->and($until)->toBe($saidAt + 2000);
+})->with([
+    'an answer' => [fn () => recordingAnswer('member', false)->assertOk(), 1],
+    'another device without a yes' => [fn () => roomCall('POST', '/place', 'member', ['device' => 'two', 'recorded' => false])->assertCreated(), 3],
+]);
+
+test('the list before a new yes: a newer list is as good, and any other refusal lets nobody in', function () {
+    $recording = recordingRuns();
+    recordingAnswer('member', true)->assertOk();
+    $sayAnother = function (): void {
+        recordingAnswer('member', false)->assertOk();
+        $this->travel(20)->milliseconds();
+        RoomAnswers::say($this->session, $this->c['member']->cuid, $this->places['member'], ++$this->numbers['member'], true, isThere: true);
+        $this->recorder->calls = [];
+    };
+    $send = fn (): array => RecorderList::send($recording, $this->session)[1];
+
+    $sayAnother();
+    $this->recorder->before('people', static fn () => throw new RecorderRejectedException(KnowiiRecorderRefusal::Other));
+    expect($send)->toThrow(RecorderRejectedException::class)->and($this->recorder->calls)->toBe([])->and(recordedPeople())->toBe([]);
+
+    $this->recorder->before('people', $send);
+    expect($send())->toBe([$this->c['member']->cuid])->and(recordedPeople())->toBe(['member']);
+});
+
+test('a no that comes in between the two lists of a new yes counts', function () {
+    recordingRuns();
+    recordingAnswer('member', true)->assertOk();
+    recordingAnswer('member', false)->assertOk();
+    $this->travel(20)->milliseconds();
+    $this->recorder->before('people', fn () => recordingAnswer('member', false)->assertOk());
+    recordingAnswer('member', true);
+
+    expect(recordedPeople())->toBe([]);
+});
+
+test('a new yes is in no list when the one before it got no answer', function () {
+    recordingRuns();
+    recordingAnswer('member', true)->assertOk();
+    recordingAnswer('member', false)->assertOk();
+    $this->travel(20)->milliseconds();
+    $this->recorder->calls = [];
+    $this->recorder->fail(1);
+
+    recordingAnswer('member', true)->assertServiceUnavailable()->assertJsonPath('message', 'You are not in the recording. Try again.');
+    foreach ($this->recorder->calls as $call) {
+        expect($call[3])->toBe([]);
+    }
 });
 
 test('a recorder that does not know the recording confirms a no', function () {

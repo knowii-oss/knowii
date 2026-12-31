@@ -14,6 +14,8 @@ use App\Models\User;
 use App\Support\Films\FilmMaking;
 use App\Support\Retention;
 use App\Support\StorageUse;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -25,7 +27,8 @@ use Illuminate\Support\Facades\Storage;
  * the only one that keeps or deletes them.
  *
  * A file stays when its person has an account and a proof of their yes for the list that allowed the track. Every other file goes. The
- * numbers of the lists decide, and no clock.
+ * numbers of the lists decide, and no clock. The clock says one thing more: a no counts from the moment when it came in, and the recorder
+ * has it a moment later. A track that ended between the two ends at the no.
  */
 final class RecordingParts
 {
@@ -33,6 +36,11 @@ final class RecordingParts
      * A folder without a row can be of a recording that begins now
      */
     private const int YOUNG_MINUTES = 10;
+
+    /**
+     * A track can end so long after our server read the answer of the recorder: their clocks are not the same to the millisecond
+     */
+    private const int CLOCKS_MS = 500;
 
     /**
      * Compare the files of a recording that is over with the proofs, and write a row for each one that stays. A second run gives the same
@@ -50,7 +58,8 @@ final class RecordingParts
         }
         $list = RecordingList::read($recording->cuid);
         $proofs = RecorderList::proofsOf($recording);
-        $parts = array_values(array_filter($list->parts, static fn (RecordingPart $part): bool => RecorderList::isProven($proofs, $part->person, $part->list)));
+        $noes = $recording->noes ?? [];
+        $parts = array_values(array_filter(self::untilTheNo($list, $noes), static fn (RecordingPart $part): bool => RecorderList::isProven($proofs, $part->person, $part->list)));
         $disk = self::disk();
         $folder = self::folder($recording->cuid);
         $kept = array_flip(array_column($parts, 'file'));
@@ -61,10 +70,10 @@ final class RecordingParts
                 $deleted++;
             }
         }
-        RecordingList::keepOnly($recording->cuid, array_keys($kept));
+        RecordingList::keepOnly($recording->cuid, array_column($parts, 'toMs', 'file'));
 
         $isWhole = false;
-        StorageUse::record($recording->community, static function () use ($recording, $parts, $disk, $folder, &$isWhole): ?Recording {
+        StorageUse::record($recording->community, static function () use ($recording, $parts, $disk, $folder, $list, $noes, &$isWhole): ?Recording {
             if (Recording::query()->whereKey($recording->id)->whereNull('parts_deleted_at')->lockForUpdate()->doesntExist()) {
                 // The replay was removed meanwhile, with these files
                 $isWhole = true;
@@ -96,7 +105,10 @@ final class RecordingParts
             }
             // Nothing of them is stored, so there is nothing to prove
             RecordingPerson::query()->where('recording_id', $recording->id)->whereNotNull('user_id')->whereNotIn('user_id', $users->values())->delete();
-            $recording->update(['size_bytes' => $bytes, 'parts_checked_at' => $isWhole ? now() : null]);
+            $recording->update([
+                'size_bytes' => $bytes, 'parts_checked_at' => $isWhole ? now() : null,
+                'noes' => null, 'unconfirmed_at' => self::unconfirmedAt($recording, $noes, $list->startedAt !== null),
+            ]);
 
             return $recording;
         });
@@ -104,6 +116,46 @@ final class RecordingParts
             CheckRecordingParts::dispatch($recording->cuid);
         }
         Log::info('The files of a recording were checked', ['recording' => $recording->cuid, 'kept' => count($parts), 'deleted' => $deleted]);
+    }
+
+    /**
+     * The files of a list, each until the no that ended its track. What came after a no goes
+     *
+     * @param  array<string, array{int, ?int}>  $noes
+     * @return list<RecordingPart>
+     */
+    private static function untilTheNo(RecordingList $list, array $noes): array
+    {
+        $ends = [];
+        foreach ($list->parts as $part) {
+            $ends[$part->track] = max($ends[$part->track] ?? 0, $part->toMs);
+        }
+        $start = (int) $list->startedAt?->getTimestampMs();
+        $until = [];
+        foreach ($ends as $track => $end) {
+            foreach ($noes as [$saidMs, $heardMs]) {
+                if ($heardMs !== null && $end >= $saidMs - $start && $end <= $heardMs - $start + self::CLOCKS_MS) {
+                    $until[$track] = min($until[$track] ?? $end, max(0, $saidMs - $start));
+                }
+            }
+        }
+        $parts = array_filter($list->parts, static fn (RecordingPart $part): bool => ! isset($until[$part->track]) || $part->fromMs < $until[$part->track]);
+
+        return array_values(array_map(static fn (RecordingPart $part): RecordingPart => $part->until($until[$part->track] ?? $part->toMs), $parts));
+    }
+
+    /**
+     * A no without a second moment is one that nobody confirmed: its process was stopped. Without the moment where the recording begins, no
+     * no has a place in it
+     *
+     * @param  array<string, array{int, ?int}>  $noes
+     */
+    private static function unconfirmedAt(Recording $recording, array $noes, bool $hasStart): ?CarbonInterface
+    {
+        $open = array_column(array_filter($noes, static fn (array $no): bool => $no[1] === null || ! $hasStart), 0);
+        $first = $open === [] ? null : CarbonImmutable::createFromTimestampMsUTC(min($open))->startOfSecond();
+
+        return $first === null || $recording->unconfirmed_at?->lte($first) === true ? $recording->unconfirmed_at : $first;
     }
 
     /**
@@ -130,7 +182,7 @@ final class RecordingParts
         $recordings = Recording::query()->where('event_id', $event->id)->whereNotNull('ended_at')->whereNull('parts_deleted_at')->orderBy('id')->lockForUpdate()->get();
         foreach ($recordings as $recording) {
             $recording->tracks()->delete();
-            $recording->update(['size_bytes' => 0, 'parts_checked_at' => now(), 'parts_deleted_at' => now()]);
+            $recording->update(['size_bytes' => 0, 'noes' => null, 'parts_checked_at' => now(), 'parts_deleted_at' => now()]);
         }
         self::deleteFoldersLater($recordings->map(static fn (Recording $recording): string => $recording->cuid)->all());
     }
@@ -223,7 +275,7 @@ final class RecordingParts
             if ($recording->started_at === null) {
                 $recording->people()->delete();
             }
-            $recording->update(['size_bytes' => 0, 'parts_checked_at' => now(), 'parts_deleted_at' => $recording->parts_deleted_at ?? now()]);
+            $recording->update(['size_bytes' => 0, 'noes' => null, 'parts_checked_at' => now(), 'parts_deleted_at' => $recording->parts_deleted_at ?? now()]);
         });
     }
 

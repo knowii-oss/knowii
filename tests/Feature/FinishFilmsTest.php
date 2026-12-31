@@ -252,6 +252,29 @@ test('a replay that is removed while its film is stored takes the film with it',
     });
 })->with(['the removal first' => true, 'the film first' => false]);
 
+test('the last transaction takes the rows in the order of every other one: community, event, replay, recordings', function () {
+    ($this->setUpFilm)();
+    ($this->made)();
+    $locks = [];
+    DB::listen(static function ($query) use (&$locks): void {
+        if (preg_match('/^select .* from "(\w+)" .* for (?:no key )?update$/', $query->sql, $table) === 1 && Storage::disk('replays')->allFiles() !== []) {
+            $locks[] = $table[1];
+        }
+    });
+
+    expect(app(FinishesFilms::class)->finish())->toBe(1)->and(array_values(array_unique($locks)))->toBe(['communities', 'events', 'replays', 'recordings']);
+});
+
+test('a new film takes the place of the file before it', function () {
+    ($this->setUpFilm)();
+    $film = ($this->made)();
+    $before = "films/{$this->c['community']->cuid}/before.mp4";
+    Storage::disk('replays')->put($before, 'A film');
+    $film->update(['disk' => 'replays', 'path' => $before]);
+
+    expect(app(FinishesFilms::class)->finish())->toBe(1)->and(Storage::disk('replays')->allFiles())->toBe([$film->refresh()->path])->and($film->path)->not->toBe($before);
+});
+
 test('the scheduler looks for a film each minute, and only on an instance that has a film maker', function () {
     $event = collect(app(Schedule::class)->events())->sole(static fn (ScheduledEvent $event): bool => str_contains((string) $event->command, 'films:finish'));
     expect($event->expression)->toBe('* * * * *')->and($event->runInBackground)->toBeTrue();

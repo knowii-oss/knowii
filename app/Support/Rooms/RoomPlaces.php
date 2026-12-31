@@ -84,7 +84,7 @@ final class RoomPlaces
         if (! RoomNote::give($session, $user->cuid, $askedAt, $token, $assertFree, $device, $isAgain)) {
             throw new RoomChangedException(self::TRY_AGAIN_MESSAGE);
         }
-        $id = Recordings::exist() ? self::beginAnswer($session, $user->cuid, array_find($people, static fn (MediaPerson $person): bool => $person->identity === $user->cuid && ! $person->isHidden)?->place, $isAgain, $isRecorded) : '';
+        $id = Recordings::exist() ? self::beginAnswer($session, $user->cuid, array_find($people, static fn (MediaPerson $person): bool => $person->identity === $user->cuid && ! $person->isHidden)?->place, $isAgain, $isRecorded, $askedAt) : '';
         $signed = app(MediaServer::class)->signPlace(new MediaPlace($session->room_name, $user->cuid, self::SOURCES, $id));
         $expiresAt = now()->addSeconds(MediaPlace::SECONDS);
 
@@ -118,7 +118,7 @@ final class RoomPlaces
      *
      * @throws LockTimeoutException
      */
-    private static function beginAnswer(RoomSession $session, string $cuid, ?string $there, bool $isAgain, ?bool $isRecorded): string
+    private static function beginAnswer(RoomSession $session, string $cuid, ?string $there, bool $isAgain, ?bool $isRecorded, float $askedAt): string
     {
         [$id, $before] = RoomAnswers::begin($session, $cuid, $isRecorded, $isAgain, $there);
         if ($there !== null) {
@@ -126,7 +126,7 @@ final class RoomPlaces
         }
         // The first device can be in the room for some moments more. With a yes for both, nothing changes for the person
         if ($isRecorded !== true && $before?->isYes === true) {
-            Recordings::confirmNo($session);
+            Recordings::confirmNo($session, CarbonImmutable::createFromTimestampMsUTC((int) floor($askedAt * 1000)));
         }
 
         return $id;

@@ -32,6 +32,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property ?Carbon $ended_at
  * @property ?KnowiiRecordingEnd $stop_reason
  * @property ?Carbon $unconfirmed_at When somebody took their yes back for the first time and nobody could confirm it. The film ends here
+ * @property array<string, array{int, ?int}>|null $noes When each no came in and when the recorder had it, in milliseconds. No name. Null as soon as the files are checked
  * @property ?Carbon $unanswered_since Since when the recorder does not answer
  * @property int $stored_seconds
  * @property int $size_bytes What its files take. 0 after they were deleted
@@ -78,6 +79,7 @@ class Recording extends Model
         'ended_at',
         'stop_reason',
         'unconfirmed_at',
+        'noes',
         'unanswered_since',
         'stored_seconds',
         'size_bytes',
@@ -98,6 +100,7 @@ class Recording extends Model
         'room_name',
         'started_by_id',
         'first_list',
+        'noes',
     ];
 
     /**
@@ -111,6 +114,7 @@ class Recording extends Model
             'started_at' => 'datetime',
             'ended_at' => 'datetime',
             'unconfirmed_at' => 'datetime',
+            'noes' => 'array',
             'unanswered_since' => 'datetime',
             'had_people_left_out' => 'boolean',
             'parts_checked_at' => 'datetime',

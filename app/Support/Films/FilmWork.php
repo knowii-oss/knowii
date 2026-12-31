@@ -67,6 +67,14 @@ final class FilmWork
     }
 
     /**
+     * Whether this server has the volume. An instance that never made a film does not get its folder from here
+     */
+    public static function isThere(): bool
+    {
+        return is_dir(config()->string('filesystems.disks.'.self::DISK.'.root'));
+    }
+
+    /**
      * @return list<string> The names of the folders
      */
     public static function folders(): array

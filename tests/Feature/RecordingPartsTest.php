@@ -197,6 +197,33 @@ test('the raw files go after their time, and the row and the proofs stay', funct
         ->and([RecordingTrack::query()->count(), RecordingPerson::query()->count()])->toBe([0, 1]);
 });
 
+test('a folder whose files had to go already goes later', function () {
+    [$recording, $list] = recordingOver(['member']);
+    recordingFiles($recording, [['member', $list]]);
+    $recording->update(['parts_checked_at' => now(), 'parts_deleted_at' => now()]);
+    foreach ($this->disk->allFiles('recordings') as $file) {
+        touch($this->disk->path($file), now()->subMinutes(11)->getTimestamp());
+    }
+    RecordingParts::tidy();
+
+    expect($this->disk->directories('recordings'))->toBe([]);
+});
+
+test('the moments of a no go with the files, also when nobody checked them', function (Closure $end) {
+    [$recording, $list] = recordingOver(['member']);
+    recordingFiles($recording, [['member', $list]]);
+    $recording->update(['noes' => ['a' => [1, 2]]]);
+    $end($recording);
+
+    expect($recording->refresh())->parts_deleted_at->not->toBeNull()->noes->toBeNull();
+})->with([
+    'the replay is removed' => [fn (Recording $recording) => DB::transaction(static fn () => RecordingParts::removeWithReplay($recording->event))],
+    'their time is over' => [function (Recording $recording): void {
+        test()->travel(31)->days();
+        RecordingParts::prune(false);
+    }],
+]);
+
 test('a recording that never began leaves no proof', function () {
     recordingAnswer('member', true)->assertOk();
     roomCall('POST', '/recording', 'host')->assertCreated();
@@ -276,18 +303,18 @@ test('after a restore, a recording without its files takes no storage, and an em
     expect($recording->refresh()->size_bytes)->toBe(0)->and($recording->tracks()->count())->toBe(0)->and($recording->parts_checked_at)->not->toBeNull();
 });
 
-test('a backup of the application holds no raw file of a recording', function () {
-    $folder = storage_path('media-work/recordings/'.Str::lower(Str::random(24)));
+test('a backup of the application holds no raw file of a recording, and no piece of a film', function (string $volume, string $name) {
+    $folder = storage_path($volume.'/'.Str::lower(Str::random(24)));
     File::ensureDirectoryExists($folder);
     try {
-        File::put($folder.'/t1-1.mkv', 'x');
+        File::put($folder.'/'.$name, 'x');
         $source = config()->array('backup.backup.source.files');
         // Only the storage: to list the whole application takes long
         $files = iterator_to_array(FileSelection::create(storage_path())->excludeFilesFrom($source['exclude'])->selectedFiles(), false);
 
         expect($source['include'])->toContain(base_path())
-            ->and(array_filter($files, static fn (string $file): bool => str_contains($file, 'media-work')))->toBe([]);
+            ->and(array_filter($files, static fn (string $file): bool => str_contains($file, $volume)))->toBe([]);
     } finally {
         File::deleteDirectory($folder);
     }
-});
+})->with(['the recorder' => ['media-work/recordings', 't1-1.mkv'], 'the film maker' => ['media-films', 'film.mp4']]);
