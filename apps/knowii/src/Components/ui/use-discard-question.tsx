@@ -29,10 +29,10 @@ export function useDiscardQuestion(hasWords: boolean, onLeave: () => void): { le
       <ConfirmDialog
         open={asking}
         onClose={() => setAsking(false)}
-        onAfterClose={() => {
+        onGone={() => {
           if (discards.current) {
             discards.current = false;
-            window.setTimeout(onLeave);
+            onLeave();
           }
         }}
         title={DISCARD_QUESTION.title}

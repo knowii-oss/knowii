@@ -59,6 +59,10 @@ export interface DialogProps {
    */
   onAfterClose?: () => void;
   /**
+   * Called when the window is out of the page and gave the focus back, later than `onAfterClose`. For what moves the focus on.
+   */
+  onGone?: (() => void) | undefined;
+  /**
    * The dialog holds changes that are not saved (#1563), for example the isDirty of a react-hook-form form. While it
    * is true, Escape, a click outside the panel, the close button and a DialogCloseButton do not close the dialog: a
    * question asks "Discard your text?" first. Give false while the form is sent and once it is saved. A close that the
@@ -131,6 +135,7 @@ export function Dialog({
   size = 'md',
   className,
   onAfterClose,
+  onGone,
   hasUnsavedChanges = false,
   sending = false,
   keepsText = false,
@@ -209,7 +214,7 @@ export function Dialog({
         onAfterClose?.();
       }}
     >
-      <PanelRoot onClose={requestClose} className="relative z-50">
+      <PanelRoot onClose={requestClose} onGone={onGone} className="relative z-50">
         <DialogBackdrop
           transition
           className="fixed inset-0 bg-black/70 transition-opacity duration-200 ease-out data-closed:opacity-0 motion-reduce:transition-none"
