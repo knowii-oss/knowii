@@ -19,6 +19,7 @@ final readonly class OwnRecording
      * @param  bool|null  $canBeMadeAgain  Whether their replay can be made again without them. Null: they are in none
      * @param  bool  $isAlone  Nobody else is in their replay: after "Take me out" there is none
      * @param  bool  $isKeptByTeam  They went out, and the people who run the event still have the film that shows them: it cannot be made again
+     * @param  bool  $canManageReplay  They run the event themselves, so they can take the replay back and delete it (EventPolicy::manageReplay)
      * @param  bool  $areFilesDeleted  Nothing of them is in the raw files
      */
     public function __construct(
@@ -31,6 +32,7 @@ final readonly class OwnRecording
         public ?bool $canBeMadeAgain,
         public bool $isAlone,
         public bool $isKeptByTeam,
+        public bool $canManageReplay,
         public bool $areFilesDeleted,
     ) {}
 }

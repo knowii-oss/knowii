@@ -139,6 +139,7 @@ test('the page, the API, a program, a report and the messages agree on the repla
     'a film that is made again' => ['a film that is made again', false, 30, 'again'],
     'a film that waits to be made again' => ['a film that waits to be made again', true, 1, 'again'],
     'a film that could not be made again' => ['a film that could not be made again', false, 1, 'absent'],
+    'a film that failed, and a replay was planned' => ['a film that could not be made again', true, 1, 'unavailable'],
     'a film that cannot be made again without somebody' => ['a film that cannot be made again without somebody', true, 8, 'unavailable'],
 ]);
 

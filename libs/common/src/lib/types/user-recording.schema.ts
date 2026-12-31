@@ -24,6 +24,8 @@ export const userRecordingSchema = z.object({
   is_alone: z.boolean(),
   // They went out, and the people who run the event still have the film that shows them
   kept_by_team: z.boolean(),
+  // They run the event themselves, so they can take its replay back and delete it
+  can_manage_replay: z.boolean(),
   // Nothing of them is in the raw files of the recordings
   files_deleted: z.boolean(),
 });

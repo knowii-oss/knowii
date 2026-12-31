@@ -152,6 +152,7 @@ describe('eventSchema (#1513)', () => {
           can_be_made_again: null,
           is_alone: false,
           kept_by_team: true,
+          can_manage_replay: false,
           files_deleted: true,
         },
         team: {
@@ -168,6 +169,7 @@ describe('eventSchema (#1513)', () => {
             { cuid: null, name: null, is_out: false },
           ],
           is_made_again: false,
+          has_unwatched_session: false,
           made_again_at: null,
           can_be_made_again: false,
           taken_out_at: '2026-11-20T09:00:00.000000Z',

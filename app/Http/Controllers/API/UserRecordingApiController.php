@@ -31,7 +31,8 @@ class UserRecordingApiController extends Controller
      * `other` (a link or a film that the people who run the event added: nobody knows who is in it), `not_published` or `none`, and `in_the_replay` says whether its film shows you now. `taken_out_at` is null while your yes counts.
      * `can_be_made_again` says what "Take me out" does with a replay that shows you: it is made again without you, or it stays offline.
      * `is_alone` says that nobody else is in it, so nothing is made again after you. `files_deleted` says that nothing of you is in the raw files any more, and `kept_by_team` that the people who run the event still have
-     * the replay that shows you, because it could not be made again. Offset pagination (ADR 0011).
+     * the replay that shows you, because it could not be made again.
+     * `can_manage_replay` says that you run the event, so you can take its replay back and delete it yourself. Offset pagination (ADR 0011).
      *
      * @throws AuthenticationException
      */

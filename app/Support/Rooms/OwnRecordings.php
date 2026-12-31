@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Support\Films\FilmMaking;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * The events where a person said yes to a recording (#1941), as they read them about themselves. The own yes is the right: a person without
@@ -59,7 +60,7 @@ final class OwnRecordings
      */
     public static function load(User $user, Collection $events): array
     {
-        $events->loadMissing(['community', 'replay']);
+        $events->loadMissing(['community', 'space', 'replay']);
         $yeses = RecordingPerson::query()->where('user_id', $user->id)->with('recording')->whereRelation('recording', static fn (Builder $its): Builder => $its->whereIn('event_id', $events->modelKeys()))->orderBy('agreed_at')->get();
         $films = ReplayPerson::query()->where('user_id', $user->id)->get(['replay_id'])->keyBy('replay_id');
         $withFiles = RecordingTrack::query()->where('user_id', $user->id)->distinct()->get(['recording_id'])->keyBy('recording_id');
@@ -89,6 +90,7 @@ final class OwnRecordings
                 canBeMadeAgain: $film === null ? null : FilmMaking::canMakeAgain($film),
                 isAlone: $film?->people()->where('user_id', '!=', $user->id)->doesntExist() === true,
                 isKeptByTeam: $isKeptByTeam,
+                canManageReplay: Gate::forUser($user)->check('manageReplay', $event),
                 areFilesDeleted: $mine->every(static fn (RecordingPerson $yes): bool => ! isset($withFiles[$yes->recording_id])
                     && ($yes->recording->parts_deleted_at !== null || ($yes->recording->ended_at !== null && $yes->recording->parts_checked_at !== null))),
             );

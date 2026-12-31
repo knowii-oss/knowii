@@ -43,6 +43,7 @@ const NO_FILM = {
   people: null,
   is_made_again: false,
   made_again_at: null,
+  has_unwatched_session: false,
   can_be_made_again: null,
   taken_out_at: null,
 };
@@ -64,6 +65,7 @@ export function ownRecordingFixture(changes: Partial<Record<keyof UserRecording,
     can_be_made_again: true,
     is_alone: false,
     kept_by_team: false,
+    can_manage_replay: false,
     files_deleted: false,
     ...changes,
   } as UserRecording;

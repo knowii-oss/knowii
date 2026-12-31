@@ -380,7 +380,9 @@ describe('a no that the recorder did not take in time', () => {
     await world.session.look();
     await passes(500);
     const line = screen.getByText(ROOM_WORDS.takenOutWhat, { exact: false }).parentElement as HTMLElement;
-    expect(line).toHaveTextContent('Somebody who runs this event took you out of the recording. Nothing more of you is recorded');
+    expect(line).toHaveTextContent(
+      'Somebody who runs this event took you out of the recording. Nothing more of you is recorded, and we delete your voice, your camera and your screen from this recording. The page of this event says what happens with its replay.',
+    );
     // It is in the part of the page that a screen reader says by itself
     expect(line.closest('[role="status"]')).not.toBeNull();
     expect(button(new RegExp(`^${ROOM_WORDS.recordedNotYou}`))).not.toBeNull();

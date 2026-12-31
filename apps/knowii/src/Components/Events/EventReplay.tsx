@@ -336,7 +336,7 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
       : isLast
         ? OUT.isLast
         : isPublished
-          ? OUT.comesBack(name)
+          ? [OUT.comesBack(name, team.has_unwatched_session), team.has_unwatched_session ? OUT.unwatched : null].filter(Boolean).join(' ')
           : later;
     setQuestion({
       act: 'take-out',
@@ -365,7 +365,7 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
   const says = [
     isMadeAgain ? OUT.madeAgain : null,
     filmSays,
-    isMadeAgain && replay.state === 'again' ? OUT.byItself : null,
+    isMadeAgain && replay.state === 'again' ? (team.has_unwatched_session ? OUT.unwatched : OUT.byItself) : null,
     isKept ? OUT.kept(new Intl.ListFormat('en').format(out.length === 0 ? [OUT.somebody] : out), out.length > 1) : null,
     isKept ? ((team.people ?? []).some((person) => !person.is_out) ? OUT.keptWhat : OUT.keptNobody) : null,
     status === 'published' ? EVENT_WORDS.replayPublishedWho : null,

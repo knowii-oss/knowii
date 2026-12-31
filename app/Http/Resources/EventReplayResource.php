@@ -12,6 +12,7 @@ use App\Models\Replay;
 use App\Models\User;
 use App\Support\Films\FilmMaking;
 use App\Support\Films\FilmResponse;
+use App\Support\Films\FilmWork;
 use App\Support\InvitationGrants;
 use App\Support\Rooms\OwnRecordings;
 use App\Support\Rooms\RecordingParts;
@@ -30,8 +31,8 @@ use Illuminate\Support\Facades\Gate;
  * film of this server that can be watched, else null.
  *
  * Where the film of a recording is, and why there is none (#1940), is in `team` only: `progress`, `reason`, `is_recorded`,
- * `can_try_again`, `recording_until`, `missing_ms`, and when somebody went out (#1941) `is_made_again`, `made_again_at`, `taken_out_at`, `can_be_made_again` and
- * `people`, who is in it. `is_recorded`, `recording_until`, `can_be_made_again`, `people` and `mine` are large fields: a list would ask event by event. The names also need the ability `events:read`: a token that only writes gets this answer too.
+ * `can_try_again`, `recording_until`, `missing_ms`, and when somebody went out (#1941) `is_made_again`, `made_again_at`, `has_unwatched_session`, `taken_out_at`,
+ * `can_be_made_again` and `people`, who is in it. `is_recorded`, `recording_until`, `has_unwatched_session`, `can_be_made_again`, `people` and `mine` are large fields: a list would ask event by event. The names also need the ability `events:read`: a token that only writes gets this answer too.
  *
  * WARNING: aligned with eventReplaySchema (event.schema.ts)
  *
@@ -115,7 +116,7 @@ class EventReplayResource extends AbstractKnowiiJsonResource
     /**
      * What happens with the film of a recording. Everything is null for a link
      *
-     * @return array{progress: ?int, reason: ?string, is_recorded: bool, can_try_again: bool, recording_until: ?\DateTimeInterface, missing_ms: ?int, is_made_again: bool, made_again_at: ?\DateTimeInterface, taken_out_at: ?\DateTimeInterface, can_be_made_again: ?bool, people: list<array{cuid: ?string, name: ?string, is_out: bool}>|null}
+     * @return array{progress: ?int, reason: ?string, is_recorded: bool, can_try_again: bool, recording_until: ?\DateTimeInterface, missing_ms: ?int, is_made_again: bool, made_again_at: ?\DateTimeInterface, has_unwatched_session: bool, taken_out_at: ?\DateTimeInterface, can_be_made_again: ?bool, people: list<array{cuid: ?string, name: ?string, is_out: bool}>|null}
      */
     private function making(?Replay $replay, int $eventId, bool $readsNames): array
     {
@@ -148,6 +149,9 @@ class EventReplayResource extends AbstractKnowiiJsonResource
             'is_made_again' => $film?->isMadeAgain() === true,
             // When the film of now was stored, if it was made again. Null: it is the first one
             'made_again_at' => $film?->made_again_at,
+            // A session of it could not be read, so nobody has watched it. When it is made again with that session, a person publishes it.
+            // False in a list
+            'has_unwatched_session' => $this->serializeLargeFields && $film !== null && FilmWork::hasUnwatched($film),
             // Since when it cannot be published any more: it shows somebody who went out, and it cannot be made again (#1941)
             'taken_out_at' => $film?->taken_out_at,
             // What happens when somebody goes out: it is made again without them, or it stays offline. Null as `people`
