@@ -239,7 +239,8 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
                 'dpa_accepted_at' => $acceptsDpa ? now() : null,
                 'dpa_version' => $acceptsDpa ? LegalPages::updated('dpa') : null,
             ]);
-            $locked->users()->attach($former, ['role' => $formerRole, 'created_at' => $formerJoined]);
+            $locked->users()->attach($former, ['role' => $formerRole]);
+            CommunityMember::query()->where('community_id', $locked->id)->where('user_id', $former->id)->toBase()->update(['created_at' => $formerJoined]);
             // An admin reads every space. A member reads what every new member reads: the owner had no access group (ADR 0083)
             if ($formerRole === KnowiiCommunityMemberRole::Member) {
                 JoinGrants::apply($locked, $former, NewMemberGrants::lockDefaults($locked), [], isNew: true);
