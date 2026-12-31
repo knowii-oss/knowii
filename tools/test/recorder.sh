@@ -64,6 +64,11 @@ for licence in ffmpeg/COPYING.GPLv3 noto/LICENSE; do
 done
 docker rm "$name" >/dev/null
 
+# settings <process>: what FFmpeg reads of the settings of a process
+settings() {
+  docker exec "$name" /ffmpeg -v error -nostdin -y -f rawvideo -pixel_format gray -video_size 1x1 -i "/proc/$1/environ" -f rawvideo /dev/stdout 2>&1 | tr -d '\0' || true
+}
+
 # Without its settings a program stops, and says which one. With them it is ready, and says its version
 for program in recorder films; do
   if message="$(docker run --rm --name "$name" --entrypoint "/$program" "$name:local" 2>&1)"; then
@@ -80,6 +85,11 @@ for program in recorder films; do
     [ "$try" -lt 20 ] || fail "$program is not ready"
     sleep 0.5
   done
+  if [ "$program" = films ]; then
+    # FFmpeg runs as the same user. It can read its own settings, and not the ones of the film maker
+    [[ "$(settings self)" == *MEDIA_SECRET=x* ]] || fail 'FFmpeg does not read a file of /proc, so the next line says nothing'
+    [[ "$(settings 1)" == *'Permission denied'* ]] || fail 'the film maker does not keep its settings to itself'
+  fi
   docker stop "$name" >/dev/null
   [ "$(docker inspect --format '{{.State.ExitCode}}' "$name")" = 0 ] || fail "$program does not end by itself"
   [[ "$(docker logs "$name" 2>&1)" == *"\"version\":\"$version\""* ]] || fail "$program does not say the version $version"
