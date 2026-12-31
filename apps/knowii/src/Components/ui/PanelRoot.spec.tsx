@@ -73,3 +73,17 @@ it('says it for each of two windows that close together', async () => {
   expect(seen.map((one) => one.split(':')[0]).sort()).toEqual(['question', 'window']);
   await waitFor(() => expect(screen.getByRole('button', { name: 'Open' })).toHaveFocus());
 });
+
+it('gives the opener a focus that is lost, also when the page itself can have it', async () => {
+  document.body.tabIndex = -1;
+  try {
+    render(<Page />);
+    await userEvent.click(screen.getByRole('button', { name: 'Open' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await new Promise((done) => setTimeout(done, 50));
+    expect(screen.getByRole('button', { name: 'Open' })).toHaveFocus();
+  } finally {
+    document.body.removeAttribute('tabindex');
+  }
+});

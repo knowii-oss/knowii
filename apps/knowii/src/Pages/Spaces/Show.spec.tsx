@@ -94,9 +94,9 @@ describe('SpacePage, a public space (#1493)', () => {
 
 describe('SpacePage, the marks "Free preview" of the list (#1881)', () => {
   it.each([
-    [true, 'pages'],
-    [false, ''],
-  ])('follow the space tree for the people who manage the pages only: %s', (canManagePages, treeProps) => {
+    [true, 'permissions pages'],
+    [false, 'permissions'],
+  ])('follow the space tree for the people who manage the pages only, and the rights for everybody: %s', (canManagePages, treeProps) => {
     render(
       <AppDataProvider>
         {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}

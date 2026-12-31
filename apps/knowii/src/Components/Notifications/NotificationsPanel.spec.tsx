@@ -226,6 +226,13 @@ describe('the Notifications panel (#1484)', () => {
       expect(await screen.findByText(`Open discussion · ${name}`)).toHaveClass('min-w-0', 'wrap-anywhere');
     });
 
+    it('puts "I am caught up" under the title "Following" where both do not fit in one line', async () => {
+      renderBell();
+      await openPanel();
+
+      expect((await screen.findByRole('heading', { name: 'Following' })).parentElement).toHaveClass('flex-wrap');
+    });
+
     it('puts the buttons under the words where a line is narrow: large text on a phone (WCAG 1.4.4)', async () => {
       api.list.mockResolvedValue(page([makeNotification('a')]));
       renderBell();

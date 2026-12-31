@@ -305,7 +305,14 @@ export function PageList({
           readers={canManagePages ? readersOf(community, space) : null}
           mode={editor?.mode ?? itemMode}
           page={editor?.page}
-          onClose={() => setEditor(null)}
+          onClose={() => {
+            setEditor(null);
+            // Without the right, the button that opened the form is gone
+            if (!canManagePages) {
+              focus.removed(undefined);
+              focus.onAfterClose();
+            }
+          }}
           onSaved={(page) => {
             if (page.kind === 'section') {
               router.reload({ only: ['pages'] });

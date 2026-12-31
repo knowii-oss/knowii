@@ -304,16 +304,24 @@ describe('the first page and the first lesson (#1575, #1589)', () => {
   });
 
   it('keeps the form of a new page with its words when the right to write goes, until the person closes it', async () => {
-    const { rerender } = render(listOf());
+    const members = {
+      community: { ...community, visibility: 'private' as const, join_policy: 'invitation' as const },
+      space: { ...space, visibility: 'groups' as const },
+    };
+    const { rerender } = render(listOf(members));
     await userEvent.click(screen.getByRole('button', { name: 'Add a page' }));
     await userEvent.type(await screen.findByRole('textbox', { name: 'Title' }), 'Compost');
 
-    rerender(listOf({ canManagePages: false }));
+    expect(screen.getByText(/can read this/)).toBeInTheDocument();
+    rerender(listOf({ ...members, canManagePages: false }));
 
     expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue('Compost');
+    // Nobody reads a page that cannot be sent
+    expect(screen.queryByText(/can read this/)).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await userEvent.click(await screen.findByRole('button', { name: /^Discard/ }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Pages of Start here' })).toHaveFocus());
   });
 
   it('has no button for a person who cannot write', () => {
