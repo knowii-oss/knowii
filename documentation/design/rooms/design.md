@@ -276,6 +276,8 @@ What it costs: the replay comes later, without reactions, hands or the grid, and
 | `failed`    | "The replay could not be made. The recording is safe until 24 January, so you can try again." With "Try again". Or why there will be none: the recording has nothing that we can use, or its time is over. With "Remove"                                                           |
 | `none`      | "There is no replay for this session."                                                                                                                                                                                                                                             |
 
+A link stays when the session is recorded, and the host reads: "This session was recorded too. Remove the link to use the recording in its place."
+
 A published replay is `ready` with a date of publication. The transcript has its own state (section 8) and never holds the film back.
 
 A film never changes its parts. The new file is checked (it opens, it has sound, its length is right by 2 seconds) before the row points to it, and only then the old film goes.

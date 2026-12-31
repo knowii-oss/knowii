@@ -305,6 +305,7 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
     status === 'published' ? null : membersRead,
     replay.state === 'planned' && until !== undefined ? EVENT_WORDS.replayPlannedUntil(dayOf(until)) : null,
     status === 'failed' ? EVENT_WORDS.replayRemoveFirst : null,
+    team.source === 'link' && team.is_recorded ? EVENT_WORDS.replayRecordedToo : null,
   ].filter((sentence) => sentence !== null);
   const tells = team.members_told ? EVENT_WORDS.replayTellsNobody : EVENT_WORDS.replayTells;
   const isForm = status === 'missing' || changing;

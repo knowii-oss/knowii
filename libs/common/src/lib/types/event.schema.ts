@@ -53,7 +53,7 @@ export const eventReplaySchema = z.object({
       // WARNING: aligned with KnowiiFilmProblem.php and EventReplayResource.php
       reason: z.enum(['incomplete', 'no_space', 'no_answer', 'no_place', 'broken', 'empty', 'expired']).nullable(),
       can_try_again: z.boolean(),
-      // A session was recorded, and the row of its replay comes within minutes. Only in the read of one event
+      // A session was recorded, and its replay comes within minutes, or once the link is removed. Only in the read of one event
       is_recorded: z.boolean(),
       recording_until: z.coerce.date().nullable(),
       missing_ms: z.number().nullable(),

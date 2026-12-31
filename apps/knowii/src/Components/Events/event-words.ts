@@ -306,6 +306,8 @@ export const EVENT_WORDS = {
     expired: 'There is no replay: a recording stays for a limited time, and this time is over.',
   },
   replayRemoveFirst: 'To use a link in its place, remove this first.',
+  // [W] A link and a recording (#1940)
+  replayRecordedToo: 'This session was recorded too. Remove the link to use the recording in its place.',
   // [W] For a film that is ready (#1940): "For about 3 minutes, ..."
   replayMissing: (time: string) => `For about ${time}, a voice or a picture is missing in the film.`,
   replayPublishFrom: (time: string) => `You can publish it when the event is over: ${time}.`,

@@ -118,9 +118,18 @@ test('in the minute before the replay has its row, the team reads that the sessi
     expect($says())->toBe([null, false]);
 });
 
-test('a link says nothing about a film', function () {
+test('a link stays when the session is recorded, and the film comes when the link is gone', function () {
     Replay::factory()->of($this->event)->create();
+    ($this->minute)();
 
+    expect(hrfCall('GET', 'host')->json('data.team'))->toMatchArray([...HRF_NOTHING, 'source' => 'link', 'is_recorded' => true])->and(hrfCall('GET', 'member')->json('data.team'))->toBeNull();
+    hrfCall('DELETE', 'host')->assertSuccessful();
+    expect(($this->minute)()->source->value)->toBe('recording');
+
+    // Without a recording a link says nothing about one
+    Recording::query()->update(['size_bytes' => 0]);
+    Replay::query()->delete();
+    Replay::factory()->of($this->event)->create();
     expect(hrfCall('GET', 'host')->json('data.team'))->toMatchArray(['source' => 'link', ...HRF_NOTHING]);
 });
 
