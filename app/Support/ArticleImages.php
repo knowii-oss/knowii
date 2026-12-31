@@ -42,7 +42,8 @@ final class ArticleImages
      * with a worker that is killed. It also ends when the connection is lost and Laravel opens a new one: this capture is over then
      * (`assertAlone`), and it deletes nothing
      *
-     * @param  Closure(): void  $capture
+     * @param  Closure(?NewFile): void  $capture  It takes the images as a reference (`store`), and says in the transaction of the text that the
+     *                                            text names them. The ones that no text names go at the end
      */
     public static function during(CommunityResource $communityResource, Closure $capture): void
     {
@@ -53,9 +54,12 @@ final class ArticleImages
         try {
             // What a capture that was killed left: from here, the row counts the images of the stored text
             self::keepNamed($communityResource);
+            /** @var ?NewFile $images */
+            $images = null;
             try {
-                $capture();
+                $capture($images);
             } finally {
+                $images?->giveUp();
                 if (self::isLocked($communityResource)) {
                     self::keepNamed($communityResource);
                 }
@@ -98,8 +102,9 @@ final class ArticleImages
      * Call it in `during`
      *
      * @param  Closure(string): ?string  $download  The bytes of an image, or null (FetchUrl::downloadImage)
+     * @param  ?NewFile  $images  It gets the images that are stored: call `named` in the transaction of the text, after the text
      */
-    public static function store(CommunityResource $communityResource, string $markdown, Closure $download): string
+    public static function store(CommunityResource $communityResource, string $markdown, Closure $download, ?NewFile &$images = null): string
     {
         $folder = CommunityResourceFiles::imagesFolder($communityResource->cuid);
         // A new capture replaces the images of the previous one, and can use the room that they took also when the community is
@@ -110,16 +115,16 @@ final class ArticleImages
         /** @var array<string, string|null> $stored URL of the page => URL of the stored copy (null: not stored) */
         $stored = [];
         // The place is asked once for the whole capture: the row of the article names one place for all its images
-        $first = null;
+        $images = null;
 
-        $result = preg_replace_callback(self::IMAGE_PATTERN, static function (array $match) use (&$stored, &$ownBytes, &$first, $download, $folder, $communityResource): string {
+        $result = preg_replace_callback(self::IMAGE_PATTERN, static function (array $match) use (&$stored, &$ownBytes, &$images, $download, $folder, $communityResource): string {
             $alt = trim(str_replace(['\\[', '\\]'], ['[', ']'], $match[1]));
             $url = $match[2];
 
             if (! array_key_exists($url, $stored)) {
                 // At most CAPTURE_MAX_IMAGES stored, and as many failed tries
                 $stored[$url] = count(array_filter($stored)) < Constants::CAPTURE_MAX_IMAGES && count($stored) < 2 * Constants::CAPTURE_MAX_IMAGES
-                    ? self::storeOne($communityResource, $url, $download, $folder, $ownBytes, $first)
+                    ? self::storeOne($communityResource, $url, $download, $folder, $ownBytes, $images)
                     : null;
             }
 
@@ -127,6 +132,11 @@ final class ArticleImages
 
             return $copy === null ? $alt : '!['.$match[1].']('.$copy.')';
         }, $markdown);
+
+        if ($result === null) {
+            // PHP gave up on this text: it stays as it is, and names no copy
+            $images?->giveUp();
+        }
 
         Log::info('Article images stored', ['resource' => $communityResource->cuid, 'images' => count(array_filter($stored)), 'skipped' => count($stored) - count(array_filter($stored))]);
 
@@ -254,7 +264,7 @@ final class ArticleImages
             $ownBytes = max(0, $ownBytes - $bytes);
             // Asked after the file is written: when the resource is deleted later than this, its deletion takes the file
             if (CommunityResource::query()->whereKey($communityResource->id)->doesntExist()) {
-                LooseFiles::going(CommunityResourceFiles::folders($communityResource->cuid, [$new->place]));
+                $new->giveUp();
 
                 return null;
             }

@@ -1,0 +1,250 @@
+<?php
+
+namespace Tests;
+
+use App\Contracts\Uploads\BuildsUploadSizes;
+use App\Contracts\Users\UpdatesAvatars;
+use App\Enums\KnowiiFileKind;
+use App\Enums\KnowiiSpaceType;
+use App\Jobs\CaptureCommunityResource;
+use App\Models\CommunityResource;
+use App\Models\Event as EventModel;
+use App\Models\Replay;
+use App\Models\Resource;
+use App\Support\AdvisoryLocks;
+use App\Support\Files\FilePlaces;
+use App\Support\ResourceImages;
+use App\Support\StorageUse;
+use Closure;
+use GuzzleHttp\Psr7\Response;
+use Illuminate\Database\DatabaseTransactionsManager;
+use Illuminate\Database\Events\TransactionCommitting;
+use Illuminate\Filesystem\LocalFilesystemAdapter;
+use Illuminate\Http\File;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Override;
+use Throwable;
+
+/**
+ * Each writer of the files of the members (#1943), and a process of its own that a test stops by force where it wants
+ */
+final class NewFileWriters
+{
+    /**
+     * What each writer needs, and then the writer itself. WARNING: aligned with the list of FilesGoThroughOneDoorTest
+     *
+     * @return array<string, Closure(array<string, mixed>): (Closure(): mixed)>
+     */
+    public static function all(): array
+    {
+        return [
+            'an image with its smaller versions' => static fn (array $c): Closure => static fn () => StorageFiles::image($c['member'], $c['community']),
+            'the smaller versions of an image of before' => static function (array $c): Closure {
+                $image = StorageFiles::image($c['member'], $c['community']);
+                foreach ($image->sizes ?? [] as $width) {
+                    Storage::disk('public')->delete($image->sizePath($width));
+                }
+                DB::table('uploads')->update(['sizes' => null]);
+
+                return static fn () => app(BuildsUploadSizes::class)->build();
+            },
+            'a file of a course' => static function (array $c): Closure {
+                $course = StorageFiles::space($c['community'], KnowiiSpaceType::Course);
+
+                return static fn () => StorageFiles::material($c['owner'], $course);
+            },
+            'the picture of an account' => static function (array $c): Closure {
+                $upload = static fn () => app(UpdatesAvatars::class)->update($c['member'], ['file' => UploadedFile::fake()->image('me.png', 100, 100)]);
+                $upload();
+
+                return $upload;
+            },
+            'the cover and the icon of a web page' => static function (array $c): Closure {
+                $page = Resource::factory()->create(['cover_image_path' => null, 'favicon_path' => null]);
+                // A page that no community shares goes
+                CommunityResource::factory()->create(['resource_id' => $page->id, 'space_id' => StorageFiles::space($c['community'], KnowiiSpaceType::Resources)->id]);
+
+                return static fn () => ResourceImages::store($page, StorageFiles::png(), StorageFiles::png());
+            },
+            'the images of an article' => static function (array $c): Closure {
+                $article = StorageFiles::article(StorageFiles::space($c['community'], KnowiiSpaceType::Resources));
+                $article->update(['type_chosen' => true]);
+                $text = str_repeat('Smart notes help you think and write better every single day. ', 20);
+                $html = "<!DOCTYPE html><html><head><title>With images</title></head><body><article><h1>With images</h1><p>{$text}</p><p><img src=\"/a.png\" alt=\"A\"></p><p>{$text}</p><p><img src=\"/b.png\" alt=\"B\"></p></article></body></html>";
+                $image = static fn (): Response => new Response(200, ['Content-Type' => 'image/png'], StorageFiles::png());
+
+                return static fn () => (new CaptureCommunityResource($article))->handle(fakeCapturer($html, more: [new Response(404), $image(), $image()]));
+            },
+            // As the maker of the films writes one (#1939): a file of the server, and the row under the lock of the storage
+            'a film' => static function (array $c): Closure {
+                // An event has one film, and the writer runs again and again
+                $space = StorageFiles::space($c['community'], KnowiiSpaceType::Events);
+                foreach (range(1, 15) as $ignored) {
+                    StorageFiles::event($c['community'], $space);
+                }
+
+                return static function () use ($c): void {
+                    $event = EventModel::query()->whereDoesntHave('replay')->firstOrFail();
+                    $new = FilePlaces::forNew($c['community'], KnowiiFileKind::Films, "films/{$c['community']->cuid}/".Str::random(40).'.mp4');
+                    $made = (string) tempnam(sys_get_temp_dir(), 'knowii-film-');
+                    file_put_contents($made, 'the bytes of a film');
+                    try {
+                        expect($new->write(new File($made)))->toBeTrue();
+                        StorageUse::record($c['community'], static function () use ($event, $new): Replay {
+                            $film = Replay::factory()->of($event)->film()->create(['path' => $new->path, 'disk' => $new->place]);
+                            $new->named();
+
+                            return $film;
+                        });
+                    } catch (Throwable $e) {
+                        $new->giveUp();
+
+                        throw $e;
+                    } finally {
+                        @unlink($made);
+                    }
+                };
+            },
+        ];
+    }
+
+    /**
+     * Another process with a connection of its own does the act, after the setup. Call it outside the transaction of the test
+     *
+     * @param  Closure(): mixed  $setup  What is only for this process: it can listen to the database
+     * @return int The number of the process
+     */
+    public static function process(Closure $act, Closure $setup): int
+    {
+        $child = pcntl_fork();
+        if ($child !== 0) {
+            return $child;
+        }
+        try {
+            // The connection of the test stays open: it belongs to the first process
+            $pdo = DB::connection()->getPdo();
+            DB::connection()->setPdo(null)->setReadPdo(null);
+            DB::reconnect();
+            DB::connection()->setTransactionManager($manager = new DatabaseTransactionsManager);
+            app()->instance('db.transactions', $manager);
+            $setup();
+            $act();
+            // It is over: another signal, so the test knows it. Nothing of the test runs a second time here
+            posix_kill(getmypid(), SIGTERM);
+        } catch (Throwable $e) {
+            fwrite(STDERR, $e->getMessage()."\n");
+        }
+        posix_kill(getmypid(), SIGABRT);
+        exit;
+    }
+
+    /**
+     * The process stops by force at this step of its work with files: before a statement or a commit, from the first line of a new file on
+     *
+     * @return bool False: it had fewer steps, and it is over
+     */
+    public static function killedAt(Closure $act, int $step): bool
+    {
+        $child = self::process($act, static fn () => self::eachStep(static function (int $now) use ($step): void {
+            if ($now === $step) {
+                posix_kill(getmypid(), SIGKILL);
+            }
+        }));
+
+        return self::isKilled($child);
+    }
+
+    /**
+     * The process stops by force in the middle of the bytes of a file
+     *
+     * @param  int  $file  The first file that it writes, or a later one
+     */
+    public static function killedInFile(Closure $act, int $file): bool
+    {
+        $count = 0;
+        $child = self::process($act, static fn () => self::eachFile(static function (Closure $write, string $bytes) use ($file, &$count): mixed {
+            if (++$count === $file) {
+                $write(substr($bytes, 0, 9));
+                posix_kill(getmypid(), SIGKILL);
+            }
+
+            return $write($bytes);
+        }));
+
+        return self::isKilled($child);
+    }
+
+    /**
+     * The disks of this process write a file as the closure says
+     *
+     * @param  Closure(Closure(string): mixed, string): mixed  $put  It gets the function that writes the file, and its bytes
+     */
+    public static function eachFile(Closure $put): void
+    {
+        foreach (['public', 'local', 'replays'] as $place) {
+            Storage::set($place, new class(Storage::disk($place), $put) extends LocalFilesystemAdapter
+            {
+                public function __construct(LocalFilesystemAdapter $disk, private readonly Closure $put)
+                {
+                    parent::__construct($disk->getDriver(), $disk->getAdapter(), $disk->getConfig());
+                }
+
+                #[Override]
+                public function put($path, $contents, $options = [])
+                {
+                    return ($this->put)(fn (string $bytes): mixed => parent::put($path, $bytes, $options), is_resource($contents) ? (string) stream_get_contents($contents) : (string) $contents);
+                }
+            });
+        }
+    }
+
+    private static function isKilled(int $child): bool
+    {
+        $signal = self::end($child);
+        expect($signal)->toBeIn([SIGKILL, SIGTERM], 'the writer ended with an error');
+
+        return $signal === SIGKILL;
+    }
+
+    /**
+     * @param  Closure(int): void  $then
+     */
+    private static function eachStep(Closure $then): void
+    {
+        $step = 0;
+        $isOn = false;
+        $next = static function () use (&$step, $then): void {
+            $then(++$step);
+        };
+        DB::beforeExecuting(static function (string $query) use (&$isOn, $next): void {
+            $isOn = $isOn || str_starts_with($query, 'INSERT INTO loose_files');
+            if ($isOn) {
+                $next();
+            }
+        });
+        Event::listen(TransactionCommitting::class, static function () use (&$isOn, $next): void {
+            if ($isOn) {
+                $next();
+            }
+        });
+    }
+
+    /**
+     * Wait for the end of the process, and of its connection: the database sees a moment later that it is gone
+     *
+     * @return int The signal that ended it: SIGTERM when its work was over, SIGABRT after an error
+     */
+    public static function end(int $child): int
+    {
+        pcntl_waitpid($child, $status);
+        for ($tries = 0; $tries < 500 && DB::table('pg_locks')->where('locktype', 'advisory')->where('objsubid', 2)->whereRaw('classid::bigint = ?', [AdvisoryLocks::NEW_FILE])->whereRaw('database = (SELECT oid FROM pg_database WHERE datname = current_database())')->exists(); $tries++) {
+            usleep(10_000);
+        }
+
+        return pcntl_wtermsig($status);
+    }
+}

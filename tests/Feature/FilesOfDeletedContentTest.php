@@ -25,6 +25,7 @@ use App\Support\Films\MediaDisk;
 use App\Support\ResourceImages;
 use App\Support\StorageUse;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -369,12 +370,16 @@ test('the avatar of before goes only after the commit', function () {
     $upload('first.png');
     $first = (string) $user->fresh()->avatar_path;
 
-    DB::beginTransaction();
+    // The last statement of the transaction
+    $isAsked = false;
+    DB::listen(static function (QueryExecuted $query) use ($first, &$isAsked): void {
+        if (str_starts_with($query->sql, 'DELETE FROM loose_files')) {
+            $isAsked = Storage::disk('public')->exists($first);
+        }
+    });
     $upload('second.png');
-    Storage::disk('public')->assertExists($first);
-    DB::commit();
 
-    expect(StorageFiles::paths())->toBe([$user->fresh()->avatar_path])->not->toBe([$first]);
+    expect($isAsked)->toBeTrue()->and(StorageFiles::paths())->toBe([$user->fresh()->avatar_path])->not->toBe([$first]);
 });
 
 /**

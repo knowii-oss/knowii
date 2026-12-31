@@ -187,7 +187,7 @@ final readonly class PlaceFolder
      */
     public function gives(string $path): bool
     {
-        $file = @fopen($this->root.'/'.$path, 'rb');
+        $file = @fopen($this->onThisServer($path), 'rb');
         if ($file === false) {
             return false;
         }
@@ -198,24 +198,23 @@ final readonly class PlaceFolder
     }
 
     /**
-     * Wait until the disk itself has a new file and its name
+     * Wait until the disk itself has a new file and its name, so the row never names a file that a loss of power took
+     *
+     * @param  bool  $isAdded  On the disk of the server, the answer for the file decides: some file systems have none for a folder
      */
-    public function keep(string $path): bool
+    public function keep(string $path, bool $isAdded): bool
     {
         $file = $this->onThisServer($path);
+        $isSafe = [];
         foreach ([$file, dirname($file)] as $at) {
             $handle = @fopen($at, 'r');
-            if ($handle === false) {
-                return false;
-            }
-            $isSafe = @fsync($handle);
-            fclose($handle);
-            if (! $isSafe) {
-                return false;
+            $isSafe[] = $handle !== false && @fsync($handle);
+            if ($handle !== false) {
+                fclose($handle);
             }
         }
 
-        return true;
+        return $isSafe[0] && ($isSafe[1] || ! $isAdded);
     }
 
     /**
