@@ -51,6 +51,12 @@ abstract class TestCase extends BaseTestCase
         // The host names that the application answers for are set at each request: a test starts without any
         Request::setTrustedHosts([]);
 
+        // A worker of the queue answers these signals itself, and leaves its answers in the process: a test that stops a process of its own
+        // would find them there
+        foreach ([SIGQUIT, SIGTERM, SIGINT, SIGUSR2, SIGCONT] as $signal) {
+            pcntl_signal($signal, SIG_DFL);
+        }
+
         parent::tearDown();
     }
 
