@@ -10,13 +10,14 @@ import { CannotConnect, NotAllowed } from '@/Components/Rooms/connection';
 export interface ContractWorld {
   connection: () => RoomConnection;
   /**
-   * Our server: it makes a room, signs places, says what a person may send beside the microphone, turns a microphone off, says who is there, writes
-   * a mark on the room, takes a person out and ends a room
+   * Our server: it makes a room, signs places, says what a person may send beside the microphone, turns a microphone off, shows a raised hand, says
+   * who is there, writes a mark on the room, takes a person out and ends a room
    */
   openRoom: () => Promise<string>;
-  sign: (room: string, cuid: string, options?: { isOld?: boolean; isOurs?: boolean }) => Promise<ConnectionPlace>;
+  sign: (room: string, cuid: string, options?: { isOld?: boolean; isOurs?: boolean; hand?: number }) => Promise<ConnectionPlace>;
   allow: (room: string, cuid: string, what: readonly ('camera' | 'screen')[]) => Promise<void>;
   mute: (room: string, cuid: string) => Promise<void>;
+  hand: (room: string, cuid: string, hand: number | null) => Promise<void>;
   people: (room: string) => Promise<string[]>;
   mark: (room: string, mark: string) => Promise<void>;
   remove: (room: string, cuid: string) => Promise<void>;
@@ -467,6 +468,31 @@ export const ROOM_CONTRACT: ContractCase[] = [
       holds(person(ada, 'ada')?.microphone === true && person(ben, 'ada')?.microphone === true, 'the microphone goes on');
       await ada.close();
       await ben.close();
+    },
+  },
+  {
+    name: 'everybody sees a raised hand, also a person who comes later, and it goes with the connection (#1935)',
+    run: async (world) => {
+      const room = await world.openRoom();
+      const ada = await goIn(world, room, 'ada');
+      await reaches(ada, 'Ada is there, with the hand down', () => person(ada, 'ada')?.hand === null);
+      await world.hand(room, 'ada', 1_767_000_000_001);
+      await reaches(ada, 'Ada sees it herself', () => person(ada, 'ada')?.hand === 1_767_000_000_001);
+      // A place brings the hand of a person who comes back
+      const ben = world.connection();
+      await ben.connect(await world.sign(room, 'ben', { hand: 1_767_000_000_002 }));
+      await reaches(
+        ben,
+        'Ben sees both',
+        () => person(ben, 'ada')?.hand === 1_767_000_000_001 && person(ben, 'ben')?.hand === 1_767_000_000_002,
+      );
+      await reaches(ada, 'Ada sees the one of Ben', () => person(ada, 'ben')?.hand === 1_767_000_000_002);
+      await world.hand(room, 'ada', null);
+      await reaches(ben, 'it is down for Ben too', () => person(ben, 'ada')?.hand === null);
+      const again = await goIn(world, room, 'ben');
+      await reaches(ada, 'the next connection of Ben has none', () => person(ada, 'ben')?.hand === null);
+      await Promise.all([ada, ben, again].map((one) => one.close()));
+      await world.endRoom(room);
     },
   },
   {

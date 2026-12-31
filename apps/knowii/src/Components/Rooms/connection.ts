@@ -31,6 +31,10 @@ export interface ConnectedPerson {
   screen: boolean;
   speaking: boolean;
   weak: boolean;
+  /**
+   * Since when their hand is up, in milliseconds since 1970, by the clock of our server (#1935). Null: it is down
+   */
+  hand: number | null;
 }
 
 /**

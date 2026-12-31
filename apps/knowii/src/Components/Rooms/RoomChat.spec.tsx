@@ -316,7 +316,7 @@ describe('the chat of a live room (#1935)', () => {
       fireEvent.click(within(screen.getByRole('dialog', { name: 'Settings' })).getByRole('button', { name: 'Close' }));
       await passes(500);
     };
-    await choose('Each message');
+    await choose('Each of them');
     expect(localStorage.getItem('room-chat-aloud')).toBe('each');
     expect(log()).toHaveAttribute('aria-live', 'polite');
     await press('Close the chat');

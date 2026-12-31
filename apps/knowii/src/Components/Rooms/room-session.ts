@@ -72,6 +72,10 @@ export interface RoomSessionState {
   outWords: string | null;
   opening: boolean;
   /**
+   * The hand of this person goes up or down (#1935). The connection says when it did
+   */
+  turnsHand: boolean;
+  /**
    * One short line for some seconds: "12 cameras are on, and that is the most."
    */
   notice: string | null;
@@ -271,6 +275,11 @@ export class RoomSession extends Watched<RoomSessionState> {
   // The last mute by the team that the page had read when this person turned the microphone on: they know that one, and no later one
   #knownMute: number | null = null;
 
+  // The hand of this person, as the page said it last
+  #hand: number | null = null;
+  // They lower it themselves, and nobody of the team
+  #lowersHand = false;
+
   // What this person sends, or what is on its way
   #sent: Record<RoomDeviceKind, MediaStreamTrack | null> = { microphone: null, camera: null };
   #arrived: Record<RoomDeviceKind, boolean> = { microphone: false, camera: false };
@@ -291,6 +300,7 @@ export class RoomSession extends Watched<RoomSessionState> {
       back: null,
       outWords: null,
       opening: false,
+      turnsHand: false,
       notice: null,
       connection: null,
       isAway: false,
@@ -710,7 +720,9 @@ export class RoomSession extends Watched<RoomSessionState> {
     }
     this.#return.isBack();
     this.#isQuiet = true;
-    const words = ROOM_WORDS.isBack(this.devices.getState().microphone.on, this.#hasLostScreen);
+    const hand = connection.getState().people.find((one) => one.isMe)?.hand ?? null;
+    const words = ROOM_WORDS.isBack(this.devices.getState().microphone.on, this.#hasLostScreen, this.#hand !== null && hand === null);
+    this.#hand = hand;
     // One change: "Connecting again" and "You are connected again" never stand on the page together
     this.#goesOnWith(connection, { isAway: false, kept: null, notice: words });
     this.screen.endsWhatEnded();
@@ -1029,6 +1041,9 @@ export class RoomSession extends Watched<RoomSessionState> {
     const me = state.people.find((one) => one.isMe);
     this.screen.follow();
     this.recording.follow();
+    if (state.status === 'open' && me !== undefined) {
+      this.#followHand(me.hand, state.people);
+    }
     ROOM_DEVICE_KINDS.forEach((kind) => {
       // Somebody of the team turned it off, or our server took the right back. The button says so too
       const isAway = state.status === 'open' && me !== undefined && this.#arrived[kind] && !me[kind];
@@ -1050,6 +1065,34 @@ export class RoomSession extends Watched<RoomSessionState> {
         }, STAYS_AWAY_MS);
       }
     });
+  };
+
+  #followHand(hand: number | null, people: readonly ConnectedPerson[]): void {
+    if (hand === this.#hand) {
+      return;
+    }
+    this.#hand = hand;
+    const isDown = this.#lowersHand ? ROOM_WORDS.handIsDown : ROOM_WORDS.handWasLowered;
+    this.#lowersHand = false;
+    this.say(hand === null ? isDown : ROOM_WORDS.handIsUp(people.filter((one) => one.hand !== null && one.hand <= hand).length));
+  }
+
+  /**
+   * Raises the hand of this person, or lowers it. Everybody sees it when our server did it
+   */
+  readonly turnHand = async (isUp: boolean): Promise<void> => {
+    const { step, isAway, turnsHand } = this.getState();
+    if (step !== 'in' || isAway || turnsHand) {
+      return;
+    }
+    this.#lowersHand = !isUp;
+    this.set({ turnsHand: true });
+    const answer = await knowiiApiClient.communities.events.room.setHand(...this.#ids, isUp);
+    this.set({ turnsHand: false });
+    if (!answer.ok && this.getState().step === 'in') {
+      this.#lowersHand = false;
+      this.say(answer.message);
+    }
   };
 
   // Somebody whose name we do not know yet: one more look
@@ -1084,6 +1127,8 @@ export class RoomSession extends Watched<RoomSessionState> {
     this.#comingBack = null;
     this.#isQuiet = false;
     this.#people = [];
+    this.#hand = null;
+    this.#lowersHand = false;
     this.#strangers.clear();
     clearTimeout(this.#noticeTimer);
     this.screen.letGo();
@@ -1148,9 +1193,22 @@ export class RoomSession extends Watched<RoomSessionState> {
    * For the people who run or moderate the session: our server does it first, and the picture follows the media server. Returns what the
    * person reads, also after a refusal
    */
-  readonly turnOffOf = async (cuid: string, what: 'microphone' | 'screen'): Promise<string> => {
+  readonly turnOffOf = async (cuid: string, what: 'microphone' | 'screen' | 'hand'): Promise<string> => {
+    const isOwnHand = what === 'hand' && this.#people.some((one) => one.isMe && one.cuid === cuid);
+    this.#lowersHand ||= isOwnHand;
     const answer = await knowiiApiClient.communities.events.room.turnOff(...this.#ids, cuid, what);
-    return answer.ok ? (what === 'screen' ? ROOM_WORDS.isEnded : ROOM_WORDS.isMuted)(this.nameOf(cuid)) : this.#whyNot(cuid, answer);
+    this.#lowersHand &&= answer.ok || !isOwnHand;
+    return answer.ok ? ROOM_WORDS.isTurnedOff[what](this.nameOf(cuid)) : this.#whyNot(cuid, answer);
+  };
+
+  /**
+   * Every hand up to this one, for the same people. Returns what the person reads
+   */
+  readonly lowerHands = async (until: number): Promise<string> => {
+    this.#lowersHand ||= this.#hand !== null && this.#hand <= until;
+    const answer = await knowiiApiClient.communities.events.room.lowerHands(...this.#ids, new Date(until));
+    this.#lowersHand &&= answer.ok;
+    return answer.ok ? ROOM_WORDS.handsAreDown : answer.message;
   };
 
   /**

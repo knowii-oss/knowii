@@ -330,7 +330,17 @@ describe('the calls of events (#1514, ADR 0053)', () => {
         can_moderate: true,
         turned_off: [],
         access_ends_at: '2026-11-18T17:00:00.000000Z',
-        people: [{ author: event.host, runs_room: true, microphone: true, camera: false, screen: false, can_remove: false }],
+        people: [
+          {
+            author: event.host,
+            runs_room: true,
+            microphone: true,
+            camera: false,
+            screen: false,
+            hand_raised_at: '2026-11-18T16:21:00.042000Z',
+            can_remove: false,
+          },
+        ],
       };
       const base = '/api/v1/communities/c1/spaces/s1/events/e1/room';
       const client = knowiiApiClient.communities.events.room;
@@ -353,6 +363,18 @@ describe('the calls of events (#1514, ADR 0053)', () => {
       expect(callOf(fetchMock)).toMatchObject({
         url: `${base}/people/u1`,
         options: { method: 'PATCH', body: JSON.stringify({ screen: false }) },
+      });
+
+      fetchMock = noContent();
+      expect((await client.setHand('c1', 's1', 'e1', true)).ok).toBe(true);
+      expect(callOf(fetchMock)).toMatchObject({ url: `${base}/place`, options: { method: 'PATCH', body: JSON.stringify({ hand: true }) } });
+      // The time that our server wrote, to the millisecond
+      const until = read.ok ? read.data.people?.[0]?.hand_raised_at : null;
+      fetchMock = noContent();
+      expect((await client.lowerHands('c1', 's1', 'e1', until as Date)).ok).toBe(true);
+      expect(callOf(fetchMock)).toMatchObject({
+        url: `${base}/hands`,
+        options: { method: 'DELETE', body: JSON.stringify({ until: '2026-11-18T16:21:00.042Z' }) },
       });
 
       fetchMock = noContent();

@@ -28,7 +28,7 @@ $calls = [
         return $room;
     },
     'sign' => static function (string $room, string $person, array $options = []) use ($server, $stranger): string {
-        $place = new MediaPlace($room, $person, [KnowiiMediaSource::Microphone]);
+        $place = new MediaPlace($room, $person, [KnowiiMediaSource::Microphone], hand: $options['hand'] ?? null);
         if ($options['isOld'] ?? false) {
             Carbon::setTestNow(Carbon::now()->subHour());
         }
@@ -45,6 +45,7 @@ $calls = [
         ...(in_array('screen', $what, true) ? [KnowiiMediaSource::Screen, KnowiiMediaSource::ScreenSound] : []),
     ])),
     'mute' => static fn (string $room, string $person): bool => $server->mute($room, $person, KnowiiMediaSource::Microphone),
+    'hand' => static fn (string $room, string $person, ?int $raisedAt): bool => $server->showHand($room, $person, $raisedAt),
     'people' => static fn (string $room): array => array_column($server->people($room), 'identity'),
     'remove' => static fn (string $room, string $person) => $server->removePerson($room, $person),
     'mark' => static fn (string $room, string $mark) => $server->markRoom($room, $mark),

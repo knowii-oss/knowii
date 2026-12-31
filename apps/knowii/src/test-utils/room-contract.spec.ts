@@ -12,6 +12,7 @@ function falseWorld(): ContractWorld {
     sign: async (...place) => server.sign(...place),
     allow: async (...right) => server.allow(...right),
     mute: async (...who) => server.mute(...who),
+    hand: async (...hand) => server.hand(...hand),
     people: async (room) => server.people(room),
     mark: async (...mark) => server.mark(...mark),
     remove: async (...who) => server.remove(...who),
