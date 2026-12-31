@@ -65,6 +65,8 @@ const HELD_TEXTS: Record<string, string[]> = {
 
 // The texts of the application that have such a name
 const NOT_OF_A_MEMBER: Record<string, string[]> = {
+  // The question of the replay, in the words of the event page
+  'Components/Events/EventReplay.tsx': ['question?.title'],
   'Components/Footer.tsx': ['group.title'],
   'Components/Notifications/NotificationsProvider.tsx': ['message.text'],
   'Components/Programs/ProgramCheck.tsx': ['line.text'],

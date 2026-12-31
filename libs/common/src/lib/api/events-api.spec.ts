@@ -452,7 +452,21 @@ describe('the calls of events (#1514, ADR 0053)', () => {
       const { save, remove } = knowiiApiClient.communities.events.replay;
       const now = {
         ...event.replay,
-        team: { state: 'ready', url: 'https://example.com', video: null, film: null, version: 'v2', members_told: true },
+        team: {
+          state: 'ready',
+          source: 'link',
+          progress: null,
+          reason: null,
+          is_recorded: false,
+          can_try_again: false,
+          recording_until: null,
+          missing_ms: null,
+          url: 'https://example.com',
+          video: null,
+          film: null,
+          version: 'v2',
+          members_told: true,
+        },
       };
       const calls = [() => save('c1', 's1', 'e1', { published: false, expected_version: 'v1' }), () => remove('c1', 's1', 'e1', 'v1')];
       for (const call of calls) {
