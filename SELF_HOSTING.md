@@ -1425,7 +1425,7 @@ sudo rm /srv/knowii-places/disk2/<a path of the list>
 
 1. Empty `STORAGE_COURSE_FILES` and `STORAGE_FILMS`, and make the containers again. New communities use the disk of the server.
 2. The communities of the disk still add their files there, and this version cannot move them. Keep the disk and the other settings while `storage:places` shows files or communities at `disk2`.
-3. When nothing names it, the list says so. The day after, run `storage:compare` and delete the files that it lists under "Files without a row at the place disk2": somebody deleted them on the site while the disk was away. Then take its name out of `STORAGE_PLACES`, stop the containers, `sudo umount /srv/knowii-places/disk2`, take its line out of `/etc/fstab`, and start the containers.
+3. When nothing names it, the list says so. A deleted file that still waits counts there, so what people deleted is gone too. The day after, run `storage:compare`: a file that it lists under "Files without a row at the place disk2" is of an upload that broke off. Delete it. Then take its name out of `STORAGE_PLACES`, stop the containers, `sudo umount /srv/knowii-places/disk2`, take its line out of `/etc/fstab`, and start the containers.
 
 ### Run an Artisan command
 
