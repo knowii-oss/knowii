@@ -25,7 +25,8 @@ use Throwable;
 
 /**
  * Account mail that the application sends without being asked: a decision on a report (ModerationMail, #1480), the storage of
- * a community (StorageNotice, #1909), its plan (PlanNotice, #1910), and the question about its owner (OwnershipAsked, OwnershipAnswered).
+ * a community (StorageNotice, #1909), its plan (PlanNotice, #1910), and its owner (OwnershipAsked, OwnershipQuestionSent,
+ * OwnershipAnswered, CommunityOwnershipTransferred).
  *
  * It goes at once, it has no stop link, and no choice of the member, no quiet hours and no budget of the notification emails
  * applies to it (ADR 0054). The queue is the one of the notification mail, with its hold and its rate limit: many mails at once

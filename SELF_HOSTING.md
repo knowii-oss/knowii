@@ -198,7 +198,7 @@ Retention (ADR 0030): `config/retention.php` holds the retention periods of the 
 | `RETENTION_MAIL_DELIVERIES_DAYS`                                                   | Days a row of the delivery log of the emails (the kind, the state, the date and the id of the mail provider, no text) stays (default `30`, at least `8`: the weekly limit of the notification emails reads this log)                            |
 | `RETENTION_MAIL_WEBHOOK_EVENTS_DAYS`                                               | Days the id of a report of the mail provider stays (default `30`)                                                                                                                                                                               |
 | `RETENTION_EMAIL_SOFT_BOUNCES_DAYS`                                                | Days a count of temporary failures of an address that stopped nothing stays after the last failure (default `90`). The stop of the notification emails after a report has no period: it lasts while the address stays                           |
-| `RETENTION_BACKUPS_DAILY`, `RETENTION_BACKUPS_WEEKLY`, `RETENTION_BACKUPS_MONTHLY` | The snapshots your backup script keeps (default `7`, `4` and `12`). Knowii does not run the backups: use the same numbers in your script (`restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 12`)                                     |
+| `RETENTION_BACKUPS_DAILY`, `RETENTION_BACKUPS_WEEKLY`, `RETENTION_BACKUPS_MONTHLY` | The snapshots your backup script keeps (default `7`, `4` and `12`). `php artisan backup:clean` uses them. Use the same numbers in your own script (`restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 12`)                            |
 
 Members upload images for their posts and comments. The files go to `storage/app/public`. The address of an image is `/files/...` on your instance ([ADR 0098](documentation/adr/0098-a-file-has-one-address-and-its-row-says-where-it-is.md)), and it stays the same wherever the image is. Run `php artisan storage:link` after the installation: it makes the link `public/files`, and your web server then sends the images alone (the location `/files/` of [step 7](#7-configure-nginx)). Without the link the application sends them, which is about ten times slower. Include the folder in your backups.
 
@@ -615,7 +615,12 @@ The scheduled tasks:
 
 The periods come from `config/retention.php` (see step 4).
 
-If you want automatic backups, schedule `php artisan backup:run` too (the `spatie/laravel-backup` package is installed; see `config/backup.php`). It leaves out the raw files of the [recordings](#recordings-of-live-rooms) and the exports (`storage/app/exports`).
+If you want automatic backups, schedule two commands every day, both or none (the `spatie/laravel-backup` package is installed; see `config/backup.php`):
+
+1. `php artisan backup:run` writes an archive to `storage/app/<APP_NAME>`: the whole database, the files of the members and the `.env` file with your secrets. It leaves out the raw files of the [recordings](#recordings-of-live-rooms) and the exports (`storage/app/exports`). It needs a `pg_dump` of the version of your database or a newer one.
+2. `php artisan backup:clean` deletes the old archives. **Without it, every archive stays, with the data that people deleted since.** It keeps them as long as `RETENTION_BACKUPS_*` say, as your privacy policy does, and always the newest one. Over 5 GB, it deletes the oldest ones first.
+
+Each archive takes about the size of your files, on the same disk: look at the free space (`df -h`), and copy the archives to another machine. Only the user of PHP-FPM and root can open their folder. Set `BACKUP_ARCHIVE_PASSWORD` in `.env` to encrypt them, and keep this password at another place too. Whoever has an archive without a password reads everything in it.
 
 ## 7. Configure nginx
 
@@ -1470,6 +1475,12 @@ docker compose -f compose.production.yaml up -d --wait postgres
 gunzip -c <dump> | docker compose -f compose.production.yaml exec -T postgres sh -c 'psql --username="$POSTGRES_USER" --dbname="$POSTGRES_DB"'
 docker run --rm -v <project>_storage:/data -v "$PWD":/backup alpine tar xzpf /backup/<archive> -C /data
 docker compose -f compose.production.yaml up -d --wait
+```
+
+An old database also brings back the questions to a new owner that were open that day, with those that the owner took back since. End them all: the owner can ask again. Do the same before you go back to an older version of Knowii.
+
+```bash
+docker compose -f compose.production.yaml exec -T postgres sh -c 'psql --username="$POSTGRES_USER" --dbname="$POSTGRES_DB" --command="DELETE FROM ownership_offers"'
 ```
 
 Keep the snapshots as long as `RETENTION_BACKUPS_*` say.

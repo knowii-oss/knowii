@@ -3,38 +3,22 @@
 namespace App\Mail;
 
 use App\Enums\KnowiiCommunityMemberRole;
-use App\Jobs\Middleware\HideMailErrorText;
-use App\Mail\Concerns\HasDeliveryRow;
 use App\Models\Community;
 use App\Models\User;
-use App\Support\MailText;
-use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldBeEncrypted;
-use Illuminate\Contracts\Queue\ShouldQueue;
-use Illuminate\Mail\Mailable;
-use Illuminate\Queue\SerializesModels;
+use App\Support\ModerationNotices;
 
 /**
- * Tells the new owner of a community that they own it now, and what the former owner is (#1339, ADR 0035). It holds the address of the new owner, so it
- * is encrypted in the queue (ADR 0064). A mail that fails keeps no recipient address (HideMailErrorText).
+ * Tells the new owner of a community what they can do now, and what the owner before is (#1339, ADR 0035). It does not go when the
+ * community has another owner by then.
  */
-class CommunityOwnershipTransferred extends Mailable implements ShouldBeEncrypted, ShouldQueue
+final class CommunityOwnershipTransferred extends AccountNotice
 {
-    use HasDeliveryRow, Queueable, SerializesModels;
-
     /**
      * @param  KnowiiCommunityMemberRole  $formerOwnerRole  An admin, or a member when the team had no free place (#1910)
      */
-    public function __construct(public Community $community, public User $formerOwner, public KnowiiCommunityMemberRole $formerOwnerRole) {}
-
-    /**
-     * A mail that fails keeps no recipient address: neither the log nor `failed_jobs` gets the text of the error
-     *
-     * @return list<object>
-     */
-    public function middleware(): array
+    public function __construct(User $reader, public Community $community, public User $formerOwner, public KnowiiCommunityMemberRole $formerOwnerRole)
     {
-        return [new HideMailErrorText];
+        parent::__construct($reader);
     }
 
     /**
@@ -42,11 +26,38 @@ class CommunityOwnershipTransferred extends Mailable implements ShouldBeEncrypte
      */
     public function build(): static
     {
-        return $this->markdown('emails.community-ownership-transferred', [
-            'communityName' => $this->community->name,
-            'formerOwnerName' => $this->formerOwner->name,
-            'isFormerOwnerAdmin' => $this->formerOwnerRole === KnowiiCommunityMemberRole::Admin,
-            'settingsUrl' => route('communities.settings', ['communitySlug' => $this->community->slug]),
-        ])->subject(__('You are now the owner of :community on Knowii', ['community' => MailText::subject($this->community->name)]));
+        $names = ['name' => $this->formerOwner->name, 'community' => $this->community->name];
+        // The owner before can leave, or get another role, before the send
+        $isStill = $this->community->getMemberById($this->formerOwner->id)?->role === $this->formerOwnerRole;
+
+        return $this->page(
+            subject: __('You are now the owner of :community on Knowii', $names),
+            sentences: [
+                __('You said yes to :name: you are the owner of the :community community on Knowii now.', $names),
+                __('As the owner, you can change the details of the community, choose its admins, give the community to another member and delete it.'),
+                ...($isStill ? [$this->formerOwnerRole === KnowiiCommunityMemberRole::Admin
+                    ? __(':name is now an admin.', $names)
+                    : __(':name is now a member, because the team has no free place.', $names)] : []),
+                __('If you do not want to own this community any more, ask another member in the settings. The person must say yes.'),
+            ],
+            button: __('Open the settings of the community'),
+            url: route('communities.settings', ['communitySlug' => $this->community->slug]),
+            reason: __('You got this email because you said yes to :name. You cannot turn it off.', $names),
+        );
+    }
+
+    public function refusal(User $reader): ?string
+    {
+        return $this->community->owner_id === $reader->id ? ModerationNotices::mailRefusal($reader) : OwnershipAnswered::OUTDATED;
+    }
+
+    protected function logName(): string
+    {
+        return 'An email to the new owner of a community';
+    }
+
+    protected function logContext(): array
+    {
+        return ['community' => $this->community->cuid];
     }
 }

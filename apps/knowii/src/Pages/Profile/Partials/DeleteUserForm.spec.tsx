@@ -146,7 +146,7 @@ describe('the communities that go with the account (#1910)', () => {
     if (deletion === undefined) {
       await userEvent.type(dialog().getByLabelText('Enter your password to confirm.'), 'password');
     }
-    await userEvent.click(dialog().getByRole('button', { name: 'Delete my account' }));
+    await userEvent.click(dialog().getByRole('button', { name: 'Delete my account and this community' }));
     expect(send).toHaveBeenCalledExactlyOnceWith(
       '/current-user.destroy',
       expect.objectContaining({ communities: ['c1'] }),
@@ -158,7 +158,7 @@ describe('the communities that go with the account (#1910)', () => {
     rerender(<DeleteUserForm deletion={deletion} communities={[garden, quiet]} />);
     expect(dialog().getByRole('alert')).toHaveTextContent('You own another community now.');
     expect(screen.getByRole('dialog')).toHaveAccessibleDescription(/The Note Garden \(312 members\), Quiet Club \(only you\)/);
-    await userEvent.click(dialog().getByRole('button', { name: 'Delete my account' }));
+    await userEvent.click(dialog().getByRole('button', { name: 'Delete my account and 2 communities' }));
     expect(send).toHaveBeenLastCalledWith(
       '/current-user.destroy',
       expect.objectContaining({ communities: ['c1', 'c2'] }),
@@ -186,6 +186,7 @@ describe('the communities that go with the account (#1910)', () => {
     // The member said yes meanwhile
     rerender(<DeleteUserForm communities={[]} />);
     expect(screen.getByRole('dialog', { name: 'Delete your account?' })).toHaveAccessibleDescription(/^Your posts, comments/);
+    expect(dialog().getByRole('button', { name: 'Delete my account' })).toBeVisible();
   });
 });
 

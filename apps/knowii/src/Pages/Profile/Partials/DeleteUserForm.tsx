@@ -205,6 +205,12 @@ export default function DeleteUserForm({ deletion, communities = [] }: Props) {
     </div>
   ) : null;
 
+  // With a large text, the names of the communities are above the screen when the first field has the focus: the button says it too
+  const finalWords =
+    communities.length === 0
+      ? 'Delete my account'
+      : `Delete my account and ${communities.length === 1 ? 'this community' : `${communities.length} communities`}`;
+
   let body: ReactNode;
   let finalButton: ReactNode;
   if (proof === 'password') {
@@ -232,8 +238,8 @@ export default function DeleteUserForm({ deletion, communities = [] }: Props) {
       </>
     );
     finalButton = (
-      <Button type="submit" form="delete-user-form" variant="danger" loading={form.processing}>
-        Delete my account
+      <Button type="submit" form="delete-user-form" variant="danger" wraps loading={form.processing}>
+        {finalWords}
       </Button>
     );
   } else if (confirmedUntil === null) {
@@ -265,8 +271,8 @@ export default function DeleteUserForm({ deletion, communities = [] }: Props) {
       </>
     );
     finalButton = (
-      <Button type="submit" form="delete-user-form" variant="danger" loading={form.processing} autoFocus={!deletion?.two_factor}>
-        Delete my account
+      <Button type="submit" form="delete-user-form" variant="danger" wraps loading={form.processing} autoFocus={!deletion?.two_factor}>
+        {finalWords}
       </Button>
     );
   }

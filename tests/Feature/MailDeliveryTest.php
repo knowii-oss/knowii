@@ -193,10 +193,10 @@ test('the mails about a new owner get a row of the account that reads each one, 
 
     givesCommunity($c['owner'], $c['community'], $c['admin']);
 
-    // The question, "you are the owner now", and the answer to the owner before
+    // The two emails with the question, "you are the owner now", and the answer to the owner before
     expect(MailDelivery::query()->orderBy('id')->get()->map->only(['kind', 'user_id'])->all())->toBe(array_map(
         static fn (User $person): array => ['kind' => KnowiiMailKind::Account, 'user_id' => $person->id],
-        [$c['admin'], $c['admin'], $c['owner']],
+        [$c['admin'], $c['owner'], $c['admin'], $c['owner']],
     ));
 });
 

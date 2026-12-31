@@ -16,6 +16,7 @@ use App\Jobs\EndLiveConnections;
 use App\Mail\CommunityOwnershipTransferred;
 use App\Mail\OwnershipAnswered;
 use App\Mail\OwnershipAsked;
+use App\Mail\OwnershipQuestionSent;
 use App\Models\AccessGroup;
 use App\Models\Community;
 use App\Models\OwnershipOffer;
@@ -112,9 +113,11 @@ test('the owner asks a member: both read the question, the member gets an email,
     expect(ownersAndRoles())->toBe($before);
     Event::assertNotDispatched(CommunityMembersChanged::class);
     Mail::assertQueued(OwnershipAsked::class, fn (OwnershipAsked $mail): bool => $mail->reader->is($this->c['member']) && $mail->owner->is($this->c['owner']));
-    Mail::assertQueuedCount(1);
+    // The owner hears of a question that is asked with their account
+    Mail::assertQueued(OwnershipQuestionSent::class, fn (OwnershipQuestionSent $mail): bool => $mail->reader->is($this->c['owner']) && $mail->member->is($this->c['member']));
+    Mail::assertQueuedCount(2);
     // The log of the emails has it
-    expect(DB::table('mail_deliveries')->pluck('user_id')->all())->toBe([$this->c['member']->id]);
+    expect(DB::table('mail_deliveries')->pluck('user_id')->all())->toBe([$this->c['member']->id, $this->c['owner']->id]);
 });
 
 test('nobody else reads the question, or answers it', function (string $who, int $read, int $answer) {
@@ -178,7 +181,7 @@ test('one question at a time: the owner takes it back before the next one', func
 
     ownerQuestion('ends', $this->c['owner'])->assertNoContent();
     // No email about it
-    Mail::assertQueuedCount(1);
+    Mail::assertQueuedCount(2);
     ownerQuestion('accepts', $this->c['member'])->assertConflict()->assertJsonPath('message', TransferCommunityOwnership::OVER);
     ownerQuestion('ends', $this->c['owner'])->assertConflict();
     ownerQuestion('asks', $this->c['owner'], $this->c['admin'])->assertCreated();
@@ -504,7 +507,7 @@ test('what goes with a role changes for the owner before, and not for the person
     Queue::assertPushed(EndLiveConnections::class, 1);
     Queue::assertPushed(EndLiveConnections::class, fn (EndLiveConnections $job): bool => $job->userCuids === [$this->c['owner']->cuid]);
     Mail::assertQueued(OwnershipAnswered::class, fn (OwnershipAnswered $mail): bool => $mail->reader->is($this->c['owner']) && $mail->role === KnowiiCommunityMemberRole::Member);
-    Mail::assertQueued(CommunityOwnershipTransferred::class, fn (CommunityOwnershipTransferred $mail): bool => $mail->hasTo($this->c['member']->email) && $mail->formerOwner->is($this->c['owner']) && $mail->formerOwnerRole === KnowiiCommunityMemberRole::Member);
+    Mail::assertQueued(CommunityOwnershipTransferred::class, fn (CommunityOwnershipTransferred $mail): bool => $mail->reader->is($this->c['member']) && $mail->formerOwner->is($this->c['owner']) && $mail->formerOwnerRole === KnowiiCommunityMemberRole::Member);
 });
 
 test('the email of the question says who asks, what it means and until when, and does not go when the question is over', function () {
@@ -536,6 +539,29 @@ test('the email of the question says who asks, what it means and until when, and
     // A new question of the same owner has its own email
     transferAsked($this->c['owner'], $this->community, $this->c['member']);
     expect($mail->refusal($this->c['member']->fresh()))->toBe(OwnershipAsked::OVER);
+});
+
+test('the email to the owner says whom they asked and how to take it back, and does not go when the question is over', function () {
+    transferAsked($this->c['owner'], $this->community, $this->c['member']);
+    $owner = $this->c['owner']->fresh();
+    $mail = new OwnershipQuestionSent($owner, OwnershipOffer::query()->sole());
+    $mail->assertHasSubject('You asked Ada Lind to become the owner of Writers Club');
+    $mail->assertSeeInOrderInText([
+        'You asked Ada Lind to become the owner of Writers Club.',
+        'Nothing changes before Ada Lind says yes. The question ends on 6 January 2027, 14:06.',
+        'After a yes, only the new owner can give the community back to you. Until then, you can take the question back in the settings of the community.',
+        'You did not ask this? Take the question back, then change your password.',
+        'Open the question',
+        'You got this email because the question was asked with your account. You cannot turn it off.',
+    ]);
+    $mail->assertSeeInHtml(route('communities.settings', ['communitySlug' => $this->community->slug]).'#owner');
+    expect($mail->refusal($owner))->toBeNull();
+    $owner->forceFill(['email_verified_at' => null]);
+    expect($mail->refusal($owner))->toBe(NotificationMailGate::ADDRESS_NOT_VERIFIED);
+    $owner->forceFill(['email_verified_at' => now()]);
+
+    app(TransfersCommunityOwnership::class)->end($this->c['owner'], $this->community, questionOf($this->community));
+    expect($mail->refusal($owner))->toBe(OwnershipAsked::OVER);
 });
 
 test('the email of the answer says what the owner before is now', function (?KnowiiCommunityMemberRole $role, string $subject, string $words, string $address, string $button) {
@@ -733,17 +759,17 @@ test('a question that waits for the leave of its person is refused, sends nothin
     });
 });
 
-test('a question and its end run again after a deadlock, once each', function (string $act, string $statement, int $questions) {
-    questionRace(function (array $c, Closure $acts) use ($act, $statement, $questions): void {
+test('a question and its end run again after a deadlock, once each', function (string $act, string $statement, int $questions, int $emails) {
+    questionRace(function (array $c, Closure $acts) use ($act, $statement, $questions, $emails): void {
         if ($act === 'asks') {
             app(TransfersCommunityOwnership::class)->end($c['owner'], $c['community'], questionOf($c['community']));
         }
         Mail::fake();
         $ended = deadlockOnce($statement);
         expect($acts($act)())->toBe('done')->and($ended)->toHaveCount(1)->and(OwnershipOffer::query()->count())->toBe($questions);
-        Mail::assertQueuedCount(1);
+        Mail::assertQueuedCount($emails);
     });
-})->with([['asks', 'insert into "ownership_offers"', 1], ['no', 'delete from "ownership_offers"', 0]]);
+})->with([['asks', 'insert into "ownership_offers"', 1, 2], ['no', 'delete from "ownership_offers"', 0, 1]]);
 
 test('two yes of one person for the last community that they can own: one is refused', function () {
     questionRace(function (array $c, Closure $act): void {

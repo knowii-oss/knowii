@@ -684,3 +684,22 @@ test('the date of a pause goes when the pause is over; the other email settings 
         ->and($over->rhythm)->toBe(KnowiiNotificationEmailRhythm::TwiceADay)
         ->and($running->refresh()->paused_until)->not->toBeNull();
 });
+
+test('backup:clean keeps the archives as long as the privacy policy says, and no longer', function () {
+    Storage::fake('local');
+    $this->travelTo('2026-12-31 05:00:00');
+    $name = (string) config('backup.backup.name');
+    foreach (range(0, 800) as $days) {
+        Storage::disk('local')->put($name.'/'.now()->subDays($days)->subHour()->format('Y-m-d-H-i-s').'.zip', 'x');
+    }
+
+    $this->artisan('backup:clean', ['--disable-notifications' => true])->assertSuccessful();
+
+    $dates = array_map(static fn (string $file): string => substr(basename($file), 0, 10), Storage::disk('local')->files($name));
+    sort($dates);
+    ['daily' => $daily, 'weekly' => $weekly, 'monthly' => $monthly] = Retention::backups();
+    expect($dates[0] >= now()->subMonthsNoOverflow($monthly)->format('Y-m-d'))->toBeTrue($dates[0])
+        // One a day, then one a week, then one a month
+        ->and(array_slice($dates, -$daily))->toBe(array_map(static fn (int $days): string => now()->subDays($days)->format('Y-m-d'), range($daily - 1, 0)))
+        ->and(count($dates))->toBeGreaterThan($daily + $weekly + $monthly - 4)->toBeLessThanOrEqual($daily + $weekly + $monthly + 2);
+});
