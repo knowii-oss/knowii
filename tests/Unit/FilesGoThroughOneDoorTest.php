@@ -310,7 +310,7 @@ test('each writer says how its new file ends', function () {
     $writers = array_keys(array_filter($code, static fn (string $text): bool => preg_match('/::(forNew|forNewPicture|beside)\(/', $text) === 1));
 
     expect(oneDoorOpenEnds($code))->toBe([])->and($writers)->toBe([
-        'app/Actions/CourseMaterials/CreateCourseMaterial.php', 'app/Actions/Uploads/BuildUploadSizes.php', 'app/Actions/Uploads/UploadImage.php', 'app/Actions/Users/UpdateAvatar.php',
+        'app/Actions/CourseMaterials/CreateCourseMaterial.php', 'app/Actions/Films/FinishFilms.php', 'app/Actions/Uploads/BuildUploadSizes.php', 'app/Actions/Uploads/UploadImage.php', 'app/Actions/Users/UpdateAvatar.php',
         'app/Support/ArticleImages.php', 'app/Support/ResourceImages.php',
     ], 'A new writer of files: add it here, and add it to the writers of NewFilesTest, which stops each one by force at each step.');
 });

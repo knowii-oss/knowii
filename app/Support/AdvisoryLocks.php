@@ -46,4 +46,9 @@ final class AdvisoryLocks
      * One run of the build of the search at a time (BuildSearch)
      */
     public const int SEARCH_BUILD = 123_01;
+
+    /**
+     * One run that stores the films at a time (FinishFilms)
+     */
+    public const int FINISH_FILMS = 1939_01;
 }

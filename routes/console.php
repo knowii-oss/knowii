@@ -1,6 +1,7 @@
 <?php
 
 use App\Constants;
+use App\Support\Films\FilmSettings;
 use Illuminate\Support\Facades\Schedule;
 
 // The retention periods of the privacy policy (ADR 0030): each period in App\Support\Retention has a task here or a
@@ -55,6 +56,10 @@ Schedule::command('access:settle')->everyMinute()->withoutOverlapping(3)->onOneS
 // The live rooms (#1931, ADR 0092): who may be there, which sessions are over, and a room without a session. The lock ends after 3
 // minutes, so a killed run stops nothing for long
 Schedule::command('rooms:settle')->everyMinute()->withoutOverlapping(3)->onOneServer();
+
+// The films of the recordings (#1939): a film that is made goes to its place. In the background, because a large one takes minutes. One run
+// at a time works, whatever this lock says
+Schedule::command('films:finish')->everyMinute()->when(FilmSettings::areSet(...))->withoutOverlapping(5)->onOneServer()->runInBackground();
 
 // The reminders before the end of an access (#1452): each one goes once for each end, and none for an end that passed. The lock
 // ends after 4 minutes, so a killed run stops nothing for long
