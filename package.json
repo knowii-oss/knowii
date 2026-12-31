@@ -91,7 +91,7 @@
     "@nx/workspace": "24.1.1",
     "@storybook/addon-a11y": "10.6.7",
     "@storybook/addon-docs": "10.6.7",
-    "@storybook/react-vite": "10.6.7",
+    "@storybook/react-vite": "11.1.0",
     "@swc-node/register": "1.12.1",
     "@swc/cli": "0.8.2",
     "@swc/core": "1.16.32",
