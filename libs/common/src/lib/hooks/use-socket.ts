@@ -492,6 +492,21 @@ export const useSocketRefused = (channel: Channel, callback: () => void, enabled
 };
 
 /**
+ * Call back each time the server answered the subscription of the channel, the first time too (#1935): from now on the page hears each
+ * message, and what came before is not lost when it reads now. The rest is as in `useSocketHeardAgain`
+ */
+export const useSocketHeard = (channel: Channel, callback: () => void, enabled = true) => {
+  const channelString = getChannelString(channel);
+  const callbackRef = useRef(callback);
+  callbackRef.current = callback;
+
+  useEffect(
+    () => (enabled ? addChannelCallback(answeredCallbacks, channelString, () => callbackRef.current()) : undefined),
+    [channelString, enabled],
+  );
+};
+
+/**
  * Call back once after each drop of the connection, when the server answered the new subscription of the channel (#1849).
  * This is later than `useSocketReconnected`: a channel hears nothing between the return of the connection and the answer
  * to its authorization, so a page that reads what it missed reads it now, and misses nothing. Also for a page that opened

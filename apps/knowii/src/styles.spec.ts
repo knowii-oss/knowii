@@ -80,7 +80,9 @@ describe('the styles of a page that fills a small screen (#1582)', () => {
         :root:has([data-fills-screen]):has([data-edits-message]) { --toaster-bottom: min(9rem, 50dvh); }
       }`),
     );
-    expect(css.split('--toaster-bottom:')).toHaveLength(5);
+    // In a live room (#1935), above its buttons at every width
+    expect(css).toContain(compact(':root:has([data-room-bar]) { --toaster-bottom: min(5.5rem, 45dvh); }'));
+    expect(css.split('--toaster-bottom:')).toHaveLength(6);
   });
 
   it('puts the messages of the application at the top while a dialog is open, on a phone only, also over a chat', () => {

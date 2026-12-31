@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import type { ApiResult, EventRoom, RoomPerson, RoomRecording } from '@knowii/common';
+import type { ApiResult, ChatMessage, EventRoom, RoomPerson, RoomRecording } from '@knowii/common';
 import { knowiiApiClient } from '@knowii/common';
 import type { MakesConnection } from '@/Components/Rooms/connection';
 import { FalseConnection, FalseMediaServer } from './false-room';
@@ -148,6 +148,11 @@ export class FalseRoomApi {
     return connection;
   }
 
+  /**
+   * The first messages of the chat of the session (#1935)
+   */
+  messages: ChatMessage[] = [];
+
   openRoom(): void {
     this.name = this.media.openRoom();
     this.room = { ...this.room, ended_at: null, ended_because: null };
@@ -250,7 +255,8 @@ export class FalseRoomApi {
   }
 
   install(): this {
-    const { room } = knowiiApiClient.communities.events;
+    const { chat, room } = knowiiApiClient.communities.events;
+    vi.spyOn(chat, 'list').mockImplementation(async () => worked({ messages: this.messages, hasMore: false }));
     const first = <T>(call: keyof FalseRoomApi['next'], answer: () => ApiResult<T>): Promise<ApiResult<T>> =>
       Promise.resolve(this.isOffline ? refused(0, 'No connection.') : (this.next[call]?.shift() ?? answer()));
     vi.spyOn(room, 'get').mockImplementation((_community, _space, _event, place) => {

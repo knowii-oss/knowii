@@ -353,6 +353,11 @@
   }
 }
 
+/* In a live room: above its buttons, "Leave" too */
+:root:has([data-room-bar]) {
+  --toaster-bottom: min(5.5rem, 45dvh);
+}
+
 /*
  * A dialog of a phone is at the bottom of the window, a question over it too, with the words above the actions: the messages
  * go to the top of the window while a dialog is open. One that closes counts as closed, so a message of its action does not

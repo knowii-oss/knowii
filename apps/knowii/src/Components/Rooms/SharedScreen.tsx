@@ -30,13 +30,14 @@ export interface SharedScreenProps {
   hasSound: boolean;
   onStop: () => void;
   mark: ReactNode;
+  aside?: ReactNode;
   style: CSSProperties;
 }
 
 /**
  * The shared screen, whole and never cut (R2b, rooms design 6.5). The person who shares sees a card in its place
  */
-export function SharedScreen({ connection, cuid, name, isMe, hasSound, onStop, mark, style }: SharedScreenProps) {
+export function SharedScreen({ connection, cuid, name, isMe, hasSound, onStop, mark, aside, style }: SharedScreenProps) {
   const [isLarge, setIsLarge] = useState(false);
   const section = useRef<HTMLElement>(null);
   // A press on "Stop sharing", or the end of the screen, takes the buttons away: the title gets the focus that one of them had
@@ -66,6 +67,7 @@ export function SharedScreen({ connection, cuid, name, isMe, hasSound, onStop, m
           <Button size="sm" className="max-sm:h-11" onClick={onStop}>
             {ROOM_WORDS.share(true)}
           </Button>
+          {aside}
         </div>
       ) : (
         <>

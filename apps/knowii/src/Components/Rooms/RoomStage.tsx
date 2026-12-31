@@ -32,7 +32,7 @@ function useSize(): [RefObject<HTMLDivElement | null>, Size] {
   return [element, size];
 }
 
-function useSpeaker(people: readonly ConnectedPerson[]): string | null {
+export function useSpeaker(people: readonly ConnectedPerson[]): string | null {
   const [choice] = useState(() => new SpeakerChoice());
   const [speaker, setSpeaker] = useState<string | null>(null);
   useEffect(() => {
@@ -71,6 +71,14 @@ export interface RoomStageProps {
    * The recording: it stands in the full view of a shared screen too
    */
   mark: ReactNode;
+  /**
+   * The chat is under the pictures of an upright phone: only what is large shows, and nothing while the keyboard of the phone is open
+   */
+  isLow?: boolean;
+  /**
+   * In the card of the own shared screen: what this person must not miss
+   */
+  aside?: ReactNode;
 }
 
 /**
@@ -87,6 +95,8 @@ export function RoomStage({
   hasSound,
   onStopScreen,
   mark,
+  isLow = false,
+  aside,
 }: RoomStageProps) {
   const [area, { width, height }] = useSize();
   const speaker = useSpeaker(people);
@@ -122,7 +132,26 @@ export function RoomStage({
     );
 
   let content: ReactNode;
-  if (shown.kind === 'screen' && shown.screen !== undefined) {
+  if (isLow && shown.screen !== undefined) {
+    content = (
+      <SharedScreen
+        {...{ connection, hasSound, mark }}
+        key={shown.screen}
+        cuid={shown.screen}
+        name={authors.get(shown.screen)?.name ?? ROOM_WORDS.someone}
+        isMe={people.find((one) => one.cuid === shown.screen)?.isMe === true}
+        onStop={onStopScreen}
+        style={{ width, height }}
+      />
+    );
+  } else if (isLow && shown.large !== null) {
+    const fit = fitOf(width, height, 1);
+    content = (
+      <ul aria-label={ROOM_WORDS.peopleTitle} className="flex size-full items-center justify-center">
+        {picture(shown.large, 'normal', { width: fit.width, height: fit.height })}
+      </ul>
+    );
+  } else if (shown.kind === 'screen' && shown.screen !== undefined) {
     const sharer = shown.screen;
     // At 400 % zoom the faces go under the screen: beside it, they would take more than half of the width
     const isBeside = width > height * 1.15 && width >= 480;
@@ -152,6 +181,7 @@ export function RoomStage({
           name={authors.get(sharer)?.name ?? ROOM_WORDS.someone}
           isMe={people.find((one) => one.cuid === sharer)?.isMe === true}
           onStop={onStopScreen}
+          aside={aside}
           style={screenSize}
         />
         <ul
@@ -244,7 +274,13 @@ export function RoomStage({
     );
   }
   return (
-    <div ref={area} className="min-h-56 grow overflow-hidden">
+    <div
+      ref={area}
+      className={cn(
+        'overflow-hidden',
+        isLow ? 'h-46 shrink-0 [@media(height<30rem)]:hidden [@media(height>=56rem)]:h-[36dvh]' : 'min-h-56 grow basis-0',
+      )}
+    >
       {width > 0 && content}
     </div>
   );

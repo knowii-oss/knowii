@@ -4,7 +4,7 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import { knowiiApiClient } from '@knowii/common';
 import { falseTrack } from '@/test-utils/false-devices';
 import { RECORDING_NOTICE, refused } from '@/test-utils/false-room-api';
-import { roomEvent, endRoomWorld, passes, show, startRoomWorld } from '@/test-utils/room-page';
+import { CHAT_IDS, roomEvent, endRoomWorld, passes, show, startRoomWorld } from '@/test-utils/room-page';
 import type { RoomWorld } from '@/test-utils/room-page';
 import { EventRoom } from './EventRoom';
 import { RoomFrame } from './RoomFrame';
@@ -49,6 +49,7 @@ async function openDoor(): Promise<void> {
   session.start({ starts_at: event.starts_at, ends_at: event.ends_at });
   await show(
     <RoomFrame
+      chatIds={CHAT_IDS}
       session={session}
       title="Review of the week"
       when="Tue 18 Nov, 17:00"
@@ -113,7 +114,7 @@ describe('the door of a session that is recorded (#1939)', () => {
     world.api.recordsNothing();
     await openDoor();
     expect(screen.getByText(/^This session is not recorded\./)).toHaveTextContent(
-      /^This session is not recorded\. We keep no list of who came\.$/,
+      /^This session is not recorded\. We keep no list of who came\. What you write in the chat/,
     );
     expect(button(ROOM_WORDS.join)).not.toBeNull();
     await press(ROOM_WORDS.join, 500);

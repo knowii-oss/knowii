@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createInertiaApp } from '@inertiajs/react';
-import type { Author, Community, CommunityResource, LessonQuiz as Quiz, OwnershipOffer, Page, RoomRecording } from '@knowii/common';
+import type { Author, ChatMessage, Community, CommunityResource, LessonQuiz as Quiz, OwnershipOffer, Page, RoomRecording } from '@knowii/common';
 import { AppDataProvider, useAppData } from '@knowii/common';
 import { ApplicationToolkitProvider } from '@/Components/ApplicationToolkit';
 import AuthenticationCard from '@/Components/AuthenticationCard';
@@ -35,6 +35,7 @@ import { RoomSession } from '@/Components/Rooms/room-session';
 import { ROOM_WORDS } from '@/Components/Rooms/room-words';
 import type { FalseConnection } from './false-room';
 import { FalseRoomApi, ROOM_IDS } from './false-room-api';
+import { fakeEcho } from './fake-echo';
 
 /*
  * The page of tools/test/large-text.mjs: what a person must reach, in a browser whose text is at 200 %. The live room is the real one, with
@@ -57,6 +58,19 @@ const SIZES = [
 ] as const;
 
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+// The chat of the room hears a live channel
+Object.defineProperty(window, 'Echo', { value: fakeEcho });
+const MESSAGE = {
+  ...{
+    cuid: 'm1',
+    body_html: '<p>Do we look at the notes in pairs, or all together?</p>',
+    parent_cuid: null,
+    reply_count: 0,
+    reactions: [],
+  },
+  ...{ author: { cuid: 'u2', name: 'Ben Host', username: 'ben', avatar_url: null }, created_at: new Date() },
+} as unknown as ChatMessage;
 
 const me = { cuid: 'u1', name: 'Ada Lovelace', username: 'ada', avatar_url: null };
 
@@ -121,6 +135,7 @@ const room =
       });
     };
     api.openRoom();
+    api.messages = [MESSAGE];
     if (isHost) {
       api.room = { can_run: true, can_moderate: true };
       api.removable = [...others];
@@ -144,6 +159,7 @@ const room =
         endsAt={times.ends_at}
         me={me}
         hostName="Ben Host"
+        chatIds={{ communityCuid: 'c1', spaceCuid: 's1', eventCuid: 'e1', communitySlug: 'example' }}
       />,
     );
     for (const name of presses) {
@@ -369,6 +385,8 @@ const CASES: Record<string, Case> = {
   'the list of the people': { show: room({ isHost: true, others: ['u2', 'u3', 'u4'], presses: [join, '4 people'] }) },
   '"Leave" of a host': { show: room({ isHost: true, presses: [join, leave] }) },
   'an own shared screen': { show: room({ presses: [join, share(false)] }), stays: BAR },
+  'the chat': { show: room({ presses: [join, ROOM_WORDS.chat] }), stays: ['Microphone', ROOM_WORDS.closeChat, 'Send'] },
+  'a reaction in the chat': { show: room({ presses: [join, ROOM_WORDS.chat, 'Add a reaction'] }), stays: ['Like', 'More emoji', 'Send'] },
   'a question with a long name': { show: async (render) => render(<Question />) },
   'long words in the buttons of a window': {
     show: async (render) =>

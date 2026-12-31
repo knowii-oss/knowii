@@ -105,7 +105,11 @@ describe('the door of a live room (#1933)', () => {
     expect(screen.getByRole('list', { name: 'Who is here' }).children).toHaveLength(4);
     expect(screen.getByText('Ben Host hosts this session.')).toBeVisible();
     expect(screen.getByText('Nobody sees or hears you yet.')).toBeVisible();
-    expect(screen.getByText('This session is not recorded. We keep no list of who came.')).toBeVisible();
+    expect(
+      screen.getByText(
+        'This session is not recorded. We keep no list of who came. What you write in the chat stays on the page of the event, for everybody who can open it.',
+      ),
+    ).toBeVisible();
     expect(screen.getByText('You go in with the microphone and the camera off. You can turn them on in the room.')).toBeVisible();
     expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
   });

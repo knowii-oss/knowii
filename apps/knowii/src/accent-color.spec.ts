@@ -58,6 +58,7 @@ const RAW_PLACES = ['./Components/ApplicationMark.tsx', './Components/Applicatio
 const COUNTS = [
   './Components/Messages/ConversationList.tsx',
   './Components/Notifications/NotificationBell.tsx',
+  './Components/Rooms/Room.tsx',
   './Components/Spaces/CommunityShell.tsx',
   './Components/Spaces/SpaceNavigation.tsx',
 ];
