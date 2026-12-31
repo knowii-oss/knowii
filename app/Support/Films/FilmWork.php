@@ -59,7 +59,7 @@ final class FilmWork
      */
     public static function isAway(Replay $film): bool
     {
-        return self::recordingsOf($film)->whereNotNull('ended_at')->get()->contains(RecordingParts::areAway(...));
+        return array_any(self::recordingsOf($film)->whereNotNull('ended_at')->get()->all(), RecordingParts::areAway(...));
     }
 
     /**

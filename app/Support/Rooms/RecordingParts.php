@@ -249,14 +249,15 @@ final class RecordingParts
     {
         // The files first: a check deletes them before their rows. While one is on its way, the rows say nothing
         $files = array_map(basename(...), self::disk()->files(self::folder($name)));
+        /** @var list<string> $known */
         $known = RecordingTrack::query()->whereIn('recording_id', Recording::query()->where('cuid', $name)->whereNotNull('parts_checked_at')->select('id'))->pluck('file')->all();
 
         return array_diff([RecordingList::NAME, ...$known], $files) === [];
     }
 
     /**
-     * Whether the files of a recording are away for now: its row says that there are some, its list is not there, and nor is the mark of the
-     * volume. So nobody can say that they are gone. With the mark, they are
+     * Whether the files of a recording are away for now: its row says that there are some (from the recorder, or from the last check), its
+     * list is not there, and nor is the mark of the volume. So nobody can say that they are gone. With the mark, they are
      */
     public static function areAway(Recording $recording): bool
     {

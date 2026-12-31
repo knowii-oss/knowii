@@ -88,6 +88,19 @@ test('the check runs by itself after the end', function () {
     expect($recording->refresh()->parts_checked_at)->not->toBeNull()->and($recording->size_bytes)->toBe(700);
 });
 
+test('the first check waits too while the files that the recorder stored are away', function () {
+    recordingAnswer('member', true)->assertOk();
+    $recording = recordingRuns();
+    $this->travel(2)->seconds();
+    roomCall('DELETE', '/recording', 'host')->assertOk();
+    $this->artisan('rooms:settle')->assertSuccessful();
+    expect($recording->refresh()->size_bytes)->toBeGreaterThan(0)->and($recording->parts_checked_at)->toBeNull()->and($recording->people()->count())->toBe(1);
+
+    recordingFiles($recording, [['member', $recording->first_list, 700]]);
+    $this->artisan('rooms:settle')->assertSuccessful();
+    expect($recording->refresh()->size_bytes)->toBe(700)->and($recording->parts_checked_at)->not->toBeNull();
+});
+
 test('a recording that runs is left alone', function () {
     $recording = recordingRuns();
     recordingFiles($recording, [['other', 1]]);
