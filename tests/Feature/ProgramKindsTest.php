@@ -56,7 +56,7 @@ beforeEach(function () {
 /**
  * The word that no answer about a closed step holds: it is in the target and in its space
  */
-const KIND_SECRET = 'zebra';
+const KIND_SECRET = 'zebra-crossing';
 
 function kindSpace(KnowiiSpaceType $type, bool $open = true, array $more = []): Space
 {
@@ -383,14 +383,14 @@ test('an open step of each kind gives its type, its title and what its address n
     $mine = ['done' => false, 'is_new' => false];
     $in = static fn (Space $of): array => ['cuid' => $of->cuid, 'slug' => $of->slug];
 
-    expect($steps[$course->cuid])->toEqual(['cuid' => $course->cuid, 'type' => 'course', 'title' => 'Space zebra', ...$line, ...$mine,
+    expect($steps[$course->cuid])->toEqual(['cuid' => $course->cuid, 'type' => 'course', 'title' => 'Space '.KIND_SECRET, ...$line, ...$mine,
         'target' => ['type' => 'course', ...$in($course->space), 'lesson' => ['slug' => kindLessons($course)->first()->slug, 'title' => 'Lesson 1']],
         'course' => ['lessons' => 2, 'done' => 0, 'new_lessons' => 0]])
-        ->and($steps[$event->cuid])->toEqual(['cuid' => $event->cuid, 'type' => 'event', 'title' => 'Event zebra', ...$line, ...$mine,
+        ->and($steps[$event->cuid])->toEqual(['cuid' => $event->cuid, 'type' => 'event', 'title' => 'Event '.KIND_SECRET, ...$line, ...$mine,
             'target' => ['type' => 'event', 'cuid' => $event->event->cuid, 'slug' => $event->event->slug, 'space' => $in($event->event->space)],
             // The address of the replay is on the page of the event
             'event' => ['starts_at' => $event->event->starts_at->toJSON(), 'ends_at' => $event->event->ends_at->toJSON(), 'state' => 'published', 'has_replay' => true, 'replay' => 'published']])
-        ->and($steps[$resource->cuid])->toEqual(['cuid' => $resource->cuid, 'type' => 'resource', 'title' => 'Resource zebra', ...$line, ...$mine,
+        ->and($steps[$resource->cuid])->toEqual(['cuid' => $resource->cuid, 'type' => 'resource', 'title' => 'Resource '.KIND_SECRET, ...$line, ...$mine,
             'target' => ['type' => 'resource', 'cuid' => $resource->communityResource->cuid, 'slug' => $resource->communityResource->slug, 'space' => $in($resource->communityResource->space)],
             'resource_type' => 'article'])
         ->and($steps[$space->cuid])->toEqual(['cuid' => $space->cuid, 'type' => 'space', 'title' => 'Say hello', ...$line, ...$mine,

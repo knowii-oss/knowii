@@ -678,7 +678,8 @@ test('the screens give each reader their own answer and the places, and the limi
         $page = evpGet('member', $url);
         $text = (string) json_encode(evpProps($page)).$page->getContent();
         // The answer "replay" of the moderator as a value: an event also has the key `replay`, the player of its replay (#1516)
-        expect(str_contains($text, '4321'))->toBeFalse("member, {$key}")->and(str_contains($text, ':"replay"'))->toBeFalse("member, {$key}");
+        // As a value, not as a part of an identifier
+        expect(preg_match('/\b4321\b/', $text))->toBe(0, "member, {$key}")->and(str_contains($text, ':"replay"'))->toBeFalse("member, {$key}");
     }
 });
 

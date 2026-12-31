@@ -3,6 +3,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { LessonQuiz, Quiz } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient, quizFormSchema, quizFormValues } from '@knowii/common';
+import { write } from '@/test-utils/write';
 import { QuizEditor } from './QuizEditor';
 
 const now = new Date('2026-11-14T10:00:00Z');
@@ -69,9 +70,9 @@ describe('QuizEditor', () => {
     expect(screen.getByRole('dialog', { name: 'Add a quiz' })).toBeInTheDocument();
     expect(screen.getByText(/can try again: Knowii checks the answers\./)).toBeInTheDocument();
     expect(screen.getByLabelText('Pass mark (percent)')).toHaveValue(70);
-    await userEvent.type(within(question(1)).getByLabelText('Question'), 'What is 2 + 2?');
-    await userEvent.type(screen.getByLabelText('Choice 1 of question 1'), 'Three');
-    await userEvent.type(screen.getByLabelText('Choice 2 of question 1'), 'Four');
+    await write(within(question(1)).getByLabelText('Question'), 'What is 2 + 2?');
+    await write(screen.getByLabelText('Choice 1 of question 1'), 'Three');
+    await write(screen.getByLabelText('Choice 2 of question 1'), 'Four');
     await userEvent.click(within(question(1)).getByRole('radio', { name: 'Choice 2 is correct' }));
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
@@ -111,9 +112,9 @@ describe('QuizEditor', () => {
     const save = vi.spyOn(knowiiApiClient.communities.quizzes, 'save');
     renderEditor(null);
 
-    await userEvent.type(within(question(1)).getByLabelText('Question'), 'What is 2 + 2?');
-    await userEvent.type(screen.getByLabelText('Choice 1 of question 1'), 'Three');
-    await userEvent.type(screen.getByLabelText('Choice 2 of question 1'), 'Four');
+    await write(within(question(1)).getByLabelText('Question'), 'What is 2 + 2?');
+    await write(screen.getByLabelText('Choice 1 of question 1'), 'Three');
+    await write(screen.getByLabelText('Choice 2 of question 1'), 'Four');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     expect(await within(question(1)).findByText('Mark exactly one choice as correct')).toBeInTheDocument();

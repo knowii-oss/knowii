@@ -17,6 +17,7 @@ import { LockScreenForm } from '@/Components/Spaces/LockScreenForm';
 import type { Readers } from '@/Components/Spaces/readers';
 import { Toaster } from '@/Components/ui';
 import { eventFixture, eventsCommunity, eventsRoute, eventsSpace } from '@/test-utils/events';
+import { write } from '@/test-utils/write';
 import { typedText } from '@/typed-texts';
 
 /*
@@ -328,10 +329,10 @@ const show = async ({ form, button, title }: Row) => {
   );
   const send = await screen.findByRole('button', { name: button });
   if (title !== undefined) {
-    await userEvent.type(screen.getByRole('textbox', { name: 'Title' }), title);
+    await write(screen.getByRole('textbox', { name: 'Title' }), title);
   }
   const field = document.querySelector<HTMLTextAreaElement>('textarea[aria-autocomplete], textarea') as HTMLTextAreaElement;
-  await userEvent.type(field, 'New words');
+  await write(field, 'New words');
   return { field, send };
 };
 

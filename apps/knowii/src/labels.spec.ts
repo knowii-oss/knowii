@@ -122,6 +122,9 @@ const wrongLabelsOf = (source: string) =>
 
 const boxesOf = (source: string) => classTextsOf(source).filter(({ text }) => looksLikeLabel(text.split(' ')));
 
+// Before the tests: to read every file takes seconds, more than one test has on a busy machine
+const boxes = Object.entries(sources).flatMap(([path, source]) => boxesOf(source).map(({ line, text }) => ({ path, line, text })));
+
 describe('one label', () => {
   it('knows the shape of a label, and not the one of a control, a card or a line of text', () => {
     const found = boxesOf(`
@@ -141,7 +144,6 @@ describe('one label', () => {
   });
 
   it('is not made by hand', () => {
-    const boxes = Object.entries(sources).flatMap(([path, source]) => boxesOf(source).map(({ line, text }) => ({ path, line, text })));
     const counts: Record<string, number> = {};
     boxes.forEach(({ path }) => (counts[path] = (counts[path] ?? 0) + 1));
     const others = boxes.filter(({ path }) => counts[path] !== OTHER_BOXES[path]?.[0]);

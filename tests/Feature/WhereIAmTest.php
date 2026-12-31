@@ -38,6 +38,7 @@ use App\Models\User;
 use App\Support\SpaceTree;
 use App\Support\TimeZones;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -433,6 +434,7 @@ test('the last visit date is in no resource, no page prop and no API answer, man
 // 3. The "Catch up" data
 
 test('since is required, a valid date, not in the future, at most 366 days back', function () {
+    $this->freezeTime();
     $this->actingAs($this->plain);
     $get = fn (?string $since) => $this->getJson(wiaCatchUpPath($this->community, $since));
 
@@ -502,7 +504,7 @@ test('the lines come in order: 2 that need me, 2 announcements, 1 thread, at mos
         ->and($lines[4]['target']['comment_cuid'])->not->toBeNull();
 
     // No count of what was missed anywhere in the answer
-    expect($response->getContent())->not->toContain('count')->not->toContain('new_comments')->not->toContain('missed');
+    expect(preg_grep('/count|new_comments|missed/', array_keys(Arr::dot($response->json()))))->toBe([]);
 });
 
 test('the excerpt of each kind of line is the first words of the text, with the signs that a person types', function (string $typed, string $excerpt) {

@@ -118,6 +118,7 @@ test('the session and the page hold no code of the set-up', function () {
 });
 
 test('the wrong code that closes the second step keeps the set-up, and a right code waits for the end of the lock', function () {
+    $this->freezeTime();
     [$user, $secret] = setUpOfTheSecondFactor();
     RateLimiter::increment('second-factor-tries:hour:'.$user->cuid, 3600, Constants::SECOND_FACTOR_TRIES_PER_HOUR - 1);
 

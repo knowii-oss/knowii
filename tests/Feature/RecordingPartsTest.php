@@ -71,7 +71,8 @@ test('a file without a proof for its list goes, and nothing of its person stays 
             // Nothing of the others is stored, so there is nothing to prove
             ->and(RecordingPerson::query()->pluck('user_id')->unique()->all())->toBe([$this->c['member']->id]);
         $text = $this->disk->get("recordings/{$recording->cuid}/list.jsonl");
-        expect($text)->toContain($this->c['member']->cuid)->not->toContain($this->c['other']->cuid)->not->toContain($this->c['host']->cuid)->not->toContain('"t2')->not->toContain('"t3');
+        // The names of the tracks as the list writes them: an identifier can start with the same two signs
+        expect($text)->toContain($this->c['member']->cuid)->not->toContain($this->c['other']->cuid)->not->toContain($this->c['host']->cuid)->not->toMatch('/"t[23]\b/');
         $read = RecordingList::read($recording->cuid);
         expect($read->isComplete())->toBeTrue()->and($read->parts)->toHaveCount(1)->and($read->speaking[0]['people'])->toBe([$this->c['member']->cuid])
             ->and($read->switches)->toHaveCount(2);

@@ -5,12 +5,21 @@ export interface SourceText {
   text: string;
 }
 
+const read = new Map<string, ts.SourceFile>();
+
+/** A source is read once in each spec: the rules of one spec ask for the same files again and again */
+function fileOf(source: string): ts.SourceFile {
+  const file = read.get(source) ?? ts.createSourceFile('source.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  read.set(source, file);
+  return file;
+}
+
 /**
  * Every text of a source file: the strings and the templates, and the words between two tags. Not the name of a module, of a type or of
  * a property
  */
 export function textsOf(source: string): SourceText[] {
-  const file = ts.createSourceFile('source.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const file = fileOf(source);
   const texts: SourceText[] = [];
   const visit = (node: ts.Node): void => {
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node) || ts.isLiteralTypeNode(node)) {
@@ -42,7 +51,7 @@ export function textsOf(source: string): SourceText[] {
  * not mixed
  */
 export function classTextsOf(source: string): SourceText[] {
-  const file = ts.createSourceFile('source.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const file = fileOf(source);
   const texts: SourceText[] = [];
   const add = (node: ts.Node, text: string) => {
     if (text.trim() !== '') {
@@ -105,7 +114,7 @@ export function classTextsOf(source: string): SourceText[] {
  * The lines of a source file with a node that `isWanted` takes, for a rule on the code itself. A comment is not a node
  */
 export function linesOf(source: string, isWanted: (node: ts.Node) => boolean): number[] {
-  const file = ts.createSourceFile('source.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const file = fileOf(source);
   const lines: number[] = [];
   const visit = (node: ts.Node): void => {
     if (isWanted(node)) {
@@ -122,7 +131,7 @@ export function linesOf(source: string, isWanted: (node: ts.Node) => boolean): n
  * text without its quotes, a template without its marks, another value as the code writes it
  */
 export function attributesOf(source: string, wanted: (tag: string, name: string) => boolean): string[] {
-  const file = ts.createSourceFile('source.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const file = fileOf(source);
   const values: string[] = [];
   const visit = (node: ts.Node): void => {
     if (ts.isJsxAttribute(node) && node.initializer && wanted(node.parent.parent.tagName.getText(), node.name.getText())) {
@@ -142,7 +151,7 @@ export function attributesOf(source: string, wanted: (tag: string, name: string)
  * stands between the two tags as the code writes it
  */
 export function linksOf(source: string, routes: readonly string[]): Array<{ route: string; said: string }> {
-  const file = ts.createSourceFile('source.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const file = fileOf(source);
   const links: Array<{ route: string; said: string }> = [];
   const visit = (node: ts.Node): void => {
     if (ts.isJsxElement(node)) {

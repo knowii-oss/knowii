@@ -27,6 +27,9 @@ use Laravel\Sanctum\Sanctum;
 // Every route of the API has a limit of requests: per account (reads and writes apart) or per IP address for a visitor.
 // A route with a limit of its own keeps it too. The pages that visitors read have a limit per IP address
 
+// The minute of a limit does not end while a test makes its requests
+beforeEach(fn () => $this->freezeTime());
+
 test('an account has a limit of reads a minute on the API', function () {
     $this->actingAs(User::factory()->withUserProfile()->create());
 

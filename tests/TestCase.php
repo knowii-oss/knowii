@@ -26,6 +26,9 @@ abstract class TestCase extends BaseTestCase
         // Tests never depend on the DNS: every host is a public address unless a test says otherwise (#1231)
         SafeUrl::resolveUsing(static fn (string $host): array => ['93.184.215.14']);
 
+        // The clean-up of the old sessions runs at 2 of 100 requests: never in a test, which counts the rows of the sessions
+        config(['session.lottery' => [0, 100]]);
+
         // No bot check unless a test turns it on: the local .env may hold the Cloudflare test keys (#737)
         config(['services.turnstile.site_key' => null, 'services.turnstile.secret_key' => null]);
 

@@ -69,7 +69,7 @@ test('the calendar file has the address of the page as the place, for the ones w
     expect(roomIcs('host'))->toContain("\r\nLOCATION:{$page}\r\n")
         ->and(roomIcs('host'))->not->toContain('Meeting:')
         ->and(roomIcs('member'))->not->toContain('LOCATION')
-        ->and(roomIcs('member'))->not->toContain('room');
+        ->and(roomIcs('member'))->not->toMatch('/\brooms?\b/i');
 
     // A place wins: people can meet there and in the room
     $this->event->update(['place' => 'Attic of the old mill']);

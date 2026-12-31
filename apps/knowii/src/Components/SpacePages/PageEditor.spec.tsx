@@ -4,6 +4,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Page } from '@knowii/common';
 import { AppDataProvider, KEPT_TEXT_WRITE_INTERVAL_MS, knowiiApiClient, readKeptText, writeKeptText } from '@knowii/common';
+import { write } from '@/test-utils/write';
 import type { PageEditorMode } from './PageEditor';
 import { PageEditor } from './PageEditor';
 
@@ -78,8 +79,8 @@ describe('the page editor keeps the text that was not saved (#1622)', () => {
     render(<EditorHarness mode="lesson" onClose={vi.fn()} />);
     const dialog = await screen.findByRole('dialog', { name: 'New lesson in Guides' });
 
-    await userEvent.type(within(dialog).getByLabelText('Title'), 'First steps');
-    await userEvent.type(within(dialog).getByLabelText('Video (optional)'), 'https://vimeo.com/1');
+    await write(within(dialog).getByLabelText('Title'), 'First steps');
+    await write(within(dialog).getByLabelText('Video (optional)'), 'https://vimeo.com/1');
 
     await waitFor(() =>
       expect(readKeptText(inTheSpace)?.fields).toEqual({ title: 'First steps', body: '', video_url: 'https://vimeo.com/1' }),
@@ -92,7 +93,7 @@ describe('the page editor keeps the text that was not saved (#1622)', () => {
     await waitForWrite();
     expect(window.localStorage.length).toBe(0);
 
-    await userEvent.type(within(dialog).getByLabelText('Title'), ' on Linux');
+    await write(within(dialog).getByLabelText('Title'), ' on Linux');
 
     await waitFor(() => expect(readKeptText(onThePage)?.fields['title']).toBe('Install Obsidian on Linux'));
     expect(readKeptText(onThePage)?.base).toBe(new Date(UPDATED_AT).getTime());
@@ -145,8 +146,8 @@ describe('the page editor keeps the text that was not saved (#1622)', () => {
       within(dialog).getByLabelText('Video (optional)'),
       dialog.querySelector('#page-body') as HTMLElement,
     ];
-    await userEvent.type(fields[0] as HTMLElement, 'First steps');
-    await userEvent.type(fields[2] as HTMLElement, 'Open the application.');
+    await write(fields[0] as HTMLElement, 'First steps');
+    await write(fields[2] as HTMLElement, 'Open the application.');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
     for (const field of fields) {
       await waitFor(() => expect(field).toHaveAttribute('readonly'));
@@ -167,7 +168,7 @@ describe('the page editor keeps the text that was not saved (#1622)', () => {
 
     await userEvent.clear(within(dialog).getByLabelText('Title'));
     expect(save).toBeDisabled();
-    await userEvent.type(within(dialog).getByLabelText('Title'), 'A title');
+    await write(within(dialog).getByLabelText('Title'), 'A title');
     expect(save).toBeEnabled();
     expect(update).not.toHaveBeenCalled();
   });
@@ -176,7 +177,7 @@ describe('the page editor keeps the text that was not saved (#1622)', () => {
     render(<EditorHarness mode="section" onClose={vi.fn()} />);
     const dialog = await screen.findByRole('dialog', { name: 'New section in Guides' });
 
-    await userEvent.type(within(dialog).getByLabelText('Title'), 'Part one');
+    await write(within(dialog).getByLabelText('Title'), 'Part one');
     await waitForWrite();
 
     expect(window.localStorage.length).toBe(0);

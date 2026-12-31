@@ -36,6 +36,7 @@ test('a visitor goes to the sign-in page', function () {
 });
 
 test('the shared prop catchUp reaches the page for a member who was away for 7 days or more', function () {
+    $this->freezeTime();
     $c = communityWithMembers();
     $c['member']->forceFill(['last_visit_on' => now('UTC')->subDays(9)->toDateString()])->save();
 

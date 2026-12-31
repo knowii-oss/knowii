@@ -139,6 +139,7 @@ test('the catalog gives a member the published programs, without their steps', f
 })->with(['member', 'moderator']);
 
 test('the catalog tells the reader which programs they started and completed, and nothing of another person (#1864)', function () {
+    $this->freezeTime();
     $program = Program::query()->where('community_id', $this->community->id)->where('state', KnowiiProgramState::Published)->firstOrFail();
     ProgramEnrolment::query()->create(['user_id' => $this->c['member']->id, 'community_id' => $this->community->id, 'program_id' => $program->id, 'started_at' => now(), 'last_activity_at' => now(), 'completed_at' => now()]);
     $progress = fn (string $role): array => collect(programVisit($role, programCatalogUrl())->assertOk()->json('props.programs'))->firstWhere('cuid', $program->cuid)['progress'];

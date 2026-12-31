@@ -103,6 +103,7 @@ test('the token is asked as the client with the scope and the resource, and cach
 });
 
 test('the token is not cached by the application in clear text, and a new one is asked once the old one is about to expire (#1386)', function () {
+    $this->freezeTime();
     entGrant($this->provider, 'sub-ada', ['example.paid']);
     entRefresh();
 

@@ -335,7 +335,7 @@ test('a write waits for the write of another request, and keeps it', function ()
 test('the link that a person opens while another request of the page still runs works', function () {
     useSessionDriver('database');
     $c = communityWithMembers();
-    $c['community']->forceFill(['visibility' => KnowiiCommunityVisibility::Public, 'join_policy' => KnowiiCommunityJoinPolicy::Open])->save();
+    $c['community']->forceFill(['name' => 'Writers Club', 'visibility' => KnowiiCommunityVisibility::Public, 'join_policy' => KnowiiCommunityJoinPolicy::Open])->save();
     $link = InviteLink::factory()->create(['community_id' => $c['community']->id]);
     // The other request opens the link while this one runs
     Route::middleware('web')->get('/_test/runs', function () use ($link): string {
@@ -347,7 +347,7 @@ test('the link that a person opens while another request of the page still runs 
     $cookies = [config()->string('session.cookie') => $this->id];
 
     browserWith($cookies)->get('/_test/runs')->assertOk();
-    browserWith($cookies)->get('/invite')->assertOk()->assertSee($c['community']->name);
+    browserWith($cookies)->get('/invite')->assertOk()->assertSee('Writers Club');
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -425,6 +425,7 @@ test('a request whose session was replaced leaves the browser the cookies of its
 ])->with(['web', 'api']);
 
 test('the id of before is free again after a minute', function () {
+    $this->freezeTime();
     sessionHolds(['place' => 'a']);
     sessionGetsANewId();
     $this->travel(59)->seconds();
@@ -475,6 +476,7 @@ test('a session that is deleted while a request runs is not made again', functio
 })->with(['a visitor' => [['place' => 'a']], 'a signed-in person' => [['login_web_test' => 7]]]);
 
 test('a browser that has the cookies of its session gets them again only after a twelfth of their time', function (string $group) {
+    $this->freezeTime();
     $cookies = fn (TestResponse $response): array => [config()->string('session.cookie') => $response->getCookie(config()->string('session.cookie'))->getValue(), 'XSRF-TOKEN' => $response->getCookie('XSRF-TOKEN')->getValue()];
     config(['session.lifetime' => 120]);
     $has = $cookies(requestThatRuns(null, [], $group));
