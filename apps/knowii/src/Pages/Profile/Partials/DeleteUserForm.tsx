@@ -1,8 +1,8 @@
 import { useRoute } from 'ziggy-js';
 import type { FormEventHandler, ReactNode } from 'react';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { router, useForm } from '@inertiajs/react';
-import type { AccountDeletionState } from '@knowii/common';
+import type { AccountDeletionState, OwnedCommunity } from '@knowii/common';
 import { DELETE_USER_URL, OIDC_CONFIRM_DELETION_URL, formatFullDateTime, removeWhatIsKeptOfAccount, useTypedPage } from '@knowii/common';
 import { FaLock } from 'react-icons/fa';
 import ActionSection from '@/Components/ActionSection';
@@ -19,6 +19,7 @@ import {
   useFocusOnRefusal,
 } from '@/Components/ui';
 import { inWords } from '@/visit-action';
+import { hasOtherMembers, OwnedCommunitiesNotice, peopleOf } from './OwnedCommunitiesNotice';
 
 interface DeleteUserFormData {
   password: string;
@@ -33,6 +34,10 @@ interface Props {
    * Which proof the deletion needs (#1521, ADR 0052). Without it, the password.
    */
   deletion?: AccountDeletionState | undefined;
+  /**
+   * The shared communities that go with the account (#1910)
+   */
+  communities?: OwnedCommunity[] | undefined;
 }
 
 /**
@@ -47,9 +52,11 @@ interface Props {
  * The contact address is the one of the instance (#1653, the shared prop `instance`). Without one, the texts say "the
  * operator of this site", the words of AccountDeletion::UNAVAILABLE_MESSAGE (back-end).
  *
+ * The shared communities of the person go with the account (#1910): the section and the dialog name each one with its number of members.
+ *
  * The choice of the box goes with the round trip to the provider and comes back.
  */
-export default function DeleteUserForm({ deletion }: Props) {
+export default function DeleteUserForm({ deletion, communities = [] }: Props) {
   const route = useRoute();
   const page = useTypedPage();
   const account = page.props.auth.user;
@@ -78,6 +85,8 @@ export default function DeleteUserForm({ deletion }: Props) {
 
   const confirmUserDeletion = () => {
     setConfirmingUserDeletion(true);
+    // The page can be older than a new community, a new member or a yes. By name: no question about the words of the profile form
+    router.reload({ only: ['ownedCommunities'], onHttpException: () => false, onNetworkError: () => false });
   };
 
   // The answer of a deletion that worked is a full load of the home page of the site, and `onSuccess` does not run then
@@ -163,7 +172,7 @@ export default function DeleteUserForm({ deletion }: Props) {
     </div>
   );
 
-  // What stays, then what nobody can undo: the description of the dialog
+  // The communities that go, what stays, then what nobody can undo: the description of the dialog
   const whatStays = `Your posts, comments, resources and messages stay in their communities under the name "Deleted member". Delete what you want removed before you delete your account, or tick the box below. Afterwards, write to ${contact} to have content removed. ${CANNOT_BE_UNDONE}`;
 
   // The reason of a refusal: from the provider round trip, or from the deletion itself
@@ -264,6 +273,7 @@ export default function DeleteUserForm({ deletion }: Props) {
           API tokens. The posts, comments and resources that you added to the communities of other members stay, with &quot;Deleted
           member&quot; as the author. This cannot be undone.
         </div>
+        <OwnedCommunitiesNotice communities={communities} />
 
         {proof === 'unavailable' ? (
           // No password and no way to make the proof (#1521): no button, the operator deletes the account
@@ -282,7 +292,26 @@ export default function DeleteUserForm({ deletion }: Props) {
           open={confirmingUserDeletion}
           onClose={closeModal}
           title="Delete your account?"
-          description={whatStays}
+          description={
+            <>
+              {communities.length > 0 && (
+                <>
+                  {`We delete ${communities.length === 1 ? 'this community' : 'these communities'} with your account${hasOtherMembers(communities) ? ', for every member' : ''}: `}
+                  {communities.map((community, index) => (
+                    <Fragment key={community.cuid}>
+                      {index > 0 && ', '}
+                      <span dir="auto" className="font-bold">
+                        {community.name}
+                      </span>
+                      {` (${peopleOf(community)})`}
+                    </Fragment>
+                  ))}
+                  {'. '}
+                </>
+              )}
+              {whatStays}
+            </>
+          }
           footer={
             <>
               <Button variant="secondary" onClick={closeModal}>

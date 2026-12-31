@@ -1,13 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { AccountDeletionState, InstancePageProp } from '@knowii/common';
+import axe from 'axe-core';
+import type { AccountDeletionState, InstancePageProp, OwnedCommunity } from '@knowii/common';
 import { formatFullDateTime, readKeptText, writeKeptText } from '@knowii/common';
 import { useAskBeforeReload } from '@/Components/ui';
 import DeleteUserForm from './DeleteUserForm';
 
 const send = vi.fn();
 const post = vi.fn();
+const reload = vi.fn();
 // The listeners of the router: "location" is an answer that loads another page in full
 const listeners = vi.hoisted(() => new Set<{ type: string; callback: () => void }>());
 const loadsAnotherPage = () => listeners.forEach(({ type, callback }) => type === 'location' && callback());
@@ -30,7 +32,13 @@ vi.mock('@inertiajs/react', async () => {
         delete: (url: string, options: unknown) => send(url, data, options),
       };
     },
+    Link: ({ children, href, ...props }: { children: React.ReactNode; href: string }) => (
+      <a href={href} {...props}>
+        {children}
+      </a>
+    ),
     router: {
+      reload: (options: unknown) => reload(options),
       post: (url: string, data: unknown, options: unknown) => post(url, data, options),
       on: (type: string, callback: () => void) => {
         const entry = { type, callback };
@@ -41,7 +49,9 @@ vi.mock('@inertiajs/react', async () => {
     usePage: () => ({ props: pageProps }),
   };
 });
-vi.mock('ziggy-js', () => ({ useRoute: () => (name: string) => `/${name}` }));
+vi.mock('ziggy-js', () => ({
+  useRoute: () => (name: string, params?: Record<string, string>) => [`/${name}`, ...Object.values(params ?? {})].join('/'),
+}));
 
 const UNTIL = '2026-11-18T10:05:00+00:00';
 
@@ -75,6 +85,71 @@ beforeEach(() => {
     footerLinks: [],
     socialLinks: [],
   };
+});
+
+describe('the communities that go with the account (#1910)', () => {
+  const garden: OwnedCommunity = { cuid: 'c1', name: 'The Note Garden', slug: 'note-garden', member_count: 312, asked: null };
+  const quiet: OwnedCommunity = { cuid: 'c2', name: 'Quiet Club', slug: 'quiet', member_count: 1, asked: null };
+  const item = (name: string) => screen.getByText(name).closest('li') as HTMLElement;
+
+  it('names each one with its members before the button, and leads to the way to give it to a member', async () => {
+    const { container } = render(<DeleteUserForm communities={[garden, quiet]} />);
+
+    expect(screen.getByText('You own 2 communities. They go with your account')).toBeInTheDocument();
+    expect(item('The Note Garden')).toHaveTextContent('The Note Garden, 312 members');
+    expect(screen.getByText('They are deleted for every member, with everything that is in them.')).toBeInTheDocument();
+    const link = within(item('The Note Garden')).getByRole('link', { name: 'Give it to a member' });
+    expect(link).toHaveAttribute('href', '/communities.settings/note-garden#owner');
+    expect(link).toHaveAccessibleDescription('The Note Garden, 312 members');
+    // Nobody to give it to
+    expect(item('Quiet Club')).toHaveTextContent('Quiet Club, only you');
+    expect(within(item('Quiet Club')).queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.getByText(/^A member becomes the owner only after they say yes\./)).toBeInTheDocument();
+    expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
+  });
+
+  it('says that a question without a yes changes nothing, and offers no second one', () => {
+    render(<DeleteUserForm communities={[{ ...garden, asked: 'Ada Lind' }]} />);
+
+    expect(screen.getByText('You own a community. It goes with your account')).toBeInTheDocument();
+    expect(item('The Note Garden')).toHaveTextContent(
+      'You asked Ada Lind to become the owner. Before a yes, the community still goes with your account.',
+    );
+    expect(screen.queryByRole('link', { name: 'Give it to a member' })).not.toBeInTheDocument();
+  });
+
+  it('speaks of no way out for a community where nobody else is, and of nothing for a person who owns none', () => {
+    const { unmount } = render(<DeleteUserForm communities={[quiet]} />);
+    expect(item('Quiet Club')).toBeInTheDocument();
+    expect(screen.getByText('It is deleted, with everything that is in it.')).toBeInTheDocument();
+    expect(screen.queryByText(/A member becomes the owner/)).not.toBeInTheDocument();
+    unmount();
+
+    render(<DeleteUserForm communities={[]} />);
+    expect(screen.queryByText(/You own/)).not.toBeInTheDocument();
+  });
+
+  it('reads them again when the dialog opens, and names them in its description', async () => {
+    reload.mockClear();
+    const { rerender } = render(<DeleteUserForm communities={[garden]} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Delete my account' }));
+    expect(reload).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ only: ['ownedCommunities'] }));
+
+    const names = /^We delete this community with your account, for every member: The Note Garden \(312 members\)\. Your posts, comments/;
+    expect(screen.getByRole('dialog', { name: 'Delete your account?' })).toHaveAccessibleDescription(names);
+    rerender(<DeleteUserForm communities={[{ ...garden, member_count: 313 }, quiet]} />);
+    expect(screen.getByRole('dialog', { name: 'Delete your account?' })).toHaveAccessibleDescription(
+      /^We delete these communities with your account, for every member: The Note Garden \(313 members\), Quiet Club \(only you\)\. Your posts/,
+    );
+    // Nobody else is in it
+    rerender(<DeleteUserForm communities={[quiet]} />);
+    expect(screen.getByRole('dialog', { name: 'Delete your account?' })).toHaveAccessibleDescription(
+      /^We delete this community with your account: Quiet Club \(only you\)\. Your posts/,
+    );
+    // The member said yes meanwhile
+    rerender(<DeleteUserForm communities={[]} />);
+    expect(screen.getByRole('dialog', { name: 'Delete your account?' })).toHaveAccessibleDescription(/^Your posts, comments/);
+  });
 });
 
 describe('DeleteUserForm (#1344)', () => {

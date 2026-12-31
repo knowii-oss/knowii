@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-09
 - Issue: #1261
+- Changed by #1910 (2026-12-31): point 6
 - Changed by [ADR 0043](0043-delete-content-with-the-account.md): the member can also delete their posts, comments and messages with the account
 
 ## Context
@@ -18,6 +19,7 @@ Under the GDPR, deleting an account must delete the personal data, and logs must
 3. A profile always belongs to an account: `user_profiles.user_id` is required, with a foreign key `cascadeOnDelete`. A migration deletes the detached profiles left by the old behavior.
 4. A new sign-up always gets a new profile. Nothing is taken back by email.
 5. Logs of account and community actions keep the cuid only, never a whole model.
+6. The person reads before the deletion which shared communities go with the account (2026-12-31, #1910): the name and the number of members of each one, in the section and again in the dialog, which reads the list again when it opens. For a community with other members, the section leads to the way out: ask a member to become the owner ([ADR 0035](0035-ownership-transfer.md)). A question without a yes keeps nothing: the community goes with the account.
 
 ## Consequences
 
@@ -30,4 +32,6 @@ Under the GDPR, deleting an account must delete the personal data, and logs must
 
 1. Delete all the content of the member: complete, but it breaks the threads and collections of other members.
 2. Anonymize the profile and keep it (no email, no name, no fields): it keeps an empty row for nothing, and the content already works without an author.
-3. A grace period (soft delete for 30 days): useful against mistakes, but it keeps personal data longer and needs a purge job. It can come later.
+3. Refuse the deletion while the account owns a community with other members: the person has the right to delete their data at any time, also when nobody wants to follow them.
+4. The community goes to an admin by itself: nobody gets a community without a yes.
+5. A grace period (soft delete for 30 days): useful against mistakes, but it keeps personal data longer and needs a purge job. It can come later.

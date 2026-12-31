@@ -7,6 +7,7 @@ use App\Models\Community;
 use App\Models\CommunityMember;
 use App\Models\OwnershipOffer;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * The question of the owner of a community to a member: "Do you want to become the owner?" (#1910, ADR 0035). The one place that says
@@ -22,11 +23,26 @@ final class OwnershipOffers
      */
     public static function open(Community $community): ?OwnershipOffer
     {
-        return OwnershipOffer::query()
-            ->where('community_id', $community->id)
-            ->where('owner_id', $community->owner_id)
-            ->where('ends_at', '>', now())
-            ->first();
+        return self::openOf($community->owner_id)->where('community_id', $community->id)->first();
+    }
+
+    /**
+     * Whom an owner asks now: the name of each person, by the id of the community
+     *
+     * @return array<int, string>
+     */
+    public static function askedBy(User $owner): array
+    {
+        return self::openOf($owner->id)->whereIn('community_id', $owner->ownedCommunities()->select('id'))->with('member')->get()
+            ->mapWithKeys(static fn (OwnershipOffer $offer): array => [$offer->community_id => $offer->member->name])->all();
+    }
+
+    /**
+     * @return Builder<OwnershipOffer>
+     */
+    private static function openOf(int $ownerId): Builder
+    {
+        return OwnershipOffer::query()->where('owner_id', $ownerId)->where('ends_at', '>', now());
     }
 
     /**

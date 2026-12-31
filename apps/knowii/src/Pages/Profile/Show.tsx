@@ -1,5 +1,12 @@
 import AppLayout from '@/Layouts/AppLayout';
-import type { AccountDeletionState, AccountEntitlements, ActionProofState, ConnectedAccount, Session } from '@knowii/common';
+import type {
+  AccountDeletionState,
+  AccountEntitlements,
+  ActionProofState,
+  ConnectedAccount,
+  OwnedCommunity,
+  Session,
+} from '@knowii/common';
 import { API_TOKENS_URL, useTypedPage } from '@knowii/common';
 import UpdateProfileInformationForm from '@/Pages/Profile/Partials/UpdateProfileInformationForm';
 import UpdateAvatarForm from '@/Pages/Profile/Partials/UpdateAvatarForm';
@@ -34,6 +41,8 @@ interface Props {
   entitlements?: AccountEntitlements;
   // Which proof the deletion of the account needs, and the result of a new sign-in (#1521)
   accountDeletion?: AccountDeletionState;
+  // The shared communities that go with the account (#1910)
+  ownedCommunities?: OwnedCommunity[];
   // The proof that the sensitive actions of the page ask for (ADR 0078)
   actionProof?: ActionProofState;
 }
@@ -103,7 +112,9 @@ export default function UserProfile(props: Props) {
       <LogoutOtherBrowserSessionsForm sessions={props.sessions} proof={props.actionProof} />
       <Divider className="my-10" />
 
-      {page.props.jetstream.hasAccountDeletionFeatures && <DeleteUserForm deletion={props.accountDeletion} />}
+      {page.props.jetstream.hasAccountDeletionFeatures && (
+        <DeleteUserForm deletion={props.accountDeletion} communities={props.ownedCommunities} />
+      )}
 
       {/* For the few people who write scripts: the last part, and not in the menu (#1580) */}
       {page.props.jetstream.hasApiFeatures && isMember && (

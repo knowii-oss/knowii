@@ -3,7 +3,9 @@
 namespace App\Support;
 
 use App\Enums\KnowiiCommunityVisibility;
+use App\Models\Community;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * The most shared communities that one account owns on the instance (ADR 0077): `COMMUNITY_MAX_OWNED`, 10 by default,
@@ -34,7 +36,36 @@ final class OwnedCommunities
      */
     public static function sharedCount(User $user): int
     {
-        return $user->ownedCommunities()->where('visibility', '!=', KnowiiCommunityVisibility::Personal->value)->count();
+        return self::shared($user)->count();
+    }
+
+    /**
+     * The shared communities that the account owns now, by name, for the page that deletes the account (#1910, ADR 0024): they go with it,
+     * for every member. `asked` is the member who can still say yes to the question to become the owner
+     *
+     * @return list<array{cuid: string, name: string, slug: string, member_count: int, asked: ?string}>
+     */
+    public static function listOf(User $user): array
+    {
+        $asked = OwnershipOffers::askedBy($user);
+
+        return array_values(self::shared($user)->withCount('users')->orderBy('name')->orderBy('id')->get()
+            ->map(static fn (Community $community): array => [
+                'cuid' => $community->cuid,
+                'name' => $community->name,
+                'slug' => $community->slug,
+                // The owner has no row among the members
+                'member_count' => ($community->users_count ?? 0) + 1,
+                'asked' => $asked[$community->id] ?? null,
+            ])->all());
+    }
+
+    /**
+     * @return Builder<Community>
+     */
+    private static function shared(User $user): Builder
+    {
+        return Community::query()->where('owner_id', $user->id)->where('visibility', '!=', KnowiiCommunityVisibility::Personal->value);
     }
 
     /**

@@ -504,6 +504,9 @@ const ANSWERS: [string, (sent: Sent) => Promise<unknown>, (action: string) => st
 ];
 
 const request = vi.fn();
+// A read beside the form always fails, and says nothing: the form has the only message
+const readOrSend = (sent: Sent): Promise<unknown> =>
+  sent.headers['X-Inertia-Partial-Data'] === undefined ? request(sent) : errorPage(500)();
 let shown: string[] = [];
 const stops: (() => void)[] = [];
 
@@ -515,7 +518,7 @@ beforeAll(() => {
     resolveComponent: () => Promise.resolve(() => null) as never,
     swapComponent: () => Promise.resolve(),
   });
-  http.setClient({ request });
+  http.setClient({ request: readOrSend } as never);
   stops.push(router.on('beforeUpdate', (event) => void shown.push(event.detail.page.component)));
 });
 afterAll(() => stops.forEach((stop) => stop()));

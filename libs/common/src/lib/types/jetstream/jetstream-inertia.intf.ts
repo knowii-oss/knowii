@@ -200,6 +200,24 @@ export interface AccountDeletionState {
 }
 
 /**
+ * A shared community that goes with the account (#1910), in the prop `ownedCommunities` of the profile page. WARNING: aligned with
+ * OwnedCommunities::listOf() (back-end)
+ */
+export interface OwnedCommunity {
+  cuid: string;
+  name: string;
+  slug: string;
+  /**
+   * With the owner: 1 for a community where nobody else is
+   */
+  member_count: number;
+  /**
+   * The name of the member who can still say yes to become the owner, or null
+   */
+  asked: string | null;
+}
+
+/**
  * A provider account that the member connected (#1385): never the identifier at the provider
  */
 export interface ConnectedAccount {

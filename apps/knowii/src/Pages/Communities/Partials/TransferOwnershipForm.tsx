@@ -21,7 +21,7 @@ import {
   LoadError,
   useAccountTimeZone,
 } from '@/Components/ui';
-import { QUESTION_OVER, roleAfterTheYes } from '@/Components/Communities/ownership-words';
+import { OWNER_SECTION_ID, QUESTION_OVER, roleAfterTheYes } from '@/Components/Communities/ownership-words';
 import { wordsBesideFields } from '@/refusal-words';
 import { useMembersToChoose } from './use-members-to-choose';
 
@@ -242,7 +242,10 @@ export default function TransferOwnershipForm({
   const memberError = newOwnerError ?? searchError;
 
   return (
-    <ActionSection title="Transfer the ownership" description="Give this community to one of its members.">
+    <ActionSection
+      title={<span id={OWNER_SECTION_ID}>Transfer the ownership</span>}
+      description="Give this community to one of its members."
+    >
       {/* The button that opened the dialog leaves with the question: this place then gets the focus */}
       <div ref={content} data-focus-place tabIndex={-1} className={cn('max-w-xl text-sm wrap-anywhere', focusTargetClasses)}>
         {offer === null ? (

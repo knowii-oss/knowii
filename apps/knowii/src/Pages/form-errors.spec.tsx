@@ -30,7 +30,7 @@ vi.mock('@inertiajs/react', async () => {
   return {
     Head: () => null,
     Link: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
-    router: { on: () => () => undefined, delete: vi.fn() },
+    router: { on: () => () => undefined, delete: vi.fn(), reload: vi.fn() },
     usePage: () => ({ props: { auth: { user: { cuid: 'user-cuid' } } } }),
     useForm: (initial: Record<string, unknown>) => {
       const [data, setState] = React.useState(initial);
