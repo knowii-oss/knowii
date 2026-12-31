@@ -4,21 +4,25 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ChatMessage, Page, Post } from '@knowii/common';
+import type { ChatMessage, Page, Post, SpaceLockScreen } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { ChatComposer } from '@/Components/Chat/ChatComposer';
 import { ChatEditComposer } from '@/Components/Chat/ChatEditComposer';
 import { CommentForm } from '@/Components/Comments/CommentForm';
+import { EventForm } from '@/Components/Events/EventForm';
 import { NewConversationDialog } from '@/Components/Messages/NewConversationDialog';
 import { PostComposer } from '@/Components/Posts/PostComposer';
 import { PageEditor } from '@/Components/SpacePages/PageEditor';
+import { LockScreenForm } from '@/Components/Spaces/LockScreenForm';
 import type { Readers } from '@/Components/Spaces/readers';
 import { Toaster } from '@/Components/ui';
+import { eventFixture, eventsCommunity, eventsRoute, eventsSpace } from '@/test-utils/events';
 import { typedText } from '@/typed-texts';
 
 /*
  * The rules of each form around a `MarkdownEditor` (#1581): an image or a video that waits in the box does not stay behind in silence.
- * The button that sends is off and the form says why, and no way out loses it without a question. A new form gets a row here.
+ * The button that sends is off and the form says why, and no way out loses it without a question. A new form gets a row here: in
+ * `FORMS`, or in `LONG_FORMS` when its buttons are far from the editor.
  */
 
 const visits = vi.hoisted(() => new Set<(event: Event & { detail: object }) => void>());
@@ -242,8 +246,78 @@ const READS: Record<string, string> = {
 const heard = ({ file }: Row, words = '') =>
   [READS[file] ?? 'Anyone on the internet can read this, with your name.', words].filter(Boolean).join(' ');
 
-// Long forms with their own button and their own words: they have the look of the field only
-const WITHOUT_A_ROW = ['Events/EventForm.tsx', 'Spaces/LockScreenForm.tsx'];
+/**
+ * The forms with many fields (`useWaiting`): their buttons stay on, and a press says beside the button what waits, and goes to it
+ */
+interface LongRow {
+  file: string;
+  form: () => ReactNode;
+  /** The id of the text field, and of a file field beside it */
+  field: string;
+  upload: string;
+  /** The text has no player */
+  noVideo?: true;
+  /** Each button that sends, and what the words say that it does */
+  buttons: [name: string, verb: string][];
+}
+
+const eventForm = (event: Parameters<typeof eventFixture>[2] | null) => () => (
+  <EventForm
+    community={eventsCommunity}
+    space={eventsSpace}
+    event={event === null ? null : eventFixture('e1', 'Office hours', { body: 'Old', ...event })}
+    timeZones={['UTC']}
+    rooms={null}
+    noRooms={undefined}
+    permissions={{ canNotifyNow: false, canManageAllEvents: false, canChooseHost: false }}
+    currentUser={{ cuid: 'ada1', name: 'Ada', username: 'ada', avatar_url: null }}
+  />
+);
+
+const lockScreen = {
+  space: eventsSpace,
+  title: 'Talk',
+  body_html: '',
+  image: null,
+  ways_in: [],
+  body: 'Old',
+  image_upload_cuid: null,
+} as unknown;
+
+const LONG_FORMS: Record<string, LongRow> = {
+  'a draft of an event': {
+    file: 'Events/EventForm.tsx',
+    form: eventForm({ state: 'draft' }),
+    field: 'event-body',
+    upload: 'event-cover-file',
+    buttons: [
+      ['Save as draft', 'save'],
+      ['Publish', 'publish'],
+    ],
+  },
+  'an event': {
+    file: 'Events/EventForm.tsx',
+    form: eventForm({}),
+    field: 'event-body',
+    upload: 'event-cover-file',
+    buttons: [['Save changes', 'save']],
+  },
+  'the notes after an event': {
+    file: 'Events/EventForm.tsx',
+    form: eventForm({ is_past: true }),
+    field: 'event-notes',
+    upload: 'event-cover-file',
+    buttons: [['Save changes', 'save']],
+  },
+  'the lock screen of a space': {
+    file: 'Spaces/LockScreenForm.tsx',
+    form: () => <LockScreenForm community={eventsCommunity} space={eventsSpace} lockScreen={lockScreen as SpaceLockScreen} canShowLocked />,
+    field: 'lock-screen-body',
+    upload: 'lock-screen-image-file',
+    noVideo: true,
+    buttons: [['Save', 'save']],
+  },
+};
 
 const show = async ({ form, button, title }: Row) => {
   render(
@@ -305,7 +379,7 @@ it('has a row for each form around a `MarkdownEditor`', () => {
     // The word, not the tag: an import can give the editor another name
     .filter((file) => /\bMarkdownEditor\b/.test(readFileSync(root + file, 'utf8')))
     .map((file) => file.replace(/^Components\//, ''));
-  expect(forms.sort()).toEqual([...new Set(Object.values(FORMS).map(({ file }) => file)), ...WITHOUT_A_ROW].sort());
+  expect(forms.sort()).toEqual([...new Set([...Object.values(FORMS), ...Object.values(LONG_FORMS)].map(({ file }) => file))].sort());
 });
 
 describe.each(Object.entries(FORMS))('%s', (_name, row) => {
@@ -565,6 +639,78 @@ and more`);
       await waitFor(() => expect(closed).toHaveBeenCalledOnce());
     });
   }
+});
+
+describe.each(Object.entries(LONG_FORMS))('%s', (_name, { form, field: id, upload, noVideo, buttons }) => {
+  // The editor around its text field: the first element that holds its tabs too
+  const boxOf = (element: HTMLElement): HTMLElement =>
+    element.querySelector('[role=tablist]') ? element : boxOf(element.parentElement as HTMLElement);
+  const showLong = () => {
+    Object.defineProperty(globalThis, 'route', { value: eventsRoute, writable: true });
+    vi.spyOn(knowiiApiClient.communities.events, 'update').mockImplementation(sent);
+    vi.spyOn(knowiiApiClient.communities.spaces.lockScreen, 'update').mockImplementation(sent);
+    vi.spyOn(knowiiApiClient.markdown, 'preview').mockResolvedValue('');
+    render(<AppDataProvider>{form()}</AppDataProvider>);
+    const field = document.getElementById(id) as HTMLTextAreaElement;
+    return { field, box: within(boxOf(field)) };
+  };
+  const addTo = (field: HTMLElement) =>
+    userEvent.upload(boxOf(field).querySelector('input[type=file]') as HTMLInputElement, new File(['x'], 'a.png', { type: 'image/png' }));
+
+  it.each(buttons)('"%s" sends nothing while an image or a video waits, says why beside it, and goes there', async (button, verb) => {
+    const { field, box } = showLong();
+    const press = () => userEvent.click(screen.getByRole('button', { name: button }));
+    await addTo(field);
+    await press();
+    const words = `Insert the image or remove it, then ${verb}.`;
+    expect(screen.getByText(words)).toHaveAttribute('role', expect.stringMatching(/^(alert|status)$/));
+    expect(box.getByRole('textbox', { name: /^Image description/ })).toHaveFocus();
+    await aMoment();
+    expect(sent).not.toHaveBeenCalled();
+
+    await userEvent.click(box.getByRole('button', { name: 'Remove the image' }));
+    expect(screen.queryByText(words)).toBeNull();
+    if (!noVideo) {
+      await userEvent.click(box.getByRole('button', { name: 'Add a video' }));
+      await userEvent.type(box.getByRole('textbox', { name: /^Video address/ }), 'https://youtu.be/x');
+      await press();
+      expect(screen.getByText(`Insert the video or remove it, then ${verb}.`)).toBeInTheDocument();
+      await aMoment();
+      expect(sent).not.toHaveBeenCalled();
+      await userEvent.clear(box.getByRole('textbox', { name: /^Video address/ }));
+    }
+    await press();
+    await waitFor(() => expect(sent).toHaveBeenCalledOnce());
+  });
+
+  it('asks before a reload or a link of the page loses an image that waits, also when nothing else changed', async () => {
+    const { field } = showLong();
+    expect(asksBeforeReload()).toBe(false);
+    expect(pressLink()).toBe(false);
+    await addTo(field);
+    expect(asksBeforeReload()).toBe(true);
+    expect(pressLink()).toBe(true);
+  });
+
+  it('sends nothing while the image of its own field uploads', async () => {
+    let answer = (): void => undefined;
+    vi.spyOn(knowiiApiClient.communities.uploads, 'image').mockImplementation(
+      () => new Promise((resolve) => (answer = () => resolve({ ok: false, status: 500, message: 'Not now', errors: {} }))),
+    );
+    showLong();
+    const [button, verb] = buttons[0] as [string, string];
+    await userEvent.upload(document.getElementById(upload) as HTMLInputElement, new File(['x'], 'a.png', { type: 'image/png' }));
+    await userEvent.click(screen.getByRole('button', { name: button }));
+    expect(screen.getByText(`Wait until the image is uploaded, then ${verb}.`)).toBeInTheDocument();
+    expect(pressLink()).toBe(true);
+    await aMoment();
+    expect(sent).not.toHaveBeenCalled();
+    act(() => answer());
+    await screen.findByText('Not now');
+    expect(screen.queryByText(/^Wait until/)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: button }));
+    await waitFor(() => expect(sent).toHaveBeenCalledOnce());
+  });
 });
 
 describe('a title and its text', () => {

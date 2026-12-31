@@ -1,3 +1,4 @@
+import type { SyntheticEvent } from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FieldErrors, Path } from 'react-hook-form';
 import { Controller, useForm, useWatch } from 'react-hook-form';
@@ -28,8 +29,10 @@ import {
   SaveStatus,
   Switch,
   TextInput,
+  UPLOAD_WAITS,
   useFocusAfterRender,
   useFocusOnRefusal,
+  useWaiting,
 } from '@/Components/ui';
 import { LeaveGuard } from '@/Components/LeaveGuard/LeaveGuard';
 import { useImageUploader } from '@/Components/Uploads/use-image-uploader';
@@ -166,6 +169,7 @@ export function LockScreenForm({ community, space, lockScreen, canShowLocked }: 
     shouldFocusError: false,
   });
   const { fields, refused } = useFocusOnRefusal<HTMLFormElement>();
+  const waiting = useWaiting(fields);
   const [image, setImage] = useState<LockScreenImage | null>(() => imageOf(lockScreen));
   const [imageBusy, setImageBusy] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
@@ -220,9 +224,11 @@ export function LockScreenForm({ community, space, lockScreen, canShowLocked }: 
       return;
     }
     setImageBusy(true);
+    waiting.onWaits('image')(UPLOAD_WAITS);
     const description = form.getValues('image_alt').trim() || LOCK_SCREEN_WORDS.imageUploadAlt;
     const result = await knowiiApiClient.communities.uploads.image(community.cuid, file, description);
     setImageBusy(false);
+    waiting.onWaits('image')(null);
     if (imageInput.current) {
       imageInput.current.value = '';
     }
@@ -245,7 +251,7 @@ export function LockScreenForm({ community, space, lockScreen, canShowLocked }: 
     focusAfterRender(() => imageButton.current);
   };
 
-  const onSubmit = form.handleSubmit(
+  const send = form.handleSubmit(
     async (data) => {
       setSaveState({ status: 'saving' });
       const result = await knowiiApiClient.communities.spaces.lockScreen.update(community.cuid, space.cuid, lockScreenUpdateInput(data));
@@ -286,6 +292,15 @@ export function LockScreenForm({ community, space, lockScreen, canShowLocked }: 
     },
   );
 
+  const onSubmit = (event: SyntheticEvent<HTMLFormElement>) => {
+    if (waiting.stops('save')) {
+      event.preventDefault();
+      setSaveState({ status: 'idle' });
+      return;
+    }
+    void send(event);
+  };
+
   const describedBy = (...ids: (string | false | undefined)[]) => ids.filter(Boolean).join(' ') || undefined;
 
   const preview: SpaceLockScreen = {
@@ -320,7 +335,7 @@ export function LockScreenForm({ community, space, lockScreen, canShowLocked }: 
   return (
     <div className="grid grid-cols-1 gap-8 @4xl:grid-cols-2">
       <form ref={fields} onSubmit={onSubmit} noValidate className="flex min-w-0 flex-col gap-6">
-        <LeaveGuard when={form.formState.isDirty && !submitting} />
+        <LeaveGuard when={(form.formState.isDirty && !submitting) || waiting.isWaiting} />
 
         {canShowLocked ? (
           <div
@@ -383,6 +398,7 @@ export function LockScreenForm({ community, space, lockScreen, canShowLocked }: 
                   rows={POST_EDITOR_ROWS}
                   invalid={!!errors.body}
                   images={images}
+                  onWaits={waiting.onWaits('body')}
                   // A lock screen has no player (#1421)
                   videos={false}
                   aria-describedby={describedBy(errors.body && 'lock-screen-body-error', 'lock-screen-body-count')}
@@ -481,7 +497,7 @@ export function LockScreenForm({ community, space, lockScreen, canShowLocked }: 
           <Button type="submit" className="h-11 md:h-10" loading={submitting}>
             {LOCK_SCREEN_WORDS.save}
           </Button>
-          <SaveStatus state={saveState} />
+          <SaveStatus state={waiting.why === null ? saveState : { status: 'error', message: waiting.why }} />
         </div>
       </form>
 

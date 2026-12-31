@@ -194,7 +194,8 @@ export function ResourceList({ community, space, initialResources, canContribute
         </LoadMoreButton>
       )}
 
-      {canContribute && (
+      {/* The right can go while the person writes: the form stays with the words until they close it */}
+      {(canContribute || dialogOpen) && (
         <CreateResourceDialog
           open={dialogOpen}
           communityCuid={community.cuid}

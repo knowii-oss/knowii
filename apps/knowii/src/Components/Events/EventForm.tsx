@@ -1,3 +1,4 @@
+import type { SyntheticEvent } from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, router } from '@inertiajs/react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
@@ -62,7 +63,9 @@ import {
   TextInput,
   useAccountTimeZone,
   useFocusAfterRender,
+  UPLOAD_WAITS,
   useFocusOnRefusal,
+  useWaiting,
 } from '@/Components/ui';
 import { wordsBesideFields } from '@/refusal-words';
 import { EVENT_WORDS } from './event-words';
@@ -323,6 +326,7 @@ export function EventForm({ community, space, event, timeZones, rooms, noRooms, 
     shouldFocusError: false,
   });
   const { fields: formFields, refused } = useFocusOnRefusal<HTMLFormElement>();
+  const waiting = useWaiting(formFields);
   const errors = form.formState.errors;
 
   // The zones of the list: the ones that the server accepts, under the names that the browser knows
@@ -562,10 +566,12 @@ export function EventForm({ community, space, event, timeZones, rooms, noRooms, 
       return;
     }
     setCoverBusy(true);
+    waiting.onWaits('cover')(UPLOAD_WAITS);
     // The upload needs a description. The description of the cover stays what the host typed, also when it is empty
     const description = form.getValues('cover_alt').trim() || EVENT_WORDS.coverUploadAlt;
     const result = await knowiiApiClient.communities.uploads.image(community.cuid, file, description);
     setCoverBusy(false);
+    waiting.onWaits('cover')(null);
     if (coverInput.current) {
       coverInput.current.value = '';
     }
@@ -851,10 +857,16 @@ export function EventForm({ community, space, event, timeZones, rooms, noRooms, 
     router.visit(route(EVENT_URL, { ...slugs, eventSlug: saved.slug }));
   };
 
-  /**
-   * One save at a time. A busy button keeps the focus (`Button loading`), and a second click does nothing.
-   */
-  const submit = (intent: Intent) =>
+  // No words of the last answer stay beside the ones of this press
+  const clearAnswer = () => {
+    setFormError(null);
+    setSavedBefore(null);
+    setFreeStarts([]);
+    setOfPlan(null);
+    setChosenStart('');
+  };
+
+  const send = (intent: Intent) =>
     form.handleSubmit(
       async (values) => {
         if (busyRef.current) {
@@ -873,15 +885,24 @@ export function EventForm({ community, space, event, timeZones, rooms, noRooms, 
       () => {
         setChecked(whenOf(form.getValues()));
         setChoiceMissing(true);
+        clearAnswer();
         setFormError(EVENT_WORDS.fixTheFields);
-        // No words of the last answer stay beside the ones of this one
-        setSavedBefore(null);
-        setFreeStarts([]);
-        setOfPlan(null);
-        setChosenStart('');
         refused();
       },
     );
+
+  /**
+   * One save at a time. A busy button keeps the focus (`Button loading`), and a second click does nothing. Nothing goes out while an
+   * image waits.
+   */
+  const submit = (intent: Intent) => (submitEvent?: SyntheticEvent<HTMLFormElement>) => {
+    if (waiting.stops(intent === 'publish' ? 'publish' : 'save')) {
+      submitEvent?.preventDefault();
+      clearAnswer();
+      return;
+    }
+    void send(intent)(submitEvent);
+  };
 
   const describedBy = (...ids: (string | false | undefined)[]) => ids.filter(Boolean).join(' ') || undefined;
   // "Choose 01:59 or earlier, or 03:00 or later", or "23:59 the day before" when the clocks go forward at midnight
@@ -936,7 +957,7 @@ export function EventForm({ community, space, event, timeZones, rooms, noRooms, 
   return (
     <form
       ref={formFields}
-      onSubmit={(submitEvent) => void submit(isDraft ? 'draft' : 'save')(submitEvent)}
+      onSubmit={submit(isDraft ? 'draft' : 'save')}
       noValidate
       aria-labelledby="event-form-title"
       className="flex flex-col gap-6"
@@ -978,6 +999,7 @@ export function EventForm({ community, space, event, timeZones, rooms, noRooms, 
                 rows={POST_EDITOR_ROWS}
                 invalid={!!errors.body}
                 images={images}
+                onWaits={waiting.onWaits('body')}
                 aria-describedby={describedBy(errors.body && 'event-body-error', 'event-body-readers')}
               />
             )}
@@ -1341,6 +1363,7 @@ export function EventForm({ community, space, event, timeZones, rooms, noRooms, 
                     rows={POST_EDITOR_ROWS}
                     invalid={!!errors.notes}
                     images={images}
+                    onWaits={waiting.onWaits('notes')}
                     aria-describedby={describedBy('event-notes-who', errors.notes && 'event-notes-error')}
                   />
                 )}
@@ -1381,7 +1404,8 @@ export function EventForm({ community, space, event, timeZones, rooms, noRooms, 
             it takes no room, but it is never `display: none`), read when it comes */}
         <div role="alert" data-slot="event-form-error" className="text-sm font-bold text-danger-text empty:sr-only">
           {/* The free times stand under the sentence that names them */}
-          {(freeStarts.length > 0 ? [savedBefore, formError] : [formError, savedBefore]).filter((words) => words !== null).join(' ')}
+          {waiting.why ??
+            (freeStarts.length > 0 ? [savedBefore, formError] : [formError, savedBefore]).filter((words) => words !== null).join(' ')}
         </div>
         {ofPlan?.plan_url !== undefined && <SeePlans href={ofPlan.plan_url} inForm className="self-start" />}
         {freeStarts.length > 0 && (
@@ -1420,7 +1444,7 @@ export function EventForm({ community, space, event, timeZones, rooms, noRooms, 
               <Button type="submit" variant="secondary" loading={busy === 'draft'}>
                 {EVENT_WORDS.saveAsDraft}
               </Button>
-              <Button ref={saveButton} loading={busy === 'publish'} onClick={() => void submit('publish')()}>
+              <Button ref={saveButton} loading={busy === 'publish'} onClick={() => submit('publish')()}>
                 {EVENT_WORDS.publish}
               </Button>
             </>
@@ -1434,7 +1458,8 @@ export function EventForm({ community, space, event, timeZones, rooms, noRooms, 
           </Link>
         </div>
       </div>
-      <LeaveGuard when={isChanged && busy === null} />
+      {/* An image that came during the save is not in it */}
+      <LeaveGuard when={(isChanged && busy === null) || waiting.isWaiting} />
       <ConfirmDialog
         open={isAsking}
         onClose={() => roomQuestion?.answer(false)}
