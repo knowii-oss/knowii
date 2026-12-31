@@ -8,6 +8,7 @@ use App\Http\Middleware\EndOutdatedSessions;
 use App\Models\User;
 use App\Support\EndedSession;
 use App\Support\LiveConnections;
+use App\Support\Sessions\SharedSession;
 use Closure;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -34,7 +35,7 @@ class EndOtherSessions implements EndsOtherSessions
         ];
 
         try {
-            DB::transaction(static function () use ($user, $version, $values, $write): void {
+            DB::transaction(function () use ($user, $version, $with, $values, $write): void {
                 // The row as it is stored now, locked until the commit. It holds the version that the model read, or the
                 // account changed elsewhere meanwhile: then nothing runs and nothing is written
                 $stored = User::query()->whereKey($user->getKey())->lockForUpdate()->toBase()->value('session_version');
@@ -51,20 +52,21 @@ class EndOtherSessions implements EndsOtherSessions
                 if (User::query()->whereKey($user->getKey())->where('session_version', $version)->update($values) !== 1) {
                     throw new AccountChangedException;
                 }
+
+                // The model holds what the row holds now, so its next write finds the row (User::setKeysForSaveQuery())
+                $user->forceFill($values)->syncOriginalAttributes(array_keys($values));
+
+                // In the same transaction: another request of this browser finds the change and the session of after it, or neither
+                $this->keepPresentSession($user, array_key_exists('password', $with));
             });
         } catch (AccountChangedException $exception) {
             // A session of this account that holds the version of before is a session that the other change ended
             throw $this->requestHoldsASessionOf($user) ? EndedSession::end(request(), self::CHANGED_ELSEWHERE) : $exception;
         }
 
-        // The model holds what the row holds now, so its next write finds the row (User::setKeysForSaveQuery())
-        $user->forceFill($values)->syncOriginalAttributes(array_keys($values));
-
         // The live connections of the account end with its sessions: the pages connect again with the sessions that are left
         // (ADR 0075)
         LiveConnections::endSignInOf($user);
-
-        $this->keepPresentSession($user, array_key_exists('password', $with));
     }
 
     /**
@@ -87,14 +89,14 @@ class EndOtherSessions implements EndsOtherSessions
 
         // An account without a password keeps none in its session
         $password = (string) $user->password;
-        if ($password === '') {
-            return;
-        }
-        $guard = Auth::guard('web');
-        foreach (['web', 'sanctum'] as $name) {
+        foreach ($password === '' ? [] : ['web', 'sanctum'] as $name) {
             if ($session->has('password_hash_'.$name)) {
-                $session->put('password_hash_'.$name, $guard->hashPasswordForCookie($password));
+                $session->put('password_hash_'.$name, Auth::guard('web')->hashPasswordForCookie($password));
             }
+        }
+
+        if ($session instanceof SharedSession) {
+            $session->saveNow();
         }
     }
 

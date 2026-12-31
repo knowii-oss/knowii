@@ -1,5 +1,6 @@
 <?php
 
+use App\ApiRoutes;
 use App\Http\Middleware\LandOnlyOnOwnHostNames;
 use App\Mail\MagicLink;
 use App\Models\User;
@@ -187,6 +188,26 @@ test('after a sign-out, the address of a search opens without its question for t
     $this->get("{$address}?query=roses&kind=post")->assertRedirect(route('login'));
     $this->post('/login', ['email' => $next->email, 'password' => 'password'])->assertRedirect($address);
 })->with(['search', 'members']);
+
+test('after the end of a session or a deletion, the next account opens the search without its words too', function (string $way) {
+    useSessionDriver('database');
+    $user = ownLandingMember();
+    $address = '/community/'.communityWithMembers()['community']->slug.'/members';
+    $cookies = signInWithForm($user)['session'];
+    if ($way === 'the session') {
+        // The person signed the other browsers out
+        User::query()->whereKey($user->id)->toBase()->increment('session_version');
+    }
+    $browser = browserWith($cookies)->withHeaders(['Referer' => config('app.url')]);
+    $answer = match ($way) {
+        'the session' => $browser->get('/notifications')->assertRedirect(route('login')),
+        'the page' => $browser->delete('/user', ['password' => 'password'])->assertRedirect(),
+        'the API' => $browser->deleteJson(ApiRoutes::path(ApiRoutes::USER), ['password' => 'password'])->assertNoContent(),
+    };
+
+    browserWith(sessionCookieOf($answer))->get("{$address}?query=roses")->assertRedirect(route('login'));
+    expect(session(OWN_LANDING_INTENDED))->toBe(URL::to($address));
+})->with(['the session', 'the page', 'the API']);
 
 test('after a sign-out, an address without a question keeps the rest of its address', function () {
     $this->actingAs(ownLandingMember())->post('/logout')->assertRedirect();

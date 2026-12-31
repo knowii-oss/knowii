@@ -15,6 +15,7 @@ use App\Contracts\Users\VerifiesUsernameAvailability;
 use App\Enums\KnowiiAccountDeletionProof;
 use App\Exceptions\BusinessException;
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\LandOnlyOnOwnHostNames;
 use App\Models\Reaction;
 use App\Support\AccountDeletion;
 use App\Support\BrowserHistory;
@@ -268,12 +269,13 @@ class UserApiController extends Controller
         }
 
         // A call from the web app has a session: it ends with the account, and the browser forgets the pages of the member
-        // that its history keeps
+        // that its history keeps. The next account of the browser finds no words of a search (LandOnlyOnOwnHostNames)
         if ($request->hasSession()) {
             $guard->logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();
             BrowserHistory::clear($request);
+            LandOnlyOnOwnHostNames::keepNoQuestion($request);
         }
 
         return self::deleted();

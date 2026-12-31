@@ -2,6 +2,7 @@
 
 namespace App\Support\Sessions;
 
+use App\Http\Middleware\EndOutdatedSessions;
 use Illuminate\Support\Arr;
 use stdClass;
 
@@ -12,7 +13,7 @@ use stdClass;
  * a request removes only the value that it read. A value for the next page (flash(), keep(), reflash()) waits for that page, also when
  * another page took the same words away meanwhile.
  *
- * It is used in a Store of the framework, with the handler SharedSessionHandler.
+ * It is used in a Store of the framework that is a SharedSession, with the handler SharedSessionHandler.
  *
  * @phpstan-type SessionValues array<array-key, mixed>
  */
@@ -28,9 +29,23 @@ trait WritesOnlyItsChanges
     private array $stored = [];
 
     /**
-     * The id of the session of $stored, or null when this request writes the whole session: it emptied it
+     * The id of the session of $stored
      */
     private ?string $storedId = null;
+
+    /**
+     * Whether the database had a session with this id when this request read it
+     */
+    private bool $wasStored = false;
+
+    /**
+     * Whether this request emptied the session: it then writes all of it
+     */
+    private bool $isEmptied = false;
+
+    private bool $wasReplaced = false;
+
+    private bool $isSavingNow = false;
 
     /**
      * The keys that this request wrote or removed
@@ -46,6 +61,19 @@ trait WritesOnlyItsChanges
      */
     private ?array $now = null;
 
+    public function wasReplaced(): bool
+    {
+        return $this->wasReplaced;
+    }
+
+    public function storedNow(): ?array
+    {
+        $now = parent::readFromHandler();
+        $handler = $this->handler;
+
+        return $handler instanceof SharedSessionHandler && $this->wasStored && $this->isGone($handler, $now) ? null : $now;
+    }
+
     public function save(): void
     {
         $handler = $this->handler;
@@ -55,22 +83,48 @@ trait WritesOnlyItsChanges
             return;
         }
 
-        // The framework builds and writes the session while no other request can write it: see prepareErrorBagForSerialization()
+        // A new id is a session of its own (a sign-in, a sign-out), and nobody else has it yet
         $isSame = $this->storedId === $this->getId();
-        $handler->alone($this->getId(), $isSame && $this->stored !== [], function () use ($isSame): void {
-            // A new id is a session of its own (a sign-in, a sign-out), and nobody else has it yet
-            $this->now = $isSame ? parent::readFromHandler() : null;
-            if ($this->now !== null && $this->isOver($this->now)) {
+        // The framework builds and writes the session while no other request can write it: see prepareErrorBagForSerialization()
+        $handler->alone($this->getId(), $isSame && $this->stored !== [], ! $isSame || ! $this->wasStored, function () use ($isSame, $handler): void {
+            $now = $isSame ? parent::readFromHandler() : null;
+            $this->wasReplaced = $now !== null && $this->isGone($handler, $now);
+            if ($this->wasReplaced) {
                 $this->started = false;
 
                 return;
             }
+            $this->now = $this->isEmptied ? null : $now;
             parent::save();
             $this->stored = $this->attributes;
             $this->storedId = $this->getId();
+            $this->wasStored = true;
+            $this->isEmptied = false;
             $this->touched = [];
         });
         $this->now = null;
+    }
+
+    public function saveNow(): void
+    {
+        $this->isSavingNow = true;
+        try {
+            $this->save();
+        } finally {
+            $this->isSavingNow = false;
+        }
+        $this->marshalErrorBag();
+        $this->started = true;
+    }
+
+    /**
+     * A message for the next page has one more page to wait at the end of the request only
+     */
+    public function ageFlashData(): void
+    {
+        if (! $this->isSavingNow) {
+            parent::ageFlashData();
+        }
     }
 
     /**
@@ -111,7 +165,7 @@ trait WritesOnlyItsChanges
 
     public function flush(): void
     {
-        $this->storedId = null;
+        $this->isEmptied = true;
         parent::flush();
     }
 
@@ -123,12 +177,16 @@ trait WritesOnlyItsChanges
     protected function readFromHandler(): array
     {
         $this->storedId = $this->getId();
+        $this->isEmptied = false;
         // What was put in the session before its start is a change of this request
         foreach (array_keys($this->attributes) as $key) {
             $this->touch($key);
         }
 
-        return $this->stored = parent::readFromHandler();
+        $this->stored = parent::readFromHandler();
+        $this->wasStored = $this->handler instanceof SharedSessionHandler && $this->handler->found();
+
+        return $this->stored;
     }
 
     /**
@@ -141,6 +199,21 @@ trait WritesOnlyItsChanges
         if ($this->now !== null) {
             $this->attributes = $this->onTopOf($this->now);
         }
+    }
+
+    /**
+     * Whether the session that this request read is gone: its id was replaced or deleted, its sign-in ended, or this request emptied it
+     * and it got a new version meanwhile (EndOutdatedSessions)
+     *
+     * @param  SessionValues  $now
+     */
+    private function isGone(SharedSessionHandler $handler, array $now): bool
+    {
+        $version = EndOutdatedSessions::SESSION_KEY;
+
+        return ! $handler->found() || $handler->foundReplaced() || $this->isOver($now)
+            // The check of the password empties a session that it read before the change of another request
+            || ($this->isEmptied && ($now[$version] ?? null) !== ($this->stored[$version] ?? null));
     }
 
     /**

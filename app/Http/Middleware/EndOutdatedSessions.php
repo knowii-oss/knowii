@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Models\User;
 use App\Support\EndedSession;
+use App\Support\Sessions\SharedSession;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -45,12 +46,22 @@ class EndOutdatedSessions
             return self::next($request, $next);
         }
 
-        $version = $request->session()->get(self::SESSION_KEY, 0);
-        if (is_numeric($version) && (int) $version === $user->sessionVersion()) {
+        $session = $request->session();
+        if (self::isOf($user, $session->get(self::SESSION_KEY, 0))) {
+            return self::next($request, $next);
+        }
+
+        // The change can come from this browser: it wrote its session after this request read it, and that session goes on
+        if ($session instanceof SharedSession && self::isOf($user, $session->storedNow()[self::SESSION_KEY] ?? 0)) {
             return self::next($request, $next);
         }
 
         throw EndedSession::end($request);
+    }
+
+    private static function isOf(User $user, mixed $version): bool
+    {
+        return is_numeric($version) && (int) $version === $user->sessionVersion();
     }
 
     private static function next(Request $request, Closure $next): Response
