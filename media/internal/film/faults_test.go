@@ -8,6 +8,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -272,20 +273,53 @@ func TestWhatFFmpegGets(t *testing.T) {
 	}
 }
 
-// The head of a file says 320 by 180, and its pictures are larger than any screen: its person gets a card.
+// The head of a file says 320 by 180, and its pictures are larger than the limit: its person gets a card.
 func TestAPictureThatIsTooLarge(t *testing.T) {
 	t.Parallel()
 	s := newSession(t, 5000)
 	s.is("ben", 0, 5000)
 	s.is("ana", 0, 5000)
 	f := s.last().Files[2]
-	s.picture(f.Name, guests["ana"].hue, 4800, 3600, f.From, f.From+100)
+	s.picture(f.Name, guests["ana"].hue, 5120, 2880, f.From, f.From+100)
 	b, _ := os.ReadFile(s.path(f.Name))
 	s.make(os.WriteFile(s.path(f.Name), b, 0o600))
 	s.last().Files[2].To = f.From + 100
 	s.makes(s.maker())
 	if seen := heart(t, s.film()).seen; len(seen["ana"]) != 0 || len(seen["ben"]) < 65 {
 		t.Errorf("ana is in %d pictures and ben in %d", len(seen["ana"]), len(seen["ben"]))
+	}
+}
+
+// Two pictures under the limit are too much for the memory together, and each one alone is not. The order says that all are small. Only one
+// of the two gets a card, and nobody with a picture of a usual size, whether they are the first or the last one in the piece.
+func TestPicturesThatAreTooMuchTogether(t *testing.T) {
+	t.Parallel()
+	full := make([]byte, 400<<20) // the film maker itself can be larger than FFmpeg, and that changes nothing
+	for i := range full {
+		full[i] = 1
+	}
+	defer runtime.KeepAlive(full)
+	for _, usual := range []string{"ana", "eli"} {
+		s := newSession(t, 5000)
+		var large []string
+		both := `"$*" == *libx264*`
+		for _, who := range []string{"ana", "ben", "eli"} {
+			s.is(who, 0, 5000)
+			if f := s.last().Files[len(s.last().Files)-2]; who != usual {
+				large = append(large, who)
+				both += ` && "$*" == */` + f.Name + "*"
+				s.picture(f.Name, guests[who].hue, 3840, 2160, f.From, f.To+tail)
+			}
+		}
+		m := s.maker()
+		m.FFmpeg = filepath.Join(s.root, "full.sh")
+		s.make(os.WriteFile(m.FFmpeg, []byte("#!/bin/bash\nif [[ "+both+" ]]; then kill -KILL $$; fi\nexec "+program+" \"$@\"\n"), 0o700))
+		got := s.makes(m)
+		seen := heart(t, s.film()).seen
+		one, two := len(seen[large[0]]), len(seen[large[1]])
+		if got.MissingMs == 0 || len(seen[usual]) < 65 || max(one, two) < 65 || min(one, two) > 5 {
+			t.Errorf("%d ms are missing, %s is in %d pictures, %s in %d and %s in %d", got.MissingMs, usual, len(seen[usual]), large[0], one, large[1], two)
+		}
 	}
 }
 

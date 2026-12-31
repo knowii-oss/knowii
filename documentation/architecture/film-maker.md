@@ -75,6 +75,10 @@ All times are the milliseconds of the list. The application makes the order by t
 
 When a piece cannot be made two times, a card stands in place of the file that cannot be shown. A file that spoils three pieces is not tried any more. The limit of a piece is the time of the processor that it takes: a machine that is busy makes the film later, or `broken`, and never a card.
 
+Files that can be shown one by one can take too much memory together. Then the film maker leaves out the one for which FFmpeg took the most memory, and tries again, until the piece is made. So the others stay in the picture.
+
+A picture has 14,000,000 points at most: a screen of 4K has 8,294,400. A larger one is left out. The rooms ask the browser for 640 by 360 for a camera, and for 1920 by 1080 at most for a shared screen, so a larger screen comes smaller.
+
 A microphone that is off sends nothing. A pause of more than 10 seconds is never given to FFmpeg, which would hold it in its memory: the parts of the sound go into the film one by one.
 
 A camera or a shared screen that is on can send nothing for a while too. The film shows its last picture until the next one comes. FFmpeg takes the picture that it needs for each moment and repeats nothing before, so the memory does not grow with the length of a silence.

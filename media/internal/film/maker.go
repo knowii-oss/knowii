@@ -436,7 +436,8 @@ func (r *run) isFull() bool {
 }
 
 // piece makes a piece, when it is not there already, and gives its name. When it fails two times, it is made without the file that cannot
-// be shown: its person gets a card.
+// be shown: its person gets a card. Files that can be shown alone can take too much memory together. Then the heaviest ones are left out,
+// one after the other, until the piece is made: a person with a picture of a usual size stays.
 func (r *run) piece(ctx context.Context, s *studio, p planned) (string, error) {
 	if ctx.Err() != nil {
 		return "", ctx.Err()
@@ -457,8 +458,10 @@ func (r *run) piece(ctx context.Context, s *studio, p planned) (string, error) {
 	recording := r.order.Recordings[p.recording]
 	path := func(file string) string { return filepath.Join(recording.Folder, file) }
 	// try says whether a piece is made. Its error ends the film: a stop, a full disk, or a machine that has no time
+	var memory int64 // of the last try
 	try := func(one piece, name string) (bool, error) {
-		err := r.render(ctx, one, name)
+		var err error
+		memory, err = r.render(ctx, one, name)
 		if err == nil {
 			return true, nil
 		}
@@ -482,6 +485,11 @@ func (r *run) piece(ctx context.Context, s *studio, p planned) (string, error) {
 			}
 		}
 	}
+	type weight struct {
+		file   string
+		memory int64
+	}
+	var rest []weight
 	for _, file := range p.files {
 		if slices.Contains(bad, file) {
 			continue
@@ -492,37 +500,43 @@ func (r *run) piece(ctx context.Context, s *studio, p planned) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if !ok {
-			bad = append(bad, file)
-			r.bad[path(file)]++
+		if ok {
+			rest = append(rest, weight{file, memory})
+			continue
 		}
+		bad = append(bad, file)
+		r.bad[path(file)]++
 	}
-	if len(bad) == 0 {
-		bad = p.files
+	slices.SortStableFunc(rest, func(a, b weight) int { return cmp.Compare(b.memory, a.memory) })
+	for {
+		if len(bad) > 0 {
+			if ok, err := without(bad); err != nil {
+				return "", err
+			} else if ok {
+				return lost(), nil
+			}
+		}
+		if len(rest) == 0 {
+			return "", errBroken
+		}
+		bad = append(bad, rest[0].file)
+		r.bad[path(rest[0].file)]++
+		rest = rest[1:]
 	}
-	if len(bad) == 0 {
-		return "", errBroken
-	}
-	if ok, err := without(bad); err != nil {
-		return "", err
-	} else if !ok {
-		return "", errBroken
-	}
-	return lost(), nil
 }
 
-func (r *run) render(ctx context.Context, p piece, name string) error {
+func (r *run) render(ctx context.Context, p piece, name string) (kb int64, err error) {
 	for file, content := range p.needs {
 		if _, err := os.Stat(r.at(file)); err != nil {
 			if err := r.write(file, content()); err != nil {
-				return err
+				return 0, err
 			}
 		}
 	}
-	if err := r.ffmpeg(ctx, r.Longest, r.folder, nil, append(slices.Clone(p.args), name+partial)...); err != nil {
-		return err
+	if kb, err = r.weigh(ctx, r.Longest, r.folder, nil, append(slices.Clone(p.args), name+partial)...); err != nil {
+		return 0, err
 	}
-	return r.keep(name, p.frames)
+	return kb, r.keep(name, p.frames)
 }
 
 // keep gives a finished file its name, when it has every picture.
