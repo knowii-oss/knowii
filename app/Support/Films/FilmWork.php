@@ -4,6 +4,7 @@ namespace App\Support\Films;
 
 use App\Constants;
 use App\Models\Recording;
+use App\Models\Replay;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -55,6 +56,14 @@ final class FilmWork
         );
 
         return hash('sha256', json_encode($rows, JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * Whether the film is made from what is there now
+     */
+    public static function isOfNow(Replay $film): bool
+    {
+        return hash_equals((string) $film->work_order, self::sumOf($film->event_id));
     }
 
     /**

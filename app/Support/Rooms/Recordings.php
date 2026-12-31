@@ -259,6 +259,16 @@ final class Recordings
     }
 
     /**
+     * The recordings of the open sessions: each question keeps the recorder alive
+     */
+    public static function askActive(): void
+    {
+        foreach (Recording::query()->active()->whereRelation('roomSession', 'ended_at', '=', null)->orderBy('id')->get() as $recording) {
+            self::advance($recording);
+        }
+    }
+
+    /**
      * Before a room goes: the recorder closes its files. It can have no row any more, because its event was deleted
      *
      * @param  string  $room  The room that it is in

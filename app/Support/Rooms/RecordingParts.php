@@ -11,6 +11,7 @@ use App\Models\Recording;
 use App\Models\RecordingPerson;
 use App\Models\RecordingTrack;
 use App\Models\User;
+use App\Support\Films\FilmMaking;
 use App\Support\Retention;
 use App\Support\StorageUse;
 use Illuminate\Contracts\Filesystem\Filesystem;
@@ -63,7 +64,13 @@ final class RecordingParts
         RecordingList::keepOnly($recording->cuid, array_keys($kept));
 
         $isWhole = false;
-        StorageUse::record($recording->community, static function () use ($recording, $parts, $disk, $folder, &$isWhole): Recording {
+        StorageUse::record($recording->community, static function () use ($recording, $parts, $disk, $folder, &$isWhole): ?Recording {
+            if (Recording::query()->whereKey($recording->id)->whereNull('parts_deleted_at')->lockForUpdate()->doesntExist()) {
+                // The replay was removed meanwhile, with these files
+                $isWhole = true;
+
+                return null;
+            }
             $people = array_values(array_unique(array_column($parts, 'person')));
             // An account that goes at this moment comes before this lock, or after it
             $users = User::query()->whereIn('cuid', $people)->orderBy('id')->lock('for key share')->pluck('id', 'cuid');
@@ -110,6 +117,22 @@ final class RecordingParts
             $recording->update(['parts_checked_at' => null]);
             CheckRecordingParts::dispatch($recording->cuid);
         }
+        if ($recordings->isNotEmpty()) {
+            FilmMaking::holdBackNow();
+        }
+    }
+
+    /**
+     * The replay of this event is removed, in the transaction of the caller: the files that could make it again go with it
+     */
+    public static function removeWithReplay(Event $event): void
+    {
+        $recordings = Recording::query()->where('event_id', $event->id)->whereNotNull('ended_at')->whereNull('parts_deleted_at')->orderBy('id')->lockForUpdate()->get();
+        foreach ($recordings as $recording) {
+            $recording->tracks()->delete();
+            $recording->update(['size_bytes' => 0, 'parts_checked_at' => now(), 'parts_deleted_at' => now()]);
+        }
+        self::deleteFoldersLater($recordings->map(static fn (Recording $recording): string => $recording->cuid)->all());
     }
 
     /**
@@ -122,10 +145,17 @@ final class RecordingParts
     {
         /** @var list<string> $names */
         $names = Recording::query()->whereNotNull('ended_at')->whereNull('parts_deleted_at')->whereIn('event_id', $events->select('id'))->pluck('cuid')->all();
-        if ($names !== []) {
-            // The events are gone: an error here is no error of the delete, and `rooms:settle` takes a folder that stays (tidy)
-            DB::afterCommit(static fn () => array_map(static fn (string $name) => rescue(static fn () => self::deleteFolder($name)), $names));
-        }
+        self::deleteFoldersLater($names);
+    }
+
+    /**
+     * @param  array<string>  $names
+     */
+    private static function deleteFoldersLater(array $names): void
+    {
+        // The rows are gone: an error here is no error of the delete, and `rooms:settle` takes a folder that stays (tidy)
+        DB::afterCommit(static fn () => array_map(static fn (string $name) => rescue(static fn () => self::deleteFolder($name)), $names));
+        FilmMaking::holdBackNow();
     }
 
     public static function deleteFolder(string $name): void
@@ -157,11 +187,11 @@ final class RecordingParts
             CheckRecordingParts::dispatch($recording->cuid);
         }
 
-        $known = Recording::query()->whereIn('cuid', $folders)->get(['cuid'])->keyBy('cuid');
+        $known = Recording::query()->whereIn('cuid', $folders)->whereNull('parts_deleted_at')->get(['cuid'])->keyBy('cuid');
         foreach ($folders as $name) {
             if (! isset($known[$name]) && self::isOld($name) && ! self::isStoring($name)) {
                 self::deleteFolder($name);
-                Log::warning('A folder of a recording without a row was deleted', ['recording' => $name]);
+                Log::warning('A folder that no recording needs was deleted', ['recording' => $name]);
             }
         }
     }

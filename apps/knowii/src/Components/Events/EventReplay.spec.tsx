@@ -497,6 +497,23 @@ describe('the replay for the people who run the event (#1936)', () => {
       await noViolation(container);
     });
 
+    it('a film that comes by itself was not changed in another place, and one that somebody takes away was (#1939)', () => {
+      const { changeElsewhere } = mount(missing(), missing());
+      const on = (state: 'waiting' | 'making' | 'failed') => missing({ state, version: `v-${state}` });
+      for (const now of [on('waiting'), on('making'), on('waiting'), on('failed'), on('making'), film(false)]) {
+        changeElsewhere(now);
+        expect(note()).toEqual(['']);
+      }
+      expect(title()).toHaveAccessibleName('Replay: Not published');
+      changeElsewhere(film(true));
+      expect(note()).toEqual([NOTE]);
+
+      changeElsewhere(on('waiting'));
+      expect(note()).toEqual(['']);
+      changeElsewhere(missing());
+      expect(note()).toEqual([NOTE]);
+    });
+
     it('the next act names the replay that the refusal showed', async () => {
       const call = save().mockResolvedValueOnce(conflict(unpublished())).mockResolvedValueOnce(saved(published()));
       mount(missing(), unpublished());

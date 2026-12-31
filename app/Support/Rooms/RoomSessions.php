@@ -14,6 +14,7 @@ use App\Models\Event;
 use App\Models\RoomSession;
 use App\Models\User;
 use App\Support\Features;
+use App\Support\Films\FilmMaking;
 use App\Support\PlanGate;
 use Carbon\CarbonInterface;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -140,6 +141,8 @@ final class RoomSessions
         if (! $isNew) {
             return [self::withRoom($session), false];
         }
+        // The live room comes first (#1939)
+        FilmMaking::holdBackNow();
 
         try {
             app(MediaServer::class)->makeRoom($session->room_name, RoomsSettings::MEDIA_ROOM_PLACES);

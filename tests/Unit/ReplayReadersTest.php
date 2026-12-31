@@ -92,8 +92,12 @@ test('only these classes see the row of a replay', function () {
         'app/Support/Files/PlacesInUse.php',
         // Which row names a file, before a delete takes it (#1943)
         'app/Support/Files/StoredFiles.php',
+        // The film of a recording, while it waits and while it is made (#1939)
+        'app/Support/Films/FilmMaking.php',
         // The disk of the films, their sizes and their place
         'app/Support/Films/FilmResponse.php',
+        // What a film is made from (#1939)
+        'app/Support/Films/FilmWork.php',
         'app/Support/Films/MediaDisk.php',
         'app/Support/LargestFiles.php',
         'app/Support/StorageMessages.php',

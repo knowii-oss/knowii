@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\KnowiiFilmProblem;
 use App\Enums\KnowiiReplaySource;
 use App\Enums\KnowiiReplayState;
 use App\Traits\GeneratesCuid;
@@ -17,7 +18,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * row for an event, and no row means that nobody added anything. Whether the members have a replay is asked to the event
  * only: Event::hasPublishedReplay(), Event::publishedReplay() and Event::replayState().
  *
- * SaveReplay and RemoveReplay write it. Both lock the row of the event first.
+ * SaveReplay and RemoveReplay write it, and FilmMaking and FinishFilms while it is the film of a recording (#1939). To make, to publish or to
+ * remove it, each one locks the row of the event first.
  *
  * @property-read int $id
  * @property-read string $cuid
@@ -32,6 +34,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property ?int $duration_ms
  * @property ?Carbon $published_at Null: the people who run the event see it, and nobody else
  * @property ?int $published_by_id Null: not published, or the account was deleted
+ * @property ?int $progress In percent, while the film is made
+ * @property ?KnowiiFilmProblem $failed_reason Why the film waits, or why there is none
+ * @property ?string $work_order What the film is made from (FilmWork::sumOf). Also while it waits, when pieces of it are there
+ * @property ?string $work_sum The sum of the order, as the film maker counts it
+ * @property ?string $work_path Where the film that is copied now will be
+ * @property int $tries
+ * @property ?Carbon $waiting_since
+ * @property ?Carbon $next_try_at
+ * @property ?int $missing_ms The time in which something is not in the film. Before it is stored: what the first film did not have
  * @property ?Carbon $created_at
  * @property ?Carbon $updated_at
  * @property-read Event $event
@@ -67,6 +78,15 @@ class Replay extends Model
         'duration_ms',
         'published_at',
         'published_by_id',
+        'progress',
+        'failed_reason',
+        'work_order',
+        'work_sum',
+        'work_path',
+        'tries',
+        'waiting_since',
+        'next_try_at',
+        'missing_ms',
     ];
 
     /**
@@ -79,6 +99,9 @@ class Replay extends Model
         'disk',
         'path',
         'published_by_id',
+        'work_order',
+        'work_sum',
+        'work_path',
     ];
 
     /**
@@ -92,6 +115,9 @@ class Replay extends Model
             'size_bytes' => 'integer',
             'duration_ms' => 'integer',
             'published_at' => 'datetime',
+            'failed_reason' => KnowiiFilmProblem::class,
+            'waiting_since' => 'datetime',
+            'next_try_at' => 'datetime',
         ];
     }
 

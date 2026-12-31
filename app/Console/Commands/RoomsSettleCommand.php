@@ -10,6 +10,7 @@ use App\Exceptions\PersonWithoutAnswerException;
 use App\Models\Recording;
 use App\Models\RoomSession;
 use App\Support\Features;
+use App\Support\Films\FilmMaking;
 use App\Support\Rooms\MediaRoom;
 use App\Support\Rooms\RecordingParts;
 use App\Support\Rooms\Recordings;
@@ -39,10 +40,13 @@ class RoomsSettleCommand extends Command
 
     public function handle(): int
     {
-        // The recordings whose session is over, and their files (#1939)
+        // The recordings and their files, then the films that are made of them (#1939)
         if (Recordings::exist() || Recording::query()->exists() || RecordingParts::areThere()) {
             Recordings::finishEnded();
             rescue(RecordingParts::tidy(...));
+            // A recorder that nobody asks stops after four minutes, so each one is asked before the media server has to answer
+            Recordings::askActive();
+            rescue(FilmMaking::settle(...));
         }
         $sessions = RoomSession::query()->open()->orderBy('id')->get();
         /** @var list<string> $namesBefore */

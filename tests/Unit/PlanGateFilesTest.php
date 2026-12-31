@@ -176,8 +176,8 @@ test('each file that gives an event a place in the calendar of the rooms asks fo
     // These only read them: the exports, the answers of the API, a list of steps, and the casts of the model. A replay has a state of its own
     $readers = ['app/Actions/Communities/ExportCommunity.php', 'app/Actions/Events/SaveReplay.php', 'app/Actions/Users/ExportUser.php', 'app/Http/Resources/EventReplayResource.php', 'app/Http/Resources/EventResource.php',
         'app/Http/Resources/ProgramStepResource.php', 'app/Models/Event.php', 'app/Support/StepsOnHold.php',
-        // The state of a recording
-        'app/Http/Resources/EventRoomResource.php', 'app/Support/Rooms/Recordings.php'];
+        // The state of a recording, and of the film that is made of it
+        'app/Support/Films/FilmMaking.php', 'app/Http/Resources/EventRoomResource.php', 'app/Support/Rooms/Recordings.php'];
     $create = 'app/Actions/Events/CreateEvent.php';
     $copy = 'app/Actions/Events/DuplicateEvent.php';
 

@@ -19,6 +19,7 @@ use App\Jobs\AdvanceRecording;
 use App\Jobs\CheckRecordingParts;
 use App\Jobs\CheckRoomPlaces;
 use App\Jobs\EndRooms;
+use App\Jobs\HoldFilmsBack;
 use App\Mail\PlanNotice;
 use App\Models\CommunityPlanGrant;
 use App\Models\MemberAlert;
@@ -123,8 +124,8 @@ final readonly class FeatureParts
             // The recordings of the live rooms (#1939, ADR 0094 and 0095). They use the abilities of the rooms
             KnowiiFeature::Recordings => new self(
                 apiPaths: [ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_RECORDING, ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_ANSWER],
-                alsoWhileOff: [AdvanceRecording::class, CheckRecordingParts::class],
-                words: ['recording'],
+                alsoWhileOff: [AdvanceRecording::class, CheckRecordingParts::class, HoldFilmsBack::class],
+                words: ['recording', 'films'],
                 // A stored film (#1937) shows the people of a session
                 holdsPersonalData: static fn (): bool => Recording::query()->exists() || Replay::query()->whereNotNull('path')->exists(),
             ),
