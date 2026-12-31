@@ -15,6 +15,7 @@ use App\Models\Space;
 use App\Models\User;
 use App\Rules\MaxMarkdownImages;
 use App\Support\ChatMessageEvents;
+use App\Support\ChatWrites;
 use App\Support\SessionChat;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -30,6 +31,7 @@ class CreateChatMessage implements CreatesChatMessages
 {
     final public function create(User $user, Space|Event $place, array $input): ChatMessage
     {
+        ChatWrites::assertThere($place);
         $session = $place instanceof Event ? SessionChat::assertWrites($user, $place) : null;
         if ($place instanceof Space) {
             Gate::forUser($user)->authorize('contribute', $place);
@@ -56,19 +58,21 @@ class CreateChatMessage implements CreatesChatMessages
                 throw new BusinessException('Threads have one level: reply to the first message of the thread');
             }
             if ($parent->isDeleted()) {
-                throw new BusinessException('This message was deleted');
+                throw new BusinessException(ChatWrites::DELETED_MESSAGE);
             }
         }
 
-        $message = DB::transaction(function () use ($place, $session, $user, $validated, $parent) {
+        $message = DB::transaction(static function () use ($place, $session, $user, $validated, $parent) {
+            ChatWrites::hold($user, $place->community_id, $place instanceof Event ? $place->space_id : $place->id, array_filter([$parent?->author_id]));
             if ($session !== null) {
                 SessionChat::assertStillOpen($session);
             }
+            $first = $parent === null ? null : ChatWrites::message($parent);
             $message = ChatMessage::create([
                 'community_id' => $place->community_id,
                 $place instanceof Event ? 'event_id' : 'space_id' => $place->id,
                 'author_id' => $user->id,
-                'parent_id' => $parent?->id,
+                'parent_id' => $first?->id,
                 'body' => $validated['body'],
                 'body_html' => '',
                 // Explicit: the model does not read the database default after the insert
@@ -78,28 +82,28 @@ class CreateChatMessage implements CreatesChatMessages
             $message->update(['body_html' => $message->renderBodyAndSyncMentions($validated['body'], $user)]);
             $message->syncUploadUsages($validated['body']);
 
-            if ($parent !== null) {
-                $parent->update(['reply_count' => $parent->replies()->whereNull('deleted_at')->count(), 'last_reply_at' => $message->created_at]);
+            if ($first !== null) {
+                ChatWrites::countReplies($first->id);
             }
+            // A reply makes a thread: the author of the first message and the member who replies follow it (#1475). A first
+            // message follows nothing until it has a reply, so that a chat does not write a row per message. A thread of a session
+            // ends with it: nobody follows it
+            if ($first !== null && $place instanceof Space) {
+                $follows = app(FollowsThreads::class);
+                if ($first->author !== null) {
+                    $follows->followByWriting($first->author, $first, KnowiiFollowReason::Wrote);
+                }
+                $follows->followByWriting($user, $first, KnowiiFollowReason::Replied);
+            }
+            ChatWrites::tell(ChatMessageEvents::CREATED, $message);
 
             return $message;
-        });
+        }, ChatWrites::ATTEMPTS);
 
         Log::info('Chat message created', ['message' => $message->cuid, 'thread' => $parent?->cuid]);
-        // A reply makes a thread: the author of the first message and the member who replies follow it (#1475). A first
-        // message follows nothing until it has a reply, so that a chat does not write a row per message. A thread of a session
-        // ends with it: nobody follows it
-        if ($parent !== null && $place instanceof Space) {
-            $follows = app(FollowsThreads::class);
-            if ($parent->author !== null) {
-                $follows->followByWriting($parent->author, $parent, KnowiiFollowReason::Wrote);
-            }
-            $follows->followByWriting($user, $parent, KnowiiFollowReason::Replied);
-        }
         // The members mentioned in the message are told (#1474), and the ones who follow the thread or chose "Everything"
         // for the space (#1475): queued jobs, after the commit
         app(Notifies::class)->notify($message);
-        ChatMessageEvents::dispatch(ChatMessageEvents::CREATED, $message);
 
         return $message;
     }

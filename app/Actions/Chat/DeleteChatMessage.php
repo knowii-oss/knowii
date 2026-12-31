@@ -12,6 +12,7 @@ use App\Models\ChatMessage;
 use App\Models\ModerationCase;
 use App\Models\User;
 use App\Support\ChatMessageEvents;
+use App\Support\ChatWrites;
 use App\Support\RemovalReason;
 use App\Support\SessionChat;
 use Illuminate\Support\Facades\DB;
@@ -33,6 +34,7 @@ class DeleteChatMessage implements DeletesChatMessages
 {
     final public function delete(User $user, ChatMessage $message, array $input = []): void
     {
+        ChatWrites::assertThere($message);
         if ($message->event !== null) {
             SessionChat::assertReads($user, $message->event, $message);
         }
@@ -70,13 +72,8 @@ class DeleteChatMessage implements DeletesChatMessages
             $locked->reactions()->delete();
             $locked->uploadUsages()->delete();
 
-            $parent = $locked->parent;
-            if ($parent !== null) {
-                $last = $parent->replies()->whereNull('deleted_at')->max('created_at');
-                $parent->update([
-                    'reply_count' => $parent->replies()->whereNull('deleted_at')->count(),
-                    'last_reply_at' => $last,
-                ]);
+            if ($locked->parent_id !== null) {
+                ChatWrites::countReplies($locked->parent_id);
             }
 
             // The message stays as a marker: its notifications go (#1474), the cascade does not cover a soft delete

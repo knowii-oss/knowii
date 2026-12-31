@@ -6,8 +6,8 @@ use App\Contracts\Chat\UpdatesChatMessages;
 use App\Models\ChatMessage;
 use App\Models\User;
 use App\Support\ChatMessageEvents;
+use App\Support\ChatWrites;
 use App\Support\SessionChat;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
@@ -20,6 +20,7 @@ class UpdateChatMessage implements UpdatesChatMessages
 {
     final public function update(User $user, ChatMessage $message, array $input): ChatMessage
     {
+        ChatWrites::assertThere($message);
         if ($message->event !== null) {
             SessionChat::assertWrites($user, $message->event, $message);
         }
@@ -28,7 +29,7 @@ class UpdateChatMessage implements UpdatesChatMessages
         /** @var array{body: string} $validated */
         $validated = Validator::make($input, CreateChatMessage::rules())->validate();
 
-        DB::transaction(function () use ($message, $user, $validated) {
+        ChatWrites::change($user, $message, ChatMessageEvents::UPDATED, static function () use ($message, $user, $validated): void {
             $message->update([
                 'body' => $validated['body'],
                 'body_html' => $message->renderBodyAndSyncMentions($validated['body'], $user),
@@ -38,7 +39,6 @@ class UpdateChatMessage implements UpdatesChatMessages
         });
 
         Log::info('Chat message updated', ['message' => $message->cuid]);
-        ChatMessageEvents::dispatch(ChatMessageEvents::UPDATED, $message);
 
         return $message;
     }

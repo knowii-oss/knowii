@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Support\NotificationAccess;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The follows of a member (#1475, ADR 0042, design 2.2). One row per member and thread, with a state of three values:
@@ -106,7 +107,8 @@ final class FollowThreads implements FollowsThreads
         }
 
         try {
-            $this->create($user, $thread, KnowiiFollowState::Following, $reason);
+            // Its own savepoint: the write of a message, around it, goes on
+            DB::transaction(fn () => $this->create($user, $thread, KnowiiFollowState::Following, $reason));
         } catch (UniqueConstraintViolationException) {
             // Another request wrote the row first: it wins
         }

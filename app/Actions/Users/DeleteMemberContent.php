@@ -181,6 +181,8 @@ final class DeleteMemberContent implements DeletesMemberContent
             return;
         }
 
+        // Held first: the UPDATE counts what was committed before it starts (ChatWrites::countReplies())
+        ChatMessage::query()->whereIn('id', $parentIds)->orderBy('id')->lock('for no key update')->pluck('id');
         $placeholders = implode(',', array_fill(0, count($parentIds), '?'));
         DB::update(
             'UPDATE chat_messages SET reply_count = (SELECT COUNT(*) FROM chat_messages r WHERE r.parent_id = chat_messages.id AND r.deleted_at IS NULL), '
