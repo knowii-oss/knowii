@@ -55,6 +55,7 @@ use App\Support\Rooms\RecordingList;
 use App\Support\Rooms\RecordingNotice;
 use App\Support\Rooms\RecordingParts;
 use App\Support\Rooms\Recordings;
+use App\Support\Sessions\SharedSessions;
 use Carbon\CarbonImmutable;
 use Firebase\JWT\JWT;
 use GuzzleHttp\Handler\MockHandler;
@@ -779,30 +780,30 @@ function signInWithForm(User $user, string $password = 'password', bool $remembe
     $response->assertRedirect();
     test()->assertAuthenticatedAs($user);
 
-    $sessionName = config()->string('session.cookie');
     $rememberName = auth()->guard('web')->getRecallerName();
-    $session = $response->getCookie($sessionName)?->getValue();
     $rememberValue = $response->getCookie($rememberName)?->getValue();
-    expect($session)->toBeString()->not->toBe('');
 
     return [
-        'session' => [$sessionName => (string) $session],
+        'session' => sessionCookieOf($response),
         'remember' => is_string($rememberValue) && $rememberValue !== '' ? [$rememberName => $rememberValue] : [],
     ];
 }
 
 /**
- * The cookie of the session that an answer gives to its browser: the browser sends it with its next requests
+ * The cookie of the session that an answer gives to its browser: the browser sends it with its next requests. It has one of two names, the
+ * one of a visitor or the one of a sign-in
  *
  * @return array<string, string>
  */
 function sessionCookieOf(TestResponse $response): array
 {
-    $name = config()->string('session.cookie');
-    $value = $response->getCookie($name)?->getValue();
-    expect($value)->toBeString()->not->toBe('');
+    $cookies = [];
+    foreach ([config()->string('session.cookie'), SharedSessions::accountCookie()] as $name) {
+        $cookies[$name] = (string) $response->getCookie($name)?->getValue();
+    }
+    expect(array_filter($cookies))->toHaveCount(1);
 
-    return [$name => (string) $value];
+    return array_filter($cookies);
 }
 
 /**

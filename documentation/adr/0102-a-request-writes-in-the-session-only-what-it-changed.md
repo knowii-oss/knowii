@@ -24,6 +24,9 @@ The framework has a lock for a session (`Route::block()`). It keeps the second r
 8. **A change that ends the other sessions of the account writes its own session in the same transaction** ([ADR 0066](0066-the-session-version-ends-the-other-sessions-of-an-account.md)). Another request of this browser finds both or none. Before a request ends a session of an earlier version, it reads the stored session again: when this browser made the change, its session goes on.
 9. The row of a session names the account of the guard `web`, so it names nobody after a sign-out or the deletion of the account.
 10. **A browser that has the cookies of its session does not get them with every answer.** An answer can be written before a sign-in and arrive after it, and the server cannot take it back. So a request that brought the id and the `XSRF-TOKEN` of its session gets them again only when a twelfth of the lifetime passed since the last time (10 minutes of 2 hours). The session keeps that moment (`knowii.cookies_sent_at`). For a person who does nothing, the cookies then end up to this time before the session.
+11. **A session with a sign-in has a cookie with a name of its own**: the name of `SESSION_COOKIE` with `_account` at its end, so both names have the same prefix (`SharedSessions::accountCookie()`). The server reads that one first, and an answer writes the name that its session has at its end. So the answer to a visitor never writes the cookie of a sign-in, whichever answer comes last. A session at a step of a sign-in (before the second factor, or while the person is at the provider) has this name too. The answer to a sign-in or a sign-out writes the new name and takes the other one away. A browser that gets both, from the answer to another tab, loses the one that its session does not have with its next answer.
+12. When a browser sends both names, the session of the person takes the link of an invitation from the one of the visitor: the person opened it in another tab while they signed in.
+13. A session with a sign-in that comes with the name of a visitor goes on, and its next answer gives it the other name. So nobody signs in again because of the two names.
 
 ## Consequences
 
@@ -31,7 +34,7 @@ The framework has a lock for a session (`Route::block()`). It keeps the second r
 2. Each web request makes one more query, and two at a first visit, in one short transaction. No difference in time was measured with 20 requests of one session at once.
 3. Two requests that both count a value up at the same moment still lose one step, as before. A count belongs in a table.
 4. The store notes the methods of the framework that change the session. `SharedSessionsTest` has the list of these methods, and fails when an update of the framework brings a new one.
-5. Two first visits of one browser at the same moment each start a session, and the last answer wins. When the person signs in before the slower one answers, that answer signs them out: it came without a cookie, and nothing tells it from the first visit of another browser.
+5. Two first visits of one browser at the same moment each start a session, and the last answer wins: what the other one held (a page to go to, a message) is gone. A sign-in stays (point 11). `XSRF-TOKEN` has one name for both, so the slower answer still changes it, until the next answer to the person brings the right one. The check of a form asks for it only when the browser does not say where the request comes from (`Sec-Fetch-Site`).
 
 ## Alternatives considered
 

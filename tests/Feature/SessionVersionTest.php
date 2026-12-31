@@ -122,14 +122,11 @@ function svSignInWithPassword(): array
     $response->assertRedirect();
     test()->assertAuthenticated();
 
-    $sessionName = config()->string('session.cookie');
     $rememberName = Auth::guard('web')->getRecallerName();
-    $session = $response->getCookie($sessionName)?->getValue();
     $remember = $response->getCookie($rememberName)?->getValue();
-    expect($session)->toBeString()->not->toBe('')
-        ->and($remember)->toBeString()->not->toBe('');
+    expect($remember)->toBeString()->not->toBe('');
 
-    return ['session' => [$sessionName => (string) $session], 'remember' => [$rememberName => (string) $remember]];
+    return ['session' => sessionCookieOf($response), 'remember' => [$rememberName => (string) $remember]];
 }
 
 /**

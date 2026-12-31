@@ -74,7 +74,7 @@ Real time uses Reverb ([ADR 0009](../adr/0009-real-time-through-reverb.md)):
 
 ## Security
 
-1. Sessions: the front-end calls the API with the session cookie (Sanctum, stateful domains). API clients use tokens. The session cookie belongs to the one host of the instance (`__Host-` prefix, no domain), the API allows requests with cookies from its own origin only, and after a sign-in the application goes only to an address of its own host names ([ADR 0068](../adr/0068-the-cookies-belong-to-one-host.md)).
+1. Sessions: the front-end calls the API with the session cookie (Sanctum, stateful domains). API clients use tokens. The session cookie belongs to the one host of the instance (`__Host-` prefix, no domain) and has two names, one for a visitor and one for a sign-in ([ADR 0102](../adr/0102-a-request-writes-in-the-session-only-what-it-changed.md)), the API allows requests with cookies from its own origin only, and after a sign-in the application goes only to an address of its own host names ([ADR 0068](../adr/0068-the-cookies-belong-to-one-host.md)).
 2. Content Security Policy: no `'unsafe-inline'` for scripts or styles, per-request nonces, no scheme-wide sources, a form sends its data to the application and to the sign-in provider only (`form-action`), no plugin and no base address ([ADR 0007](../adr/0007-strict-content-security-policy.md)).
 3. Member content (Markdown) is rendered on the server with raw HTML escaped, then shown as HTML. Members never inject HTML, and an image in a text is an uploaded image or an image of an http(s) address ([ADR 0013](../adr/0013-markdown-rendered-on-the-server.md)).
 4. Rate limits on public and write endpoints. Cloudflare Turnstile on public forms.

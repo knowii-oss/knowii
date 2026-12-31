@@ -5,6 +5,7 @@ use App\Contracts\Auth\EndsOtherSessions;
 use App\Enums\KnowiiCommunityJoinPolicy;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Http\Controllers\Inertia\InviteLinkController;
+use App\Http\Controllers\Inertia\OpenIdConnectController;
 use App\Http\Middleware\EndOutdatedSessions;
 use App\Models\InviteLink;
 use App\Models\User;
@@ -374,13 +375,20 @@ function requestThatRuns(?Closure $meanwhile = null, ?array $cookies = null, str
 }
 
 /**
- * @return list<string> the names of the cookies of a session that the answer sends: `session` and `token`
+ * @return list<string> the names of the cookies of a session that the answer sends: `session` (of a visitor), `account` (of a sign-in) and
+ *                      `token`, with "no " before the ones that it takes away
  */
 function sessionCookiesSentBy(TestResponse $response): array
 {
-    $names = ['session' => config()->string('session.cookie'), 'token' => 'XSRF-TOKEN'];
+    $sent = [];
+    foreach (['session' => config()->string('session.cookie'), 'account' => SharedSessions::accountCookie(), 'token' => 'XSRF-TOKEN'] as $word => $name) {
+        $cookie = $response->getCookie($name, false);
+        if ($cookie !== null) {
+            $sent[] = $cookie->isCleared() ? "no {$word}" : $word;
+        }
+    }
 
-    return array_keys(array_filter($names, fn (string $name): bool => $response->getCookie($name, false) !== null));
+    return $sent;
 }
 
 /**
@@ -610,6 +618,80 @@ test('two first visits at once get a session each', function () {
         ->and(DB::table('sessions')->pluck('id')->sort()->values()->all())->toBe(collect([$second->getId(), $first->getCookie(config()->string('session.cookie'))->getValue()])->sort()->values()->all());
 });
 
+/**
+ * What a browser holds after an answer to a first visit, which it sent without any cookie: the cookies of a visitor
+ *
+ * @return array<string, string>
+ */
+function cookiesOfAFirstVisit(string $address = '/login'): array
+{
+    $visit = browserWith([])->get($address);
+
+    return [...sessionCookieOf($visit), 'XSRF-TOKEN' => (string) $visit->getCookie('XSRF-TOKEN')?->getValue()];
+}
+
+test('a first visit in another tab leaves a sign-in as it is, and the next answer leaves one session cookie', function (bool $isApi) {
+    useSessionDriver('database');
+    $user = User::factory()->withUserProfile()->withPersonalCommunity()->create();
+    $signedIn = signInWithForm($user)['session'];
+    $both = [...$signedIn, ...cookiesOfAFirstVisit()];
+    $address = $isApi ? ApiRoutes::path(ApiRoutes::USER) : '/dashboard';
+
+    $answer = browserWith($both)->withHeaders(['Referer' => config('app.url')])->get($address)->assertOk();
+
+    expect(sessionCookiesSentBy($answer))->toBe(['no session', 'account', 'token'])->and(sessionCookieOf($answer))->toBe($signedIn);
+    $token = ['XSRF-TOKEN' => $answer->getCookie('XSRF-TOKEN')->getValue()];
+    expect(sessionCookiesSentBy(browserWith([...$signedIn, ...$token])->withHeaders(['Referer' => config('app.url')])->get($address)->assertOk()))->toBe([])
+        // The cookie of the visitor alone came back: it goes away again
+        ->and(sessionCookiesSentBy(browserWith([...$both, ...$token])->withHeaders(['Referer' => config('app.url')])->get($address)->assertOk()))->toBe(['no session', 'account', 'token']);
+})->with(['a page' => false, 'the API' => true]);
+
+test('a session from before the two names goes on, and its next answer gives it the name of a sign-in', function () {
+    useSessionDriver('database');
+    $user = User::factory()->withUserProfile()->withPersonalCommunity()->create();
+    $signedIn = signInWithForm($user)['session'];
+    $earlier = [config()->string('session.cookie') => reset($signedIn)];
+
+    $answer = browserWith($earlier)->get('/dashboard')->assertOk();
+
+    expect(sessionCookiesSentBy($answer))->toBe(['no session', 'account', 'token'])->and(sessionCookieOf($answer))->toBe($signedIn);
+});
+
+test('the cookie of a sign-in goes away with the first answer after its session', function () {
+    $answer = requestThatRuns(null, [SharedSessions::accountCookie() => $this->id, config()->string('session.cookie') => Str::random(40)]);
+
+    expect(sessionCookiesSentBy($answer))->toBe(['session', 'no account', 'token']);
+});
+
+test('an invite link that a visitor opens while the person signs in with another tab works', function () {
+    useSessionDriver('database');
+    $c = communityWithMembers();
+    $c['community']->forceFill(['name' => 'Writers Club', 'visibility' => KnowiiCommunityVisibility::Public, 'join_policy' => KnowiiCommunityJoinPolicy::Open])->save();
+    $link = InviteLink::factory()->create(['community_id' => $c['community']->id]);
+    $user = User::factory()->withUserProfile()->withPersonalCommunity()->create();
+    $signedIn = signInWithForm($user)['session'];
+    $both = [...$signedIn, ...cookiesOfAFirstVisit('/invite/'.$link->token)];
+
+    // Another page of the person can be the first one that has both cookies
+    browserWith($both)->get('/dashboard')->assertOk();
+    browserWith($signedIn)->get('/invite')->assertOk()->assertSee('Writers Club');
+    browserWith([...$signedIn, ...cookiesOfAFirstVisit()])->get('/invite')->assertOk()->assertSee('Writers Club');
+    browserWith($signedIn)->post('/invite', ['community' => $c['community']->cuid])->assertSessionHasNoErrors();
+    expect(DB::table('community_members')->where('community_id', $c['community']->id)->where('user_id', $user->id)->exists())->toBeTrue();
+});
+
+test('a first visit in another tab leaves a sign-in between its two steps as it is', function (array $step) {
+    sessionHolds([]);
+    $answer = requestThatRuns(fn () => session()->put($step));
+    expect(sessionCookiesSentBy($answer))->toBe(['no session', 'account', 'token']);
+
+    $next = requestThatRuns(null, [...sessionCookieOf($answer), ...cookiesOfAFirstVisit()]);
+    expect(sessionCookieOf($next))->toBe(sessionCookieOf($answer));
+    // The person leaves the sign-in: a visitor again, with the same session
+    $left = requestThatRuns(fn () => session()->forget(array_keys($step)), sessionCookieOf($next));
+    expect(sessionCookiesSentBy($left))->toBe(['session', 'no account', 'token'])->and(array_values(sessionCookieOf($left)))->toBe([$this->id]);
+})->with(['the second factor' => [['login.id' => 7]], 'the provider' => [[OpenIdConnectController::SESSION_KEY => ['state' => 'a']]]]);
+
 test('with another driver, each answer sends the cookies as the framework does', function () {
     config(['session.driver' => 'array']);
 
@@ -619,13 +701,16 @@ test('with another driver, each answer sends the cookies as the framework does',
 test('a person stays signed in, and stays signed out, when a page of before answers last', function () {
     useSessionDriver('database');
     $user = User::factory()->withUserProfile()->withPersonalCommunity()->create();
-    $name = config()->string('session.cookie');
     $before = sessionCookieOf(browserWith([])->get('/login'));
-    $signedIn = sessionCookieOf(browserWith($before)->post('/login', ['email' => $user->email, 'password' => 'password']));
-    expect($signedIn)->not->toBe($before)->and(browserWith($before)->get('/login')->assertOk()->getCookie($name))->toBeNull();
+    $signIn = browserWith($before)->post('/login', ['email' => $user->email, 'password' => 'password']);
+    $signedIn = sessionCookieOf($signIn);
+    expect(sessionCookiesSentBy($signIn))->toBe(['no session', 'account', 'token'])->and(array_values($signedIn))->not->toBe(array_values($before))
+        ->and(browserWith($before)->get('/login')->assertOk()->headers->getCookies())->toBe([]);
 
-    $signedOut = sessionCookieOf(browserWith($signedIn)->post('/logout'));
-    expect($signedOut)->not->toBe($signedIn)->and(browserWith($signedIn)->get('/login')->assertOk()->getCookie($name))->toBeNull();
+    $signOut = browserWith($signedIn)->post('/logout');
+    $signedOut = sessionCookieOf($signOut);
+    expect(sessionCookiesSentBy($signOut))->toBe(['session', 'no account', 'token'])->and(array_values($signedOut))->not->toBe(array_values($signedIn))
+        ->and(browserWith($signedIn)->get('/login')->assertOk()->headers->getCookies())->toBe([]);
     browserWith($signedOut)->get('/dashboard')->assertRedirect(route('login'));
 });
 

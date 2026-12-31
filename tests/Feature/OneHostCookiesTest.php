@@ -137,6 +137,22 @@ test('with the production values, the cookie of "Remember me" belongs to the one
     }
 });
 
+test('with the production values, the cookie of a sign-in has the prefix and the attributes of the other one, also when it goes away', function () {
+    oneHostProductionValues();
+    useSessionDriver('database');
+    $user = User::factory()->withUserProfile()->withPersonalCommunity()->create();
+    $attributes = ['path=/', 'secure', 'httponly', 'samesite=lax'];
+    $visit = sessionCookieOf(browserWith([])->get('https://localhost/login'));
+
+    $signIn = browserWith($visit)->post('https://localhost/login', ['email' => $user->email, 'password' => 'password'])->assertRedirect();
+    expect(oneHostAttributes(oneHostSetCookie($signIn, '__Host-knowii_session_account=')))->toBe($attributes)
+        ->and(oneHostAttributes(oneHostSetCookie($signIn, '__Host-knowii_session=')))->toBe($attributes);
+
+    $signOut = browserWith(sessionCookieOf($signIn))->post('https://localhost/logout')->assertRedirect();
+    expect(oneHostAttributes(oneHostSetCookie($signOut, '__Host-knowii_session_account=')))->toBe($attributes)
+        ->and(oneHostAttributes(oneHostSetCookie($signOut, '__Host-knowii_session=')))->toBe($attributes);
+});
+
 // ---------------------------------------------------------------------------------------------------------------------
 // The check of the production values
 // ---------------------------------------------------------------------------------------------------------------------

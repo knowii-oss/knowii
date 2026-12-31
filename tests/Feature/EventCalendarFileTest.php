@@ -148,11 +148,8 @@ function ecfSignIn(string $reader): array
     ecfNewBrowser();
 
     $response = test()->post('/login', ['email' => $user->email, 'password' => ECF_PASSWORD])->assertRedirect();
-    $name = config()->string('session.cookie');
-    $value = $response->getCookie($name)?->getValue();
-    expect($value)->toBeString()->not->toBe('');
 
-    return [$name => (string) $value];
+    return sessionCookieOf($response);
 }
 
 /**
