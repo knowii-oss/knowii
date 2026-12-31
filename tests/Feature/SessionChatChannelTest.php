@@ -8,6 +8,7 @@ use App\Events\Events\SessionChatChanged;
 use App\Models\EventAnswer;
 use App\Models\RoomSession;
 use App\Models\User;
+use App\Support\Rooms\RoomNote;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 
@@ -102,6 +103,19 @@ test('a person who may not join any more loses the live connections at once, als
     'the event is for the ones who said Yes now' => [fn () => null, fn () => app(UpdatesEvents::class)->update(test()->c['owner'], test()->event->fresh(), ['location_visibility' => 'going']), true],
     'another host' => [fn () => onlyForYes(), fn () => app(UpdatesEvents::class)->update(test()->c['owner'], test()->event->fresh(), ['host_cuid' => test()->c['admin']->cuid]), true, 'host'],
 ]);
+
+test('a person who left the room long ago and says No loses the live connections too', function () {
+    onlyForYes('member');
+    $session = roomOpen();
+    roomEnter('member');
+    roomCall('DELETE', '/place', 'member')->assertNoContent();
+    $this->travel(RoomNote::MINUTES + 1)->minutes();
+    expect(RoomNote::read($session))->not->toHaveKey($this->c['member']->cuid);
+
+    app(AnswersEvents::class)->answer($this->c['member'], $this->event->fresh(), ['answer' => 'no']);
+
+    expect($this->ended->getArrayCopy())->toBe([$this->c['member']->cuid]);
+});
 
 test('a person whom the team removes loses the live connections too', function () {
     $session = roomOpen();

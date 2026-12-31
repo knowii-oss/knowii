@@ -4,6 +4,8 @@ use App\Contracts\Chat\CreatesChatMessages;
 use App\Contracts\Chat\DeletesChatMessages;
 use App\Contracts\Chat\UpdatesChatMessages;
 use App\Contracts\Reactions\TogglesReactions;
+use App\Enums\KnowiiEventState;
+use App\Enums\KnowiiRoomEndReason;
 use App\Events\Events\SessionChatChanged;
 use App\Events\Spaces\SpaceContentChanged;
 use App\Exceptions\BusinessException;
@@ -11,11 +13,13 @@ use App\Models\ChatMessage;
 use App\Models\Event;
 use App\Models\ModerationCase;
 use App\Models\NotificationFollow;
+use App\Models\RoomSession;
 use App\Models\Space;
 use App\Support\ItemDeleteRights;
 use App\Support\SessionChat;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event as EventFacade;
 use Illuminate\Validation\ValidationException;
@@ -79,6 +83,23 @@ test('each change goes to the channel of the open session, with identifiers only
     // Nothing of a session goes to the channel of the space
     EventFacade::assertNotDispatched(SpaceContentChanged::class);
 });
+
+test('a message is not saved when the session ends, or its event goes back to a draft, just before', function (Closure $change) {
+    $isDone = false;
+    EventFacade::listen(TransactionBeginning::class, function () use ($change, &$isDone): void {
+        if (! $isDone) {
+            $isDone = true;
+            $change();
+        }
+    });
+
+    expect(fn () => ($this->write)('member', 'Hello'))->toThrow(BusinessException::class, SessionChat::OVER_MESSAGE)
+        ->and($isDone)->toBeTrue()
+        ->and(ChatMessage::query()->count())->toBe(0);
+})->with([
+    'the session ends' => fn () => RoomSession::query()->open()->update(['ended_at' => now(), 'end_reason' => KnowiiRoomEndReason::Host]),
+    'the event is a draft again' => fn () => Event::query()->whereKey(test()->event->id)->update(['state' => KnowiiEventState::Draft]),
+]);
 
 test('a person who is not in the room changes nothing', function (string $reader, string $exception) {
     $message = ($this->write)('member', 'Hello');
