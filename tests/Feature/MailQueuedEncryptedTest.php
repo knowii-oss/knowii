@@ -10,6 +10,7 @@ use App\Jobs\Middleware\HideMailErrorText;
 use App\Jobs\SendInvitationImportMail;
 use App\Mail\AccessEndsSoon;
 use App\Mail\AccountNotice;
+use App\Mail\BackupAlert;
 use App\Mail\CommunityInvitation;
 use App\Mail\CommunityOwnershipTransferred;
 use App\Mail\ConfirmNewEmailAddress;
@@ -153,6 +154,8 @@ function mailQueuedCase(string $class): Closure
             return $queue(new ProofLink(str_repeat('c3', 32)));
         case MailBudgetAlert::class:
             return $queue(new MailBudgetAlert(CarbonImmutable::parse('2026-11-01', 'UTC'), 2400, 3000, 80, MailBudgetCheck::SOURCE_PROVIDER, 90, null));
+        case BackupAlert::class:
+            return $queue(new BackupAlert('the last run failed: the storage is away.'));
         case SecondFactorLocked::class:
             return $queue(new SecondFactorLocked(CarbonImmutable::parse('2026-11-24T11:00:00Z'), 'Europe/Brussels'));
         case SignUpAccountExists::class:

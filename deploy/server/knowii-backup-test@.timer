@@ -1,0 +1,14 @@
+# Runs knowii-backup-test@<name>.service each quarter (#1182). Enable it with: systemctl enable --now knowii-backup-test@<name>.timer
+
+[Unit]
+Description=Knowii: a test of the restore each quarter (%i)
+Documentation=https://github.com/knowii-oss/knowii/blob/main/SELF_HOSTING.md#backup
+
+[Timer]
+OnCalendar=*-01,04,07,10-05 05:15:00
+# A server that was off at that time does it after its start
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

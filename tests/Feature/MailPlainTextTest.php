@@ -6,6 +6,7 @@ use App\Enums\KnowiiModerationContentAction;
 use App\Enums\KnowiiNotificationEmailGroup;
 use App\Enums\KnowiiNotificationKind;
 use App\Mail\AccessEndsSoon;
+use App\Mail\BackupAlert;
 use App\Mail\CommunityInvitation;
 use App\Mail\CommunityOwnershipTransferred;
 use App\Mail\ConfirmNewEmailAddress;
@@ -209,6 +210,8 @@ function mailPlainTextCase(string $class): array
                 'subject' => '80% of the email quota of November 2026 is used',
                 'anchors' => [],
             ];
+        case BackupAlert::class:
+            return ['send' => $to(new BackupAlert('the last run failed: the storage is away.')), 'values' => 0, 'subject' => 'The backups of Knowii need a look', 'anchors' => []];
         case SecondFactorLocked::class:
             // The time and the zone of the member: a zone is a name of the IANA list, never a typed text
             return [

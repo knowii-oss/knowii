@@ -90,7 +90,9 @@ An ordinary delete of a post or a comment ([ADR 0050](../adr/0050-a-delete-keeps
 
 ### Backup
 
-Database backups rely on the laravel backup package: https://spatie.be/docs/laravel-backup/v8/introduction
+An instance with Docker has its backups from a script of the server ([ADR 0105](../adr/0105-a-server-has-encrypted-snapshots-from-a-script-outside-of-the-application.md), `SELF_HOSTING.md`, "Backup"). `App\Support\BackupsCheck` reads what its last run said, for the check `backups` of `app:health` and for `backups:watch`, which mails `MAIL_ALERT_TO` each morning while there is a problem.
+
+An instance without Docker uses the laravel backup package: https://spatie.be/docs/laravel-backup/v8/introduction
 To backup the database, run the following command: `php artisan backup:run`.
 If you want to test it locally in Sail, then run 'sail php artisan backup:run'
 

@@ -34,6 +34,7 @@ const ONE_DOOR_FILES = [
     'app/Support/Films/MediaDisk.php' => ['the free space at the place of the films, and where they are made', ['pathOnThisServer(', '$disk']],
 
     // No files of a member
+    'app/Support/BackupsCheck.php' => ['what the script of the backups wrote about its last run', ["'local'"]],
     'app/Actions/Communities/ExportCommunity.php' => ['the archive of an export, in its ExportFolder. A film goes into it from its place', ['readablePath(']],
     'app/Actions/Retention/PruneExpiredData.php' => ['the export files whose time is over', ['ExportFolder::DISK']],
     'app/Actions/Users/ExportUser.php' => ['the archive of an export, in its ExportFolder'],

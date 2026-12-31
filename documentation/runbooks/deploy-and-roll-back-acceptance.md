@@ -8,7 +8,7 @@ The server fetches each new image itself ([ADR 0046](../adr/0046-production-imag
 2. Pulls the new image by its digest, and reads its commit from the label `org.opencontainers.image.revision`.
 3. Downloads the archive of that commit from the source repository of its settings (`KNOWII_SOURCE_REPOSITORY`, a public download from GitHub). It takes the folder of the legal texts and the Compose file of the commit from it. It never runs a downloaded file.
 4. Starts the new image with the Compose file of the server, which only a person changes. It compares that file with the Compose file of the commit, and writes a line at each run while the two differ (see "Update the Compose file").
-5. Copies the legal texts into the volume, starts the new image, waits until every service is healthy, and runs `php artisan app:health`. Only then does it record the new image as deployed.
+5. With `KNOWII_BACKUP`, makes a snapshot. When it fails, nothing changes, and the next try is an hour later. While a restore is not finished, the script does nothing. Then it copies the legal texts into the volume, starts the new image, waits until every service is healthy, and runs `php artisan app:health`. Only then does it record the new image as deployed.
 6. When a step fails: puts the legal texts and the image of before back, records the digest that failed, and exits with code 3. The next runs skip that digest.
 7. Removes the old images that it pulled itself. It keeps the image that runs and the image before it, and never touches an image that another instance pulled.
 
@@ -81,7 +81,7 @@ Do these steps once, by hand. The timer starts only an instance that already run
    chmod 600 /etc/knowii-update/<name>.env
    ```
 
-2. Edit `/etc/knowii-update/<name>.env`: `KNOWII_DIR=<folder>`, `KNOWII_COMPOSE_FILE` if your file has another name, `KNOWII_FOLLOW_TAG=main`, and `KNOWII_LEGAL_DIR=deploy/<instance>/legal` for the hosted instance (empty for another operator, who copies their own texts by hand). Read the comments of the file for the other settings.
+2. Edit `/etc/knowii-update/<name>.env`: `KNOWII_DIR=<folder>`, `KNOWII_COMPOSE_FILE` if your file has another name, `KNOWII_FOLLOW_TAG=main`, and `KNOWII_LEGAL_DIR=deploy/<instance>/legal` for the hosted instance (empty for another operator, who copies their own texts by hand). Read the comments of the file for the other settings. With backups (`SELF_HOSTING.md`, "Backup"), set `KNOWII_BACKUP=<name>`: each update makes a snapshot first. A script that you installed before 2026-12-31 does not know this setting: install it and its unit again.
 
 3. Run it once by hand, then start the timer:
 
@@ -134,7 +134,7 @@ The script records the digest that failed in `<state>/failed` and does not try i
 1. Read the log of the run that failed, and the log of the app: `docker compose -f compose.production.yaml logs app`. The log of the run has the last 20 lines of each container that did not start. The whole log of this container went with it. A start that failed says its reason again with `KNOWII_IMAGE=<the image that failed> docker compose -f compose.production.yaml run --rm --no-deps app true`: it runs the start and the migrations, and nothing else.
 2. Fix the cause in the repository. A new merge brings a new image.
 3. To try the same image again (for example after you fixed a value of `.env`): `rm <state>/failed`. The next run tries it.
-4. A roll back keeps the migrations of the failed image in the database. A migration must stay compatible with the version before it (ADR 0046). When the image that failed ran a migration that the image of before cannot read, the database is ahead of the code: the image of before can pass `app:health` and still fail on some pages. Then either fix forward (a new merge with the fix, which the timer deploys), or stop the timer, restore the database from the backup taken before the update (`SELF_HOSTING.md`, "Backup"), and start the image of before.
+4. A roll back keeps the migrations of the failed image in the database. A migration must stay compatible with the version before it (ADR 0046). When the image that failed ran a migration that the image of before cannot read, the database is ahead of the code: the image of before can pass `app:health` and still fail on some pages. Then either fix forward (a new merge with the fix, which the timer deploys), or stop the timer, restore the snapshot of before the update: `knowii-backup list <name>` shows it with the tag `update`, and `knowii-backup restore <name> <id>` puts the database back and starts the image of that snapshot (`SELF_HOSTING.md`, "Restore").
 5. When the image of before is older than [ADR 0098](../adr/0098-a-file-has-one-address-and-its-row-says-where-it-is.md) and the image that failed ran its migrations, the images in the texts need the addresses of before. Give them back with the newer image, from `<folder>`: `KNOWII_IMAGE=ghcr.io/knowii-oss/knowii@sha256:<digest of the newer image> docker compose -f compose.production.yaml run --rm --no-deps --entrypoint php app artisan files:addresses --back`.
 
 ## When the script stops (exit code 4)

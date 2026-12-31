@@ -53,6 +53,7 @@ The application needs four long-running processes (the web server, the queue wor
 ### The logs of the containers (2026-12-20, #1172, ADR 0030)
 
 23. Every service of `compose.production.yaml` writes its log with the `local` driver, at most 3 files of 10 MB, whatever the Docker settings of the server. No option of the `local` or `json-file` driver limits the age of a log, and a log goes with its container. So the script of point 17 recreates every container of the project, the database too, with the same image and the same volumes, once the oldest one is older than `LOG_DAILY_DAYS` minus 1 days, at a set hour of the day (`KNOWII_RENEW_HOUR`), or at any hour once it is older than `LOG_DAILY_DAYS` days minus 12 hours. It reads `LOG_DAILY_DAYS` from the `.env` of the project: the number that the privacy policy shows (14 by default). No log line stays longer than that. The renewal comes before the question to the registry, so a registry that does not answer never delays it. The application stops for up to a minute or two: the `app` service builds its caches and checks the migrations before it is healthy, and the other services wait for it. `postgres` gets 60 seconds to stop cleanly. An operator who turns the renewal off (`KNOWII_RENEW_CONTAINERS=false`) holds the days another way.
+24. **The backups** (2026-12-31, #1182) are the work of another script of the server, `deploy/server/knowii-backup.sh`: [ADR 0105](0105-a-server-has-encrypted-snapshots-from-a-script-outside-of-the-application.md).
 
 ## Consequences
 

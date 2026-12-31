@@ -1,0 +1,40 @@
+# Sends one encrypted snapshot of Knowii away from the server, and deletes the old ones (#1182).
+# One instance per Compose project: it reads /etc/knowii-backup/<name>.env. See SELF_HOSTING.md, "Backup".
+
+[Unit]
+Description=Knowii: the backup of the night (%i)
+Documentation=https://github.com/knowii-oss/knowii/blob/main/SELF_HOSTING.md#backup
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+# With Restart= below: three tries in a night
+StartLimitIntervalSec=6h
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/knowii-backup run %i
+# The first run sends every file
+TimeoutStartSec=12h
+Restart=on-failure
+RestartSec=30min
+StateDirectory=knowii-backup/%i
+StateDirectoryMode=0700
+UMask=0077
+# The Docker command line needs the rights of root, as in knowii-update@.service. These lines limit the script itself
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=full
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectClock=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

@@ -79,7 +79,7 @@ Copy `.env.example` to `.env`, then change the values below. The other values in
 | `MAIL_RATE_LIMIT_PER_SECOND`                                        | `5`: notification mail sent per second, for all mail workers together. Resend allows 10 requests a second per team: the half leaves room for the sign-in links and the other account mail. `0`: no limit (your own SMTP server, `log`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `MAIL_MONTHLY_QUOTA`                                                | Optional: the mail that the plan of your mail provider allows each month. If other products send with the same account of your mail provider, set this value lower than the limit of your plan. Empty: the monthly limit that Resend gives (with `MAIL_MAILER=resend`), else no alert and no hold. See "Mail volume" below                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `MAIL_NOTIFICATION_HOLD_PERCENT`                                    | `95`: notification mail stops at this share of the monthly quota, so that the sign-in links keep a reserve (kept between `1` and `100`; `100`: no reserve)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `MAIL_ALERT_TO`                                                     | Optional: the addresses that get the alert of the mail budget, separated by commas (an operator or a role address, never a member). Empty: the warning in the log is the alert                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `MAIL_ALERT_TO`                                                     | Optional: the addresses that get the alert of the mail budget and of the [backups](#backup), separated by commas (an operator or a role address, never a member). Empty: the warning in the log is the alert                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `MAIL_INVITATIONS_PER_COMMUNITY_PER_DAY`                            | `1000`: a community sends at most this many invitation mails a day (the last 24 hours). Every invitation mail counts: a single invitation, a row of an import from a file, a send again. A whole number of at least 1 (an empty or a wrong value gives 1000). See "Mail volume" below                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `MAIL_INVITATIONS_PER_ACCOUNT_PER_DAY`                              | `1000`: an account sends at most this many invitation mails a day, in all its communities together (the account of the manager who sends). The same count and values as the line above                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `MAIL_INVITATIONS_PER_INSTANCE_PER_DAY`                             | `1000`: the whole instance sends at most this many invitation mails a day, in all its communities and accounts together (#1713). The same count and values as the lines above. See "Mail volume" below for a plan with a daily quota                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -198,7 +198,7 @@ Retention (ADR 0030): `config/retention.php` holds the retention periods of the 
 | `RETENTION_MAIL_DELIVERIES_DAYS`                                                   | Days a row of the delivery log of the emails (the kind, the state, the date and the id of the mail provider, no text) stays (default `30`, at least `8`: the weekly limit of the notification emails reads this log)                            |
 | `RETENTION_MAIL_WEBHOOK_EVENTS_DAYS`                                               | Days the id of a report of the mail provider stays (default `30`)                                                                                                                                                                               |
 | `RETENTION_EMAIL_SOFT_BOUNCES_DAYS`                                                | Days a count of temporary failures of an address that stopped nothing stays after the last failure (default `90`). The stop of the notification emails after a report has no period: it lasts while the address stays                           |
-| `RETENTION_BACKUPS_DAILY`, `RETENTION_BACKUPS_WEEKLY`, `RETENTION_BACKUPS_MONTHLY` | The snapshots your backup script keeps (default `7`, `4`, `12`; at least `1`). `php artisan backup:clean` uses them. Use the same numbers in your own script (`restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 12`)                 |
+| `RETENTION_BACKUPS_DAILY`, `RETENTION_BACKUPS_WEEKLY`, `RETENTION_BACKUPS_MONTHLY` | The snapshots that stay (default `7`, `4`, `12`; at least `1`), as your privacy policy shows them. `knowii-backup` (["Backup"](#backup)) and `php artisan backup:clean` read them                                                               |
 
 Members upload images for their posts and comments. The files go to `storage/app/public`. The address of an image is `/files/...` on your instance ([ADR 0098](documentation/adr/0098-a-file-has-one-address-and-its-row-says-where-it-is.md)), and it stays the same wherever the image is. Run `php artisan storage:link` after the installation: it makes the link `public/files`, and your web server then sends the images alone (the location `/files/` of [step 7](#7-configure-nginx)). Without the link the application sends them, which is about ten times slower. Include the folder in your backups.
 
@@ -614,10 +614,11 @@ The scheduled tasks:
 13. `search:build`, every hour (#123): writes the words of the names that the lists of members search, and the words of the posts, the lessons, the pages and the comments, for the ones that do not have them (after an update). It works in small parts, and a run that stops goes on at the next hour. Until it is done, at most about an hour after the update, a search of the members finds a name only as it is written, with its accents. The first run after the update takes some seconds on a usual instance, and some minutes for 200,000 texts. A run with nothing to do takes some seconds at most. Run `php artisan search:build` to do it at once.
 14. `storage:settle`, every minute (#1943): deletes the files of deleted content that are still there, because a disk was away or refused, because there were many, or because the server stopped in the middle of a delete. It also deletes what an upload left that a stop of the server cut off, an hour after it began: an upload that still runs keeps its file, however long it takes. It asks again an hour after a file went, for an upload that ended late. It also deletes what is stored of a web page that no community shares any more: its title, its cover and its icon. It leaves a file alone that something still names. It also deletes the unfinished files of an export that was stopped, for example by a restart of the server. `app:health` names the files that wait for longer than a day, or that the disk refused four times.
 15. `ownership:settle`, every 5 minutes (#1910): tells the owner of a community that a question about a new owner ended without an answer after its 7 days.
+16. `backups:watch`, every day at 07:00 (#1182): tells `MAIL_ALERT_TO` when the last run of [`knowii-backup`](#backup) failed or its newest snapshot is too old. It does nothing on an instance without this script.
 
 The periods come from `config/retention.php` (see step 4).
 
-If you want automatic backups, schedule two commands every day, both or none (the `spatie/laravel-backup` package is installed; see `config/backup.php`):
+**With Docker, use [`knowii-backup`](#backup) and not the two commands below.** Without Docker, schedule two commands every day for automatic backups, both or none (the `spatie/laravel-backup` package is installed; see `config/backup.php`):
 
 1. `php artisan backup:run` writes an archive to `storage/app/<APP_NAME>`: the whole database, the files of the members and the `.env` file with your secrets. It leaves out the raw files of the [recordings](#recordings-of-live-rooms) and the exports (`storage/app/exports`). It needs a `pg_dump` of the version of your database or a newer one.
 2. `php artisan backup:clean` deletes the old archives. **Without it, every archive stays, with the data that people deleted since.** It keeps them as long as `RETENTION_BACKUPS_*` say, as your privacy policy does, and always the newest one. Over 5 GB, it deletes the oldest ones first.
@@ -1078,7 +1079,7 @@ Every service of `compose.production.yaml` writes its log with the `local` drive
 
 ### Health checks
 
-`/up` answers without touching the database: Docker and the proxy use it. `php artisan app:health` is the deep check: it tests the database, the migrations, the cache, the queue connection, the mail worker (`mail-queue`, with the `database` queue only: it fails when a job of the mail queue waits for more than 10 minutes and the worker ended no job of that queue in the same time, so a long backlog behind the rate limit is not a failure) and Reverb, prints one line per check and exits with 1 when one fails. With [live rooms](#live-rooms), it also tests the media server: a problem there is a line `WARN` and leaves the exit code alone, because the application works without it (`--only=rooms` exits with 1). Without live rooms there is no such line, and `--only=rooms` says that they are not set. The line `storage` warns in the same way about [another disk](#another-disk-for-the-files) that is away, wrong or nearly full, about deleted files that do not go, and about folders of `storage/app/public` that are not of Knowii. An instance with nothing to say about them has no such line. The line `media` warns in the same way, about what your instance has: the disk of the [films](#films-of-replays), when it stores one, and the [recorder](#recordings-of-live-rooms), when it is set. An instance with neither has no such line. With [plans](#plans), the line `plans` warns when the file has no plan that a community needs, or when `plans:settle` did not end for 26 hours. `--json` prints one JSON object with the same results. It runs only on the command line, so it shows no detail to the internet.
+`/up` answers without touching the database: Docker and the proxy use it. `php artisan app:health` is the deep check: it tests the database, the migrations, the cache, the queue connection, the mail worker (`mail-queue`, with the `database` queue only: it fails when a job of the mail queue waits for more than 10 minutes and the worker ended no job of that queue in the same time, so a long backlog behind the rate limit is not a failure) and Reverb, prints one line per check and exits with 1 when one fails. With [live rooms](#live-rooms), it also tests the media server: a problem there is a line `WARN` and leaves the exit code alone, because the application works without it (`--only=rooms` exits with 1). Without live rooms there is no such line, and `--only=rooms` says that they are not set. The line `storage` warns in the same way about [another disk](#another-disk-for-the-files) that is away, wrong or nearly full, about deleted files that do not go, and about folders of `storage/app/public` that are not of Knowii. An instance with nothing to say about them has no such line. The line `backups` warns when the last run of [`knowii-backup`](#backup) failed, or when its newest snapshot is older than 26 hours. The line `media` warns in the same way, about what your instance has: the disk of the [films](#films-of-replays), when it stores one, and the [recorder](#recordings-of-live-rooms), when it is set. An instance with neither has no such line. With [plans](#plans), the line `plans` warns when the file has no plan that a community needs, or when `plans:settle` did not end for 26 hours. `--json` prints one JSON object with the same results. It runs only on the command line, so it shows no detail to the internet.
 
 ### Live rooms
 
@@ -1283,7 +1284,7 @@ Optional, and only with [live rooms](#live-rooms). A small program beside the me
 6. **Check it** with `docker compose -f compose.production.yaml exec -T app php artisan app:health --only=media`. `OK   media` says that the recorder and the film maker answer, that they have the same secrets and the same volumes as the application, and that 15 GB are free. Every other line names the cause.
 7. **When a replay is not made**, run `docker compose -f compose.media.yaml logs films` in the media folder. A line `failed` or `left out` has the step (`step`), how the program ended (`end`) and its last words (`said`). It names nobody, so you can put it in an issue. `signal: killed` usually means that the memory was full. [The page of the film maker](documentation/architecture/film-maker.md#what-the-log-says) explains the words.
 
-**Never put the volumes `media-work` and `media-films` in a backup.** They hold the voices and the pictures of people for a short time only (`RETENTION_RECORDING_PARTS_DAYS`), and a copy would outlive their deletion. `php artisan backup:run` leaves the folders `storage/media-work` and `storage/media-films` out by itself. So after a restore the raw files of the last days are not there. Within some minutes the application sees it: these recordings take no storage any more, and no film can be made of them.
+**Never put the volumes `media-work` and `media-films` in a backup.** They hold the voices and the pictures of people for a short time only (`RETENTION_RECORDING_PARTS_DAYS`), and a copy would outlive their deletion. `knowii-backup` and `php artisan backup:run` leave them out by themselves. So after a restore the raw files of the last days are not there. Within some minutes the application sees it: these recordings take no storage any more, and no film can be made of them.
 
 A recording holds the voices and the pictures of people. Before you set `RECORDER_URL`, read your privacy policy and your terms once more: the templates have the sentences.
 
@@ -1363,7 +1364,7 @@ The list shows `disk2` as `open`, with `new ones (STORAGE_COURSE_FILES), new one
 
 **5. Restart the server once**, when nobody works, and ask for the list again. `disk2` is still `open`.
 
-**6. Add the disk to your backup** (below). The archive of the volume `storage` does not hold it.
+**6. The backup.** [`knowii-backup`](#backup) takes this disk with it, and says when it is away. Without Docker, make an archive (below).
 
 **From here, do not go back to a version of Knowii that is older than the one with which you added the disk.** It does not know the disk: people could not open its files, and a delete would leave them there.
 
@@ -1411,13 +1412,19 @@ It says first how many of the files of the database are on the disk, and asks.
 
 #### The backup of the disk
 
-First the dump of the database (["Backup"](#backup)), then the files. `test` looks for the file of the disk first, so an empty archive never takes the place of a good one:
+With Docker, [`knowii-backup`](#backup) has this disk in each snapshot, and `restore` puts its files back. Without Docker, make an archive: first the dump of the database, then the files. `test` looks for the file of the disk first, so an empty archive never takes the place of a good one:
 
 ```bash
 test -f /srv/knowii-places/disk2/.knowii-place.json && sudo tar czf knowii-disk2-$(date +%F).tar.gz --exclude=./lost+found -C /srv/knowii-places/disk2 . || echo "No good archive: is disk2 mounted?"
 ```
 
 The archive has the files of your members: keep it on another machine, and let only you read it (`sudo chmod 600`).
+
+An old archive holds the files that people deleted since. So run a clean-up beside it every day, in the same folder. This one keeps the archives of the last 7 days (`RETENTION_BACKUPS_DAILY`), and deletes nothing while the last day has no good one:
+
+```bash
+test -n "$(find . -maxdepth 1 -name 'knowii-disk2-*.tar.gz' -mtime -1 -size +1k)" && find . -maxdepth 1 -name 'knowii-disk2-*.tar.gz' -mtime +6 -delete || echo "Nothing deleted: is there a good archive of today?"
+```
 
 `php artisan backup:run` leaves this disk out too. After a restore:
 
@@ -1472,43 +1479,161 @@ Without Docker, run the export commands as the user of PHP-FPM, for example `sud
 
 ### Backup
 
-Back up the two named volumes: the database (`<project>_postgres-data`) and the files (`<project>_storage`, where `<project>` is `COMPOSE_PROJECT_NAME`). For the database, a dump is safer than a copy of the files of a running server:
+`deploy/server/knowii-backup.sh` makes one encrypted snapshot of your instance each night, away from your server, and puts it back when you need it. It uses [restic](https://restic.net) in a container, and nothing of the application: it works while the application is broken. It needs Docker with Compose, `flock` and `curl`.
+
+**What is in a snapshot:** the database, the files of the members with the finished films, the legal texts, [the other disks](#another-disk-for-the-files), your `.env`, your Compose file and the name of the image. **What is never in one:** the exports, the raw files of the [recordings](#recordings-of-live-rooms) (`media-work`), the films that are not ready yet (`media-films`), the caches and the open sessions. After a restore everybody signs in again. Other files that you added to the folder of the project are not in it: keep a copy of them.
+
+#### Set it up
+
+1. **A place for the snapshots,** away from this server: a storage that speaks S3 (Cloudflare R2, for example), or the folder of a NAS or of another disk. For S3, make an empty and private bucket, and a key that reads and writes this bucket only. When the storage is of another company, your privacy policy and your list of services name it.
+2. **The script and its settings.** `<commit>` is the commit of the image that you run, and `<name>` is a short name of your instance, for example `production`:
+
+   ```bash
+   base=https://raw.githubusercontent.com/knowii-oss/knowii/<commit>/deploy/server
+   curl -fsSL -o /tmp/knowii-backup "$base/knowii-backup.sh"
+   install -m 0755 /tmp/knowii-backup /usr/local/bin/knowii-backup
+   for unit in knowii-backup@.service knowii-backup@.timer knowii-backup-test@.service knowii-backup-test@.timer; do
+     curl -fsSL -o "/etc/systemd/system/$unit" "$base/$unit"
+   done
+   install -d -m 0700 /etc/knowii-backup
+   curl -fsSL -o /etc/knowii-backup/<name>.env "$base/knowii-backup.env.example"
+   chmod 600 /etc/knowii-backup/<name>.env
+   ```
+
+3. **Fill in `/etc/knowii-backup/<name>.env`.** Make `RESTIC_PASSWORD` with `openssl rand -hex 32`.
+4. **Copy the whole file to your password manager now,** and your `.env` too. **Whoever loses `RESTIC_PASSWORD` loses every snapshot: nobody can open one without it.** The server burns down with its own copy.
+5. **Make the repository and the first snapshot, then start the timers:**
+
+   ```bash
+   knowii-backup init <name>
+   knowii-backup run <name>
+   knowii-backup list <name>
+   knowii-backup test-restore <name>
+   systemctl daemon-reload
+   systemctl enable --now knowii-backup@<name>.timer knowii-backup-test@<name>.timer
+   ```
+
+6. **A snapshot before each update.** With ["Update by itself"](#update-by-itself-optional), first install `knowii-update.sh` and `knowii-update@.service` again from the same commit, and run `systemctl daemon-reload`: an older script does not know this setting. Then set `KNOWII_BACKUP=<name>` in `/etc/knowii-update/<name>.env`. An update does not begin when its snapshot fails, and the next try is an hour later. When you update by hand, run `knowii-backup run --before-update <name>` first.
+7. **A second copy** that your server cannot delete: [below](#a-second-copy-on-another-computer).
+
+#### Archives that you made by hand before
+
+`knowii-backup` neither reads nor deletes the files of the commands that this guide had before: `knowii-db-*.sql.gz`, `knowii-storage-*.tar.gz` and `knowii-disk*-*.tar.gz`. They hold the data that people deleted since. So take these commands out of your cron, and delete the files after the first good `test-restore`, on each computer that has a copy. This command shows and deletes them in the folder where you stand:
 
 ```bash
-docker compose -f compose.production.yaml exec -T postgres sh -c 'pg_dump --username="$POSTGRES_USER" --dbname="$POSTGRES_DB"' | gzip > knowii-db-$(date +%F).sql.gz
-docker run --rm -v <project>_storage:/data:ro -v "$PWD":/backup alpine tar czf /backup/knowii-storage-$(date +%F).tar.gz --exclude=./exports -C /data .
+find . -maxdepth 1 \( -name 'knowii-db-*.sql.gz' -o -name 'knowii-storage-*.tar.gz' -o -name 'knowii-disk*-*.tar.gz' \) -print -delete
 ```
 
-The exports stay out: each one is a copy of the data of people, for a few days only (`RETENTION_EXPORTS_DAYS`).
+You can wait until the snapshots go back as far as they do. Never keep one for longer than `RETENTION_BACKUPS_*` say: your privacy policy names these periods. The guide of the version that made them has the commands to restore one.
 
-These commands delete nothing, and an old file holds the data that people deleted since. So run a clean-up beside them every day, in the same folder. This one keeps the files of the last 7 days (`RETENTION_BACKUPS_DAILY`), the ones of [another disk](#the-backup-of-the-disk) too. `test` looks for a dump of the last day that is not empty first, so that a backup that stopped never costs you the last good one:
+#### Who tells you when it fails
+
+1. `php artisan app:health` has the line `backups`: the last run failed, the newest snapshot is older than 26 hours, the last test of the restore failed, or the check of the storage did not pass. Each of these stays until the same work passes. With `MAIL_ALERT_TO`, the application sends this line to you each morning (`backups:watch`).
+2. A server that is off sends nothing. So set `BACKUP_PING_URL` to a service that waits for a sign of life, and tells you when none came for 26 hours. Many have a free plan, and some you can run yourself on another computer. The script calls the address after each whole snapshot, and the address with `/fail` at its end after a run that failed. The service sees the IP address of your server and the time, nothing else.
+3. Without such a service, let a second computer run `knowii-backup list <name>` each day: it needs the script, the file of settings and Docker. Its exit code is 1 when the newest snapshot is older than 26 hours.
+4. `journalctl -u "knowii-backup*"` has the reason. For a snapshot before an update, it is in `journalctl -u knowii-update@<name>`.
+
+| What happened                                      | What the script does                                                                                                                                                                          |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The storage is away, or the key ended              | The run fails after 2 minutes, or after about 40 minutes when the storage goes away in the middle. The timer tries twice more, half an hour later each time                                   |
+| The server was off at night                        | The run comes after the start                                                                                                                                                                 |
+| The run was stopped in the middle                  | No half snapshot. The next run cleans up and begins again, and it does not send again what is there. After a stop during the clean-up it can say for 30 minutes that the repository is locked |
+| The disk of the server is full                     | The run fails before it writes: the dump needs twice the size of the database and 1 GB in `/var/lib/knowii-backup`                                                                            |
+| Another disk is not mounted                        | The snapshot has the rest, and the run fails with the name of the disk. An update waits too                                                                                                   |
+| A person deletes a file while the snapshot is made | The database of the snapshot can name a file that is not in it. After a restore this file is "not found", and `storage:compare` counts it                                                     |
+
+#### How long a snapshot stays
+
+The script keeps the numbers of `RETENTION_BACKUPS_DAILY`, `RETENTION_BACKUPS_WEEKLY` and `RETENTION_BACKUPS_MONTHLY` of your `.env`, the ones that your privacy policy shows, and no snapshot that is older than the longest of them. Of each day, only the newest snapshot stays. What people deleted is gone from the snapshots after the longest period, also while a disk is away. Only when no new snapshot can be made at all, nothing is deleted: repair that soon. Each Sunday it reads one part of 52 of the stored data again, so a year checks all of it. A part that did not pass is read again the next night.
+
+**When the check does not pass two nights in a row,** a part of the stored data is damaged. Make a new repository: write a new and empty place in `RESTIC_REPOSITORY`, copy the file to your password manager again, and run `knowii-backup init <name>` and `knowii-backup run <name>`. Delete the old one after the longest of the periods above.
+
+#### A second copy on another computer
+
+**The key of your server can delete every snapshot, and so can everybody who gets into your server.** A second computer that fetches a copy once a week protects you from that. It costs nothing, and your server does not know it.
+
+1. At the storage, make a second key for the same bucket that only reads (Cloudflare R2: "Object Read only").
+2. On the second computer, install [restic](https://restic.net) 0.14 or newer. Write `/etc/knowii-copy.env` (owner root, `chmod 600`), with a folder on its disk for the copy. Both passwords are the `RESTIC_PASSWORD` of your server:
+
+   ```bash
+   RESTIC_FROM_REPOSITORY=<RESTIC_REPOSITORY of your server>
+   RESTIC_FROM_PASSWORD=<RESTIC_PASSWORD of your server>
+   RESTIC_REPOSITORY=/srv/knowii-copy
+   RESTIC_PASSWORD=<RESTIC_PASSWORD of your server>
+   AWS_ACCESS_KEY_ID=<the key that only reads>
+   AWS_SECRET_ACCESS_KEY=<its secret>
+   ```
+
+3. Once, as root: `set -a; . /etc/knowii-copy.env; set +a; restic init --copy-chunker-params`.
+4. Each week, at an hour without another backup. This is the file `/etc/cron.d/knowii-copy`, in one line. `7d`, `28d` and `12m` are the days, the weeks (times 7) and the months of `RETENTION_BACKUPS_*`. When `command -v restic` is not in `/usr/bin`, write its whole path:
+
+   ```bash
+   0 12 * * 1 root set -a; . /etc/knowii-copy.env; set +a; restic copy --no-lock --host <name> --tag knowii; restic forget --host <name> --tag knowii --group-by '' --keep-within-daily 7d --keep-within-weekly 28d --keep-within-monthly 12m --prune
+   ```
+
+5. Once a month, look at the date of the newest one: `restic snapshots --latest 1`, with the settings of step 3.
+
+When somebody was in your server, delete this line of cron first, before you repair anything. To restore from the copy, bring its folder to the server, and write its path in `RESTIC_REPOSITORY` of `/etc/knowii-backup/<name>.env`. When you stop with the copy, delete its folder.
+
+#### Restore
+
+One command, on the same server or on a new one:
 
 ```bash
-test -n "$(find . -maxdepth 1 -name 'knowii-db-*.sql.gz' -mtime -1 -size +1k)" && find . -maxdepth 1 \( -name 'knowii-db-*.sql.gz' -o -name 'knowii-storage-*.tar.gz' -o -name 'knowii-disk*-*.tar.gz' \) -mtime +6 -delete || echo "Nothing deleted: is there a good dump of today?"
+knowii-backup restore <name>
 ```
 
-To keep one file for each week and each month too, use a script of your own, and never keep a file longer than `RETENTION_BACKUPS_*` say: your privacy policy names these periods.
+On a new server, first install Docker, the script and `/etc/knowii-backup/<name>.env` from your password manager, and make the empty folder of `KNOWII_DIR`. The snapshot has the rest. With [another disk](#another-disk-for-the-files), mount it first. When a server updates itself, stop that first (`systemctl stop knowii-update@<name>.timer`): it would put the newest version back. Start it again when you are sure of the version that runs.
 
-[Another disk](#another-disk-for-the-files) needs [an archive of its own](#the-backup-of-the-disk).
+1. The command shows the newest snapshot and asks for the name of the instance before it changes anything. For an older one, `knowii-backup list <name>` has the IDs: `knowii-backup restore <name> <id>`.
+2. The database of now gets another name. A file that is not in the snapshot stays. A file that changed since, a legal text for example, gets the content of the snapshot. When the command stops half-way, run it again: it goes on with the same snapshot, and until then no backup and no update runs.
+3. It compares the number of rows of each table with the snapshot before the application starts. Then it runs `app:health`, tries the sign-in page, and counts the files that are missing.
+4. Then sign in yourself, and open a page with an image. When all is well, delete the database of before with the command that it shows: it holds the data of your members.
+5. An `.env` that is there stays. When its `APP_KEY` is not the one of the snapshot, the command stops. **Without the `APP_KEY` of before,** people with two-factor authentication cannot sign in with their code, the invite links cannot be read, and each link in an email that was sent ends.
+6. It ends the questions to a new owner that were open that day: the owner can ask again. And it deletes the emails that waited in the queue `mail` at the moment of the snapshot, and says how many: they went out since. The other queues go on.
+7. **On a new server, the backups do not run yet.** Install the four units as in step 2 of ["Set it up"](#set-it-up), start both timers as in step 5, and run `knowii-backup run <name>`.
+8. With [another disk](#another-disk-for-the-files), look at the table ["After a restore"](#the-backup-of-the-disk). The proxy, its certificate and the `.env` of the media server are not in a snapshot.
+9. **Delete the accounts again that people deleted after the snapshot:** see below.
 
-To restore, stop the containers, delete the volume of the database, and start the database alone. Load the dump, unpack the archive into the volume `storage`, then start the rest, which runs the migrations. **Never use `down -v`:** it deletes the volume of the files too.
+**Never use `docker compose down -v`:** it deletes the volumes of the database and of the files.
 
-```bash
-docker compose -f compose.production.yaml down
-docker volume rm <project>_postgres-data
-docker compose -f compose.production.yaml up -d --wait postgres
-gunzip -c <dump> | docker compose -f compose.production.yaml exec -T postgres sh -c 'psql --username="$POSTGRES_USER" --dbname="$POSTGRES_DB"'
-docker run --rm -v <project>_storage:/data -v "$PWD":/backup alpine tar xzpf /backup/<archive> -C /data
-docker compose -f compose.production.yaml up -d --wait
-```
+#### Accounts that people deleted after the snapshot
 
-An old database also brings back the questions to a new owner that were open that day, with those that the owner took back since. End them all: the owner can ask again. Do the same before you go back to an older version of Knowii.
+They are back after a restore, with their communities and their posts. Delete them again on the same day, before you delete the database of before.
 
-```bash
-docker compose -f compose.production.yaml exec -T postgres sh -c 'psql --username="$POSTGRES_USER" --dbname="$POSTGRES_DB" --command="DELETE FROM ownership_offers"'
-```
+1. **Find them.** `<database of before>` is the name that `restore` shows. The list has the identifier of each account that is in the database of now and not in that one, so it is short or empty:
 
-Keep the snapshots as long as `RETENTION_BACKUPS_*` say.
+   ```bash
+   accounts() { docker compose -f compose.production.yaml exec -T postgres sh -c "psql -X -At -U \"\$POSTGRES_USER\" -d '$1' -c 'SELECT cuid FROM users'"; }
+   before="$(accounts '<database of before>')" && now="$(accounts '<database of now>')" && grep -vxF "$before" <<<"$now"
+   ```
+
+   On a new server there is no database of before. When the old server or a copy of its log is left, each deletion is a line `User deleted` with the identifier. Without both, tell your members the day of the snapshot, and ask them to delete such an account again.
+
+2. **Delete each one:**
+
+   ```bash
+   docker compose -f compose.production.yaml exec app php artisan tinker --execute='app(App\Contracts\Users\DeletesAccounts::class)->delete(App\Models\User::where("cuid", "<identifier>")->firstOrFail(), ["communities" => []]);'
+   ```
+
+   When the answer is "You own another community now", look for the communities of this account in the database of before. The ones that are gone there go with the account: write their identifiers (`cuid`) between `[` and `]`, each in quotes. One that is still there has a new owner since: make that person its owner again before you delete the account (`communities.owner_id`, and without a row in `community_members`).
+
+3. When the log also has the line `Content of the user deleted` with this identifier, the person deleted their posts in the communities of others too: add `, "delete_content" => true` after the list.
+
+Everything else that people deleted after the snapshot is back too. So tell your members the day of the snapshot.
+
+#### Test it each quarter
+
+`knowii-backup test-restore <name>` restores the newest snapshot in a project of its own (`<name>-restore-test`), compares every row, runs the migrations and counts the missing files, and removes the project. Your instance runs on. The timer does it at the start of each quarter, and a failure tells you as a failed backup does. It needs free space for the whole snapshot: with too little, run it on another computer. It refuses a Compose file that could reach your instance: a volume, a network or a container with a fixed name, a volume that is a folder of the server, or a folder of the server without `:ro`.
+
+Do it once by hand too, on another computer, with the file of your password manager and not with the one of the server: this alone shows that you can restore when the server is gone. Do it when you set up the backups, and after each new major version of PostgreSQL.
+
+**How long it takes.** Measured on 2026-12-31 on a busy computer, with the storage on the same computer. So your line to the storage is not in these numbers: 20 GB need about 30 minutes at 100 Mbit/s, for the first run and for a restore. Each later night sends only what is new. Images and films do not get smaller, so the storage holds about as much as your files.
+
+| Snapshot                                | First run  | A night with nothing new | A night with 1% new files | Before an update | Restore    |
+| --------------------------------------- | ---------- | ------------------------ | ------------------------- | ---------------- | ---------- |
+| 1.9 GB: 2,650 files, and 2 million rows | 85 seconds | 14 seconds               | 16 seconds                | 13 seconds       | 73 seconds |
+| 21 GB: 11,600 files, and the same rows  | 43 minutes | 32 seconds               | 76 seconds                | 33 seconds       | 23 minutes |
 
 ### What the image changes compared to the host-based guide
 

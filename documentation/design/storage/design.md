@@ -366,6 +366,8 @@ After the restore of an older database, a row can name a place that its file has
 
    The parts of recordings are never in a backup, as today.
 
+   _Since #1182, `knowii-backup` takes the added disks of the server into each snapshot, and a run fails with the name of a place whose type it does not copy. P3 adds the copy of a bucket to that script._
+
 4. **A service of another company sees** the files, and the IP address of the person who opens one, with the time. It gets no name and no account. The path holds identifiers. Each request to it is with TLS.
 5. The assessment of the recordings is made again before the first film goes to a service (rooms design, 12.4).
 6. The guide starts with a plan by days for a new company (the notice, 14 days for the check and the backup, then the smallest community first), and has the steps for the end of a contract.
