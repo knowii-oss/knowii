@@ -11,6 +11,8 @@ Requires=docker.service
 [Service]
 Type=oneshot
 ExecStart=/usr/local/bin/knowii-backup test-restore %i
+# After each end, also one by force: no dump and no container stays
+ExecStopPost=-/usr/local/bin/knowii-backup clean %i
 # It reads the whole snapshot
 TimeoutStartSec=12h
 StateDirectory=knowii-backup/%i

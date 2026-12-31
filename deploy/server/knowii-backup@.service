@@ -14,6 +14,8 @@ StartLimitBurst=3
 [Service]
 Type=oneshot
 ExecStart=/usr/local/bin/knowii-backup run %i
+# After each end, also one by force: no dump and no container stays
+ExecStopPost=-/usr/local/bin/knowii-backup clean %i
 # The first run sends every file
 TimeoutStartSec=12h
 Restart=on-failure

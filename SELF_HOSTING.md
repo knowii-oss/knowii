@@ -1486,7 +1486,7 @@ Without Docker, run the export commands as the user of PHP-FPM, for example `sud
 #### Set it up
 
 1. **A place for the snapshots,** away from this server: a storage that speaks S3 (Cloudflare R2, for example), or the folder of a NAS or of another disk. For S3, make an empty and private bucket, and a key that reads and writes this bucket only. When the storage is of another company, your privacy policy and your list of services name it.
-2. **The script and its settings.** `<commit>` is the commit of the image that you run, and `<name>` is a short name of your instance, for example `production`:
+2. **The script and its settings.** `<commit>` is the commit of the image that you run (`docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' <image>`), and `<name>` is a short name of your instance, for example `production`. The snapshots carry this name, so keep it:
 
    ```bash
    base=https://raw.githubusercontent.com/knowii-oss/knowii/<commit>/deploy/server
@@ -1501,7 +1501,7 @@ Without Docker, run the export commands as the user of PHP-FPM, for example `sud
    ```
 
 3. **Fill in `/etc/knowii-backup/<name>.env`.** Make `RESTIC_PASSWORD` with `openssl rand -hex 32`.
-4. **Copy the whole file to your password manager now,** and your `.env` too. **Whoever loses `RESTIC_PASSWORD` loses every snapshot: nobody can open one without it.** The server burns down with its own copy.
+4. **Copy the whole file to your password manager now,** with its name and path, and your `.env` too. **Whoever loses `RESTIC_PASSWORD` loses every snapshot: nobody can open one without it.** The server burns down with its own copy.
 5. **Make the repository and the first snapshot, then start the timers:**
 
    ```bash
@@ -1533,14 +1533,16 @@ You can wait until the snapshots go back as far as they do. Never keep one for l
 3. Without such a service, let a second computer run `knowii-backup list <name>` each day: it needs the script, the file of settings and Docker. Its exit code is 1 when the newest snapshot is older than 26 hours.
 4. `journalctl -u "knowii-backup*"` has the reason. For a snapshot before an update, it is in `journalctl -u knowii-update@<name>`.
 
-| What happened                                      | What the script does                                                                                                                                                                          |
-| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The storage is away, or the key ended              | The run fails after 2 minutes, or after about 40 minutes when the storage goes away in the middle. The timer tries twice more, half an hour later each time                                   |
-| The server was off at night                        | The run comes after the start                                                                                                                                                                 |
-| The run was stopped in the middle                  | No half snapshot. The next run cleans up and begins again, and it does not send again what is there. After a stop during the clean-up it can say for 30 minutes that the repository is locked |
-| The disk of the server is full                     | The run fails before it writes: the dump needs twice the size of the database and 1 GB in `/var/lib/knowii-backup`                                                                            |
-| Another disk is not mounted                        | The snapshot has the rest, and the run fails with the name of the disk. An update waits too                                                                                                   |
-| A person deletes a file while the snapshot is made | The database of the snapshot can name a file that is not in it. After a restore this file is "not found", and `storage:compare` counts it                                                     |
+| What happened                                      | What the script does                                                                                                                                                                                                                                                                                                                              |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The storage is away, or the key ended              | The run fails after 2 minutes, or after about 40 minutes when the storage goes away in the middle. The timer tries twice more, half an hour later each time                                                                                                                                                                                       |
+| The server was off at night                        | The run comes after the start                                                                                                                                                                                                                                                                                                                     |
+| The run was stopped in the middle                  | No half snapshot. The next run cleans up and begins again, and it does not send again what is there. When you stop a run of your own by force (`kill -9`), `knowii-backup clean <name>` deletes the dump that it left. The timers do this by themselves. After a stop during the clean-up it can say for 30 minutes that the repository is locked |
+| A setting is missing or wrong                      | The run stops before its work. It still tells `app:health` and `BACKUP_PING_URL`, as long as it can read them                                                                                                                                                                                                                                     |
+| The disk of the server is full                     | The run fails before it writes: the dump needs twice the size of the database and 1 GB in `/var/lib/knowii-backup`                                                                                                                                                                                                                                |
+| Another disk is not mounted                        | The snapshot has the rest and the tag `partial`, and the run fails with the name of the disk. An update waits too. The last whole snapshots stay, and a restore takes the files of this disk from the newest one of them                                                                                                                          |
+| The clock of the server was wrong                  | A snapshot with a time that is still to come never counts as the newest one. After a pause of more than 32 days, the old snapshots stay for one night more                                                                                                                                                                                        |
+| A person deletes a file while the snapshot is made | The database of the snapshot can name a file that is not in it. After a restore this file is "not found", and `storage:compare` counts it                                                                                                                                                                                                         |
 
 #### How long a snapshot stays
 
@@ -1568,7 +1570,7 @@ The script keeps the numbers of `RETENTION_BACKUPS_DAILY`, `RETENTION_BACKUPS_WE
 4. Each week, at an hour without another backup. This is the file `/etc/cron.d/knowii-copy`, in one line. `7d`, `28d` and `12m` are the days, the weeks (times 7) and the months of `RETENTION_BACKUPS_*`. When `command -v restic` is not in `/usr/bin`, write its whole path:
 
    ```bash
-   0 12 * * 1 root set -a; . /etc/knowii-copy.env; set +a; restic copy --no-lock --host <name> --tag knowii; restic forget --host <name> --tag knowii --group-by '' --keep-within-daily 7d --keep-within-weekly 28d --keep-within-monthly 12m --prune
+   0 12 * * 1 root set -a; . /etc/knowii-copy.env; set +a; restic copy --no-lock --host <name> --tag knowii; restic forget --host <name> --tag knowii --group-by '' --keep-within-daily 7d --keep-within-weekly 28d --keep-within-monthly 12m --prune --max-unused 0
    ```
 
 5. Once a month, look at the date of the newest one: `restic snapshots --latest 1`, with the settings of step 3.
@@ -1583,15 +1585,29 @@ One command, on the same server or on a new one:
 knowii-backup restore <name>
 ```
 
-On a new server, first install Docker, the script and `/etc/knowii-backup/<name>.env` from your password manager, and make the empty folder of `KNOWII_DIR`. The snapshot has the rest. With [another disk](#another-disk-for-the-files), mount it first. When a server updates itself, stop that first (`systemctl stop knowii-update@<name>.timer`): it would put the newest version back. Start it again when you are sure of the version that runs.
+**On a new server,** first install Docker with Compose. Then install the script and your file of settings, with the same `<name>` as before. When you do not know the commit, `main` is good: a newer script reads the older snapshots.
+
+```bash
+curl -fsSL -o /tmp/knowii-backup https://raw.githubusercontent.com/knowii-oss/knowii/main/deploy/server/knowii-backup.sh
+install -m 0755 /tmp/knowii-backup /usr/local/bin/knowii-backup
+install -d -m 0700 /etc/knowii-backup
+install -m 0600 /dev/null /etc/knowii-backup/<name>.env
+nano /etc/knowii-backup/<name>.env
+```
+
+The last command opens the empty file: paste the one of your password manager. The snapshot has the rest, your `.env` and the Compose file too. The script makes the folder of `KNOWII_DIR`.
+
+**When the old server still runs, or can come back,** stop its timers first (`systemctl disable --now knowii-backup@<name>.timer knowii-backup-test@<name>.timer`), or make a new key for the storage and delete the old one. Two servers with one name mix their snapshots, and the next restore could take the wrong ones.
+
+With [another disk](#another-disk-for-the-files), mount it first. When a server updates itself, stop that first (`systemctl stop knowii-update@<name>.timer`): it would put the newest version back. Start it again when you are sure of the version that runs. A restore of many files takes long: start it in `tmux` or `screen`, so that it goes on when your connection ends.
 
 1. The command shows the newest snapshot and asks for the name of the instance before it changes anything. For an older one, `knowii-backup list <name>` has the IDs: `knowii-backup restore <name> <id>`.
-2. The database of now gets another name. A file that is not in the snapshot stays. A file that changed since, a legal text for example, gets the content of the snapshot. When the command stops half-way, run it again: it goes on with the same snapshot, and until then no backup and no update runs.
+2. The database of now gets another name. A file that is not in the snapshot stays. A file that changed since, a legal text for example, gets the content of the snapshot. When the command stops half-way, run it again: it goes on with the same snapshot, and until then no backup and no update runs. It starts the exact image of the snapshot, and says which line of `.env` keeps it. An image that you built yourself is not in a snapshot: build it again first, and run `KNOWII_IMAGE=<image> knowii-backup restore <name>`.
 3. It compares the number of rows of each table with the snapshot before the application starts. Then it runs `app:health`, tries the sign-in page, and counts the files that are missing.
 4. Then sign in yourself, and open a page with an image. When all is well, delete the database of before with the command that it shows: it holds the data of your members.
-5. An `.env` that is there stays. When its `APP_KEY` is not the one of the snapshot, the command stops. **Without the `APP_KEY` of before,** people with two-factor authentication cannot sign in with their code, the invite links cannot be read, and each link in an email that was sent ends.
+5. An `.env` that is there stays. Its `APP_KEY`, or one of its `APP_PREVIOUS_KEYS`, must be the one of the snapshot, else the command stops. So when you change `APP_KEY`, keep the old one in `APP_PREVIOUS_KEYS` for as long as you keep a snapshot of before. **Without the `APP_KEY` of before,** people with two-factor authentication cannot sign in with their code, the invite links cannot be read, and each link in an email that was sent ends.
 6. It ends the questions to a new owner that were open that day: the owner can ask again. And it deletes the emails that waited in the queue `mail` or were planned at the moment of the snapshot, and says how many: they went out since, and the notifications themselves stay in the application. The other queues go on.
-7. **On a new server, the backups do not run yet.** Install the four units as in step 2 of ["Set it up"](#set-it-up), start both timers as in step 5, and run `knowii-backup run <name>`.
+7. **On a new server, the backups do not run yet.** Point the name of your site at this server, and set up [the proxy](#the-proxy). Install the four units as in step 2 of ["Set it up"](#set-it-up), start both timers as in step 5, and run `knowii-backup run <name>`.
 8. With [another disk](#another-disk-for-the-files), look at the table ["After a restore"](#the-backup-of-the-disk). The proxy, its certificate and the `.env` of the media server are not in a snapshot.
 9. **Delete the accounts again that people deleted after the snapshot:** see below.
 
@@ -1624,7 +1640,7 @@ Everything else that people deleted after the snapshot is back too. So tell your
 
 #### Test it each quarter
 
-`knowii-backup test-restore <name>` restores the newest snapshot in a project of its own (`<name>-restore-test`), compares every row, runs the migrations and counts the missing files, and removes the project. Your instance runs on. The timer does it at the start of each quarter, and a failure tells you as a failed backup does. It needs free space for the whole snapshot: with too little, run it on another computer. It refuses a Compose file that could reach your instance: a volume, a network or a container with a fixed name, a volume that is a folder of the server, or a folder of the server without `:ro`.
+`knowii-backup test-restore <name>` restores the newest snapshot in a project of its own (`<name>-restore-test`: give no instance this name), compares every row, runs the migrations and counts the missing files, and removes the project. Your instance runs on. The timer does it at the start of each quarter, and a failure tells you as a failed backup does. It needs free space for the whole snapshot: with too little, run it on another computer. It refuses a Compose file that could reach your instance: a volume, a network or a container with a fixed name, a volume that is a folder of the server, or a folder of the server without `:ro`.
 
 Do it once by hand too, on another computer, with the file of your password manager and not with the one of the server: this alone shows that you can restore when the server is gone. Do it when you set up the backups, and after each new major version of PostgreSQL.
 

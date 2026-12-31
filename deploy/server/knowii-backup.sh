@@ -6,6 +6,7 @@
 #   knowii-backup list <name>                  the snapshots; exit code 1 when the newest one is too old
 #   knowii-backup restore <name> [<snapshot>]  puts a snapshot back (the newest one), and deletes nothing
 #   knowii-backup test-restore <name>          restores the newest snapshot in a project of its own, then removes it
+#   knowii-backup clean <name>                 deletes what a run left on this server when it was stopped by force
 #
 # <name> is the file of settings /etc/knowii-backup/<name>.env. The script needs Docker with Compose, flock and curl, and
 # nothing of the application: it works while the application is broken. SELF_HOSTING.md, "Backup", is the guide.
@@ -58,15 +59,19 @@ read_period() {
     printf '%s' "$((value > 0 ? value : 1))"
 }
 
+# What tells a person about wrong settings comes first: the address outside, and the state folder for app:health
 load_settings() {
     NAME="$1"
     if [[ ! "$NAME" =~ ^[a-z0-9][a-z0-9_-]{0,40}$ ]]; then
-        fail "the name of the instance has small letters, digits, - and _: $NAME"
+        problem="the name of the instance has small letters, digits, - and _: $NAME"
         return 1
     fi
-    local file="${KNOWII_BACKUP_SETTINGS:-/etc/knowii-backup}/$NAME.env"
-    if [ ! -f "$file" ] || [ "$(stat -c '%u' -- "$file")" != "$(id -u)" ] || [[ "$(stat -c '%a' -- "$file")" != ?00 ]]; then
-        fail "the settings must be a file of this user that nobody else can read (chmod 600): $file"
+    local file="${KNOWII_BACKUP_SETTINGS:-/etc/knowii-backup}/$NAME.env" mode
+    local not_private="the settings must be a file of this user that nobody else can read (chmod 600): $file"
+    mode="$(stat -c '%a' -- "$file" 2>/dev/null || true)"
+    # No value counts in a file that another person can write
+    if [ ! -f "$file" ] || [ "$(stat -c '%u' -- "$file")" != "$(id -u)" ] || [ $((8#$mode & 8#22)) -ne 0 ]; then
+        problem="$not_private"
         return 1
     fi
     KNOWII_DIR="$(read_setting "$file" KNOWII_DIR)"
@@ -79,37 +84,41 @@ load_settings() {
     KEY_ID="$(read_setting "$file" AWS_ACCESS_KEY_ID)"
     KEY_SECRET="$(read_setting "$file" AWS_SECRET_ACCESS_KEY)"
     PING_URL="$(read_setting "$file" BACKUP_PING_URL)"
-    # Not STATE_DIRECTORY: knowii-update calls this script too, and its unit has another one
-    STATE="${KNOWII_BACKUP_STATE:-/var/lib/knowii-backup}/$NAME"
+    # Not STATE_DIRECTORY: knowii-update calls this script too, and its unit has another one. Mode 700, from the umask
+    local state="${KNOWII_BACKUP_STATE:-/var/lib/knowii-backup}/$NAME"
+    [ -e "$state" ] || mkdir -p -- "$state" || true
+    if [ ! -d "$state" ] || [ -L "$state" ] || [ "$(stat -c '%u %a' -- "$state")" != "$(id -u) 700" ]; then
+        problem="the state folder must be a folder of this user with the mode 700: $state"
+        return 1
+    fi
+    STATE="$state"
+    [ -s "$STATE/since" ] || date -u +%FT%TZ >"$STATE/since"
 
+    if [[ "$mode" != ?00 ]]; then
+        problem="$not_private"
+        return 1
+    fi
     local file_name='^[A-Za-z0-9_][A-Za-z0-9._-]*$'
     if [[ "$KNOWII_DIR" != /?* || "$KNOWII_DIR" == *:* || "/$KNOWII_DIR/" == */../* ]]; then
-        fail "KNOWII_DIR must be the absolute path of the folder of the Compose project: $KNOWII_DIR"
+        problem="KNOWII_DIR must be the absolute path of the folder of the Compose project: $KNOWII_DIR"
         return 1
     fi
     if [[ ! "$COMPOSE_FILE_NAME" =~ $file_name || ! "${OVERRIDE_FILE_NAME:-none}" =~ $file_name ]]; then
-        fail 'KNOWII_COMPOSE_FILE and KNOWII_COMPOSE_OVERRIDE_FILE must be names of files in KNOWII_DIR'
+        problem='KNOWII_COMPOSE_FILE and KNOWII_COMPOSE_OVERRIDE_FILE must be names of files in KNOWII_DIR'
         return 1
     fi
     if [[ ! "$REPOSITORY" =~ ^s3:https?://[^/@[:space:]]+/[^[:space:]]+$ && ! "$REPOSITORY" =~ ^/[^:]+$ ]]; then
-        fail 'RESTIC_REPOSITORY must be s3:https://<host>/<bucket>, or the absolute path of a folder on another disk'
+        problem='RESTIC_REPOSITORY must be s3:https://<host>/<bucket>, or the absolute path of a folder on another disk'
         return 1
     fi
     if [ "${#PASSWORD}" -lt 20 ]; then
-        fail 'RESTIC_PASSWORD needs 20 characters or more. Make one with: openssl rand -hex 32'
+        problem='RESTIC_PASSWORD needs 20 characters or more. Make one with: openssl rand -hex 32'
         return 1
     fi
     if [[ "$REPOSITORY" == s3:* && ( -z "$KEY_ID" || -z "$KEY_SECRET" ) ]]; then
-        fail 'a storage with S3 needs AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY'
+        problem='a storage with S3 needs AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY'
         return 1
     fi
-    # Mode 700, from the umask
-    [ -e "$STATE" ] || mkdir -p -- "$STATE"
-    if [ ! -d "$STATE" ] || [ -L "$STATE" ] || [ "$(stat -c '%u %a' -- "$STATE")" != "$(id -u) 700" ]; then
-        fail "the state folder must be a folder of this user with the mode 700: $STATE"
-        return 1
-    fi
-    [ -s "$STATE/since" ] || date -u +%FT%TZ >"$STATE/since"
 }
 
 # What the .env of the application says: the project, and where the files are
@@ -185,9 +194,13 @@ open_repository() {
     return 1
 }
 
-# The newest snapshot of this instance: its "id" or its "time"
+# The newest snapshot of this instance: its "id" or its "time". With "whole", only one that has every disk. A time that is still to come
+# is of a clock that was wrong: such a snapshot would stay the newest one, and hide each later one
 newest() {
-    restic_read snapshots --host "$NAME" --tag knowii --group-by '' --latest 1 --json | grep -o "\"$1\":\"[^\"]*\"" | tail -n 1 | cut -d '"' -f 4 || true
+    local tags=(--tag knowii)
+    [ "${2:-}" != whole ] || tags=(--tag 'knowii,night' --tag 'knowii,update')
+    restic_read snapshots --host "$NAME" "${tags[@]}" --json | grep -oE '"(time|id)":"[^"]*"' | cut -d '"' -f 4 | paste -d ' ' - - |
+        awk -v now="$(date -u -d '+1 hour' +%FT%TZ)" -v field="$1" '$1 <= now && $1 > time { time = $1; id = $2 } END { print field == "id" ? id : time }' || true
 }
 
 # Puts the folder $2/$3 of the snapshot $1 at $4. No such folder is no fault, but a storage that does not answer is one
@@ -204,14 +217,18 @@ remove_containers() {
     [ -z "$left" ] || docker rm --force $left >/dev/null 2>&1 || true
 }
 
-# The project of a test, and nothing else: only this script uses the name
+# The project of a test, and nothing else: an instance can have the same name, and only a test leaves the file "testing"
 remove_test_project() {
     local project="$NAME-restore-test" of_test=(--filter "label=com.docker.compose.project=$NAME-restore-test") volumes
-    [ -n "$(docker ps --all --quiet "${of_test[@]}")$(docker volume ls --quiet "${of_test[@]}")" ] || return 0
+    [ -e "$STATE/testing" ] || return 0
     docker compose -p "$project" down --volumes --remove-orphans --timeout 5 >/dev/null 2>&1 || true
     volumes="$(docker volume ls --quiet "${of_test[@]}")"
     # shellcheck disable=SC2086 # one word for each volume
-    [ -z "$volumes" ] || docker volume rm $volumes >/dev/null || fail "the test project $project could not be removed: it holds a copy of the data"
+    if [ -z "$volumes" ] || docker volume rm $volumes >/dev/null; then
+        rm -f -- "$STATE/testing"
+    else
+        fail "the test project $project could not be removed: it holds a copy of the data"
+    fi
 }
 
 # SQL from the standard input, in the database $1 (empty: the one of the application)
@@ -277,6 +294,7 @@ tell_application() {
     said="$1"
     # Each of these stays until the same work passes: a good night says nothing about a restore, and the other way round
     [ -n "$said" ] || [ ! -s "$STATE/run-failed" ] || said="$(<"$STATE/run-failed")"
+    [ -n "$said" ] || [ ! -s "$STATE/clean-failed" ] || said="$(<"$STATE/clean-failed")"
     [ -n "$said" ] || [ ! -s "$STATE/check-failed" ] || said="$CHECK_FAILED"
     [ -n "$said" ] || [ ! -s "$STATE/test-failed" ] || said="the last test of the restore failed: $(<"$STATE/test-failed")"
     [ ! -s "$STATE/complete" ] || whole="\"$(<"$STATE/complete")\""
@@ -301,7 +319,7 @@ say_result() {
 
 # --- A snapshot ------------------------------------------------------------------------------------------------------
 
-problem='' ANSWER_VOLUME=''
+problem='' ANSWER_VOLUME='' STATE='' PING_URL=''
 
 # The dump and the number of rows of the same moment. People write on while it works
 dump_database() {
@@ -343,12 +361,33 @@ dump_database() {
 }
 
 copy_settings() {
-    local file running
+    local file running name
     for file in .env "$COMPOSE_FILE_NAME" ${OVERRIDE_FILE_NAME:+"$OVERRIDE_FILE_NAME"}; do
         cp -- "$KNOWII_DIR/$file" "$WORK/settings/$file" || { problem="$file could not be copied"; return 1; }
     done
     running="$(compose ps --all --quiet app 2>/dev/null | head -n 1 || true)"
-    [ -z "$running" ] || docker inspect --format '{{.Config.Image}}' "$running" >"$WORK/settings/image"
+    [ -n "$running" ] || return 0
+    name="$(docker inspect --format '{{.Config.Image}}' "$running")" || return 1
+    # First the digest: a tag such as "main" is another image after an update, and a restore must start the one of the snapshot
+    [[ "$name" == *@* ]] || docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$(docker inspect --format '{{.Image}}' "$running")" 2>/dev/null |
+        grep . | head -n 1 >"$WORK/settings/image" || true
+    printf '%s\n' "$name" >>"$WORK/settings/image"
+}
+
+# The image of the snapshot, before anything stops. The value of the person who restores wins. Without an image, .env decides
+choose_image() {
+    local image images=("${KNOWII_IMAGE:-}")
+    [ -n "${images[0]}" ] || mapfile -t images < <(cat -- "$WORK/settings/image" 2>/dev/null)
+    unset KNOWII_IMAGE
+    [ "${#images[@]}" -gt 0 ] || return 0
+    for image in "${images[@]}"; do
+        if docker image inspect "$image" >/dev/null 2>&1 || docker pull --quiet "$image" >/dev/null; then
+            export KNOWII_IMAGE="$image"
+            return 0
+        fi
+    done
+    problem="the image of the snapshot is not on this server, and no registry gives it: ${images[*]}. When you build the image yourself, build it again, and name it: KNOWII_IMAGE=<image> knowii-backup $COMMAND $NAME"
+    return 1
 }
 
 # Every place of the files must be there: Docker makes an empty volume for a name that does not exist
@@ -402,13 +441,20 @@ make_snapshot() {
     fi
 }
 
+# By default, restic leaves up to 5% of data that no snapshot has: what people deleted would stay in the storage
 forget() {
-    restic forget --host "$NAME" --tag knowii --group-by '' --prune "$@" >/dev/null
+    restic forget --host "$NAME" --group-by '' --prune --max-unused 0 "$@" >/dev/null
 }
 
-# The old snapshots go: the numbers of the privacy policy, and nothing older than its longest period. With "age", only the second
+# The old snapshots go: the numbers of the privacy policy, and nothing older than its longest period. A snapshot without one of the disks never
+# takes the place of a whole one: it has numbers of its own, and it stays for days only
 clean_up() {
     local daily weekly monthly longest weeks status=0
+    # $1: the time of the snapshot before this one. The clock of a server can be wrong for a night, and then each snapshot looks old
+    if [ -n "$1" ] && [[ "$1" < "$(date -u -d '-32 days' +%FT%TZ)" ]]; then
+        log "the snapshot before this one is of $1. The old ones stay until the next night: is the clock of this server right?"
+        return 0
+    fi
     daily="$(read_period DAILY "$DEFAULT_DAILY")"
     weekly="$(read_period WEEKLY "$DEFAULT_WEEKLY")"
     monthly="$(read_period MONTHLY "$DEFAULT_MONTHLY")"
@@ -416,15 +462,16 @@ clean_up() {
     weeks=$(((daily + 7 * weekly + 27) / 28))
     longest=$((monthly > weeks ? monthly : weeks))
     # --keep-monthly counts the months that have a snapshot, so it alone keeps older ones after a pause
-    forget --keep-within "${longest}m" || status=$?
-    if [ "$status" -eq 0 ] && [ "${1:-}" != age ]; then
-        forget --keep-daily "$daily" --keep-weekly "$weekly" --keep-monthly "$monthly" || status=$?
-    fi
+    forget --tag knowii --keep-within "${longest}m" &&
+        forget --tag knowii,night --tag knowii,update --keep-daily "$daily" --keep-weekly "$weekly" --keep-monthly "$monthly" &&
+        forget --tag knowii,partial --keep-daily "$daily" || status=$?
     if [ "$status" -eq 0 ]; then
         touch -- "$STATE/cleaned"
+        rm -f -- "$STATE/clean-failed"
         log "no snapshot is older than $longest months. The numbers: $daily daily, $weekly weekly, $monthly monthly"
     elif [ -z "$(find "$STATE/cleaned" -mtime -3 2>/dev/null)" ]; then
         problem='the old snapshots could not be deleted, for 3 days or longer'
+        printf '%s\n' "$problem" >"$STATE/clean-failed"
         return 1
     else
         fail 'the old snapshots could not be deleted now: the next night tries again'
@@ -449,7 +496,7 @@ check_storage() {
 }
 
 run() {
-    local tag=night missing=()
+    local tag=night missing=() before
     [ "$BEFORE_UPDATE" = false ] || tag=update
     load_application || return 1
     start_work || return 1
@@ -463,10 +510,11 @@ run() {
     find_files || return 1
     # Only the locks that a stopped run left for 30 minutes
     restic unlock || true
+    before="$(newest time)"
+    [ "${#missing[@]}" -eq 0 ] || tag=partial
     make_snapshot "$tag" || return 1
     if [ "${#missing[@]}" -gt 0 ]; then
-        # The numbers wait, so that the last whole snapshots stay. The age does not
-        [ "$BEFORE_UPDATE" = true ] || clean_up age || true
+        [ "$BEFORE_UPDATE" = true ] || clean_up "$before" || true
         printf -v problem '%s, and ' "${missing[@]}"
         problem="the snapshot ${SNAPSHOT:0:8} is there, but without: ${problem%, and }"
         return 1
@@ -474,20 +522,37 @@ run() {
     date -u +%FT%TZ >"$STATE/complete"
     log "snapshot ${SNAPSHOT:0:8} of $NAME is in the storage"
     if [ "$BEFORE_UPDATE" = false ]; then
-        clean_up || return 1
+        clean_up "$before" || return 1
         check_storage || return 1
     fi
     rm -f -- "$STATE/run-failed"
     say_result ''
 }
 
+# The units call it when a run ended: only a run that was stopped by force leaves the dump, the settings, a container or a test project.
+# The lock says that nobody works with them now, and a restore that is not finished keeps what it has
+clean() {
+    [ ! -e "$STATE/restoring" ] || return 0
+    KNOWII_BACKUP_WAIT=0 start_work || problem=''
+}
+
+# The name of the file of settings is the name in the storage, and a person on a new server can have taken another one
+no_snapshot() {
+    printf 'there is no whole snapshot of %s. ' "$NAME"
+    printf 'The storage has snapshots of: %s' "$(restic_read snapshots --tag knowii --json | grep -o '"hostname":"[^"]*"' | cut -d '"' -f 4 | sort -u | paste -s -d ' ' || true)"
+}
+
 list() {
     open_repository || return 1
     restic_read snapshots --host "$NAME" --tag knowii
     local newest
-    newest="$(newest time)"
-    if [ -z "$newest" ] || [ "$(date -d "$newest" +%s)" -lt $(($(date +%s) - STALE_HOURS * 3600)) ]; then
-        fail "the newest snapshot of $NAME is older than $STALE_HOURS hours, or there is none"
+    newest="$(newest time whole)"
+    if [ -z "$newest" ]; then
+        problem="$(no_snapshot)"
+        return 1
+    fi
+    if [ "$(date -d "$newest" +%s)" -lt $(($(date +%s) - STALE_HOURS * 3600)) ]; then
+        problem="the newest whole snapshot of $NAME is older than $STALE_HOURS hours: $newest"
         return 1
     fi
 }
@@ -510,6 +575,24 @@ fetch_snapshot() {
     restic_read restore "$1:/knowii/database" --target /target/database && restic_read restore "$1:/knowii/settings" --target /target/settings
 }
 
+# The database is there, also after a stop between the new name of the one of before and the new one. template0 is the one that nobody uses
+make_database() {
+    printf '%s\n' '\getenv database POSTGRES_DB' "SELECT format('CREATE DATABASE %I TEMPLATE template0', :'database') WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = :'database') \gexec" | sql template1
+}
+
+# Starts the database. The image makes a new one with a server that listens on no address, and stops that one again
+start_database() {
+    local try
+    compose up --detach --wait postgres || return 1
+    for try in $(seq 1 120); do
+        # shellcheck disable=SC2016 # the shell of the container fills it in
+        ! compose exec -T postgres sh -c 'pg_isready --quiet --host=127.0.0.1 --username="$POSTGRES_USER"' || return 0
+        sleep "${KNOWII_BACKUP_PAUSE:-1}"
+    done
+    fail 'the database does not start'
+    return 1
+}
+
 # Loads the dump into the database of the project, which must be empty, and compares the rows of each table
 load_database() {
     log 'loads the database'
@@ -525,16 +608,39 @@ load_database() {
     fi
     log "every row is back: $(awk -F '|' '{ tables++; rows += $2 } END { printf "%d rows in %d tables", rows, tables }' "$WORK/rows")"
     # A question of that day about a new owner can be taken back since: the owner asks again
-    sql '' <<<'DELETE FROM ownership_offers;'
+    # A version without this table is restored too
+    sql '' <<<"SELECT 'DELETE FROM ownership_offers' WHERE to_regclass('public.ownership_offers') IS NOT NULL \\gexec"
+}
+
+# A disk was away when the snapshot $1 was made: its files come from the newest snapshot that has every disk
+fill_places() {
+    local names name whole
+    [[ "$(restic_read snapshots --json "$1")" == *'"partial"'* ]] || return 0
+    whole="$(newest id whole)"
+    names="$(read_setting "$KNOWII_DIR/.env" STORAGE_PLACES)"
+    for name in ${names//,/ }; do
+        [[ "$(restic_read ls "$1" "/knowii/places/$name" 2>/dev/null || true)" != *"/$name/.knowii-place.json"* ]] || continue
+        if [ -z "$whole" ]; then
+            log "no snapshot has the files of $name"
+        else
+            log "the disk $name was away when this snapshot was made: its files come from the snapshot ${whole:0:8}"
+            # With --include, the folder of the disk gets its owner back too
+            restic_read restore "$whole:/knowii/places" --target /target/places --include "/$name" --overwrite if-changed || return 1
+        fi
+    done
 }
 
 # Before a worker starts: the emails of the snapshot went out since, so none goes twice. The jobs of the other queues stay. A reminder
-# of the end of an access whose moment came after the snapshot has no mark in it: its line is written now, and its email goes with the others
+# of the end of an access whose moment came after the snapshot has no mark in it: its line is written now, and its email goes with the others.
+# The image is the one of the snapshot: a version without the command or without the table has nothing to do there
 drop_emails() {
     local gone
-    compose run --rm --no-deps -T -e MAIL_MAILER=log -e MAIL_QUEUE=mail --entrypoint sh app -c 'php artisan migrate --force --quiet && php artisan access:remind' || return 1
-    gone="$(sql '' <<<"WITH queued AS (DELETE FROM jobs WHERE queue = 'mail' RETURNING 1), planned AS (DELETE FROM notification_mail_waits RETURNING 1) SELECT (SELECT count(*) FROM queued), (SELECT count(*) FROM planned);")" || return 1
-    log "${gone%|*} emails in the queue and ${gone#*|} planned ones are deleted, so that none goes out twice. The notifications stay in the application"
+    # shellcheck disable=SC2016 # the shell of the container fills it in
+    compose run --rm --no-deps -T -e MAIL_MAILER=log -e MAIL_QUEUE=mail --entrypoint sh app -c 'php artisan migrate --force --quiet && commands="$(php artisan list --raw)" &&
+        case "$commands" in *access:remind*) php artisan access:remind ;; esac' || return 1
+    gone="$(sql '' <<<"WITH gone AS (DELETE FROM jobs WHERE queue = 'mail' RETURNING 1) SELECT count(*) FROM gone;
+        SELECT CASE WHEN to_regclass('public.notification_mail_waits') IS NULL THEN 'SELECT 0' ELSE 'WITH gone AS (DELETE FROM notification_mail_waits RETURNING 1) SELECT count(*) FROM gone' END \\gexec")" || return 1
+    log "${gone%%$'\n'*} emails in the queue and ${gone##*$'\n'} planned ones are deleted, so that none goes out twice. The notifications stay in the application"
 }
 
 # The files of the snapshot $1 into the volumes of the project. Files that are there stay
@@ -546,6 +652,7 @@ load_files() {
     mounts=(-v "${PROJECT}_storage:/target/storage" -v "$PLACES:/target/places")
     restore_folder "$1" /knowii storage /target/storage || return 1
     restore_folder "$1" /knowii places /target/places || return 1
+    fill_places "$1" || return 1
     # What people had removed from a film stays removed, whatever the day of the database is. With --include, the folder gets its
     # owner back too: a target that restic makes itself belongs to root
     id="$(newest id)"
@@ -569,14 +676,14 @@ check_places() {
 }
 
 restore() {
-    local wanted="${1:-latest}" id answer database old
+    local wanted="${1:-latest}" id answer database old folder key keys
     start_work || return 1
     open_repository || return 1
     # A newer snapshot could hold the half state of a restore that stopped
     [ "$wanted" != latest ] || [ ! -s "$STATE/restoring" ] || wanted="$(<"$STATE/restoring")"
     if [ "$wanted" = latest ]; then
         wanted="$(newest id)"
-        [ -n "$wanted" ] || { fail "there is no snapshot of $NAME"; return 1; }
+        [ -n "$wanted" ] || { problem="$(no_snapshot)"; return 1; }
     fi
     id="$wanted"
     restic_read snapshots "$id" || return 1
@@ -589,43 +696,61 @@ restore() {
             log "$KNOWII_DIR/$file is back"
         fi
     done
-    if [ "$(read_setting "$KNOWII_DIR/.env" APP_KEY)" != "$(read_setting "$WORK/settings/.env" APP_KEY)" ]; then
-        fail "APP_KEY of $KNOWII_DIR/.env is not the one of the snapshot, so two-factor codes and invite links could not be read. Move your .env away to get the one of the snapshot. Nothing changed"
+    # The settings of now stay. They read the snapshot when they have its key, also as one of the keys of before
+    key="$(read_setting "$WORK/settings/.env" APP_KEY)"
+    keys="$(read_setting "$KNOWII_DIR/.env" APP_KEY),$(read_setting "$KNOWII_DIR/.env" APP_PREVIOUS_KEYS)"
+    if [ -z "$key" ] || [[ ",$keys," != *",$key,"* ]]; then
+        fail "APP_KEY of $KNOWII_DIR/.env is not the one of the snapshot, and APP_PREVIOUS_KEYS does not have it, so two-factor codes and invite links could not be read. Add the key of the snapshot to APP_PREVIOUS_KEYS, or move your .env away to get the one of the snapshot. Nothing changed"
         return 1
     fi
     load_application || return 1
     check_places || return 1
+    # An empty folder gets the .env of the snapshot, with the name of the project: never the containers of another folder
+    for folder in $(docker ps --all --filter "label=com.docker.compose.project=$PROJECT" --format '{{.Label "com.docker.compose.project.working_dir"}}' | sort -u); do
+        if [ -d "$folder" ] && [ ! "$folder" -ef "$KNOWII_DIR" ]; then
+            fail "the project $PROJECT runs from $folder, and KNOWII_DIR is $KNOWII_DIR. To try a restore beside an instance: knowii-backup test-restore $NAME. Nothing of the instance changed"
+            return 1
+        fi
+    done
     printf '%s\n' "This stops $PROJECT, puts its database and its files back to this snapshot, and starts it again." \
         'The database of now gets another name. A file that is not in the snapshot stays, and a file that changed since (a legal text, for example) gets the content of the snapshot.' \
         'When this server updates itself, stop that first: systemctl stop "knowii-update@*.timer". It would put the newest version back.'
     if [ "$ASSUME_YES" = false ]; then
-        read -r -p "Type the name of the instance ($NAME) to go on: " answer
+        read -r -p "Type the name of the instance ($NAME) to go on: " answer || true
         [ "$answer" = "$NAME" ] || { fail 'stopped: nothing changed'; return 1; }
     fi
 
-    export KNOWII_IMAGE="${KNOWII_IMAGE:-$(cat -- "$WORK/settings/image" 2>/dev/null || true)}"
-    log "starts the database, and stops the rest. The image of the application: $KNOWII_IMAGE"
+    choose_image || return 1
+    log "starts the database, and stops the rest. The image of the application: ${KNOWII_IMAGE:-the one of .env}"
     # Until the end: no snapshot of a half instance, and no update
     printf '%s\n' "$id" >"$STATE/restoring" || return 1
     # shellcheck disable=SC2046 # one word for each service
     compose stop $(compose config --services | grep -vx postgres) || return 1
-    compose up --detach --wait postgres || return 1
+    start_database || return 1
+    make_database || return 1
     if [ -n "$(sql '' <<<"SELECT 1 FROM pg_tables WHERE schemaname = 'public' LIMIT 1;")" ]; then
         database="$(sql '' <<<'SELECT current_database();')"
         old="${database}_before_$(date -u +%Y%m%d_%H%M%S)"
-        printf 'ALTER DATABASE "%s" RENAME TO "%s";\nCREATE DATABASE "%s";\n' "$database" "$old" "$database" | sql template1 || return 1
+        printf 'ALTER DATABASE "%s" RENAME TO "%s";\n' "$database" "$old" | sql template1 || return 1
+        make_database || return 1
         log "the database of before is \"$old\""
     fi
     load_database || return 1
     load_files "$id" || return 1
     drop_emails || return 1
     log 'starts the application'
-    compose up --detach --wait --wait-timeout 600 || return 1
-    compose exec -T app php artisan app:health || return 1
+    if ! compose up --detach --wait --wait-timeout 600; then
+        compose ps --all >&2 || true
+        fail "the application does not start. The reason: cd $KNOWII_DIR && docker compose -f $COMPOSE_FILE_NAME logs --tail 50 app"
+        return 1
+    fi
+    check_health || return 1
     check_sign_in || return 1
     compose exec -T app php artisan storage:compare --with-new || true
     log "$NAME is back. Rows without a file are files that people deleted during the snapshot, or added after it"
     log 'Now sign in yourself, open a page with an image, and look at the two-factor code of your account'
+    [ -z "${KNOWII_IMAGE:-}" ] || [ "$KNOWII_IMAGE" = "$(read_setting "$KNOWII_DIR/.env" KNOWII_IMAGE)" ] ||
+        log "It runs the image of the snapshot. To stay on it, write in $KNOWII_DIR/.env: KNOWII_IMAGE=$KNOWII_IMAGE"
     # A restore that began twice leaves two
     for old in $(sql '' <<<"SELECT datname FROM pg_database WHERE starts_with(datname, current_database() || '_before_') ORDER BY 1;"); do
         log "When you are sure, delete the database of before: cd $KNOWII_DIR && docker compose -f $COMPOSE_FILE_NAME exec postgres sh -c 'dropdb --username=\"\$POSTGRES_USER\" $old'"
@@ -633,6 +758,17 @@ restore() {
     rm -f -- "$STATE/restoring"
     tell_application ''
     systemctl is-enabled --quiet "knowii-backup@$NAME.timer" 2>/dev/null || log "The backups do not run by themselves on this server: start their timers ($GUIDE)"
+}
+
+# The scheduler and the mail worker say that they run a moment after their start, and nothing in the snapshot says it for them
+check_health() {
+    local try
+    for try in $(seq 1 12); do
+        ! compose exec -T app php artisan app:health || return 0
+        [ "$try" -eq 12 ] || log 'not every part runs yet: looks again in 10 seconds'
+        sleep "${KNOWII_BACKUP_PAUSE:-10}"
+    done
+    return 1
 }
 
 # The sign-in page opens, and a wrong password gets the usual answer: the session, APP_KEY and the table of the accounts work
@@ -672,7 +808,7 @@ test_restore() {
     open_repository || return 1
     [ ! -f "$KNOWII_DIR/.env" ] || load_application || return 1
     id="$(newest id)"
-    [ -n "$id" ] || { fail "there is no snapshot of $NAME"; return 1; }
+    [ -n "$id" ] || { problem="$(no_snapshot)"; return 1; }
     size="$(restic_read stats "$id" --mode restore-size --json | grep -o '"total_size":[0-9]*' | cut -d : -f 2)"
     free="$(($(container --entrypoint df -- -Pk / | awk 'NR == 2 { print $4 }') * 1024))"
     if [ "$free" -lt $((size + size / 5 + 2 * 1024 * 1024 * 1024)) ]; then
@@ -687,10 +823,14 @@ test_restore() {
     # The values of this server (ports, folders) stay out: the test never touches a folder of the instance
     OVERRIDE_FILE_NAME=''
     export COMPOSE_PROJECT_NAME="$TEST_PROJECT" KNOWII_PLACES_DIR=places KNOWII_APP_PORT=0 KNOWII_REVERB_PORT=0
-    KNOWII_IMAGE="${KNOWII_IMAGE:-$(cat -- "$WORK/settings/image" 2>/dev/null || true)}"
-    export KNOWII_IMAGE
+    choose_image || return 1
     check_test_project || return 1
-    compose up --detach --wait postgres || return 1
+    if [ -n "$(docker ps --all --quiet --filter "label=com.docker.compose.project=$PROJECT")$(docker volume ls --quiet --filter "label=com.docker.compose.project=$PROJECT")" ]; then
+        problem="there is a Compose project $PROJECT that no test made. A test needs this name for itself, so nothing was done"
+        return 1
+    fi
+    touch -- "$STATE/testing"
+    start_database || return 1
     load_database || return 1
     load_files "$id" || return 1
     drop_emails || return 1
@@ -702,7 +842,7 @@ test_restore() {
 }
 
 usage() {
-    fail 'usage: knowii-backup init|run|list|restore|test-restore [--before-update] [--yes] <name> [<snapshot>]'
+    fail 'usage: knowii-backup init|run|list|restore|test-restore|clean [--before-update] [--yes] <name> [<snapshot>]'
     exit 1
 }
 
@@ -722,14 +862,19 @@ main() {
     # Compose must never find the file of another project in the folder where a person stands
     cd /
     unset COMPOSE_FILE COMPOSE_PROFILES
-    load_settings "${words[0]}"
     trap end_work EXIT
+    if ! load_settings "${words[0]}"; then
+        # The volume where app:health reads the problem. The settings that are wrong can be others
+        [ -z "$STATE" ] || load_application 2>/dev/null || true
+        exit 1
+    fi
     case "$COMMAND" in
     init) init ;;
     run) run ;;
     list) list ;;
     restore) restore "${words[1]:-}" ;;
     test-restore) test_restore ;;
+    clean) clean ;;
     *) usage ;;
     esac
     # Bash reads a script while it runs: without this line, a new version of the file could end a run
