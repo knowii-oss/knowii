@@ -312,7 +312,7 @@ export const PROGRAM_WORDS = {
   markEvent: 'Mark it when you were there, or when you watched the replay.',
   markEventOver: 'It is over and has no replay. Were you there? Then mark it. If not, your program does not wait for it.',
   markEventOverNotYet: 'It is over and has no replay yet. Were you there? Then mark it. If not, your program does not wait for it.',
-  // The program still waits for this one: its replay comes back by itself (#1941)
+  // The program still waits for this one while its replay is made again (#1941)
   markEventAgain: 'We are making its replay again. Mark it when you were there, or when you watched the replay.',
   markEventNow: 'Mark it when you were there.',
   markFrom: (day: string, hour: string) => `It starts on ${day} at ${hour}. You can mark it from then on.`,

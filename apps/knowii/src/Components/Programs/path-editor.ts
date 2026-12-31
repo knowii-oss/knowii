@@ -558,7 +558,7 @@ export const isOnHold = (step: Pick<EditStep, 'event' | 'lessons'>): boolean =>
   step.lessons === 0 ||
   step.event?.state === 'draft' ||
   eventState(step) === 'cancelled' ||
-  // A replay that is made again comes back by itself (#1941)
+  // The members have a replay that is made again when it is published (#1941): until then the step still counts
   (eventState(step) === 'over' && step.event?.replay !== 'again');
 
 /**

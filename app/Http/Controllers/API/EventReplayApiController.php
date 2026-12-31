@@ -45,7 +45,7 @@ class EventReplayApiController extends Controller
     /**
      * Get the replay of an event, for the members of the community who can see the event (403 for a person who is not a
      * member). `state` is what the members read: `published`, `again` (it is
-     * made again, and comes back by itself), `planned` (a replay will exist), `unavailable` (the team
+     * made again, and they have it when it is published), `planned` (a replay will exist), `unavailable` (the team
      * said that there is none, or the planned one did not come in 7 days) or `absent`. `url`, `video`, `film`,
      * `source` and `published_at` hold a published replay only. `video` is there for a link of one of the two video hosts of
      * lessons, `film` for a film of this server: ask its `url` for the bytes, part by part.
@@ -156,7 +156,9 @@ class EventReplayApiController extends Controller
     /**
      * Take a person out of the replay who asked you to (#1941): the host, the owner and the admins. The person is one of `team.people`. The
      * replay goes offline at once. It is made again without their microphone, their camera and their shared screen when its recording is
-     * there, and comes back by itself. When not, it stays offline: `team.taken_out_at` says since when, and it cannot be published any more.
+     * there. A replay that was published is then published again by itself. Only when it has a session that nobody has watched, it waits for
+     * you to publish it, and the host gets `event_recording`. When it cannot be made again, it stays offline: `team.taken_out_at` says since
+     * when, and it cannot be published any more.
      * The person reads in their own list that the team took them out. Nobody can undo it.
      *
      * @throws AuthenticationException

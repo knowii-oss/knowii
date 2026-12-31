@@ -8,16 +8,19 @@ use App\Contracts\Events\SavesReplays;
 use App\Contracts\Events\TakesPeopleOut;
 use App\Contracts\Films\FinishesFilms;
 use App\Contracts\Users\DeletesAccounts;
+use App\Enums\KnowiiFilmProblem;
 use App\Enums\KnowiiNotificationKind;
 use App\Enums\KnowiiReplayState;
 use App\Events\Events\ReplayChanged;
 use App\Events\Spaces\SpaceContentChanged;
 use App\Exceptions\RecorderRejectedException;
 use App\Http\Controllers\API\EventRoomApiController;
+use App\Jobs\HoldFilmsBack;
 use App\Models\Event as EventModel;
 use App\Models\Notification;
 use App\Models\Recording;
 use App\Models\RecordingPerson;
+use App\Models\RecordingTrack;
 use App\Models\Replay;
 use App\Models\ReplayPerson;
 use App\Models\RoomSession;
@@ -26,7 +29,9 @@ use App\Models\User;
 use App\Support\Films\FilmMaking;
 use App\Support\Films\FilmMessages;
 use App\Support\Retention;
+use App\Support\Rooms\RecorderCheck;
 use App\Support\Rooms\RecorderList;
+use App\Support\Rooms\RecordingList;
 use App\Support\Rooms\RecordingNotice;
 use App\Support\Rooms\RecordingParts;
 use App\Support\Rooms\Recordings;
@@ -376,6 +381,157 @@ test('two people at once leave nobody: there is no film, and the team hears it',
         ->and(FilmMessages::ofLine(Notification::query()->where('user_id', $this->c['host']->id)->where('kind', KnowiiNotificationKind::EventRecording)->sole()))->toContain('could not be made again');
 });
 
+// The disk of the files
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * The volume of the recorder is away while this runs: its files and its mark
+ */
+function tmoWithoutTheFiles(Closure $do): void
+{
+    $disk = Storage::disk(RecordingList::DISK);
+    rename($disk->path(RecordingList::FOLDER), $disk->path('away'));
+    try {
+        $do();
+    } finally {
+        $disk->deleteDirectory(RecordingList::FOLDER);
+        rename($disk->path('away'), $disk->path(RecordingList::FOLDER));
+    }
+}
+
+test('a film waits while its files are away, says why, and is made without the person when they are back', function (Closure $begin) {
+    $second = recordedSession($this->event, 'host');
+    $film = ($this->stored)();
+    $isTriedAgain = $begin($this, $film);
+    $rows = RecordingTrack::query()->pluck('file')->all();
+    tmoWithoutTheFiles(function () use ($film, $rows, $isTriedAgain): void {
+        if ($isTriedAgain) {
+            tmoCall('PATCH', tmoEvent(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY), 'host', input: ['state' => 'waiting'])->assertOk();
+        }
+        foreach (range(1, 3) as $minute) {
+            ($this->minute)();
+            expect($film->refresh())->state->toBe(KnowiiReplayState::Waiting)->failed_reason->toBe(KnowiiFilmProblem::NoPlace)->tries->toBe(0)
+                ->and(RecordingTrack::query()->pluck('file')->all())->toBe($rows);
+        }
+        expect(tmoCall('GET', tmoEvent(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY), 'host')->json('data'))->toMatchArray(['state' => 'again'])->team->toMatchArray(['state' => 'waiting', 'reason' => 'no_place']);
+    });
+    ($this->minute)();
+    expect(tmoWatches())->toBeFalse();
+    ($this->made)();
+    app(FinishesFilms::class)->finish();
+
+    expect(tmoWatches())->toBeTrue()->and($film->refresh()->recordings)->toEqual([$this->recording->cuid => 0, $second->cuid => 11_000])
+        ->and($film->people()->pluck('user_id')->all())->toEqualCanonicalizing([$this->c['member']->id, $this->c['host']->id]);
+})->with([
+    'the files are checked' => [static function (): bool {
+        tmoSelf('other')->assertOk();
+
+        return false;
+    }],
+    'the check comes next' => [static function (): bool {
+        tmoSelf('other')->assertOk();
+        Recording::query()->update(['parts_checked_at' => null]);
+
+        return false;
+    }],
+    'the film maker says that they are empty' => [static function (object $test, Replay $film): bool {
+        tmoSelf('other')->assertOk();
+        ($test->minute)();
+        expect($film->refresh()->state)->toBe(KnowiiReplayState::Making);
+        $test->films->fails($film->cuid, KnowiiFilmProblem::Empty);
+
+        return false;
+    }],
+    'the film maker says that they are broken' => [static function (object $test, Replay $film): bool {
+        tmoSelf('other')->assertOk();
+        ($test->minute)();
+        expect($film->refresh()->state)->toBe(KnowiiReplayState::Making);
+        $test->films->fails($film->cuid, KnowiiFilmProblem::Broken);
+
+        return false;
+    }],
+    'the team tries again' => [static function (object $test, Replay $film): bool {
+        tmoSelf('other')->assertOk();
+        $film->refresh()->update(['state' => 'failed', 'failed_reason' => 'broken', 'tries' => FilmMaking::TRIES]);
+
+        return true;
+    }],
+]);
+
+test('files that are gone from the volume of the recorder are not waited for', function () {
+    $film = ($this->stored)();
+    tmoSelf('other')->assertOk();
+    $disk = Storage::disk(RecordingList::DISK);
+    $disk->put(RecorderCheck::MARK, 'x');
+    RecordingParts::deleteFolder($this->recording->cuid);
+    ($this->minute)();
+    ($this->minute)();
+
+    expect($film->refresh())->state->toBe(KnowiiReplayState::Failed)->failed_reason->toBe(KnowiiFilmProblem::Empty)->and(RecordingTrack::query()->count())->toBe(0);
+});
+
+test('a replay with a file that is gone cannot be made again', function () {
+    $film = ($this->stored)();
+    $file = RecordingTrack::query()->where('user_id', $this->c['member']->id)->sole()->file;
+    Storage::disk(RecordingList::DISK)->delete(RecordingList::FOLDER."/{$this->recording->cuid}/{$file}");
+    // While its check is on its way, the rows say nothing
+    $this->recording->update(['parts_checked_at' => null]);
+    expect(tmoMine('other')['can_be_made_again'])->toBeTrue();
+    $this->recording->update(['parts_checked_at' => now()]);
+    expect(tmoMine('other')['can_be_made_again'])->toBeFalse();
+    tmoSelf('other')->assertOk();
+
+    expect($film->refresh())->state->toBe(KnowiiReplayState::Ready)->taken_out_at->not->toBeNull();
+});
+
+test('a film whose last person goes before it is stored never says that its files are away', function (bool $hasSecond) {
+    $hasSecond ? recordedSession($this->event, 'host') : null;
+    $film = ($this->made)();
+    // The step that holds the film back comes later
+    Queue::fake([HoldFilmsBack::class]);
+    $lines = [];
+    Event::listen(MessageLogged::class, static function (MessageLogged $line) use (&$lines): void {
+        $lines[] = $line->message;
+    });
+    tmoSelf('other')->assertOk();
+    tmoSelf('member')->assertOk();
+    $before = $film->refresh()->toJson();
+
+    expect($film->state)->toBe(KnowiiReplayState::Making)->and(app(FinishesFilms::class)->finish())->toBe(0)->and($film->refresh()->toJson())->toBe($before)
+        ->and($lines)->not->toContain('A film waits: the files that it was made from are away')->and(Storage::disk('replays')->allFiles())->toBe([]);
+    ($this->minute)();
+    expect($film->refresh())->state->toBe($hasSecond ? KnowiiReplayState::Making : KnowiiReplayState::Failed)->failed_reason->toBe($hasSecond ? null : KnowiiFilmProblem::Empty);
+})->with(['the only session' => false, 'one of two sessions' => true]);
+
+test('a session that nobody has watched is published by a person, also after somebody went out', function (bool $isPressedAgain) {
+    $second = recordedSession($this->event, 'host');
+    $film = ($this->stored)();
+    // The film before could not read the second session, and the members were told about it
+    $film->update(['recordings' => [$this->recording->cuid => 0, $second->cuid => null], 'published_by_id' => $this->c['host']->id]);
+    $this->event->update(['replay_notified_at' => now()]);
+    Notification::query()->delete();
+    $reads = static fn (): string => tmoCall('GET', tmoEvent(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY), 'moderator')->json('data.state');
+    tmoSelf('other')->assertOk();
+    expect($reads())->toBe('again');
+    ($this->made)();
+    if ($isPressedAgain) {
+        // In the middle: the film is made, and not stored
+        tmoSelf('member')->assertOk();
+        ($this->made)();
+    }
+    expect($reads())->toBe('again')->and(app(FinishesFilms::class)->finish())->toBe(1);
+
+    expect($film->refresh())->state->toBe(KnowiiReplayState::Ready)->published_at->toBeNull()->published_by_id->toBeNull()
+        ->and($film->people()->pluck('user_id')->all())->toEqualCanonicalizing([$this->c['host']->id, ...($isPressedAgain ? [] : [$this->c['member']->id])])
+        ->and(tmoWatches())->toBeFalse()->and($reads())->toBe('absent');
+    $line = Notification::query()->where('kind', KnowiiNotificationKind::EventRecording)->sole();
+    expect($line->user_id)->toBe($this->c['host']->id)->and(FilmMessages::ofLine($line))->toBe("The film of \u{2068}{$this->event->title}\u{2069} is ready, and it waits for you to publish it");
+    tmoCall('PATCH', tmoEvent(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY), 'host', input: ['published' => true])->assertOk();
+    expect(tmoWatches())->toBeTrue()->and($reads())->toBe('published');
+})->with(['one person' => false, 'and another one before the film is stored' => true]);
+
+// What the team reads
+// ---------------------------------------------------------------------------------------------------------------------
 test('a replay that fails after somebody went out tells the team, and one that cannot be made again is never called ready', function () {
     $film = ($this->stored)();
     tmoSelf('other')->assertOk();

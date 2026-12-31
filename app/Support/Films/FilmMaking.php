@@ -35,7 +35,7 @@ use Illuminate\Support\Facades\Log;
  * is what the step read.
  *
  * 1. The live room comes first: a session that opens stops the film. After two hours a film is made beside the sessions.
- * 2. A film that fails has three tries. A film that waits for a machine counts none.
+ * 2. A film that fails has three tries. A film that waits for a machine, or for files that are away, counts none.
  * 3. A film that is stored is never made again by itself: the members would lose it for that time.
  */
 final class FilmMaking
@@ -87,7 +87,7 @@ final class FilmMaking
 
     /**
      * Whether this stored film can be made again without somebody (#1941): this server makes films now, and each recording of the film has
-     * its files on the disk at this moment, for a day more at least. With one recording gone, the film would lose that session. One where
+     * all its files on the disk at this moment, for a day more at least. With one recording gone, the film would lose that session. One where
      * nothing is stored any more loses nothing (FilmWork::recordingsWithFiles): its last day does not count
      */
     public static function canMakeAgain(Replay $film): bool
@@ -97,7 +97,7 @@ final class FilmMaking
         return self::isOn() && $names !== []
             && FilmWork::recordingsOf($film)->whereNotNull('ended_at')->count() === count($names)
             && RecordingParts::lastDayOf($film)?->gt(now()->addDay()) === true
-            && array_all($names, RecordingParts::isThere(...));
+            && array_all($names, RecordingParts::isWhole(...));
     }
 
     /**
@@ -236,6 +236,8 @@ final class FilmMaking
             // It stopped by itself, for example because its memory was full: the same film would be sent for ever
             $state === null => self::failed($film),
             $state->order !== $film->work_sum => self::change($film, ['state' => KnowiiReplayState::Waiting]),
+            // It could not read files that are away for now
+            in_array($state->problem, [KnowiiFilmProblem::Broken, KnowiiFilmProblem::Empty], true) && FilmWork::isAway($film) => self::change($film, ['state' => KnowiiReplayState::Waiting, 'failed_reason' => KnowiiFilmProblem::NoPlace]),
             $state->problem === KnowiiFilmProblem::Broken => self::failed($film),
             $state->problem === KnowiiFilmProblem::Empty => self::change($film, ['state' => KnowiiReplayState::Failed, 'failed_reason' => KnowiiFilmProblem::Empty]),
             $state->phase === KnowiiFilmPhase::Failed => self::change($film, ['state' => KnowiiReplayState::Waiting, 'failed_reason' => $state->problem]),
@@ -387,7 +389,15 @@ final class FilmMaking
                 // The sessions wait for this step. A smaller film gets its try in the next minute
                 return;
             }
-            if (self::isRecorded($film) || self::mustWait($film)) {
+            if (self::mustWait($film)) {
+                continue;
+            }
+            if (FilmWork::isAway($film)) {
+                self::change($film, ['failed_reason' => KnowiiFilmProblem::NoPlace]);
+
+                continue;
+            }
+            if (self::isRecorded($film)) {
                 continue;
             }
             try {
