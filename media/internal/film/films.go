@@ -95,7 +95,11 @@ func (f *Films) Start(name string, order Order) (state State, created bool, err 
 	}
 	for _, r := range order.Recordings {
 		for _, one := range r.Files {
-			if info, err := os.Lstat(filepath.Join(f.Maker.Recordings, r.Folder, one.Name)); err != nil || !info.Mode().IsRegular() {
+			file := filepath.Join(r.Folder, one.Name)
+			if !filepath.IsLocal(file) { // Check has the patterns of both names. This is the last look before the disk
+				return state, false, ErrField
+			}
+			if info, err := os.Lstat(filepath.Join(f.Maker.Recordings, file)); err != nil || !info.Mode().IsRegular() {
 				return state, false, ErrMissing
 			}
 		}
