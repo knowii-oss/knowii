@@ -90,6 +90,15 @@ describe('JoinPolicySetting (#1486, #1569)', () => {
     expect(byInvitation()).toBeChecked();
   });
 
+  it('during a pause of the joins, the question says that people can join after it (#1910)', async () => {
+    renderSetting({ ...community, joins_paused_until: '2031-01-06T13:05:27Z' });
+    await userEvent.click(open());
+
+    expect(await screen.findByRole('dialog', { name: QUESTION })).toHaveAccessibleDescription(
+      'After the pause, anyone with an account can join without an invitation. If you change it back later, the people who joined stay members.',
+    );
+  });
+
   it('"Cancel" keeps "By invitation" and gives the focus back to the choice', async () => {
     const update = vi.spyOn(knowiiApiClient.communities, 'updateJoinPolicy');
     const onSaved = renderSetting();

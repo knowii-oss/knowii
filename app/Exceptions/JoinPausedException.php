@@ -4,8 +4,8 @@ namespace App\Exceptions;
 
 use App\Models\Community;
 use App\Models\User;
-use App\Support\AccessLength;
 use App\Support\NotificationMailChoices;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\Debug\ShouldntReport;
 
@@ -22,7 +22,8 @@ final class JoinPausedException extends BusinessException implements ShouldntRep
 
     public function __construct(Community $community, User $person, CarbonInterface $until)
     {
-        $end = AccessLength::inWords($until, NotificationMailChoices::zoneOf($person), true);
+        // Always with the hour and the minute, also in the last minute of a day
+        $end = CarbonImmutable::instance($until)->setTimezone(NotificationMailChoices::zoneOf($person))->format('j F Y, H:i');
 
         // The name of a community can have another direction than the sentence
         parent::__construct("Nobody new can join \u{2068}{$community->name}\u{2069} until {$end}.", metadata: [

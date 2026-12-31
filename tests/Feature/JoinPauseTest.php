@@ -292,6 +292,13 @@ test('the end is in the time zone of the person', function () {
     expect(comesIn('by themselves', $this->c['outsider']))->toBe("Nobody new can join \u{2068}Writers Club\u{2069} until 6 January 2027, 23:06.");
 });
 
+test('the sentence says the minute also when the pause ends in the last minute of a day', function () {
+    $this->travelTo('2026-12-30 23:58:10');
+    pauseJoins();
+    $this->c['outsider']->forceFill(['time_zone' => 'UTC'])->save();
+    expect(comesIn('by themselves', $this->c['outsider']))->toBe("Nobody new can join \u{2068}Writers Club\u{2069} until 6 January 2027, 23:59.");
+});
+
 test('a person whom the team invites by email comes in during a pause', function (KnowiiCommunityJoinPolicy $policy) {
     $this->community->update(['join_policy' => $policy]);
     pauseJoins();
@@ -440,6 +447,9 @@ test('the export of the community has the end of the pause', function () {
     };
     expect($export())->toBeNull();
     pauseJoins();
+    expect($export())->toStartWith('2027-01-06T14:06:00');
+    // Also after it is over
+    $this->travelTo(PAUSE_END);
     expect($export())->toStartWith('2027-01-06T14:06:00');
 });
 
