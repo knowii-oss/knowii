@@ -6,7 +6,16 @@ import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createInertiaApp } from '@inertiajs/react';
-import type { Author, ChatMessage, Community, CommunityResource, LessonQuiz as Quiz, OwnershipOffer, Page, RoomRecording } from '@knowii/common';
+import type {
+  Author,
+  ChatMessage,
+  Community,
+  CommunityResource,
+  LessonQuiz as Quiz,
+  OwnershipOffer,
+  Page,
+  RoomRecording,
+} from '@knowii/common';
 import { AppDataProvider, useAppData } from '@knowii/common';
 import { ApplicationToolkitProvider } from '@/Components/ApplicationToolkit';
 import AuthenticationCard from '@/Components/AuthenticationCard';

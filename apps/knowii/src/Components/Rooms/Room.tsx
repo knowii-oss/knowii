@@ -443,7 +443,12 @@ export function Room({ session, connection, title, endsAt, me, backPresses, chat
               </Banner>
             )}
           </div>
-          <NewMessagesAloud count={chat.newCount} aloud={aloud} />
+          <NewMessagesAloud
+            // "Each message" says the ones of the open chat itself
+            count={chat.isOpen && chat.newCount === 0 && aloud === 'number' ? null : chat.newCount}
+            seenCount={chat.seenCount}
+            aloud={aloud}
+          />
           {soundWaits && (
             <Banner
               tone="warning"

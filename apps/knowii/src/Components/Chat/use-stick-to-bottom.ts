@@ -78,6 +78,7 @@ export interface StickToBottom {
    * Nothing changes for a reader at the bottom
    */
   keepPlace: () => void;
+  isAtEnd: () => boolean;
   /**
    * Whether the reader was at the bottom at a moment since the last call. A call starts the next period
    */
@@ -210,5 +211,7 @@ export function useStickToBottom(content: unknown, keepInViewId: string | null =
     return reached;
   }, []);
 
-  return { listRef, attachList, onScroll, stick, reveal, keepPlace, takeReachedBottom };
+  const isAtEnd = useCallback(() => stickToBottom.current, []);
+
+  return { listRef, attachList, onScroll, stick, reveal, keepPlace, isAtEnd, takeReachedBottom };
 }

@@ -3,6 +3,9 @@ import type { RoomDeviceKind, RoomDevices } from './room-devices';
 
 const HOLD_MS = 250;
 
+// In a text, a Mac deletes with Ctrl+D and goes to the end of the line with Ctrl+E
+const isMac = (): boolean => /\bMac OS X\b/.test(navigator.userAgent);
+
 const isTyping = (target: EventTarget | null): boolean =>
   target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 
@@ -46,6 +49,9 @@ export function useRoomKeys(devices: RoomDevices, isOn: boolean, onToggle: (kind
       }
       const key = event.key.toLowerCase();
       if (event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey && (key === 'd' || key === 'e')) {
+        if (isMac() && isTyping(event.target)) {
+          return;
+        }
         event.preventDefault();
         if (!event.repeat) {
           toggle.current(key === 'd' ? 'microphone' : 'camera');

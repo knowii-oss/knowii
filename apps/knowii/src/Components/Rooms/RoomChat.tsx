@@ -9,7 +9,18 @@ import type { Feed, NewMessagesLine } from '@/Components/Chat/message-list';
 import { MessageReads } from '@/Components/Chat/message-reads';
 import { messageInAddress } from '@/Components/Notifications/notification-link';
 import { useTabVisible } from '@/Components/Notifications/use-tab-visible';
-import { Button, Drawer, Select, Spinner, Switch, cn, useAccountTimeZone, useCoarsePointer, useMediaQuery } from '@/Components/ui';
+import {
+  Button,
+  Drawer,
+  Select,
+  Spinner,
+  Switch,
+  cn,
+  useAccountTimeZone,
+  useCoarsePointer,
+  useDiscardQuestion,
+  useMediaQuery,
+} from '@/Components/ui';
 import { ROOM_WORDS, roomTime } from './room-words';
 
 export interface ChatIds extends EventIds {
@@ -38,6 +49,10 @@ export interface RoomChatState {
    * What came while the chat was closed, and the last three of it, the newest at the end
    */
   newCount: number;
+  /**
+   * How many came while the chat was open and in view, since the person is in the room
+   */
+  seenCount: number;
   newest: readonly string[];
   sound: { isOn: boolean; set: (isOn: boolean) => void };
   /**
@@ -52,6 +67,16 @@ export interface RoomChatState {
    * The chat shows this message: what comes after it is new
    */
   knows: (cuid: string) => void;
+  /**
+   * The open thread: it stays when the chat goes to another place
+   */
+  threadCuid: string | null;
+  showsThread: (cuid: string | null) => void;
+  /**
+   * An image or a video waits in a field: the chat stays in its place, and `question` comes before it closes
+   */
+  holds: (holds: boolean) => void;
+  question: ReactNode;
 }
 
 interface UseRoomChatOptions {
@@ -73,9 +98,10 @@ export function useRoomChat({ ids, sessionCuid, meCuid, isSharing }: UseRoomChat
   const isBelow = useMediaQuery(BELOW_QUERY);
   const wanted: ChatPlace = isBeside ? 'beside' : isBelow ? 'below' : 'over';
   const [{ place, width }, setPlace] = useState({ place: wanted, width: window.innerWidth });
+  const [isHolding, setIsHolding] = useState(false);
   // Not while the person writes in a window of the same width: the keyboard of a phone makes it low, and the field must not go away then. A
   // phone that turns has another width
-  if (place !== wanted && (width !== window.innerWidth || !document.activeElement?.closest('[data-room-chat]'))) {
+  if (place !== wanted && !isHolding && (width !== window.innerWidth || !document.activeElement?.closest('[data-room-chat]'))) {
     setPlace({ place: wanted, width: window.innerWidth });
   }
   const [isOpen, setIsOpen] = useState(false);
@@ -85,9 +111,10 @@ export function useRoomChat({ ids, sessionCuid, meCuid, isSharing }: UseRoomChat
     setFresh([]);
   }
   const [line, setLine] = useState<RoomChatState['line']>(null);
+  const [seenCount, setSeenCount] = useState(0);
   // The page knows everything up to here: from a read of the list, or from the open chat. Not from a live message, which can come after a
-  // missed one
-  const newestKnown = useRef<string | null>(null);
+  // missed one. Null: there was nothing yet. Undefined: no read worked, and nothing says what is new
+  const newestKnown = useRef<string | null | undefined>(undefined);
   const knows = useCallback((cuid: string) => void (newestKnown.current = cuid), []);
   const channel = { type: 'session', communityCuid, eventCuid, sessionCuid: sessionCuid ?? '' } as const;
   // In the room, from the first moment to the last: an open chat hears the same channel, so nothing is lost while it opens and closes
@@ -98,7 +125,10 @@ export function useRoomChat({ ids, sessionCuid, meCuid, isSharing }: UseRoomChat
     callback: (name, { message_cuid: cuid, parent_cuid: parentCuid }) => {
       if (name === 'session.message.created') {
         if (!isOpen || !isSeen) {
-          setFresh((before) => [...before, { cuid, isReply: parentCuid !== null }]);
+          // A read of the list can be faster than the channel
+          setFresh((before) => (before.some((one) => one.cuid === cuid) ? before : [...before, { cuid, isReply: parentCuid !== null }]));
+        } else {
+          setSeenCount((count) => count + 1);
         }
       } else if (name === 'session.message.deleted') {
         setFresh((before) => before.filter((one) => one.cuid !== cuid));
@@ -116,13 +146,10 @@ export function useRoomChat({ ids, sessionCuid, meCuid, isSharing }: UseRoomChat
       return;
     }
     const { messages } = page.data;
-    const missed = messages
+    const missed = (from === undefined ? [] : messages)
       .slice(messages.findIndex((one) => one.cuid === from) + 1)
       .filter((one) => !one.deleted_at && one.author?.cuid !== meCuid);
-    const last = messages.at(-1);
-    if (last) {
-      knows(last.cuid);
-    }
+    newestKnown.current = messages.at(-1)?.cuid ?? newestKnown.current ?? null;
     if (countsNew && !isOpen) {
       setFresh((before) => [
         ...before,
@@ -157,7 +184,11 @@ export function useRoomChat({ ids, sessionCuid, meCuid, isSharing }: UseRoomChat
     setGoTo(null);
     setIsOpen(true);
   }, [fresh]);
-  const close = useCallback(() => setIsOpen(false), []);
+  const [threadCuid, setThreadCuid] = useState<string | null>(null);
+  const { leave: close, question } = useDiscardQuestion(isHolding, () => {
+    setThreadCuid(null);
+    setIsOpen(false);
+  });
   // A person who shares a screen looks at another window: on, until they turn it off. For the others: off, until they turn it on
   const [sounds, setSounds] = useState(() => ({ sharing: remembers(SHARING_SOUND_KEY) !== 'no', other: remembers(SOUND_KEY) === 'yes' }));
   const kind = isSharing ? 'sharing' : 'other';
@@ -191,10 +222,15 @@ export function useRoomChat({ ids, sessionCuid, meCuid, isSharing }: UseRoomChat
     close,
     place,
     newCount: length,
+    seenCount,
     newest: fresh.slice(-3).map((one) => one.cuid),
     line,
     goTo,
     knows,
+    threadCuid,
+    showsThread: setThreadCuid,
+    holds: setIsHolding,
+    question,
     sound: { isOn: isSoundOn, set: setSound },
   };
 }
@@ -221,6 +257,7 @@ function remember(key: string, value: string): void {
 export type Aloud = 'number' | 'each' | 'nothing';
 const ALOUD: readonly Aloud[] = ['number', 'each', 'nothing'];
 const SAYS_EVERY_MS = 30_000;
+const SAYS_AFTER_MS = 2000;
 export function useAloud(): [Aloud, (next: Aloud) => void] {
   const [aloud, setAloud] = useState<Aloud>(() => ALOUD.find((one) => one === remembers(ALOUD_KEY)) ?? 'number');
   return [
@@ -233,29 +270,50 @@ export function useAloud(): [Aloud, (next: Aloud) => void] {
 }
 
 /**
- * "3 new messages in the chat", at most two times in a minute
+ * "3 new messages in the chat", at most two times in a minute. While the chat is open too: `count` is null then, and `seenCount` goes on
  */
-export function NewMessagesAloud({ count, aloud }: { count: number; aloud: Aloud }) {
+export function NewMessagesAloud({ count: waiting, seenCount, aloud }: { count: number | null; seenCount: number; aloud: Aloud }) {
   const [said, setSaid] = useState('');
   const last = useRef(0);
+  // When the ones that wait are said. The next ones do not move it: else nobody hears anything while many people write
+  const due = useRef<number | null>(null);
+  // Of the ones that came into the open chat: said already, or read before
+  const [isSaid, setIsSaid] = useState(seenCount);
+  if (waiting !== null && isSaid !== seenCount) {
+    setIsSaid(seenCount);
+  }
+  const count = waiting ?? seenCount - isSaid;
+  const [wasOpen, setWasOpen] = useState(waiting === null);
+  if (wasOpen !== (waiting === null)) {
+    setWasOpen(waiting === null);
+    setSaid('');
+  }
   // Read, or not wanted: the words of before do not come back with the next message
-  if (said !== '' && (count === 0 || aloud === 'nothing')) {
+  if (said !== '' && (waiting === 0 || aloud === 'nothing')) {
     setSaid('');
   }
   useEffect(() => {
     if (count === 0 || aloud === 'nothing') {
+      due.current = null;
       return undefined;
     }
     // Three that come together are said together
+    due.current ??= Math.max(Date.now() + SAYS_AFTER_MS, last.current + SAYS_EVERY_MS);
     const timer = setTimeout(
       () => {
         last.current = Date.now();
-        setSaid(ROOM_WORDS.newInChat(count));
+        due.current = null;
+        // The same words twice are not said twice, and an open chat can have the same number again
+        setSaid('');
+        setTimeout(() => setSaid(ROOM_WORDS.newInChat(count)), 100);
+        if (waiting === null) {
+          setIsSaid(seenCount);
+        }
       },
-      Math.max(2000, last.current + SAYS_EVERY_MS - Date.now()),
+      Math.max(0, due.current - Date.now()),
     );
     return () => clearTimeout(timer);
-  }, [count, aloud]);
+  }, [count, aloud, seenCount, waiting]);
   return (
     <p role="status" className="sr-only">
       {said}
@@ -304,7 +362,7 @@ function Messages({ ids, sessionCuid, meCuid, chat, aloud, isWholeScreenShown, o
   const zone = useAccountTimeZone();
   const { communityCuid, spaceCuid, eventCuid, communitySlug } = ids;
   const backend = useMemo(() => sessionChatBackend({ communityCuid, spaceCuid, eventCuid }), [communityCuid, spaceCuid, eventCuid]);
-  const { goTo, knows } = chat;
+  const { goTo, knows, threadCuid, showsThread, holds } = chat;
   const cameBefore = useRef<string[]>([]);
   useSocket({
     channel: { type: 'session', communityCuid, eventCuid, sessionCuid },
@@ -372,6 +430,10 @@ function Messages({ ids, sessionCuid, meCuid, chat, aloud, isWholeScreenShown, o
   if (first === null) {
     return <Spinner label="Loading the messages" />;
   }
+  // More came than one page has: the line stands over the first one that is there, and the older ones are above it
+  const [oldest] = first.messages;
+  const isAbove = line !== null && first.hasMore && !first.messages.some((one) => one.cuid === line.cuid);
+  const newLine = isAbove && oldest ? { ...line, cuid: oldest.cuid } : line;
   return (
     <div className="flex min-h-0 grow flex-col gap-2 p-2" onClickCapture={opensOutside}>
       {isWholeScreenShown && <p className="shrink-0 rounded-lg bg-warning/15 px-3 py-1.5 text-sm">{ROOM_WORDS.chatIsShown}</p>}
@@ -385,10 +447,13 @@ function Messages({ ids, sessionCuid, meCuid, chat, aloud, isWholeScreenShown, o
         live={{ type: 'session', communityCuid, eventCuid, sessionCuid }}
         initialMessages={first.messages}
         hasMore={first.hasMore}
-        firstUnreadCuid={line?.cuid ?? null}
-        newLine={line}
+        firstUnreadCuid={newLine?.cuid ?? null}
+        newLine={newLine}
         isQuiet={aloud !== 'each'}
         {...{ goTo, cameBefore, onRefused }}
+        startThreadCuid={threadCuid}
+        onThread={showsThread}
+        onHolds={holds}
         onNewest={knows}
         timeOf={(date) => roomTime(date, zone)}
         currentUserCuid={meCuid}
@@ -439,6 +504,7 @@ export function RoomChat({ microphone, speaker, ...props }: RoomChatProps) {
             </div>
           )}
           <Messages {...props} />
+          {chat.question}
         </div>
       </Drawer>
     );
@@ -488,6 +554,7 @@ export function RoomChat({ microphone, speaker, ...props }: RoomChatProps) {
           </button>
         </div>
         <Messages {...props} />
+        {chat.question}
       </section>
     </div>
   );
