@@ -83,6 +83,7 @@ test('mixed is used only where a value comes from outside (#726)', function () {
         'app/Models/Resource.php' => 3,
         'app/Models/Space.php' => 3,
         'app/Models/UserProfile.php' => 1,
+        'app/Support/Sessions/WritesOnlyItsChanges.php' => 1,
         'app/Traits/FetchUrl.php' => 3,
         // A database value read with pluck()
         'app/Events/Conversations/ConversationChanged.php' => 1,
