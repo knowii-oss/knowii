@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Contracts\Files\SettlesFiles;
 use App\Models\LooseFile;
+use App\Support\ExportFolder;
 use App\Support\Files\LooseFiles;
 use App\Support\Files\StoredFiles;
 use Illuminate\Console\Attributes\Description;
@@ -12,7 +13,7 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 
 /**
- * The end of each delete, every minute (#1943, ADR 0100). It prints one line, with numbers only.
+ * The end of each delete, every minute (#1943, ADR 0100), and of each export that stopped before its end. It prints one line, with numbers only.
  */
 #[Signature('storage:settle {--forget= : A deleted file that its disk never gives up, as app:health names it (place:path), or a place with all of them: nobody asks for them again}')]
 #[Description('Delete the files of deleted content that their place could not delete yet')]
@@ -28,6 +29,8 @@ class StorageSettleCommand extends Command
         $result = $settles->settle();
 
         $this->line("Deleted: {$result['gone']} files or folders, and {$result['pages']} web pages that no community shares. Still to go: {$result['waiting']}.");
+        // The scheduler shares the folder of the exports with every process of the application
+        rescue(ExportFolder::deleteStopped(...));
 
         return self::SUCCESS;
     }

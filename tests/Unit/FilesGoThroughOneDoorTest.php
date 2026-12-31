@@ -33,11 +33,12 @@ const ONE_DOOR_FILES = [
     'app/Support/Films/MediaDisk.php' => ['the free space at the place of the films', ['pathOnThisServer(']],
 
     // No files of a member
-    'app/Actions/Communities/ExportCommunity.php' => ['the export file, made in a folder of its own and then kept in the folder of the exports. A film goes into it from its place', ['self::DISK', 'readablePath(']],
-    'app/Actions/Retention/PruneExpiredData.php' => ['the export files whose time is over', ['ExportCommunity::DISK']],
-    'app/Actions/Users/ExportUser.php' => ['the export file, made in a folder of its own and then kept in the folder of the exports', ['self::DISK']],
+    'app/Actions/Communities/ExportCommunity.php' => ['the archive of an export, in its ExportFolder. A film goes into it from its place', ['readablePath(']],
+    'app/Actions/Retention/PruneExpiredData.php' => ['the export files whose time is over', ['ExportFolder::DISK']],
+    'app/Actions/Users/ExportUser.php' => ['the archive of an export, in its ExportFolder'],
     'app/Support/ArticleImages.php' => ['the downloaded image in the temporary folder, before it is an image of the instance'],
     'app/Support/AudienceImports/AudienceFile.php' => ['the lines of a list, in memory'],
+    'app/Support/ExportFolder.php' => ['the files of an export while it works, and its archive after it', ['self::DISK']],
     'app/Support/ImageProcessor.php' => ['the pixels of an image, in memory'],
     'app/Support/JsonExportFile.php' => ['a part of an export file'],
     'app/Support/ResourceImages.php' => ['the downloaded image in the temporary folder, before it is an image of the instance'],

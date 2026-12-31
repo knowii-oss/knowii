@@ -41,6 +41,7 @@ use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\Upload;
 use App\Models\User;
+use App\Support\ExportFolder;
 use App\Support\Films\MediaDisk;
 use App\Support\InvitationGrants;
 use App\Support\MemberTagAssignments;
@@ -176,9 +177,9 @@ test('the export is one zip file under exports/ of the local disk, named after t
     Artisan::call('communities:export', ['slug' => $f['community']->slug]);
     $path = trim(Artisan::output());
 
-    expect(Storage::disk('local')->files(ExportCommunity::DIRECTORY))->toHaveCount(1)
+    expect(Storage::disk('local')->files(ExportFolder::DIRECTORY))->toHaveCount(1)
         ->and(basename($path))->toMatch('/^community-export-club-\d{8}-\d{6}\.zip$/')
-        ->and($path)->toBe(Storage::disk('local')->path(ExportCommunity::DIRECTORY.'/'.basename($path)));
+        ->and($path)->toBe(Storage::disk('local')->path(ExportFolder::DIRECTORY.'/'.basename($path)));
 });
 
 test('direct messages are left out, unless the operator asks for them', function () {

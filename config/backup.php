@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\ExportFolder;
 use App\Support\Files\PlaceSettings;
 use Spatie\Backup\Notifications\Notifiable;
 use Spatie\Backup\Notifications\Notifications\BackupHasFailedNotification;
@@ -43,6 +44,8 @@ return [
                     storage_path('framework'),
                     // The voices and the pictures of people, for a short time only: a copy would outlive their deletion (#1939)
                     storage_path('media-work'),
+                    // The exports, also the ones at work: each is a copy of the data of people for a few days (retention.exports_days)
+                    storage_path('app/'.ExportFolder::DIRECTORY),
                     storage_path(PlaceSettings::FOLDER),
                 ],
 

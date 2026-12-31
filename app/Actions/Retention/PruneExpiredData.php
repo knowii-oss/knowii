@@ -2,7 +2,6 @@
 
 namespace App\Actions\Retention;
 
-use App\Actions\Communities\ExportCommunity;
 use App\Contracts\Reports\ClosesModerationCases;
 use App\Contracts\Retention\PrunesExpiredData;
 use App\Enums\KnowiiInvitationImportState;
@@ -21,6 +20,7 @@ use App\Models\Notification;
 use App\Models\NotificationEmailSetting;
 use App\Models\OwnershipOffer;
 use App\Models\User;
+use App\Support\ExportFolder;
 use App\Support\InvitationMailCaps;
 use App\Support\Retention;
 use App\Support\Rooms\RecordingParts;
@@ -183,11 +183,11 @@ final class PruneExpiredData implements PrunesExpiredData
      */
     private function pruneExports(bool $dryRun): int
     {
-        $disk = Storage::disk(ExportCommunity::DISK);
+        $disk = Storage::disk(ExportFolder::DISK);
         $limit = now()->subDays(Retention::exportsDays())->getTimestamp();
         $deleted = 0;
 
-        foreach ($disk->files(ExportCommunity::DIRECTORY) as $file) {
+        foreach ($disk->files(ExportFolder::DIRECTORY) as $file) {
             if ($disk->lastModified($file) >= $limit) {
                 continue;
             }
