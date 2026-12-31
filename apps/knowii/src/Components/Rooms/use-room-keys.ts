@@ -7,6 +7,14 @@ const isTyping = (target: EventTarget | null): boolean =>
   target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 
 /**
+ * A dialog over the room has the space bar for its buttons. The room is a dialog too, and the large view of a shared screen is a part of it
+ */
+const isInDialog = (target: EventTarget | null): boolean => {
+  const dialog = target instanceof Element ? target.closest('[role=dialog]:not([data-room-view])') : null;
+  return dialog !== null && dialog.querySelector('#room-title') === null;
+};
+
+/**
  * The keys of a live room (#1933, rooms design 13): Ctrl+D for the microphone, Ctrl+E for the camera, and the space bar to speak
  * while it is held. No single letter, and no Ctrl+Alt: many keyboards write with it
  */
@@ -31,6 +39,11 @@ export function useRoomKeys(devices: RoomDevices, isOn: boolean, onToggle: (kind
       return was;
     };
     const down = (event: KeyboardEvent) => {
+      // A field, a menu or a list used the key: Ctrl+E is code in a message, and the space bar opens a list, without an end when it was
+      // Enter that opened it (`Select`)
+      if (event.defaultPrevented) {
+        return;
+      }
       const key = event.key.toLowerCase();
       if (event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey && (key === 'd' || key === 'e')) {
         event.preventDefault();
@@ -39,7 +52,7 @@ export function useRoomKeys(devices: RoomDevices, isOn: boolean, onToggle: (kind
         }
         return;
       }
-      if (event.key !== ' ' || event.ctrlKey || event.altKey || event.metaKey || isTyping(event.target)) {
+      if (event.key !== ' ' || event.ctrlKey || event.altKey || event.metaKey || isTyping(event.target) || isInDialog(event.target)) {
         return;
       }
       if (event.repeat) {

@@ -114,7 +114,7 @@ function LargeScreen({
   const control =
     'flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-lg hover:bg-overlay/15 disabled:cursor-default disabled:opacity-40';
   return (
-    <Dialog open={open} onClose={onClose} className="relative z-50">
+    <Dialog open={open} onClose={onClose} data-room-view="" className="relative z-50">
       <DialogPanel className="fixed inset-0 flex h-dvh flex-col bg-background text-primary">
         <div className="flex flex-wrap items-center gap-1 px-2 py-1">
           <DialogTitle className="min-w-0 flex-1 truncate text-sm font-bold">{ROOM_WORDS.screenOf(name)}</DialogTitle>
