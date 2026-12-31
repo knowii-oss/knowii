@@ -5,11 +5,11 @@ namespace App\Support\Files;
 use App\Exceptions\StorageUnavailableException;
 use App\Models\CommunityResource;
 use App\Models\Resource;
-use App\Models\ResourceCapture;
 use App\Models\Upload;
 use App\Models\User;
 use App\Support\CommunityResourceFiles;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -29,6 +29,8 @@ final class StoredFiles
      * The folder of each kind of image, and how many parts its paths have
      */
     private const array PARTS = ['uploads' => 5, 'community-resources' => 4, 'resources' => 3, 'avatars' => 3];
+
+    public const array FOLDERS = ['uploads', 'community-resources', 'resources', 'avatars'];
 
     private const array TYPES = ['webp' => 'image/webp', 'png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'gif' => 'image/gif'];
 
@@ -52,6 +54,44 @@ final class StoredFiles
             'avatars' => self::avatar($parts[1], $path),
             default => null,
         };
+    }
+
+    /**
+     * Where the rows name these files now, for a delete (LooseFiles): each kind of file of the members, and for the image of an article also
+     * its text. One question for all of them. A path that is not in the answer has no row
+     *
+     * @param  list<string>  $paths  A path that ends with "/" is the folder of an owner: it has a row as long as its owner has one
+     * @return array<string, string> The place by the path
+     */
+    public static function placesOf(array $paths): array
+    {
+        /** @var list<object{path: string, place: string}> $rows */
+        $rows = DB::select(<<<'SQL'
+            WITH paths AS (
+                SELECT path, split_part(path, '/', 1) AS kind, split_part(path, '/', 2) AS owner, split_part(path, '/', 3) AS item, right(path, 1) = '/' AS is_folder
+                FROM json_array_elements_text(?::json) AS all_paths (path)
+            ), images AS (
+                SELECT path, substring(path from '([^/-]+)(-\d{1,6})?\.[^./]+$') AS cuid, regexp_replace(path, '-\d{1,6}(\.[^./]+)$', '\1') AS original, substring(path from '-(\d{1,6})\.[^./]+$') AS width
+                FROM paths WHERE kind = 'uploads' AND NOT is_folder
+            )
+            SELECT i.path, u.disk AS place FROM images i JOIN uploads u ON u.cuid = i.cuid
+                WHERE u.path = i.path OR (u.path = i.original AND u.sizes::jsonb @> to_jsonb(i.width::int))
+            UNION ALL SELECT p.path, m.disk FROM paths p JOIN course_materials m ON m.cuid = p.item WHERE p.kind = 'course-materials' AND (p.is_folder OR m.path = p.path)
+            UNION ALL SELECT p.path, f.disk FROM paths p JOIN replays f ON f.path = p.path WHERE p.kind = 'films'
+            UNION ALL SELECT p.path, r.captured_images_disk FROM paths p JOIN community_resources r ON r.cuid = p.owner JOIN resource_captures c ON c.community_resource_id = r.id
+                WHERE p.kind = 'community-resources' AND NOT p.is_folder AND position('/' || p.path || ')' in c.markdown) > 0
+            UNION ALL SELECT p.path, r.cover_image_disk FROM paths p JOIN resources r ON r.cuid = p.owner WHERE p.kind = 'resources' AND r.cover_image_path = p.path
+            UNION ALL SELECT p.path, r.favicon_disk FROM paths p JOIN resources r ON r.cuid = p.owner WHERE p.kind = 'resources' AND r.favicon_path = p.path
+            UNION ALL SELECT p.path, u.avatar_disk FROM paths p JOIN users u ON u.cuid = p.owner WHERE p.kind = 'avatars' AND u.avatar_path = p.path
+            UNION ALL SELECT p.path, 'the owner' FROM paths p WHERE p.is_folder AND CASE p.kind
+                WHEN 'avatars' THEN EXISTS (SELECT FROM users WHERE cuid = p.owner)
+                WHEN 'resources' THEN EXISTS (SELECT FROM resources WHERE cuid = p.owner)
+                WHEN 'community-resources' THEN EXISTS (SELECT FROM community_resources WHERE cuid = p.owner)
+                WHEN 'course-materials' THEN p.item = '' AND EXISTS (SELECT FROM communities WHERE cuid = p.owner)
+                ELSE EXISTS (SELECT FROM communities WHERE cuid = p.owner) END
+            SQL, [json_encode($paths, JSON_THROW_ON_ERROR)]);
+
+        return array_column($rows, 'place', 'path');
     }
 
     /**
@@ -156,9 +196,6 @@ final class StoredFiles
      */
     private static function isExpected(string $path): bool
     {
-        [$kind, $cuid] = explode('/', $path);
-
-        return $kind !== 'community-resources'
-            || ResourceCapture::query()->whereRelation('communityResource', 'cuid', $cuid)->where('markdown', 'like', '%/'.$path.')%')->exists();
+        return self::placesOf([$path]) !== [];
     }
 }

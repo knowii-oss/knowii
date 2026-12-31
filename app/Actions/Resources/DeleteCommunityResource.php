@@ -20,8 +20,8 @@ use Illuminate\Support\Facades\Log;
 /**
  * The curator, or a moderator of the space who ranks above the curator, deletes a resource (#324, #1394); a resource
  * without a curator also goes with the members who manage the spaces. The database deletes its comments, reactions and
- * captures by cascade; the files go after the commit: the captured article images, and the shared page with its cover and
- * icon when no other community uses it (#1265).
+ * captures by cascade; the files go after the commit: the captured article images (with the model), and the shared page with its cover
+ * and icon when no other community uses it (#1265).
  *
  * The delete of the resource of another person names the rule and makes a decided case, or decides the open report on it
  * (#1394, TeamRemovals): the curator reads a statement.
@@ -58,14 +58,13 @@ class DeleteCommunityResource implements DeletesCommunityResources
         // Read before the rows go: the event names the space, the cleanup reads the shared page
         $resource->loadMissing(['community', 'space']);
         $event = new CommunityResourceDeleted($resource);
-        $files = ContentFiles::ofCommunityResource($resource);
 
         DB::transaction(static function () use ($resource): void {
             // Another delete at the same moment ends first: this one then finds nothing (404)
             CommunityResource::query()->whereKey($resource->id)->lockForUpdate()->firstOrFail();
             $resource->delete();
+            ContentFiles::ofCommunityResource($resource)->go();
         }, TeamRemovals::ATTEMPTS);
-        $files->deleteAfterCommit();
         event($event);
 
         Log::info('Resource deleted', ['resource' => $resource->cuid, 'by' => $user->cuid]);

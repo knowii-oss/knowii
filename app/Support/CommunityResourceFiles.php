@@ -31,23 +31,14 @@ final class CommunityResourceFiles
     }
 
     /**
-     * @param  list<array{cuid: string, places: list<?string>}>  $articles  The community resources, with the places of their images
-     */
-    public static function delete(array $articles): void
-    {
-        foreach ($articles as $article) {
-            FilePlaces::deleteFolder(self::folder($article['cuid']), ...$article['places']);
-        }
-    }
-
-    /**
-     * The images of the captured article only
+     * The folder of a community resource that is gone, at each place that can have it, as LooseFiles takes it
      *
-     * @param  list<?string>  $places  The places that can hold them
+     * @param  list<?string>  $places
+     * @return array<string, array{string}>
      */
-    public static function deleteImages(string $communityResourceCuid, array $places): void
+    public static function folders(string $communityResourceCuid, array $places): array
     {
-        FilePlaces::deleteFolder(self::imagesFolder($communityResourceCuid), ...$places);
+        return array_fill_keys(FilePlaces::disksOf(...$places), [self::folder($communityResourceCuid).'/']);
     }
 
     /**

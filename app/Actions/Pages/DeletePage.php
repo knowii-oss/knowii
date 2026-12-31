@@ -25,7 +25,7 @@ class DeletePage implements DeletesPages
 
         // Built before the delete: the event needs the space of the page
         $event = SpaceContentChanged::forPage(SpaceContentChanged::PAGE_DELETED, $page);
-        $files = DB::transaction(static function () use ($page): ContentFiles {
+        DB::transaction(static function () use ($page): void {
             // Another delete at the same moment ends first: this one then finds nothing (404)
             Page::query()->whereKey($page->id)->lockForUpdate()->firstOrFail();
             // Under the lock and before the delete: the material files of the lesson or the section go after it (#1336)
@@ -35,10 +35,8 @@ class DeletePage implements DeletesPages
             $prunes->forPages([$page->id]);
             $prunes->forCommentsOfPages([$page->id]);
             $page->delete();
-
-            return $files;
+            $files->go();
         }, self::ATTEMPTS);
-        $files->deleteAfterCommit();
 
         Log::info('Page deleted', ['page' => $page->cuid]);
         event($event);

@@ -3,12 +3,11 @@
 namespace App\Support;
 
 use App\Constants;
-use App\Support\Files\FilePlaces;
 
 /**
  * The files of an uploaded image (#1178, #1207): the original, and its smaller versions next to it
- * (`<cuid>.webp`, `<cuid>-640.webp`, `<cuid>-1280.webp`, ADR 0040). Every place that deletes an upload deletes its
- * files here, so a version is never left behind.
+ * (`<cuid>.webp`, `<cuid>-640.webp`, `<cuid>-1280.webp`, ADR 0040). Every place that deletes an upload asks here for
+ * its paths, so a version is never left behind.
  */
 final class UploadFiles
 {
@@ -35,14 +34,5 @@ final class UploadFiles
         }
 
         return $paths;
-    }
-
-    /**
-     * @param  list<int>|null  $sizes
-     * @return bool Whether the disk has none of them any more
-     */
-    public static function delete(string $disk, string $path, ?array $sizes): bool
-    {
-        return FilePlaces::deleteFiles($disk, self::paths($path, $sizes));
     }
 }

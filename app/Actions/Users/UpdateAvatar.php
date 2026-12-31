@@ -8,6 +8,7 @@ use App\Exceptions\BusinessException;
 use App\Exceptions\TechnicalException;
 use App\Models\User;
 use App\Support\Files\FilePlaces;
+use App\Support\Files\LooseFiles;
 use App\Support\ImageProcessor;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -42,14 +43,12 @@ class UpdateAvatar implements UpdatesAvatars
             if (! $new->write($image['contents'])) {
                 throw new TechnicalException('We could not store the picture');
             }
-            $previous = $this->replace($user, $new->path, $new->place);
+            $this->replace($user, $new->path, $new->place);
         } catch (Throwable $e) {
             $new->giveUp();
 
             throw $e;
         }
-        // Outside the try: the row names the new file now, so nothing that happens here deletes it
-        self::deletePrevious($previous);
 
         Log::info('Avatar updated', ['user' => $user->cuid]);
 
@@ -58,7 +57,7 @@ class UpdateAvatar implements UpdatesAvatars
 
     final public function delete(User $user): User
     {
-        self::deletePrevious($this->replace($user, null, null));
+        $this->replace($user, null, null);
 
         Log::info('Avatar removed', ['user' => $user->cuid]);
 
@@ -66,26 +65,17 @@ class UpdateAvatar implements UpdatesAvatars
     }
 
     /**
-     * The row takes the new avatar, or none. Gives the row of before
+     * The row takes the new avatar, or none, and the file of the one of before goes from its own disk after the commit
      */
-    private function replace(User $user, ?string $path, ?string $disk): User
+    private function replace(User $user, ?string $path, ?string $disk): void
     {
-        return DB::transaction(static function () use ($user, $path, $disk): User {
+        DB::transaction(static function () use ($user, $path, $disk): void {
             // A new avatar needs its account: the deletion of the account waits for this lock, or ends first (404)
             $stored = User::query()->whereKey($user->id)->lock('for no key update')->firstOrFail(['id', 'avatar_path', 'avatar_disk']);
             // The row can be newer than this model: what is stored now goes, and both columns are written
             $user->forceFill($stored->only(['avatar_path', 'avatar_disk']))->syncOriginalAttributes(['avatar_path', 'avatar_disk']);
             $user->forceFill(['avatar_path' => $path, 'avatar_disk' => $disk])->save();
-
-            return $stored;
+            LooseFiles::goingOne($stored->avatar_disk, $stored->avatar_path);
         });
-    }
-
-    /**
-     * The file of the avatar of before goes from its own disk after the commit
-     */
-    private static function deletePrevious(User $previous): void
-    {
-        DB::afterCommit(static fn () => FilePlaces::deleteFile($previous->avatar_disk, $previous->avatar_path));
     }
 }

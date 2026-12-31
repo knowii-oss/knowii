@@ -553,14 +553,12 @@ class Community extends Model
     }
 
     /**
-     * Purge all of the community's resources.
-     *
-     * @return ContentFiles The files of the community, for `deleteAfterCommit()`
+     * Purge all of the community's resources, with its files.
      */
-    final public function purge(): ContentFiles
+    final public function purge(): void
     {
         // The community, then its groups in the order of the id, as every action that locks groups or memberships
-        return DB::transaction(function (): ContentFiles {
+        DB::transaction(function (): void {
             self::query()->whereKey($this->id)->lockForUpdate()->first(['id']);
             // Under the lock: the list holds every file, a new one waits for the row of the community
             $files = ContentFiles::ofCommunity($this);
@@ -568,8 +566,7 @@ class Community extends Model
             $this->users()->detach();
             RoomSessions::endWith(Event::query()->where('community_id', $this->id));
             $this->delete();
-
-            return $files;
+            $files->go();
         });
     }
 

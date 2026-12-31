@@ -42,6 +42,7 @@ use App\Models\UserIdentity;
 use App\Support\AccessGroupMemberships;
 use App\Support\AccessNotices;
 use App\Support\AccessReason;
+use App\Support\Files\FilePlaces;
 use App\Support\NotificationMailWaits;
 use App\Support\Plans\PlansFile;
 use App\Support\Rooms\RecordingList;
@@ -261,6 +262,8 @@ function withoutTestTransaction(Closure $callback): void
         // The records of the email of an invitation stay when the invitation goes
         DB::table('invitation_mails')->delete();
         DB::table('mail_deliveries')->delete();
+        // The lines of deleted files outlive their owner for an hour
+        DB::table('loose_files')->delete();
         $after = $counts();
         DB::beginTransaction();
     }
@@ -1602,4 +1605,12 @@ function searchFindsAll(User $reader, KnowiiSearchKind $kind, string $question, 
 function searchWords(array $parts): string
 {
     return implode('', array_map(static fn (array $part): string => $part['match'] ? '['.$part['text'].']' : $part['text'], $parts));
+}
+
+/**
+ * What a place says when a delete takes one path there (#1943). Null: it is gone for sure
+ */
+function placeTake(string $place, string $path): ?string
+{
+    return FilePlaces::take($place, [$path])[$path];
 }

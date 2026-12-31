@@ -20,6 +20,7 @@ use App\Models\Upload;
 use App\Models\User;
 use App\Support\CommunityResourceFiles;
 use App\Support\StorageUse;
+use App\Support\UploadFiles;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -239,7 +240,7 @@ test('uploads:measure reads the size of the original from the disk', function ()
 
 test('uploads:build-sizes counts the versions that it writes', function () {
     $image = StorageFiles::image($this->owner, $this->community);
-    $image->deleteFiles();
+    Storage::disk('public')->delete(UploadFiles::paths($image->path, $image->sizes));
     Storage::disk('public')->put($image->path, StorageFiles::png());
     DB::table('uploads')->update(['stored_bytes' => null, 'sizes' => null]);
 

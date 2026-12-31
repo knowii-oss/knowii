@@ -20,7 +20,7 @@ const ONE_DOOR_FILES = [
     'app/Support/Files/FilePlaces.php' => ['the door', ['$place']],
     'app/Support/Files/NewFile.php' => ['a new file, with the disk that the door gave it'],
     'app/Support/Files/PlacedFile.php' => ['a file that is there, with the disk that the door gave it'],
-    'app/Support/Files/PlaceFolder.php' => ['the folder of a place, and the first byte of a file, to know whether its disk still gives it', ['"filesystems.disks', 'base_path', 'storage_path(', 'public_path(']],
+    'app/Support/Files/PlaceFolder.php' => ['the folder of a place, the first byte of a file, to know whether its disk still gives it, and the files of a folder that goes', ['"filesystems.disks', 'base_path', 'storage_path(', 'public_path(']],
     'app/Support/Files/PlaceMark.php' => ['the mark of an added place, which is no file of a member'],
     'app/Actions/Files/CheckPlace.php' => ['the owner of the folder of the instance, before the check of an added place', ['storage_path(']],
     'app/Support/Files/PlaceTrial.php' => ['the files of the check of an added place, which go at its end'],
@@ -265,6 +265,14 @@ test('a file of the list keeps to its disks', function (string $line, string $sa
     'a disk in a variable' => ['Storage::disk($disk)->put("a", "x");', 'Storage::disk($disk)'],
     'the disk without a name' => ['Storage::put("a", "x");', 'Storage::put('],
 ]);
+
+test('only the lines of a delete take the file of a row', function () {
+    $callers = array_keys(array_filter(oneDoorCode(), static fn (string $code): bool => preg_match('/\bFilePlaces::take(Back)?\(/', $code) === 1));
+
+    // A writer takes back its own file, which no row names yet
+    expect($callers)->toBe(['app/Actions/Uploads/UploadImage.php', 'app/Support/Files/LooseFiles.php', 'app/Support/Files/NewFile.php'],
+        'A delete never takes the file of a row by itself: call LooseFiles::going([$place => [$path]]) in the transaction of the delete, after the row. The file goes once it commits, also when its disk is away.');
+});
 
 test('the disk of the recordings is no place', function () {
     expect(RecordingList::DISK)->toBe('media-work')->and(FilePlaces::OF_TODAY)->not->toHaveKey(RecordingList::DISK);

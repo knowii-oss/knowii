@@ -8,6 +8,7 @@ use App\Enums\KnowiiResourceLevel;
 use App\Enums\KnowiiResourceType;
 use App\Models\CommunityResource;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
@@ -44,13 +45,17 @@ class UpdateCommunityResource implements UpdatesCommunityResources
             return $resource;
         }
 
-        $resource->update($changes);
+        // A capture of this resource can write at this moment, in the other order: the database then stops one of both, which tries again
+        $before = $resource->getRawOriginal();
+        DB::transaction(static function () use ($resource, $changes, $before): void {
+            $resource->setRawAttributes($before, true)->update($changes);
 
-        // A server capture of a page that is not an article any more goes; "Save a copy of the page" brings it back
-        if ($resource->type !== KnowiiResourceType::Article && $resource->capture_status === KnowiiCaptureStatus::Captured) {
-            // One by one: the model event deletes the stored images of the article
-            $resource->capture()->where('source', 'server')->first()?->delete();
-        }
+            // A server capture of a page that is not an article any more goes; "Save a copy of the page" brings it back
+            if ($resource->type !== KnowiiResourceType::Article && $resource->capture_status === KnowiiCaptureStatus::Captured) {
+                // One by one: the model event deletes the stored images of the article
+                $resource->capture()->where('source', 'server')->first()?->delete();
+            }
+        }, 3);
 
         Log::info('Resource updated', ['resource' => $resource->cuid, 'fields' => array_keys($changes)]);
 

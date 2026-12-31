@@ -2,19 +2,32 @@
 
 namespace App\Support\Files;
 
+use FilesystemIterator;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
+use RuntimeException;
+use SplFileInfo;
+
 /**
- * The folder of an added place on this server (#1943, ADR 0100): facts about it, without the database. PlaceState decides what they mean.
+ * The folder of a place on this server (#1943, ADR 0100): facts about it, without the database. PlaceState decides what they mean.
  */
 final readonly class PlaceFolder
 {
+    /**
+     * ENOENT of the system
+     */
+    private const int NO_SUCH_FILE = 2;
+
     private function __construct(private string $name, public string $root) {}
 
     /**
      * Null: the settings give this place no disk
+     *
+     * @param  ?string  $root  What its disk says that its folder is. Null: the settings say it
      */
-    public static function of(string $name): ?self
+    public static function of(string $name, ?string $root = null): ?self
     {
-        $root = config("filesystems.disks.{$name}.root");
+        $root ??= config("filesystems.disks.{$name}.root");
 
         return is_string($root) && $root !== '' ? new self($name, rtrim($root, '/')) : null;
     }
@@ -86,15 +99,86 @@ final readonly class PlaceFolder
      */
     public function isWithout(string $path): bool
     {
-        clearstatcache();
-        $at = $this->nearest($path);
-        $full = $this->root.'/'.$path;
-        if ($at === $full) {
-            return false;
-        }
-        $names = @scandir($at);
+        return $this->without([$path]) !== [];
+    }
 
-        return $names !== false && ! in_array(explode('/', substr($full, strlen($at) + 1))[0], $names, true);
+    /**
+     * The ones of these paths where nothing is, for sure (isWithout). A folder above some of them gives its list once
+     *
+     * @param  list<string>  $paths
+     * @return list<string>
+     */
+    public function without(array $paths): array
+    {
+        clearstatcache();
+        $lists = [];
+
+        return array_values(array_filter($paths, function (string $path) use (&$lists): bool {
+            $full = $this->root.'/'.rtrim($path, '/');
+            $at = $this->nearest(rtrim($path, '/'));
+            if ($at === $full) {
+                return false;
+            }
+            $lists[$at] ??= array_flip(@scandir($at, SCANDIR_SORT_NONE) ?: []);
+
+            // A list has at least "." and "..", so an empty one is no answer
+            return $lists[$at] !== [] && ! isset($lists[$at][explode('/', substr($full, strlen($at) + 1))[0]]);
+        }));
+    }
+
+    /**
+     * As `without`, by the word of the system alone: "there is no such file". A folder that nobody can open and a disk with an error have
+     * other words. Without the extension posix, the lists say it
+     *
+     * @param  list<string>  $paths
+     * @return list<string>
+     */
+    public function lacks(array $paths): array
+    {
+        return function_exists('posix_access')
+            ? array_values(array_filter($paths, fn (string $path): bool => ! posix_access($this->root.'/'.rtrim($path, '/')) && posix_get_last_error() === self::NO_SUCH_FILE))
+            : $this->without($paths);
+    }
+
+    /**
+     * Delete the files in a folder and below it, and no folder. A link goes, and what it leads to stays
+     *
+     * @param  int  $end  When to stop (LooseFiles::in)
+     * @param  bool  $isAdded  What a link of an added place leads to is not of this place. On the disk of the server, an operator can have
+     *                         moved a folder with a link: its files are ours, and only a person can delete them
+     * @return bool False: the time was over before the last one
+     *
+     * @throws RuntimeException There is such a link
+     */
+    public function empty(string $path, int $end, bool $isAdded): bool
+    {
+        if (! is_dir($this->root.'/'.$path)) {
+            return true;
+        }
+        if (! $isAdded && is_link($this->root.'/'.$path)) {
+            throw new RuntimeException(self::movedBy($this->root.'/'.$path));
+        }
+        $link = null;
+        $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($this->root.'/'.$path, FilesystemIterator::SKIP_DOTS), flags: RecursiveIteratorIterator::CATCH_GET_CHILD);
+        /** @var SplFileInfo $file */
+        foreach ($files as $file) {
+            if (hrtime(true) > $end) {
+                return false;
+            }
+            if (! $isAdded && $file->isLink() && $file->isDir()) {
+                $link = $file->getPathname();
+            } elseif ($file->isLink() || ! $file->isDir()) {
+                // What stays is for the library, which says why
+                @unlink($file->getPathname());
+            }
+        }
+
+        return $link === null ? true : throw new RuntimeException(self::movedBy($link));
+    }
+
+    private static function movedBy(string $link): string
+    {
+        return "{$link} is a link to a folder. Delete that folder by hand, then the link";
     }
 
     /**

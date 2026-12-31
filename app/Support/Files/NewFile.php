@@ -80,9 +80,7 @@ final readonly class NewFile
 
             return;
         }
-        $this->kind === KnowiiFileKind::CourseFiles
-            ? FilePlaces::deleteFolderOn($this->place, dirname($this->path))
-            : FilePlaces::deleteFile($this->place, $this->path);
+        FilePlaces::takeBack($this->place, $this->kind === KnowiiFileKind::CourseFiles ? dirname($this->path).'/' : $this->path);
     }
 
     /**

@@ -82,7 +82,8 @@ class CreateCommunityResource implements CreatesCommunityResources
 
         $communityResource = DB::transaction(static function () use ($user, $space, $url, $urlTitle, $name, $input, $capture) {
             // One resource per URL, shared by the communities: its metadata comes from the capture
-            $resource = Resource::query()->where('url', $url)->first() ?? Resource::create([
+            // A page that goes at this moment, because nobody shared it any more, is not found: this one waits for that delete
+            $resource = Resource::query()->where('url', $url)->lock('for key share')->first() ?? Resource::create([
                 'name' => $urlTitle,
                 'url' => $url,
                 'keywords' => [],

@@ -11,6 +11,7 @@ use App\Events\CommunityResources\CommunityResourceDeleted;
 use App\Events\CommunityResources\CommunityResourceUpdated;
 use App\Http\Resources\CommunityResourceResource;
 use App\Support\CommunityResourceFiles;
+use App\Support\Files\LooseFiles;
 use App\Traits\GeneratesCuid;
 use Carbon\Carbon;
 use Database\Factories\CommunityResourceFactory;
@@ -22,7 +23,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
-use Illuminate\Support\Facades\DB;
 
 /**
  * A resource added to a resources space of a community (ADR 0015).
@@ -249,7 +249,7 @@ class CommunityResource extends Model implements HoldsComments
     }
 
     /**
-     * A deleted community resource takes its files with it (ADR 0018), once the transaction commits
+     * A deleted community resource takes its files with it (ADR 0018), once the transaction commits: delete it in one
      */
     protected static function booted(): void
     {
@@ -257,8 +257,7 @@ class CommunityResource extends Model implements HoldsComments
             // A model that was read with some columns only, or that is new, has no disk
             $row = $communityResource->getAttributes();
             $places = CommunityResourceFiles::places(is_string($row['captured_images_disk'] ?? null) ? $row['captured_images_disk'] : null, is_int($row['community_id'] ?? null) ? $row['community_id'] : null);
-            $article = ['cuid' => $communityResource->cuid, 'places' => $places];
-            DB::afterCommit(static fn () => CommunityResourceFiles::delete([$article]));
+            LooseFiles::going(CommunityResourceFiles::folders($communityResource->cuid, $places));
         });
     }
 

@@ -124,7 +124,7 @@ class DeleteEvent implements DeletesEvents
             $files = ContentFiles::ofEvent($locked);
             RoomSessions::endWith(Event::query()->whereKey($locked->id));
             $locked->delete();
-            $files->deleteAfterCommit();
+            $files->go();
 
             return $broadcast;
         }, TeamRemovals::ATTEMPTS);

@@ -6,7 +6,6 @@ use App\Contracts\Communities\DeletesCommunities;
 use App\Exceptions\TechnicalException;
 use App\Models\Community;
 use App\Models\User;
-use App\Support\ContentFiles;
 use App\Support\RightOfNow;
 use Exception;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -62,11 +61,9 @@ class DeleteCommunity implements DeletesCommunities
         Log::info('Deleting community', [$community->cuid]);
         app(ValidateCommunityDeletion::class)->validate($user, $community);
         try {
-            // It gives the files of the rows that go: they are deleted after (#1265)
-            $files = DB::transaction(static function () use ($user, $community): ContentFiles {
+            DB::transaction(static function () use ($user, $community): void {
                 RightOfNow::lock($user, 'delete', $community, isAlone: true);
-
-                return $community->purge();
+                $community->purge();
             });
         } catch (AuthorizationException|ModelNotFoundException $e) {
             throw $e;
@@ -77,8 +74,6 @@ class DeleteCommunity implements DeletesCommunities
             Log::warning('Failed to delete the community', ['exception' => $e]);
             throw new TechnicalException('We could not delete the community', null, $e);
         }
-
-        $files->deleteAfterCommit();
 
         Log::info('Community deleted', ['communityCuid' => $community->cuid]);
     }

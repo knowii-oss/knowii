@@ -15,6 +15,7 @@ use App\Exceptions\StorageUnavailableException;
 use App\Jobs\CaptureCommunityResource;
 use App\Models\Community;
 use App\Models\CommunityResource;
+use App\Models\LooseFile;
 use App\Models\Resource;
 use App\Models\User;
 use App\Models\UserIdentity;
@@ -22,6 +23,7 @@ use App\Support\ArticleImages;
 use App\Support\CommunityResourceFiles;
 use App\Support\CourseMaterials;
 use App\Support\Files\FilePlaces;
+use App\Support\Files\LooseFiles;
 use App\Support\ResourceImages;
 use App\Support\StorageUse;
 use GuzzleHttp\Psr7\Response;
@@ -253,7 +255,7 @@ test('storage:compare asks each disk for the images of the articles that name it
     DB::table('community_resources')->where('id', $there->id)->update(['captured_images_bytes' => 1]);
     expect($compare())->toBe([0, 0, 1]);
 
-    CommunityResourceFiles::deleteImages($there->cuid, ['archive']);
+    Storage::disk('archive')->deleteDirectory(CommunityResourceFiles::imagesFolder($there->cuid));
     expect($compare())->toBe([1, 0, 0]);
 
     // A row that names no disk has no image: one on the disk of new images is a difference of its size
@@ -404,9 +406,10 @@ test('the files of a community go when one row of each kind names a disk that is
 
     app(DeletesCommunities::class)->delete($c['owner'], $c['community']);
 
-    // The folder of the films goes as a whole. The other two files are for the operator, and the folder of the films at the place that is gone
-    expect($left())->toBe([3, 1, 0]);
-    Log::shouldHaveReceived('error')->with('Files that a delete could not take are still on their disk', Mockery::on(static fn (array $context): bool => $context['disk'] === 'gone'))->times(4);
+    // Its folders go at the places of today and at each place that a row names: the one that is gone has three lines that wait
+    expect($left())->toBe([0, 0, 0])->and(LooseFile::query()->stillThere()->orderBy('path')->get(['place', 'path'])->map->only(['place', 'path'])->all())
+        ->toBe(array_map(static fn (string $folder): array => ['place' => 'gone', 'path' => $folder.'/'.$c['community']->cuid.'/'], ['course-materials', 'films', 'uploads']));
+    Log::shouldHaveReceived('error')->withArgs(static fn (string $message, array $context): bool => $message === 'A place of files is closed' && $context['place'] === 'gone')->once();
 });
 
 test('the export of a community stops at a place that is not in the settings, and says what to do', function (string $table) {
@@ -462,14 +465,16 @@ test('storage:compare does not compare a place that is not in the settings, and 
     $this->artisan('storage:compare')->expectsOutputToContain('Not compared: gone. The place "gone" is not in the settings.')->assertExitCode(1);
 });
 
-test('uploads:prune keeps the row of a file that stays, and goes on', function () {
+test('uploads:prune deletes the row of an image whose place is not in the settings, and its files have lines', function () {
     [$gone, $there] = [StorageFiles::image($this->c['member'], $this->c['community']), StorageFiles::image($this->c['member'], $this->c['community'])];
     placesGone('uploads', $gone->id, 'disk');
     $this->travel(30)->days();
 
-    $this->artisan('uploads:prune')->expectsOutputToContain('Unused uploads deleted: 1')->assertSuccessful();
+    $this->artisan('uploads:prune')->expectsOutputToContain('Unused uploads deleted: 2')->assertSuccessful();
 
-    expect($gone->fresh())->not->toBeNull()->and($there->fresh())->toBeNull();
+    expect($gone->fresh())->toBeNull()->and($there->fresh())->toBeNull()
+        ->and(LooseFile::query()->stillThere()->orderBy('path')->get(['place', 'path'])->map->only(['place', 'path'])->all())
+        ->toBe(collect([$gone->path, ...array_map($gone->sizePath(...), $gone->sizes ?? [])])->sort()->map(static fn (string $path): array => ['place' => 'gone', 'path' => $path])->values()->all());
 });
 
 test('nobody says that a course file does not exist when its place is not in the settings', function () {
@@ -681,9 +686,10 @@ test('a disk that is in the configuration and does not open is an error, and a d
     expect(fn () => FilePlaces::find('broken', 'resources/a/cover.webp'))->toThrow(InvalidArgumentException::class, $reason)
         ->and(fn () => FilePlaces::find('gone', 'resources/a/cover.webp'))->toThrow(StorageUnavailableException::class);
 
-    FilePlaces::deleteFolder('resources/a', 'broken', 'gone');
+    FilePlaces::takeBack('broken', 'resources/a/');
+    FilePlaces::takeBack('gone', 'resources/a/');
     foreach (['broken' => $reason, 'gone' => 'The place "gone" is not in the settings'] as $name => $why) {
-        Log::shouldHaveReceived('error')->withArgs(static fn (string $message, array $context): bool => ($context['disk'] ?? null) === $name && $context['path'] === 'resources/a' && str_contains($context['reason'], $why))->once();
+        Log::shouldHaveReceived('error')->withArgs(static fn (string $message, array $context): bool => ($context['disk'] ?? null) === $name && $context['path'] === 'resources/a/' && str_contains($context['reason'], $why))->once();
     }
 })->with([
     'no driver' => [['root' => '/tmp'], 'does not have a configured driver'],
@@ -699,7 +705,7 @@ test('a storage service without its package is an error, and a delete goes on', 
 
     expect(fn () => FilePlaces::find('service', 'resources/a/cover.webp'))->toThrow(Error::class);
 
-    FilePlaces::deleteFolder('resources/a', 'service');
+    LooseFiles::going(['service' => ['resources/a/'], 'public' => ['resources/a/']]);
     Storage::disk('public')->assertMissing('resources/a/cover.webp');
     Log::shouldHaveReceived('error')->once();
 });
@@ -709,7 +715,7 @@ test('a delete that the disk refuses is an error in the log', function () {
     Storage::set('public', $disk = Mockery::mock(Storage::disk('public'))->makePartial());
     $disk->shouldReceive('delete')->andReturnFalse();
 
-    FilePlaces::deleteFile('public', 'avatars/a.webp');
+    FilePlaces::takeBack('public', 'avatars/a.webp');
 
     Log::shouldHaveReceived('error')->with('Files that a delete could not take are still on their disk', ['disk' => 'public', 'path' => 'avatars/a.webp', 'reason' => 'The disk refused'])->once();
 });
@@ -727,21 +733,19 @@ test('the migration stops before its first change when the configuration does no
     expect(Schema::hasColumn('users', 'avatar_disk'))->toBeTrue();
 });
 
-test('a delete takes only the folder of one item, or the one of the films of a community', function (string $folder) {
+test('a delete takes only the folder of one item or of one community', function (string $folder) {
     $files = ['uploads/a/2026/12/a.webp', 'course-materials/a/b/c.pdf', 'films/a/b.mp4', 'avatars/a/b.webp', 'resources/a/cover-b.webp', 'community-resources/a/images/b.webp'];
     foreach (['public', 'local', 'replays'] as $place) {
         array_map(static fn (string $path): bool => Storage::disk($place)->put($path, 'x'), $files);
-        Log::spy();
 
-        expect(FilePlaces::deleteFolderOn($place, $folder))->toBeFalse()
+        expect(placeTake($place, $folder.'/'))->toBe('This is not the folder of one item')
             ->and(Storage::disk($place)->allFiles())->toEqualCanonicalizing($files);
-        Log::shouldHaveReceived('error')->with('Files that a delete could not take are still on their disk', ['disk' => $place, 'path' => $folder, 'reason' => 'This is not the folder of one item']);
     }
 })->with([
     'the folder of a path without one' => [dirname('c.pdf')],
     'nothing' => [''], 'the root' => ['/'], 'up' => ['..'], 'up from an item' => ['course-materials/a/b/..'], 'up from the films' => ['films/a/../../course-materials/a'],
-    'all images' => ['uploads'], 'the images of a community' => ['uploads/a'], 'the images of a month' => ['uploads/a/2026/12'],
-    'all courses' => ['course-materials'], 'the courses of a community' => ['course-materials/a'], 'all films' => ['films'], 'all pictures' => ['avatars'], 'all pages' => ['resources'], 'all articles' => ['community-resources'],
+    'all images' => ['uploads'], 'the images of a month' => ['uploads/a/2026/12'],
+    'all courses' => ['course-materials'], 'the images of one article' => ['community-resources/a/images'], 'all films' => ['films'], 'all pictures' => ['avatars'], 'all pages' => ['resources'], 'all articles' => ['community-resources'],
     'a slash at the end' => ['films/a/'], 'a new line at the end' => ["films/a\n"], 'the exports' => ['exports'], 'the plans' => ['instance'],
 ]);
 
@@ -749,12 +753,13 @@ test('a delete takes the folder of an item, and nothing beside it', function (st
     Storage::disk('local')->put($file, 'x');
     Storage::disk('local')->put($beside, 'x');
 
-    expect(FilePlaces::deleteFolderOn('local', $folder))->toBeTrue()->and(Storage::disk('local')->allFiles())->toBe([$beside]);
+    expect(placeTake('local', $folder.'/'))->toBeNull()->and(Storage::disk('local')->allFiles())->toBe([$beside]);
 })->with([
     ['course-materials/a/b', 'course-materials/a/b/c.pdf', 'course-materials/a/d/c.pdf'],
     ['films/a', 'films/a/b.mp4', 'films/b/b.mp4'],
     ['community-resources/a', 'community-resources/a/images/b.webp', 'community-resources/b/images/b.webp'],
-    ['community-resources/a/images', 'community-resources/a/images/b.webp', 'community-resources/b/images/b.webp'],
+    ['uploads/a', 'uploads/a/2026/12/b.webp', 'uploads/b/2026/12/b.webp'],
+    ['course-materials/a', 'course-materials/a/b/c.pdf', 'course-materials/b/b/c.pdf'],
     ['resources/a', 'resources/a/cover-b.webp', 'resources/b/cover-b.webp'],
     ['avatars/a', 'avatars/a/b.webp', 'avatars/b/b.webp'],
 ]);
@@ -767,7 +772,7 @@ test('a course file whose path has no folder takes no other file along', functio
 
     app(DeletesCourseMaterials::class)->delete($this->c['owner'], $other->fresh());
 
-    expect(Storage::disk('local')->allFiles())->toEqualCanonicalizing([$material->path, 'plan.pdf']);
+    expect(Storage::disk('local')->allFiles())->toBe([$material->path]);
 });
 
 test('the images of an article that was killed at the place of its community go with it', function (Closure $delete) {
@@ -877,7 +882,7 @@ test('a disk that is in the configuration and in no list of places is closed for
         ->and(fn () => FilePlaces::find($disk, 'films/a/b.mp4'))->toThrow(StorageUnavailableException::class)
         ->and(fn () => iterator_to_array(FilePlaces::files($disk, 'films')))->toThrow(StorageUnavailableException::class)
         ->and(fn () => FilePlaces::folders($disk, 'films'))->toThrow(StorageUnavailableException::class)
-        ->and(FilePlaces::deleteFolderOn($disk, 'films/a'))->toBeFalse()
+        ->and(placeTake($disk, 'films/a/'))->toBeString()
         ->and(Storage::disk('archive')->exists('films/a/b.mp4'))->toBeTrue();
 })->with(['shelf', 'media-work', 's3']);
 

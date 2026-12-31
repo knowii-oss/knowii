@@ -90,6 +90,8 @@ test('only these classes see the row of a replay', function () {
         'app/Support/Files/FilePlaces.php',
         // It counts the films of each place (#1943)
         'app/Support/Files/PlacesInUse.php',
+        // Which row names a file, before a delete takes it (#1943)
+        'app/Support/Files/StoredFiles.php',
         // The disk of the films, their sizes and their place
         'app/Support/Films/FilmResponse.php',
         'app/Support/Films/MediaDisk.php',
