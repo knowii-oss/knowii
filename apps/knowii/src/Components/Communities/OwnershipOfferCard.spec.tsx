@@ -42,6 +42,14 @@ const card = () => screen.getByRole('region', { name: TITLE });
 const messages = () => screen.getByRole('region', { name: 'Status messages' });
 const refused = (status: number, message: string) => ({ ok: false as const, status, message, errors: {} });
 
+// A date of another year is written with its year
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-30T12:00:00Z') });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe('the question to a member who can become the owner (#1910)', () => {
   beforeEach(() => {
     shared.props = { auth: { user: null }, legalPages: [] };

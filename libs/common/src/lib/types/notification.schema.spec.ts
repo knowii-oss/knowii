@@ -379,6 +379,14 @@ describe('notificationSentence (#1484)', () => {
 });
 
 describe('the "Following" kinds (#1497)', () => {
+  // A date of another year has its year: these events are in November 2026
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-15T12:00:00Z') });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   const level2 = (changes: Partial<Notification>) =>
     notification({ level: 2, reason: 'follows_thread', actors: [person('Anna')], actor: person('Anna'), ...changes });
 

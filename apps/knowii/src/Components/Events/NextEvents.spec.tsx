@@ -27,6 +27,14 @@ const renderCard = (events: SpaceEvent[], showSpace = false, zone: string | null
     </AccountTimeZoneProvider>,
   );
 
+// A date of another year is written with its year
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-15T12:00:00Z') });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe('"Next events" (#1514, design 6.7)', () => {
   it('links each title to the page of the event in its own space', () => {
     renderCard([

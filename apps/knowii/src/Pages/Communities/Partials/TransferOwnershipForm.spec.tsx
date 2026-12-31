@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
@@ -88,6 +88,14 @@ async function send(dialog: HTMLElement) {
   await userEvent.type(within(dialog).getByLabelText('Your password, to confirm'), 'secret');
   await userEvent.click(within(dialog).getByRole('button', { name: 'Send the question' }));
 }
+
+// A date of another year is written with its year
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-30T12:00:00Z') });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe('TransferOwnershipForm', () => {
   beforeEach(() => {
