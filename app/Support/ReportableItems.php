@@ -39,14 +39,15 @@ final class ReportableItems
 
     /**
      * The item of this kind and cuid in the community, or null. A chat message of a conversation is a `direct_message`,
-     * never a `chat_message`, and the reverse. A profile is the one of a member of the community.
+     * never a `chat_message`, and the reverse. A message of a session (#1935) is a `chat_message`. A profile is the one of a member of
+     * the community.
      */
     public static function find(Community $community, KnowiiReportItemKind $kind, string $cuid): ?ReportableItem
     {
         return match ($kind) {
             KnowiiReportItemKind::Post => self::post(Post::query()->where('community_id', $community->id)->where('cuid', $cuid)->first(), $community),
             KnowiiReportItemKind::Comment => self::comment(Comment::query()->where('community_id', $community->id)->where('cuid', $cuid)->first(), $community),
-            KnowiiReportItemKind::ChatMessage => self::chatMessage(ChatMessage::query()->where('community_id', $community->id)->whereNotNull('space_id')->where('cuid', $cuid)->first(), $community),
+            KnowiiReportItemKind::ChatMessage => self::chatMessage(ChatMessage::query()->where('community_id', $community->id)->whereNull('conversation_id')->where('cuid', $cuid)->first(), $community),
             KnowiiReportItemKind::DirectMessage => self::directMessage(ChatMessage::query()->where('community_id', $community->id)->whereNotNull('conversation_id')->where('cuid', $cuid)->first(), $community),
             KnowiiReportItemKind::Resource => self::resource(CommunityResource::query()->where('community_id', $community->id)->where('cuid', $cuid)->first(), $community),
             KnowiiReportItemKind::Event => self::event(Event::query()->where('community_id', $community->id)->where('cuid', $cuid)->first(), $community),
@@ -76,7 +77,8 @@ final class ReportableItems
      * Whether the person reads the item, with the rule of its page. A profile is read by the members of the community only
      * (the member directory, ADR 0056). A direct message is read by the participants of its conversation who are still
      * members (ConversationPolicy::view), and, through a token, only with the ability `messages:read` (ADR 0028, point 8).
-     * A draft event is read by its host, the owner and the admins only (EventPolicy::view).
+     * A draft event is read by its host, the owner and the admins only (EventPolicy::view). A message of a session by the readers of
+     * its chat (SessionChat).
      */
     public static function readable(User $user, ReportableItem $item): bool
     {
@@ -86,6 +88,7 @@ final class ReportableItems
             $item->model instanceof Post, $item->model instanceof Comment, $item->model instanceof CommunityResource, $item->model instanceof Event => $gate->allows('view', $item->model),
             $item->model instanceof ChatMessage && $item->model->conversation !== null => $gate->allows('view', $item->model->conversation)
                 && InvitationGrants::tokenAllows($user, 'messages:read'),
+            $item->model instanceof ChatMessage && $item->model->isOfSession() => SessionChat::reads($user, $item->model),
             $item->model instanceof ChatMessage => $item->model->space !== null && $gate->allows('view', $item->model->space),
             $item->model instanceof User => $user->belongsToCommunity($item->community),
         };
@@ -129,7 +132,7 @@ final class ReportableItems
                     'event' => static fn (Relation $query) => $query->with($space),
                     'page' => static fn (Relation $query) => $query->with($space),
                 ])->findMany($ids),
-                KnowiiReportItemKind::ChatMessage => ChatMessage::query()->with(['conversation', ...$space])->findMany($ids),
+                KnowiiReportItemKind::ChatMessage => ChatMessage::query()->with(['conversation', 'event' => static fn (Relation $query) => $query->with(['community', ...$space]), ...$space])->findMany($ids),
                 KnowiiReportItemKind::DirectMessage => ChatMessage::query()->with('conversation.community')->findMany($ids),
                 KnowiiReportItemKind::Resource => CommunityResource::query()->with([...$space, 'resource', 'curator'])->findMany($ids),
                 KnowiiReportItemKind::Event => Event::query()->with(['community', 'replay', ...$space])->findMany($ids),
@@ -211,7 +214,8 @@ final class ReportableItems
 
     private static function chatMessage(?ChatMessage $message, Community $community): ?ReportableItem
     {
-        if ($message === null || $message->space === null) {
+        $space = $message?->spaceOfPlace();
+        if ($message === null || $space === null) {
             return null;
         }
 
@@ -219,7 +223,7 @@ final class ReportableItems
             kind: KnowiiReportItemKind::ChatMessage,
             model: $message,
             community: $community,
-            spaceId: $message->space_id,
+            spaceId: $space->id,
             conversationId: null,
             authorId: $message->author_id,
             isMarker: $message->isDeleted() || $message->isNotice(),
@@ -227,7 +231,7 @@ final class ReportableItems
             copy: $message->body,
             editedAt: $message->edited_at,
             hasEditTime: true,
-            pageUrl: route('spaces.show', ['communitySlug' => $community->slug, 'spaceSlug' => $message->space->slug]),
+            pageUrl: $message->event !== null ? ItemAddress::ofPage($message->event, $community, $space) : route('spaces.show', ['communitySlug' => $community->slug, 'spaceSlug' => $space->slug]),
         );
     }
 

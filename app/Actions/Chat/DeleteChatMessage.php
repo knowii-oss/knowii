@@ -13,6 +13,7 @@ use App\Models\ModerationCase;
 use App\Models\User;
 use App\Support\ChatMessageEvents;
 use App\Support\RemovalReason;
+use App\Support\SessionChat;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -32,6 +33,9 @@ class DeleteChatMessage implements DeletesChatMessages
 {
     final public function delete(User $user, ChatMessage $message, array $input = []): void
     {
+        if ($message->event !== null) {
+            SessionChat::assertReads($user, $message->event, $message);
+        }
         Gate::forUser($user)->authorize('delete', $message);
         // The author reads why (#1394). A deleted account has nobody to tell
         $authorId = $message->author_id;
@@ -42,7 +46,7 @@ class DeleteChatMessage implements DeletesChatMessages
             return;
         }
 
-        TeamRemovals::assertMayDecide($user, $message->community, KnowiiReportItemKind::ChatMessage, $authorId, $message->space_id);
+        TeamRemovals::assertMayDecide($user, $message->community, KnowiiReportItemKind::ChatMessage, $authorId, $message->spaceOfPlace()?->id);
         TeamRemovals::remove(
             $user, $message->community, KnowiiReportItemKind::ChatMessage, $message, $reason, KnowiiModerationContentAction::Removed, false,
             static fn (ChatMessage $locked) => self::leaveMarker($locked),

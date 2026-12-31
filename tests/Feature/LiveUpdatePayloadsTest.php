@@ -14,6 +14,7 @@ use App\Events\CommunityResources\CommunityResourceDeleted;
 use App\Events\CommunityResources\CommunityResourceUpdated;
 use App\Events\Conversations\ConversationChanged;
 use App\Events\Events\ReplayChanged;
+use App\Events\Events\SessionChatChanged;
 use App\Events\InvitationImports\InvitationImportChanged;
 use App\Events\ModerationCases\ModerationCasesChanged;
 use App\Events\Notifications\NotificationsChanged;
@@ -95,6 +96,8 @@ function liveUpdatesOfEachClass(): array
     $resourceComment = Comment::factory()->create(['post_id' => null, 'community_resource_id' => $resource->id, 'community_id' => $community->id, 'author_id' => $c['member']->id]);
     $event = SpaceEvent::factory()->inSpace($space(KnowiiSpaceType::Events))->create();
     $eventComment = Comment::factory()->onEvent($event)->create(['author_id' => $c['member']->id]);
+    $ofSession = ChatMessage::factory()->inSessionOf($event)->create(['author_id' => $c['member']->id]);
+    $session = $event->roomSessions()->create(['community_id' => $community->id, 'room_name' => 'aroom', 'opened_at' => now()]);
     $pages = $space(KnowiiSpaceType::Pages);
     $page = Page::factory()->inSpace($pages)->create();
     $pageComment = Comment::factory()->onPage($page)->create(['author_id' => $c['member']->id]);
@@ -124,6 +127,10 @@ function liveUpdatesOfEachClass(): array
         NotificationsChanged::class => [new NotificationsChanged($c['member']->cuid, $community->cuid, 'cuidofanotification'), new NotificationsChanged($c['member']->cuid, $community->cuid)],
         ProgramsChanged::class => [ProgramsChanged::for($community)],
         ReplayChanged::class => [ReplayChanged::for($event)],
+        SessionChatChanged::class => array_map(
+            fn (string $name) => SessionChatChanged::forMessage($name, $ofSession, $event, $session),
+            [SessionChatChanged::MESSAGE_CREATED, SessionChatChanged::MESSAGE_UPDATED, SessionChatChanged::MESSAGE_DELETED, SessionChatChanged::REACTIONS_CHANGED],
+        ),
         SpaceContentChanged::class => [
             SpaceContentChanged::forPost(SpaceContentChanged::POST_DELETED, $post),
             SpaceContentChanged::forPage(SpaceContentChanged::PAGE_DELETED, $page),
@@ -164,7 +171,7 @@ test('every live update carries identifiers only: each key is a cuid, a kind or 
             $seen++;
         }
     }
-    expect($seen)->toBe(34);
+    expect($seen)->toBe(38);
 });
 
 test('the payload is the same for every reader: it never depends on the account of the request', function () {

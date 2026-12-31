@@ -12,6 +12,7 @@ use App\Models\Post;
 use App\Models\User;
 use App\Support\ChatMessageEvents;
 use App\Support\Emoji;
+use App\Support\SessionChat;
 use Closure;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
@@ -28,6 +29,8 @@ class ToggleReaction implements TogglesReactions
     {
         if ($reactable instanceof Comment) {
             CommentRefusals::assertMayReact($user, $reactable);
+        } elseif ($reactable instanceof ChatMessage && $reactable->event !== null) {
+            SessionChat::assertWrites($user, $reactable->event);
         }
         Gate::forUser($user)->authorize('react', $reactable);
 

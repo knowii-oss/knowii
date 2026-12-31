@@ -8,12 +8,14 @@ use App\Contracts\Notifications\FollowsThreads;
 use App\Contracts\Notifications\Notifies;
 use App\Enums\KnowiiFollowReason;
 use App\Enums\KnowiiSpaceType;
-use App\Events\Spaces\SpaceContentChanged;
 use App\Exceptions\BusinessException;
 use App\Models\ChatMessage;
+use App\Models\Event;
 use App\Models\Space;
 use App\Models\User;
 use App\Rules\MaxMarkdownImages;
+use App\Support\ChatMessageEvents;
+use App\Support\SessionChat;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -21,16 +23,20 @@ use Illuminate\Support\Facades\Validator;
 
 /**
  * Write a message in a chat space, or a reply in the thread of a message (one level, #1185). The posting policy of the
- * space decides who writes.
+ * space decides who writes. In the chat of a session (#1935, ADR 0103), the people in the room write, and a reply is for a message of
+ * the open session.
  */
 class CreateChatMessage implements CreatesChatMessages
 {
-    final public function create(User $user, Space $space, array $input): ChatMessage
+    final public function create(User $user, Space|Event $place, array $input): ChatMessage
     {
-        Gate::forUser($user)->authorize('contribute', $space);
+        $session = $place instanceof Event ? SessionChat::assertWrites($user, $place) : null;
+        if ($place instanceof Space) {
+            Gate::forUser($user)->authorize('contribute', $place);
 
-        if ($space->type !== KnowiiSpaceType::Chat) {
-            throw new BusinessException('Messages can only be written in chat spaces');
+            if ($place->type !== KnowiiSpaceType::Chat) {
+                throw new BusinessException('Messages can only be written in chat spaces');
+            }
         }
 
         /** @var array{body: string, parent_cuid?: string|null} $validated */
@@ -41,8 +47,11 @@ class CreateChatMessage implements CreatesChatMessages
 
         $parent = null;
         if (! empty($validated['parent_cuid'])) {
-            $parent = $space->chatMessages()->where('cuid', $validated['parent_cuid'])->first()
-                ?? throw new BusinessException('This message does not exist in this space');
+            $parent = ($place instanceof Event ? $place->messages() : $place->chatMessages())->where('cuid', $validated['parent_cuid'])->first()
+                ?? throw new BusinessException($place instanceof Event ? SessionChat::NOT_OF_THIS_SESSION_MESSAGE : 'This message does not exist in this space');
+            if ($session !== null && $parent->created_at < $session->opened_at) {
+                throw new BusinessException(SessionChat::NOT_OF_THIS_SESSION_MESSAGE);
+            }
             if ($parent->parent_id !== null) {
                 throw new BusinessException('Threads have one level: reply to the first message of the thread');
             }
@@ -51,10 +60,13 @@ class CreateChatMessage implements CreatesChatMessages
             }
         }
 
-        $message = DB::transaction(function () use ($space, $user, $validated, $parent) {
+        $message = DB::transaction(function () use ($place, $session, $user, $validated, $parent) {
+            if ($session !== null) {
+                SessionChat::assertStillOpen($session);
+            }
             $message = ChatMessage::create([
-                'community_id' => $space->community_id,
-                'space_id' => $space->id,
+                'community_id' => $place->community_id,
+                $place instanceof Event ? 'event_id' : 'space_id' => $place->id,
                 'author_id' => $user->id,
                 'parent_id' => $parent?->id,
                 'body' => $validated['body'],
@@ -75,8 +87,9 @@ class CreateChatMessage implements CreatesChatMessages
 
         Log::info('Chat message created', ['message' => $message->cuid, 'thread' => $parent?->cuid]);
         // A reply makes a thread: the author of the first message and the member who replies follow it (#1475). A first
-        // message follows nothing until it has a reply, so that a chat does not write a row per message
-        if ($parent !== null) {
+        // message follows nothing until it has a reply, so that a chat does not write a row per message. A thread of a session
+        // ends with it: nobody follows it
+        if ($parent !== null && $place instanceof Space) {
             $follows = app(FollowsThreads::class);
             if ($parent->author !== null) {
                 $follows->followByWriting($parent->author, $parent, KnowiiFollowReason::Wrote);
@@ -86,7 +99,7 @@ class CreateChatMessage implements CreatesChatMessages
         // The members mentioned in the message are told (#1474), and the ones who follow the thread or chose "Everything"
         // for the space (#1475): queued jobs, after the commit
         app(Notifies::class)->notify($message);
-        event(SpaceContentChanged::forMessage(SpaceContentChanged::MESSAGE_CREATED, $message));
+        ChatMessageEvents::dispatch(ChatMessageEvents::CREATED, $message);
 
         return $message;
     }

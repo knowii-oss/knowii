@@ -15,12 +15,12 @@ use Illuminate\Support\Facades\Gate;
  * Whether the reader may delete each comment or message of a page (`can_delete`, #1394, slice R5 of the reports design):
  * the rank of the author decides, so the answer differs per item. It is CommentPolicy::delete and
  * ChatMessagePolicy::delete for a whole page, with one query for the ranks of the authors. ItemDeleteRightsTest holds them
- * together. The reader reads the space or the conversation: the caller checked it.
+ * together. The reader reads the messages: the caller checked it.
  */
 final class ItemDeleteRights
 {
     /**
-     * @param  iterable<ChatMessage>  $messages  The messages of one space or of one conversation
+     * @param  iterable<ChatMessage>  $messages  The messages of one space, of one conversation or of the sessions of one event
      */
     public static function attach(?User $user, iterable $messages): void
     {
@@ -30,10 +30,10 @@ final class ItemDeleteRights
             return;
         }
 
-        $first->loadMissing(['space.community', 'community']);
-        $ranksAbove = self::ranksAbove($user, $first->space, $first->community, $items);
+        $first->loadMissing(['space.community', 'event.space.community', 'community']);
+        $ranksAbove = self::ranksAbove($user, $first->spaceOfPlace(), $first->community, $items);
         // The author of a direct message deletes it while they read the conversation
-        $keepsOwn = $first->space === null || $user->belongsToCommunity($first->community);
+        $keepsOwn = $first->isDirectMessage() || $user->belongsToCommunity($first->community);
         foreach ($items as $message) {
             $message->canDelete = ! $message->isDeleted() && ! $message->isNotice()
                 && (($message->author_id === $user->id && $keepsOwn) || $ranksAbove($message->author_id));
