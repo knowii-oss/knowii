@@ -82,6 +82,10 @@ class EndOtherSessions implements EndsOtherSessions
         }
 
         $session = request()->session();
+        // The person signed out in another tab meanwhile: this request makes no new session for them
+        if ($session instanceof SharedSession && $session->isReplacedNow()) {
+            return;
+        }
         if ($newId) {
             $session->migrate(true);
         }

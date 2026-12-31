@@ -555,6 +555,8 @@ test('the email to the owner says whom they asked and how to take it back, and d
         'You got this email because the question was asked with your account. You cannot turn it off.',
     ]);
     $mail->assertSeeInHtml(route('communities.settings', ['communitySlug' => $this->community->slug]).'#owner');
+    // The end is in the time zone of the owner
+    (new OwnershipQuestionSent($owner->fresh()->forceFill(['time_zone' => 'Asia/Tokyo']), OwnershipOffer::query()->sole()))->assertSeeInText('The question ends on 6 January 2027, 23:06.');
     expect($mail->refusal($owner))->toBeNull();
     $owner->forceFill(['email_verified_at' => null]);
     expect($mail->refusal($owner))->toBe(NotificationMailGate::ADDRESS_NOT_VERIFIED);

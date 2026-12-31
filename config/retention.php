@@ -12,6 +12,9 @@
 |
 */
 
+// A backup that is deleted does not come back: a setting without a number (`RETENTION_BACKUPS_DAILY=`) is the default, and 1 is the smallest
+$backups = static fn (string $name, int $default): int => max(1, is_numeric($value = env($name)) ? (int) $value : $default);
+
 return [
     // An invitation is valid for 7 days (CommunityInvitation::VALIDITY_DAYS), then deleted this many days later
     'expired_invitations_days' => (int) env('RETENTION_EXPIRED_INVITATIONS_DAYS', 30),
@@ -108,8 +111,8 @@ return [
 
     // The encrypted backups (#1182). The backup script on the server must use these numbers ("restic forget")
     'backups' => [
-        'daily' => (int) env('RETENTION_BACKUPS_DAILY', 7),
-        'weekly' => (int) env('RETENTION_BACKUPS_WEEKLY', 4),
-        'monthly' => (int) env('RETENTION_BACKUPS_MONTHLY', 12),
+        'daily' => $backups('RETENTION_BACKUPS_DAILY', 7),
+        'weekly' => $backups('RETENTION_BACKUPS_WEEKLY', 4),
+        'monthly' => $backups('RETENTION_BACKUPS_MONTHLY', 12),
     ],
 ];

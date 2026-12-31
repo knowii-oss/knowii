@@ -249,7 +249,8 @@ final class Retention
             'backups_daily' => (string) $backups['daily'],
             'backups_weekly' => (string) $backups['weekly'],
             'backups_monthly' => (string) $backups['monthly'],
-            'backups_longest' => self::count($backups['monthly'], 'month'),
+            // The days and the weeks can be longer than the months
+            'backups_longest' => self::count(max($backups['monthly'], (int) ceil(($backups['daily'] + 7 * $backups['weekly']) / 28)), 'month'),
         ];
     }
 

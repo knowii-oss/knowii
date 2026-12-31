@@ -13,11 +13,10 @@ use Spatie\Backup\Tasks\Cleanup\Strategies\DefaultStrategy;
 use Spatie\Backup\Tasks\Monitor\HealthChecks\MaximumAgeInDays;
 use Spatie\Backup\Tasks\Monitor\HealthChecks\MaximumStorageInMegabytes;
 
-// The periods of the backups, the same numbers as config/retention.php and the privacy policy (ADR 0030). The periods of the cleanup come
+// The periods of the backups are the ones of config/retention.php, which the privacy policy shows (ADR 0030). The periods of the cleanup come
 // one after the other, so the months of the days and of the weeks are not kept a second time: no archive is older than the last month
-$days = max(0, (int) env('RETENTION_BACKUPS_DAILY', 7));
-$weeks = max(0, (int) env('RETENTION_BACKUPS_WEEKLY', 4));
-$months = max(0, (int) env('RETENTION_BACKUPS_MONTHLY', 12) - (int) ceil(($days + 7 * $weeks) / 28));
+['daily' => $days, 'weekly' => $weeks, 'monthly' => $months] = (require __DIR__.'/retention.php')['backups'];
+$months = max(0, $months - (int) ceil(($days + 7 * $weeks) / 28));
 
 return [
 
