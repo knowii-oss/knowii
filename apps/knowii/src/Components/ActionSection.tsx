@@ -13,7 +13,7 @@ export default function ActionSection({ title, description, children }: PropsWit
       <SectionTitle title={title} description={description} />
 
       <div className="mt-5 md:col-span-2 md:mt-0">
-        <Card as="div" className="px-4 py-5 sm:p-6">
+        <Card as="div" className="px-4 py-5 wrap-break-word sm:p-6">
           {children}
         </Card>
       </div>

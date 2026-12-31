@@ -126,7 +126,8 @@ export function StepEditor({
     <li data-step={step.key} className={cn('scroll-mt-4', open && 'bg-overlay/3')}>
       <div
         className={cn(
-          'relative grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-start gap-x-3 px-3 pt-3 pb-1 @xl:grid-cols-[1.75rem_minmax(0,1fr)_auto_auto] @xl:items-center @xl:px-4 @xl:py-2',
+          // With large text on a phone, the buttons have a line of their own
+          'relative grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-start gap-x-3 px-3 pt-3 pb-1 large-text:grid-cols-[1.75rem_minmax(0,1fr)] @xl:grid-cols-[1.75rem_minmax(0,1fr)_auto_auto] @xl:items-center @xl:px-4 @xl:py-2',
           !open && 'transition-colors hover:bg-overlay/5',
         )}
       >
@@ -139,7 +140,7 @@ export function StepEditor({
         >
           {step.gone ? <FaTriangleExclamation className="size-4" /> : step.canOpen ? number : <FaLock className="size-3.5" />}
         </span>
-        <div className="col-span-2 min-w-0 pt-0.5 @xl:col-span-1 @xl:pt-0">
+        <div className="col-span-2 min-w-0 pt-0.5 large-text:col-span-1 @xl:col-span-1 @xl:pt-0">
           <button
             type="button"
             id={stepTitleId(step)}
@@ -193,7 +194,7 @@ export function StepEditor({
           )}
         </p>
         {/* On a narrow list, below the title: each row is then the same, whatever the length of its title */}
-        <div className={cn(above, '-mr-1 flex items-center @xl:col-start-4 @xl:row-start-1')}>
+        <div className={cn(above, '-mr-1 flex items-center large-text:col-span-2 large-text:justify-end @xl:col-start-4 @xl:row-start-1')}>
           {move('up')}
           {move('down')}
           <FaChevronDown
@@ -205,7 +206,7 @@ export function StepEditor({
           />
         </div>
         {step.gone && !open && (
-          <div className={cn(above, 'col-span-2 col-start-2 flex flex-wrap gap-2 pt-1 pb-2')}>
+          <div className={cn(above, 'col-span-2 col-start-2 flex flex-wrap gap-2 pt-1 pb-2 large-text:col-span-1')}>
             <Button size="sm" variant="secondary" className={small} onClick={onReplace}>
               Choose another <span className="sr-only">target for: {nameOf(step)}</span>
             </Button>

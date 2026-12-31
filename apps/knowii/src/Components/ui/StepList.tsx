@@ -207,7 +207,7 @@ function StepRow({
       id={`step-${item.id}`}
       aria-current={isNext ? 'step' : undefined}
       className={cn(
-        'relative flex scroll-mt-24 items-start gap-3 px-4 py-3',
+        'relative flex scroll-mt-24 items-start gap-3 px-4 py-3 large-text:px-2',
         // The circle keeps its place: only the target of the link moves away from it
         hasMarks && 'gap-4',
         isNext && ['bg-overlay/5', currentItemClasses],
@@ -283,7 +283,10 @@ function StepRow({
           </p>
         )}
       </div>
-      <span aria-hidden="true" className="mt-0.5 flex h-7 w-3 shrink-0 items-center justify-center text-muted">
+      <span
+        aria-hidden="true"
+        className={cn('mt-0.5 flex h-7 w-3 shrink-0 items-center justify-center text-muted', !item.external && 'large-text:hidden')}
+      >
         {!isClosed && (item.external ? <FaArrowUpRightFromSquare className="size-3" /> : <FaChevronRight className="size-3" />)}
       </span>
     </li>

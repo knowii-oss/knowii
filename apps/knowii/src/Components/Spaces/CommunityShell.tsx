@@ -361,7 +361,7 @@ export function CommunityShell({
       variant="secondary"
       size="sm"
       // A target of 44 px that looks like a button of 36 px: the bar is not higher than the target
-      className="-mr-1 h-11 self-start rounded-xl border-4 border-transparent bg-clip-padding px-2.5 md:hidden"
+      className="-mr-1 h-11 self-start rounded-xl border-4 border-transparent bg-clip-padding px-2.5 large-text:whitespace-nowrap md:hidden"
       onClick={() => setDrawerOpen(true)}
     >
       <FaBars aria-hidden="true" />

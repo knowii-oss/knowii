@@ -145,6 +145,9 @@ jobs:
       # Vitest runs the specs without a type check, and the check above leaves them out (#1557). The stories are in the check above.
       - name: Type-check the spec files (app and library)
         run: npm run tsc:spec
+      # In the Chrome of the machine: the room, the windows and the buttons with the text of the browser at 200 % (tools/README.md)
+      - name: Check large text
+        run: node tools/test/large-text.mjs
       # The static site of the component toolkit (#657), in dist/storybook. The stories run as tests with the other Vitest tests.
       - name: Build Storybook
         run: npm run storybook:build

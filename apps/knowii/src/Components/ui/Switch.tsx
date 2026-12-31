@@ -80,8 +80,12 @@ export function Switch({
     onChange(next);
   };
 
+  // With large text on a phone, the switch stands above its words: beside it, a word has room for a few letters
   return (
-    <Field disabled={disabled} className={cn('flex items-start justify-between gap-4', className)}>
+    <Field
+      disabled={disabled}
+      className={cn('flex items-start justify-between gap-4 large-text:flex-col-reverse large-text:gap-2', className)}
+    >
       <div className="min-w-0 flex-1">
         <Label
           // A click on the label takes the focus from the page: the switch gets it, also while it is busy (then Headless UI

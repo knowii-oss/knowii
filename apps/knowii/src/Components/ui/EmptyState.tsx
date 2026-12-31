@@ -27,7 +27,7 @@ export interface EmptyStateProps {
 }
 
 const boxClasses: Record<EmptyStateSize, string> = {
-  box: 'flex flex-col items-center gap-3 rounded-xl border border-dashed border-border px-6 py-10 text-center',
+  box: 'flex flex-col items-center gap-3 rounded-xl border border-dashed border-border px-6 py-10 text-center large-text:px-2',
   inline: 'flex flex-col items-start gap-1 text-sm',
 };
 

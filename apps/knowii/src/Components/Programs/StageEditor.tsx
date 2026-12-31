@@ -61,12 +61,12 @@ export function StageEditor({ stage, index, count, facts, errorOf, onEdit, onMov
       className="@container scroll-mt-4 overflow-hidden rounded-xl border border-border bg-surface [&_textarea]:scroll-mt-14"
     >
       <div className="flex flex-col gap-3 px-3 pt-2 pb-4 @xl:px-4">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 large-text:flex-wrap">
           <div className="flex min-w-0 grow flex-col gap-x-2 @xl:flex-row @xl:items-baseline">
             <h3 className="text-base leading-snug font-extrabold md:text-base">{name}</h3>
             <p className="text-sm text-muted">{facts}</p>
           </div>
-          <div className="-mr-1 flex items-center">
+          <div className="-mr-1 flex items-center large-text:ml-auto">
             {move('up')}
             {move('down')}
             <DropdownMenu

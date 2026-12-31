@@ -59,9 +59,13 @@ function BarButton({ label, icon, look = 'plain', ...props }: BarButtonProps) {
       {...props}
       aria-label={label}
       className={cn(
-        'flex h-13 min-w-13 grow basis-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-xs font-bold transition-colors',
+        'flex h-13 min-w-13 grow basis-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-xs font-bold whitespace-nowrap transition-colors',
         'aria-disabled:cursor-not-allowed aria-disabled:opacity-50',
+        // With large text on a phone: two rows, the first one with three
+        'large-text:h-11 large-text:min-w-12',
         'sm:h-15 sm:min-w-26 sm:grow-0 sm:basis-auto forced-colors:border',
+        // Six buttons with their words, in a window that is narrow for its text: each one is as wide as its words
+        'sm:max-[44rem]:min-w-16 sm:max-[44rem]:px-3',
         look === 'plain' && 'bg-overlay/10 hover:bg-overlay/20',
         look === 'off' && 'bg-primary text-background hover:bg-primary/85',
         look === 'on' && 'bg-success/20 outline-2 -outline-offset-2 outline-success hover:bg-success/30',
@@ -236,8 +240,6 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
   const isPhone = useMediaQuery('(max-width: 599px), (max-height: 479px)');
   // The countdown is too long for the line of the title on a phone
   const isCountedBelow = isPhone && mark?.state === 'starting';
-  // The mark keeps its words whole beside the title. With large text, they go below it
-  const isMarkedAbove = mark !== null && !isCountedBelow;
   const isTouch = useCoarsePointer();
   const zone = useAccountTimeZone();
   const now = useNow(10_000);
@@ -343,9 +345,9 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
       : null;
 
   return (
-    <div className="flex h-full flex-col gap-2 overflow-y-auto px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-3">
-      <div className={cn('flex items-center gap-2', isMarkedAbove && 'flex-wrap')}>
-        <div className={isMarkedAbove ? 'min-w-24 flex-1' : 'min-w-0 grow'}>
+    <div className="flex h-full flex-col gap-2 overflow-y-auto px-2 pt-2 sm:px-3 [@media(height>=20rem)]:scroll-pb-32">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="min-w-24 flex-1">
           <DialogTitle
             as="h2"
             id="room-title"
@@ -357,7 +359,8 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
           </DialogTitle>
           <p className="mt-0.5 text-xs text-muted">{ROOM_WORDS.ends(roomTime(endsAt, zone))}</p>
         </div>
-        {isMarkedAbove && <RecordingMark recording={session.recording} onOpen={openOwn} />}
+        {/* The mark keeps its words whole beside the title. With large text, it goes below, as the buttons do */}
+        {!isCountedBelow && <RecordingMark recording={session.recording} onOpen={openOwn} />}
         {canShowEverybody && !isPhone && (
           <Button variant="ghost" size="sm" className={TALL} onClick={toggleEverybody}>
             {everybodyLabel}
@@ -436,7 +439,13 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
         onStopScreen={session.screen.stop}
       />
 
-      <div role="group" aria-label={ROOM_WORDS.controls} className="mx-auto flex w-full items-stretch justify-center gap-1.5 sm:gap-2">
+      {/* With large text it has a second row, and nothing pushes it out of the window: it stays at the foot, and the room scrolls under it.
+          Not in a window that is too low for it (a phone on its side, a large zoom) */}
+      <div
+        role="group"
+        aria-label={ROOM_WORDS.controls}
+        className="z-10 -mx-2 flex flex-wrap items-stretch justify-center gap-1.5 bg-background px-2 pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:-mx-3 sm:gap-2 sm:px-3 [@media(height>=20rem)]:sticky [@media(height>=20rem)]:bottom-0"
+      >
         {ROOM_DEVICE_KINDS.map((kind) => {
           const { on, asking } = devices[kind];
           return (
@@ -497,9 +506,10 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
             const isPinned = choices.pinned === one.cuid;
             const name = nameOf(one);
             return (
-              <li key={one.cuid} className="flex items-center gap-3 border-b border-border py-2">
+              <li key={one.cuid} className="flex flex-wrap items-center gap-3 border-b border-border py-2">
                 <Avatar name={one.isMe ? me.name : name} imageUrl={authors.get(one.cuid)?.avatar_url} size="sm" />
-                <span className="min-w-0 grow">
+                {/* With large text, the buttons go below the name */}
+                <span className="min-w-20 flex-1">
                   <span dir="auto" className="block font-bold wrap-anywhere">
                     {name}
                   </span>
@@ -572,7 +582,9 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
       <Dialog open={panel === 'more'} onClose={() => setPanel(null)} title={ROOM_WORDS.devices}>
         <div className="flex flex-col gap-4">
           <OwnRecording session={session} onDone={() => setPanel(null)} />
+          <DeviceControls devices={session.devices} isAtDoor={false} />
           {canRecord && isPhone && (
+            // Far from "Stop recording me", which stands at the top: this one is for everybody
             <Button
               variant="secondary"
               className={ANY_LENGTH}
@@ -585,7 +597,6 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
               {recordLabel}
             </Button>
           )}
-          <DeviceControls devices={session.devices} isAtDoor={false} />
           {canShowEverybody && isPhone && (
             <Button variant="secondary" className="h-11" onClick={toggleEverybody}>
               {everybodyLabel}

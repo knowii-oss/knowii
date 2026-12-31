@@ -1091,7 +1091,7 @@ export function CommentSection(props: CommentSectionProps) {
                   </Button>
                 )}
                 {isCollapsed ? (
-                  <div id={threadId} className="flex min-h-13 items-center py-1 pe-20 md:min-h-10">
+                  <div id={threadId} className="flex min-h-13 items-center py-1 pe-20 large-text:pe-0 large-text:pt-12 md:min-h-10">
                     {comment.deleted_at !== null ? (
                       <p className={cn('text-sm text-muted italic', UNDER_NAME)}>Deleted comment · {repliesText}</p>
                     ) : (

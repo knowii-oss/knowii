@@ -145,7 +145,7 @@ function StageRow({ stage, number, open, isCurrent, follow, isEnded, onToggle, c
       {/* One bar on the page: an open stage shows its next step, and that step has the bar */}
       <div
         className={cn(
-          'relative flex items-start gap-4 px-4 py-4',
+          'relative flex items-start gap-4 px-4 py-4 large-text:gap-2 large-text:px-2',
           isCurrent && !open && currentItemClasses,
           !open && 'transition-colors hover:bg-overlay/5',
         )}

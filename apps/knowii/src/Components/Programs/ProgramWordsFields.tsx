@@ -50,7 +50,7 @@ export function ProgramWordsFields({ id, words, errors, isNew, added, canStartHe
   return (
     <section aria-label="What the program promises" className="flex flex-col gap-5">
       <div>
-        <div className="flex items-start gap-3 @xl:gap-4">
+        <div className="flex items-start gap-3 large-text:flex-col large-text:items-stretch @xl:gap-4">
           <EmojiField
             id={`${id}-emoji`}
             value={words.emoji}

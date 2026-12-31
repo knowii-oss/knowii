@@ -115,6 +115,9 @@ export interface Fit {
   height: number;
 }
 
+/**
+ * In px, also with large text: `RoomStage` counts with it and has it in its classes
+ */
 export const PICTURE_GAP = 8;
 
 /**
