@@ -83,7 +83,7 @@ for program in recorder films; do
     if docker exec "$name" "/$program" health; then
       break
     fi
-    [ "$try" -lt 20 ] || fail "$program is not ready"
+    [ "$try" -lt 20 ] || fail "$program is not ready: $(docker logs --tail 3 "$name" 2>&1)"
     sleep 0.5
   done
   if [ "$program" = films ]; then
