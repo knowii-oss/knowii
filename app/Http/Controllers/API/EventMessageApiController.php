@@ -33,8 +33,10 @@ class EventMessageApiController extends Controller
     use ApiResponses;
 
     /**
-     * The first-level messages of the sessions of an event, oldest first in the page. Without `before`, the newest page; with
-     * `before` (a message cuid), the page of older messages before it. `metadata.has_more` says whether older ones exist.
+     * The first-level messages of the sessions of an event, oldest first in the page. Without a parameter, the newest page; with
+     * `before` (a message cuid), the page of older messages before it. To read from the start on: `start=first`, then `after` with the
+     * last message of each page. `start` with a message begins the page there. `metadata.has_more` says whether older ones exist, and
+     * `metadata.has_newer` whether newer ones do.
      *
      * For the members of the community who can open the event, with or without a replay; everybody else gets a 404. While a session
      * is open, a person who may not join it gets the messages of the sessions before it.
@@ -47,24 +49,39 @@ class EventMessageApiController extends Controller
      * @throws AuthenticationException
      */
     #[QueryParameter('before', description: 'The cuid of a message: return the messages before it', type: 'string')]
+    #[QueryParameter('after', description: 'The cuid of a message: return the messages after it', type: 'string')]
+    #[QueryParameter('start', description: '`first`, or the cuid of a first-level message: the page begins there', type: 'string')]
     final public function index(Request $request, Community $community, Space $space, Event $event): JsonResponse
     {
         $reader = self::reader($request, $community, $space, $event);
 
-        $messages = SessionChat::messagesFor($reader, $event);
-        $query = $messages->clone()->whereNull('parent_id')->with(['author', 'reactions']);
-        $before = $request->query('before');
-        if (is_string($before) && $before !== '') {
-            $cursor = $messages->where('cuid', $before)->value('id');
-            $query->where('id', '<', is_numeric($cursor) ? (int) $cursor : 0);
+        // Only what this person reads: a message of a session that they may not join is no cursor, and no older or newer one
+        $messages = SessionChat::messagesFor($reader, $event)->whereNull('parent_id');
+        $query = $messages->clone()->with(['author', 'reactions']);
+        $cursor = null;
+        foreach (['start' => '>=', 'after' => '>', 'before' => '<'] as $name => $side) {
+            $cuid = $request->query($name);
+            if (is_string($cuid) && $cuid !== '') {
+                $cursor = $name;
+                if ($cuid !== 'first' || $name !== 'start') {
+                    $id = $messages->clone()->where('cuid', $cuid)->value('id');
+                    is_numeric($id) ? $query->where('id', $side, (int) $id) : $query->whereRaw('false');
+                }
+                break;
+            }
         }
 
-        $items = $query->orderByDesc('id')->limit(Constants::CHAT_MESSAGES_PER_PAGE + 1)->get();
-        $hasMore = $items->count() > Constants::CHAT_MESSAGES_PER_PAGE;
-        $page = $items->take(Constants::CHAT_MESSAGES_PER_PAGE)->reverse()->values();
+        $readsOn = $cursor === 'start' || $cursor === 'after';
+        $items = $query->orderBy('id', $readsOn ? 'asc' : 'desc')->limit(Constants::CHAT_MESSAGES_PER_PAGE + 1)->get();
+        $goesOn = $items->count() > Constants::CHAT_MESSAGES_PER_PAGE;
+        $page = $items->take(Constants::CHAT_MESSAGES_PER_PAGE)->sortBy('id')->values();
         self::attach($reader, $event, $page);
+        $isBeyond = fn (string $side, ?ChatMessage $end): bool => $end !== null && $messages->clone()->where('id', $side, $end->id)->exists();
 
-        return self::success('Messages', ['has_more' => $hasMore], $page->toResourceCollection());
+        return self::success('Messages', [
+            'has_more' => $readsOn ? $isBeyond('<', $page->first()) : $goesOn,
+            'has_newer' => $readsOn ? $goesOn : $cursor === 'before' && $isBeyond('>', $page->last()),
+        ], $page->toResourceCollection());
     }
 
     /**

@@ -473,6 +473,15 @@ const freePreviewPath = (path: string, communityCuid: string, pageCuid: string) 
   apiPath(path, { [SPACE_API_PARAM_COMMUNITY]: communityCuid, [SPACE_API_PARAM_PAGE]: pageCuid });
 const pageListSchema = z.array(pageSchema);
 const hasMoreSchema = z.object({ has_more: z.boolean() });
+/**
+ * A page of the chat of the sessions of an event (#1935): older messages exist, and newer ones
+ */
+export interface SessionMessages {
+  messages: ChatMessage[];
+  hasMore: boolean;
+  hasNewer: boolean;
+}
+const sessionPageSchema = z.object({ has_more: z.boolean(), has_newer: z.boolean() });
 const messagesPath = (communityCuid: string, spaceCuid: string, messageCuid = '', path = COMMUNITY_SPACE_MESSAGES_API_PATH) =>
   apiPath(path, { [SPACE_API_PARAM_COMMUNITY]: communityCuid, [SPACE_API_PARAM_SPACE]: spaceCuid, [SPACE_API_PARAM_MESSAGE]: messageCuid });
 /**
@@ -1076,12 +1085,19 @@ export const knowiiApiClient = {
        * follows
        */
       chat: {
-        list: async (ids: EventIds, before?: string): Promise<ApiResult<{ messages: ChatMessage[]; hasMore: boolean }>> => {
-          const url = `${sessionMessagesPath(ids)}${before ? `?before=${encodeURIComponent(before)}` : ''}`;
-          const result = await apiRequestWith('get', url, z.array(chatMessageSchema), hasMoreSchema, couldNot('load the messages'));
-          return result.ok
-            ? { ok: true, message: result.message, data: { messages: result.data.data, hasMore: result.data.metadata.has_more } }
-            : result;
+        // Without a cursor: the newest page. `start`: "first", or the message that begins the page
+        list: async (
+          ids: EventIds,
+          cursor: { before?: string; after?: string; start?: string } = {},
+        ): Promise<ApiResult<SessionMessages>> => {
+          const query = new URLSearchParams(cursor).toString();
+          const url = `${sessionMessagesPath(ids)}${query === '' ? '' : `?${query}`}`;
+          const result = await apiRequestWith('get', url, z.array(chatMessageSchema), sessionPageSchema, couldNot('load the messages'));
+          if (!result.ok) {
+            return result;
+          }
+          const { data, metadata } = result.data;
+          return { ok: true, message: result.message, data: { messages: data, hasMore: metadata.has_more, hasNewer: metadata.has_newer } };
         },
         get: (ids: EventIds, messageCuid: string): Promise<ApiResult<ChatMessage>> =>
           apiRequest(

@@ -88,8 +88,11 @@ test('nothing says to a reader who may not join that a session is open', functio
     expect([sessionChatCall('GET', $reader)->json(), $write(), sessionChatCount($reader)])->toBe($closed)
         ->and($answers($now))->toBe($answers(null))
         ->and(array_column($answers($now), 1))->each->toBe(404);
-    // The cursor of a hidden message is the one of no message
-    expect(test()->getJson(sessionChatPath().'?before='.$now->cuid)->json())->toBe(test()->getJson(sessionChatPath().'?before=nothinghere')->json());
+    // The cursor of a hidden message is the one of no message, and nothing newer is there
+    foreach (['before', 'after', 'start'] as $cursor) {
+        expect(test()->getJson(sessionChatPath().'?'.$cursor.'='.$now->cuid)->json())->toBe(test()->getJson(sessionChatPath().'?'.$cursor.'=nothinghere')->json());
+    }
+    expect(test()->getJson(sessionChatPath().'?start=first')->json('metadata'))->toBe(['has_more' => false, 'has_newer' => false]);
     sessionChatCall('GET', $reader, $before)->assertOk();
     sessionChatCall('GET', 'admin')->assertOk()->assertJsonCount(2, 'data');
 
@@ -172,6 +175,23 @@ test('the list pages back with a cursor, and a thread starts at a first-level me
     $older = test()->getJson(sessionChatPath().'?before='.$newest->json('data.0.cuid'))->assertOk();
     expect($older->json('data.*.cuid'))->toBe($messages->take(2)->pluck('cuid')->all())->and($older->json('metadata.has_more'))->toBeFalse();
     sessionChatCall('GET', 'member', $reply, '/thread')->assertUnprocessable();
+});
+
+test('the list reads on from the first message, from a message and after one', function () {
+    $messages = ChatMessage::factory()->inSessionOf($this->event)->count(105)->create()->pluck('cuid');
+    $read = function (string $query): array {
+        $answer = sessionChatCall('GET', 'member')->assertOk() ? test()->getJson(sessionChatPath().$query)->assertOk() : null;
+
+        return [$answer?->json('data.*.cuid'), $answer?->json('metadata.has_more'), $answer?->json('metadata.has_newer')];
+    };
+
+    expect($read('?start=first'))->toBe([$messages->take(50)->all(), false, true])
+        ->and($read('?after='.$messages[49]))->toBe([$messages->slice(50, 50)->values()->all(), true, true])
+        ->and($read('?after='.$messages[99]))->toBe([$messages->slice(100)->values()->all(), true, false])
+        ->and($read('?start='.$messages[60]))->toBe([$messages->slice(60)->take(50)->values()->all(), true, false])
+        ->and($read('?before='.$messages[55]))->toBe([$messages->slice(5, 50)->values()->all(), true, true])
+        ->and($read(''))->toBe([$messages->slice(55)->values()->all(), true, false])
+        ->and($read('?start=nothinghere'))->toBe([[], false, false]);
 });
 
 test('a token needs the abilities of the chat', function () {

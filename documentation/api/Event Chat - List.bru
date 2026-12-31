@@ -15,5 +15,5 @@ headers {
 }
 
 docs {
-  The newest first-level messages of the live sessions of an event (#1935), oldest first in the page. Add ?before=<cuid of a message> for the older ones; metadata.has_more says whether more exist. For the members who can open the event, with or without a replay; 404 for everybody else. While a session is open, a person who may not join it gets the messages of the sessions before it. Ability chat:read.
+  The newest first-level messages of the live sessions of an event (#1935), oldest first in the page. Add ?before=<cuid of a message> for the older ones; metadata.has_more says whether more exist. To read from the start on: ?start=first, then ?after=<cuid of the last message>, while metadata.has_newer is true. ?start=<cuid of a message> begins the page there. For the members who can open the event, with or without a replay; 404 for everybody else. While a session is open, a person who may not join it gets the messages of the sessions before it. Ability chat:read.
 }
