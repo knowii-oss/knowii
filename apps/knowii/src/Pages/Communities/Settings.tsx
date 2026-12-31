@@ -207,23 +207,8 @@ export default function CommunitySettingsPage(props: Props) {
     { label: 'Settings', icon: <FaGear /> },
   ];
 
-  const layout = {
-    contentWidth: 'form',
-    browserPageTitle: `${props.community.name} - Settings`,
-    breadcrumbItems,
-    breadcrumbHome: breadcrumbHome(),
-    titleInContent: true,
-  } as const;
-  if (isOut && handover.newOwner !== null) {
-    return (
-      <AppLayout {...layout}>
-        <GivenAway newOwner={handover.newOwner} community={props.community} />
-      </AppLayout>
-    );
-  }
-
-  return (
-    <AppLayout {...layout}>
+  const settings = (
+    <>
       <PageHeading className="mb-6">Settings</PageHeading>
       {/* This page has no CommunityShell: the dialog that removes a member gets the rules here (#1480) */}
       <ModerationRulesProvider community={props.community}>
@@ -414,6 +399,18 @@ export default function CommunitySettingsPage(props: Props) {
           <DeleteCommunityForm communityCuid={props.community.cuid} communityName={props.community.name} />
         )}
       </ModerationRulesProvider>
+    </>
+  );
+
+  return (
+    <AppLayout
+      contentWidth="form"
+      browserPageTitle={`${props.community.name} - Settings`}
+      breadcrumbItems={breadcrumbItems}
+      breadcrumbHome={breadcrumbHome()}
+      titleInContent
+    >
+      {isOut && handover.newOwner !== null ? <GivenAway newOwner={handover.newOwner} community={props.community} /> : settings}
     </AppLayout>
   );
 }

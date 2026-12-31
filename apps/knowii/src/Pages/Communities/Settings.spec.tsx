@@ -16,7 +16,7 @@ import { storageOf } from '@/Components/Communities/storage-fixtures';
 
 // The live events that the page listens to, and the visits that a guard can stop
 const live = vi.hoisted(() => ({
-  handlers: new Map<string, () => void>(),
+  handlers: new Map<string, (payload?: object) => void>(),
   states: new Set<(states: { previous: string; current: string }) => void>(),
   before: [] as unknown[],
   left: vi.fn(),
@@ -63,7 +63,7 @@ beforeAll(() => {
   Object.defineProperty(window, 'Echo', {
     value: {
       private: () => ({
-        listen: (event: string, handler: () => void) => live.handlers.set(event, handler),
+        listen: (event: string, handler: (payload?: object) => void) => live.handlers.set(event, handler),
         stopListening: () => undefined,
         error: () => undefined,
         subscribed: () => undefined,
@@ -417,6 +417,21 @@ describe('the section "New members" of the community settings (#1398, design 6.1
         <CommunitySettingsPage community={community} spaceGroups={[]} permissions={permissions} currentRole="owner" {...props} />
       </AppDataProvider>
     );
+
+    it('reads who owns the community again when the question gets its answer (#1910)', () => {
+      membersOf(ursula);
+      live.user = { cuid: 'o' };
+      render(settings({ permissions: { ...permissions, canTransferOwnership: true }, ownershipOffer: offer }));
+      const answered = (community_cuid: string) => {
+        vi.mocked(router.reload).mockClear();
+        act(() => live.handlers.get('.ownership_offer.changed')?.({ community_cuid }));
+        return vi.mocked(router.reload).mock.calls.map(([options]) => options?.only);
+      };
+      expect(answered('another')).toEqual([]);
+      expect(answered(community.cuid)).toEqual([
+        expect.arrayContaining(['permissions', 'currentRole', 'ownershipOffer', 'endedOwnershipOffer']),
+      ]);
+    });
 
     it('says a no of the member, one time, and offers the next question', async () => {
       membersOf(ursula);

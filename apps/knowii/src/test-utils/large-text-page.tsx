@@ -204,7 +204,16 @@ const lessons = ['Find a note again', 'Environments'].map(
 
 function Message() {
   const { showToast } = useAppData();
-  useEffect(() => showToast({ severity: 'error', summary: 'You took the question back', detail: 'Read the notifications.' }), [showToast]);
+  useEffect(
+    () =>
+      showToast({
+        severity: 'error',
+        failedAction: 'take the question back',
+        summary: 'We could not take the question back',
+        detail: 'Read the notifications.',
+      }),
+    [showToast],
+  );
   return <Toaster />;
 }
 
