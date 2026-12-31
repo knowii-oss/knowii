@@ -14,6 +14,9 @@ const reload = vi.fn();
 const listeners = vi.hoisted(() => new Set<{ type: string; callback: () => void }>());
 const loadsAnotherPage = () => listeners.forEach(({ type, callback }) => type === 'location' && callback());
 
+// The errors of the last answer
+const formErrors = vi.hoisted(() => ({ now: {} as Record<string, string> }));
+
 // The values of the instance (#1653): the texts name its contact address
 const pageProps: { auth: { user: { cuid: string } }; instance?: InstancePageProp } = { auth: { user: { cuid: 'ada1' } } };
 
@@ -23,13 +26,17 @@ vi.mock('@inertiajs/react', async () => {
   return {
     useForm: <T extends object>(initial: T) => {
       const [data, setData] = useState<T>(initial);
+      let sent: (data: T) => object = (now) => now;
       return {
         data,
-        errors: {},
+        errors: formErrors.now,
+        transform: (change: (data: T) => object) => {
+          sent = change;
+        },
         processing: false,
         setData: (key: keyof T, value: T[keyof T]) => setData((current) => ({ ...current, [key]: value })),
         reset: () => setData(initial),
-        delete: (url: string, options: unknown) => send(url, data, options),
+        delete: (url: string, options: unknown) => send(url, sent(data), options),
       };
     },
     Link: ({ children, href, ...props }: { children: React.ReactNode; href: string }) => (
@@ -77,6 +84,7 @@ async function openDialog(deletion?: AccountDeletionState) {
 const dialog = () => within(screen.getByRole('dialog', { name: 'Delete your account?' }));
 
 beforeEach(() => {
+  formErrors.now = {};
   pageProps.instance = {
     operator: 'Example Ltd',
     contactEmail: 'contact@example.com',
@@ -129,6 +137,35 @@ describe('the communities that go with the account (#1910)', () => {
     expect(screen.queryByText(/You own/)).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['a password', undefined],
+    ['a new sign-in', deletionState({ confirmed_until: UNTIL })],
+  ])('with %s, sends the ones that it names, and says when another one came since', async (_proof, deletion) => {
+    const { rerender } = render(<DeleteUserForm deletion={deletion} communities={[garden]} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Delete my account' }));
+    if (deletion === undefined) {
+      await userEvent.type(dialog().getByLabelText('Enter your password to confirm.'), 'password');
+    }
+    await userEvent.click(dialog().getByRole('button', { name: 'Delete my account' }));
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      '/current-user.destroy',
+      expect.objectContaining({ communities: ['c1'] }),
+      expect.anything(),
+    );
+
+    // The answer: nothing is deleted, and the list of now
+    formErrors.now = { communities: 'You own another community now.' };
+    rerender(<DeleteUserForm deletion={deletion} communities={[garden, quiet]} />);
+    expect(dialog().getByRole('alert')).toHaveTextContent('You own another community now.');
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(/The Note Garden \(312 members\), Quiet Club \(only you\)/);
+    await userEvent.click(dialog().getByRole('button', { name: 'Delete my account' }));
+    expect(send).toHaveBeenLastCalledWith(
+      '/current-user.destroy',
+      expect.objectContaining({ communities: ['c1', 'c2'] }),
+      expect.anything(),
+    );
+  });
+
   it('reads them again when the dialog opens, and names them in its description', async () => {
     reload.mockClear();
     const { rerender } = render(<DeleteUserForm communities={[garden]} />);
@@ -157,7 +194,7 @@ describe('DeleteUserForm (#1344)', () => {
     await openDialog();
 
     expect(screen.getByRole('dialog', { name: 'Delete your account?' })).toHaveAccessibleDescription(
-      'Your posts, comments, resources and messages stay in their communities under the name "Deleted member". Delete what you want removed before you delete your account, or tick the box below. Afterwards, write to contact@example.com to have content removed. This cannot be undone.',
+      'Your posts, comments, resources and messages in the communities of other people stay there under the name "Deleted member". Delete what you want removed before you delete your account, or tick the box below. Afterwards, write to contact@example.com to have content removed. This cannot be undone.',
     );
     const box = screen.getByRole('checkbox', { name: 'Also delete my posts, comments and messages' });
     expect(box).not.toBeChecked();
@@ -168,7 +205,7 @@ describe('DeleteUserForm (#1344)', () => {
     await openDialog();
 
     expect(screen.getByRole('dialog', { name: 'Delete your account?' })).toHaveAccessibleDescription(
-      'Your posts, comments, resources and messages stay in their communities under the name "Deleted member". Delete what you want removed before you delete your account, or tick the box below. Afterwards, write to the operator of this site to have content removed. This cannot be undone.',
+      'Your posts, comments, resources and messages in the communities of other people stay there under the name "Deleted member". Delete what you want removed before you delete your account, or tick the box below. Afterwards, write to the operator of this site to have content removed. This cannot be undone.',
     );
   });
 
@@ -183,7 +220,7 @@ describe('DeleteUserForm (#1344)', () => {
 
     expect(send).toHaveBeenLastCalledWith(
       '/current-user.destroy',
-      { password: 'secret', delete_content: false, code: '123456' },
+      { password: 'secret', delete_content: false, code: '123456', communities: [] },
       expect.anything(),
     );
   });
@@ -202,7 +239,7 @@ describe('DeleteUserForm (#1344)', () => {
 
     expect(send).toHaveBeenLastCalledWith(
       '/current-user.destroy',
-      { password: 'secret', delete_content: false, code: '' },
+      { password: 'secret', delete_content: false, code: '', communities: [] },
       expect.anything(),
     );
   });
@@ -219,7 +256,7 @@ describe('DeleteUserForm (#1344)', () => {
 
     expect(send).toHaveBeenLastCalledWith(
       '/current-user.destroy',
-      { password: 'secret', delete_content: true, code: '' },
+      { password: 'secret', delete_content: true, code: '', communities: [] },
       expect.anything(),
     );
   });
@@ -333,7 +370,11 @@ describe('DeleteUserForm for an account without a password (#1521)', () => {
     expect(final).toHaveFocus();
 
     await userEvent.click(final);
-    expect(send).toHaveBeenLastCalledWith('/current-user.destroy', { password: '', delete_content: true, code: '' }, expect.anything());
+    expect(send).toHaveBeenLastCalledWith(
+      '/current-user.destroy',
+      { password: '', delete_content: true, code: '', communities: [] },
+      expect.anything(),
+    );
   });
 
   it('after a valid proof, asks for the code when two-factor authentication is on', async () => {
@@ -346,7 +387,7 @@ describe('DeleteUserForm for an account without a password (#1521)', () => {
 
     expect(send).toHaveBeenLastCalledWith(
       '/current-user.destroy',
-      { password: '', delete_content: false, code: '123456' },
+      { password: '', delete_content: false, code: '123456', communities: [] },
       expect.anything(),
     );
   });

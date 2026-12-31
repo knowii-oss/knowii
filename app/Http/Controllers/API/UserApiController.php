@@ -190,7 +190,9 @@ class UserApiController extends Controller
      * Delete your own account (#1492, ADR 0043). It cannot be undone. The rules of the web deletion apply: your profile, the
      * communities that you own, your memberships, reactions, tokens and sessions go, and what you wrote in the communities of
      * others stays under "Deleted member", unless you send `delete_content`. A shared community that you own goes for every member:
-     * to keep it, a member becomes its owner first (`POST /v1/communities/{community}/ownership-offer`, and the yes of the member). You prove the intent with your current password
+     * to keep it, a member becomes its owner first (`POST /v1/communities/{community}/ownership-offer`, and the yes of the member).
+     * Send `communities`, the cuids of the shared communities that you read about, to be sure that no other one goes: a 400 on
+     * `communities` when you own another one by now, and nothing is deleted. You prove the intent with your current password
      * and, when two-factor authentication is on, with a code or a recovery code (a recovery code that passes is consumed).
      *
      * An account without a password (it signs in only through the sign-in provider of the site, #1521, ADR 0052) sends no
@@ -211,6 +213,7 @@ class UserApiController extends Controller
      */
     #[BodyParameter('password', description: 'Your current password: required when the account has a password, ignored otherwise', required: false, type: 'string')]
     #[BodyParameter('delete_content', description: 'Also delete your posts, comments and messages in every community (they stay under "Deleted member" otherwise)', required: false, type: 'bool')]
+    #[BodyParameter('communities', description: 'The cuids of the shared communities that you own, as you read them. The deletion is refused when you own another one by now. Without this field nothing is compared', required: false, type: 'string[]')]
     #[BodyParameter('code', description: 'The code of your authenticator app or a recovery code: required when two-factor authentication is turned on', required: false, type: 'string', example: '123456')]
     final public function destroy(Request $request, StatefulGuard $guard): JsonResponse|Response
     {
@@ -231,6 +234,8 @@ class UserApiController extends Controller
         $input = Validator::make($request->all(), [
             'password' => $proof === KnowiiAccountDeletionProof::Password ? ['required', 'string'] : ['nullable'],
             'delete_content' => ['sometimes', 'boolean'],
+            'communities' => ['sometimes', 'array', 'max:1000'],
+            'communities.*' => ['string', 'max:64'],
             'code' => ['nullable', 'string', 'max:64'],
         ])->validate();
 
@@ -240,6 +245,11 @@ class UserApiController extends Controller
             throw ValidationException::withMessages(['password' => __('auth.password')]);
         }
 
+        // A community that came since the person read the list: before the code, so a refusal uses no recovery code
+        /** @var ?array<array-key, string> $read */
+        $read = $input['communities'] ?? null;
+        AccountDeletion::checkCommunities($user, $read);
+
         // Two-factor authentication is never skipped. A few wrong codes a minute per account, with the page
         $code = $input['code'] ?? null;
         AccountDeletion::checkSecondFactor($user, is_string($code) ? $code : null);
@@ -247,11 +257,11 @@ class UserApiController extends Controller
         if ($proof === KnowiiAccountDeletionProof::Password) {
             // The model of the request, whose password was checked: the action compares its version of the sessions with the
             // row that it locks (ADR 0059)
-            app(DeletesAccounts::class)->delete($user, $request->only(['delete_content']));
+            app(DeletesAccounts::class)->delete($user, $request->only(['delete_content', 'communities']));
         } else {
             // The proof is checked again and used up in the transaction of the deletion: a second request cannot use it
             try {
-                app(DeletesAccounts::class)->deleteAfterSignIn($user->fresh() ?? $user, $request->only(['delete_content']));
+                app(DeletesAccounts::class)->deleteAfterSignIn($user->fresh() ?? $user, $request->only(['delete_content', 'communities']));
             } catch (BusinessException $e) {
                 return self::businessIssue($e->getMessage(), $e->getErrors(), $e->getMetadata());
             }

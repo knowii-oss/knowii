@@ -64,16 +64,17 @@ class DeleteUser implements DeletesAccounts, DeletesUsers
      *
      * @param  array<mixed>  $input
      *
-     * @throws ValidationException When the row has another version of the sessions than the model, or is gone
+     * @throws ValidationException When the row has another version of the sessions than the model, or is gone, or when the account owns a
+     *                             shared community that is not in `communities`
      */
     final public function delete(User $user, array $input = []): void
     {
-        $deleteContent = self::deleteContentOf($input);
+        [$deleteContent, $read] = self::choicesOf($input);
 
         // Only the cuid: the logs must not keep the personal data of a deleted account
         $cuid = $user->cuid;
 
-        DB::transaction(function () use ($user, $cuid, $deleteContent): void {
+        DB::transaction(function () use ($user, $cuid, $deleteContent, $read): void {
             // The row as it is stored now, locked until the commit. The model of the request must hold the version of the
             // sessions of that row (ADR 0059): a model that was read before a takeover deletes nothing, and the answer is
             // the one of a wrong password
@@ -82,6 +83,7 @@ class DeleteUser implements DeletesAccounts, DeletesUsers
                 Log::warning('Account deletion refused', ['reason' => 'session_version', 'user' => $cuid]);
                 throw ValidationException::withMessages(['password' => __('auth.password')]);
             }
+            AccountDeletion::checkCommunities($locked, $read);
 
             Log::info('Deleting user', ['user' => $cuid]);
             $this->remove($locked, $deleteContent);
@@ -98,18 +100,21 @@ class DeleteUser implements DeletesAccounts, DeletesUsers
      * @param  array<mixed>  $input
      *
      * @throws BusinessException When the account has a password, or has no valid proof
+     * @throws ValidationException When the account owns a shared community that is not in `communities`: the proof stays
      */
     final public function deleteAfterSignIn(User $user, array $input = []): void
     {
-        $deleteContent = self::deleteContentOf($input);
+        [$deleteContent, $read] = self::choicesOf($input);
         $cuid = $user->cuid;
 
-        DB::transaction(function () use ($user, $cuid, $deleteContent): void {
+        DB::transaction(function () use ($user, $cuid, $deleteContent, $read): void {
             $locked = User::query()->whereKey($user->getKey())->lockForUpdate()->first();
             if ($locked === null || AccountDeletion::proofOf($locked) !== KnowiiAccountDeletionProof::SignIn || AccountDeletion::confirmedUntil($locked) === null) {
                 Log::warning('Account deletion refused', ['reason' => 'no_valid_proof', 'user' => $cuid]);
                 throw new BusinessException(AccountDeletion::signInNeededMessage(), 0, null, ['sign_in' => [AccountDeletion::signInNeededMessage()]], ['sign_in_url' => AccountDeletion::pageUrl()]);
             }
+
+            AccountDeletion::checkCommunities($locked, $read);
 
             // Single use: the proof goes in the same transaction as the account
             $locked->forceFill(['deletion_signed_in_at' => null])->save();
@@ -121,14 +126,21 @@ class DeleteUser implements DeletesAccounts, DeletesUsers
     }
 
     /**
+     * Whether the content of the member goes too, and the shared communities that the person read about
+     *
      * @param  array<mixed>  $input
+     * @return array{bool, ?array<array-key, string>}
      */
-    private static function deleteContentOf(array $input): bool
+    private static function choicesOf(array $input): array
     {
-        /** @var array{delete_content?: bool} $validated */
-        $validated = Validator::make($input, ['delete_content' => ['sometimes', 'boolean']])->validate();
+        /** @var array{delete_content?: bool, communities?: array<array-key, string>} $validated */
+        $validated = Validator::make($input, [
+            'delete_content' => ['sometimes', 'boolean'],
+            'communities' => ['sometimes', 'array', 'max:1000'],
+            'communities.*' => ['string', 'max:64'],
+        ])->validate();
 
-        return $validated['delete_content'] ?? false;
+        return [$validated['delete_content'] ?? false, $validated['communities'] ?? null];
     }
 
     /**

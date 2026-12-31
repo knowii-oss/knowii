@@ -27,6 +27,27 @@ final class AccountDeletion
 
     public const string UNAVAILABLE_MESSAGE = 'This account has no password and no connected sign-in account, so it cannot confirm its deletion here. Write to the operator of this site to have it deleted.';
 
+    public const string OTHER_COMMUNITIES = 'You own another community now, and it goes with your account too. Read the list again.';
+
+    /**
+     * The person read which shared communities go with the account (#1910, ADR 0024). `$read` holds their cuids: a community that is not in
+     * it came since, for example after a yes, and nothing is deleted before the person reads it. Without a list, nothing is compared.
+     *
+     * Asked before the code of two-factor authentication, so a refusal uses no recovery code, and again with the row of the account locked: a
+     * new owner takes that lock first, so no community comes after it.
+     *
+     * @param  ?array<array-key, string>  $read
+     *
+     * @throws ValidationException
+     */
+    public static function checkCommunities(User $user, ?array $read): void
+    {
+        if ($read !== null && OwnedCommunities::hasOtherThan($user, $read)) {
+            Log::warning('Account deletion refused', ['reason' => 'other_communities', 'user' => $user->cuid]);
+            throw ValidationException::withMessages(['communities' => self::OTHER_COMMUNITIES]);
+        }
+    }
+
     /**
      * The code of two-factor authentication, when it is on, for every account: with a password or with the proof of a
      * new sign-in, on the page and on the API. The password, or the proof of the sign-in, is checked before it. The wrong

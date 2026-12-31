@@ -24,6 +24,7 @@ use App\Models\SpaceGroup;
 use App\Models\Upload;
 use App\Models\User;
 use App\Models\UserProfile;
+use App\Support\AccountDeletion;
 use App\Support\MemberTagAssignments;
 use Illuminate\Contracts\Database\ConcurrencyErrorDetector;
 use Illuminate\Database\Connection;
@@ -32,12 +33,24 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Testing\TestResponse;
+use Illuminate\Validation\ValidationException;
 use Laravel\Jetstream\Features;
 use Visus\Cuid2\Cuid2;
 
 beforeEach(function () {
     Event::fake([SpaceTreeChanged::class]);
 });
+
+/**
+ * An account without a password that signed in again at the provider a moment ago: the proof of its deletion
+ */
+function signedInAgain(User $user): void
+{
+    config()->set('services.oidc', [...config()->array('services.oidc'), 'enabled' => true, 'issuer' => 'https://auth.example.test', 'client_id' => 'knowii', 'client_secret' => 'secret']);
+    $user->forceFill(['password' => null, 'deletion_signed_in_at' => now()])->save();
+    $user->identities()->create(['issuer' => 'https://auth.example.test', 'subject' => 's', 'linked_at' => now()]);
+}
 
 test('user accounts can be deleted', function () {
     $this->actingAs($user = User::factory()->withUserProfile()->create());
@@ -275,3 +288,85 @@ test('a question without a yes keeps nothing: the community and the question go 
         ->and(OwnershipOffer::query()->count())->toBe(0)
         ->and($c['member']->fresh())->not->toBeNull();
 });
+
+test('a community that came since the person read the list keeps the account, on the page and on the API (#1910)', function (string $by) {
+    $c = communityWithMembers();
+    $person = $c['member'];
+    $first = Community::factory()->create(['owner_id' => $person->id]);
+    Community::factory()->create(['owner_id' => $person->id, 'visibility' => KnowiiCommunityVisibility::Personal]);
+    $person->forceFill(['two_factor_secret' => encrypt('JBSWY3DPEHPK3PXP'), 'two_factor_recovery_codes' => encrypt(json_encode(['one', 'two'])), 'two_factor_confirmed_at' => now()])->save();
+    // The yes in another tab, after the page showed the first one
+    givesCommunity($c['owner'], $c['community'], $person);
+    $deletes = function (array $communities) use ($by, $person): TestResponse {
+        newBrowser();
+        $body = ['password' => 'password', 'code' => 'one', 'communities' => $communities];
+
+        return $by === 'page' ? $this->actingAs($person->fresh())->from('/user/profile')->delete('/user', $body) : $this->withToken($person->createToken('t', ['account:delete'])->plainTextToken)->deleteJson('/api/v1/user', $body);
+    };
+
+    foreach ([[], [$first->cuid]] as $read) {
+        $answer = $deletes($read);
+        $by === 'page' ? $answer->assertRedirect('/user/profile')->assertSessionHasErrors(['communities' => AccountDeletion::OTHER_COMMUNITIES]) : $answer->assertBadRequest()->assertJsonPath('errors.communities.0', AccountDeletion::OTHER_COMMUNITIES);
+        // No recovery code is used up, and the page that comes back has the list of now
+        expect($person->fresh()?->recoveryCodes())->toBe(['one', 'two'])->and($first->fresh())->not->toBeNull()->and($c['community']->fresh())->not->toBeNull();
+    }
+    $deletes(['not', ['a list of texts']])->assertStatus($by === 'page' ? 302 : 400);
+    expect($person->fresh())->not->toBeNull();
+
+    // A community that has another owner by now can be in the list: it stays
+    $gone = Community::factory()->create(['owner_id' => $c['owner']->id]);
+    $deletes([$first->cuid, $c['community']->cuid, $gone->cuid])->assertStatus($by === 'page' ? 302 : 204);
+    expect($person->fresh())->toBeNull()->and($first->fresh())->toBeNull()->and($c['community']->fresh())->toBeNull()->and($gone->fresh())->not->toBeNull();
+})->with(['page', 'API']);
+
+test('a deletion that sends no list compares nothing (#1910)', function () {
+    $c = communityWithMembers();
+    $this->withToken($c['owner']->createToken('t', ['account:delete'])->plainTextToken)->deleteJson('/api/v1/user', ['password' => 'password'])->assertNoContent();
+    expect($c['community']->fresh())->toBeNull();
+});
+
+test('the page and the API compare the list again with the row of the account locked (#1910)', function (string $by, string $proof) {
+    $person = User::factory()->withUserProfile()->create();
+    $proof === 'a new sign-in' && signedInAgain($person);
+    $token = $person->createToken('t', ['account:delete'])->plainTextToken;
+    // Comes after the first look, before the lock
+    $came = null;
+    DB::beforeExecuting(static function (string $query) use (&$came, $person): void {
+        if ($came === null && preg_match('/from "users" .* for update$/', $query) === 1) {
+            $came = false;
+            $came = Community::factory()->create(['owner_id' => $person->id]);
+        }
+    });
+
+    newBrowser();
+    $body = ['communities' => [], ...($proof === 'the password' ? ['password' => 'password'] : [])];
+    $answer = $by === 'page' ? $this->actingAs($person->fresh())->delete('/user', $body) : $this->withToken($token)->deleteJson('/api/v1/user', $body);
+
+    $by === 'page' ? $answer->assertSessionHasErrors(['communities' => AccountDeletion::OTHER_COMMUNITIES]) : $answer->assertBadRequest()->assertJsonPath('errors.communities.0', AccountDeletion::OTHER_COMMUNITIES);
+    expect($came)->toBeInstanceOf(Community::class)->and($person->fresh())->not->toBeNull();
+})->with(['page', 'API'])->with(['the password', 'a new sign-in']);
+
+test('a yes at the moment of the deletion comes first, and the person reads the list again (#1910)', function (string $proof) {
+    withoutTestTransaction(function () use ($proof): void {
+        $c = communityWithMembers();
+        $yes = transferAsked($c['owner'], $c['community'], $c['member']);
+        if ($proof === 'a new sign-in') {
+            signedInAgain($c['member']);
+        }
+        $deletes = static function () use ($c, $proof): string {
+            $person = User::query()->findOrFail($c['member']->id);
+            try {
+                $proof === 'a new sign-in' ? app(DeleteUser::class)->deleteAfterSignIn($person, ['communities' => []]) : app(DeleteUser::class)->delete($person, ['communities' => []]);
+            } catch (ValidationException $e) {
+                return (string) $e->validator->errors()->first('communities');
+            }
+
+            return 'deleted';
+        };
+
+        expect(changesAtTheSameMoment($yes, $deletes, '/from "users" .* for update$/'))->toBe(AccountDeletion::OTHER_COMMUNITIES)
+            ->and($c['community']->fresh()?->owner_id)->toBe($c['member']->id)
+            // The proof is not used up
+            ->and($c['member']->fresh()?->deletion_signed_in_at === null)->toBe($proof === 'the password');
+    });
+})->with(['the password', 'a new sign-in']);

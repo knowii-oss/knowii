@@ -52,7 +52,8 @@ interface Props {
  * The contact address is the one of the instance (#1653, the shared prop `instance`). Without one, the texts say "the
  * operator of this site", the words of AccountDeletion::UNAVAILABLE_MESSAGE (back-end).
  *
- * The shared communities of the person go with the account (#1910): the section and the dialog name each one with its number of members.
+ * The shared communities of the person go with the account (#1910): the section and the dialog name each one with its number of members, and
+ * the form sends the ones that it names. When another one came since, nothing is deleted: the answer brings the list of now.
  *
  * The choice of the box goes with the round trip to the provider and comes back.
  */
@@ -112,6 +113,7 @@ export default function DeleteUserForm({ deletion, communities = [] }: Props) {
     e.preventDefault();
     isDeleting.current = true;
 
+    form.transform((data) => ({ ...data, communities: communities.map(({ cuid }) => cuid) }));
     form.delete(route(DELETE_USER_URL), {
       ...inWords('delete your account', { leavesThePage: true }),
       preserveScroll: true,
@@ -173,11 +175,13 @@ export default function DeleteUserForm({ deletion, communities = [] }: Props) {
   );
 
   // The communities that go, what stays, then what nobody can undo: the description of the dialog
-  const whatStays = `Your posts, comments, resources and messages stay in their communities under the name "Deleted member". Delete what you want removed before you delete your account, or tick the box below. Afterwards, write to ${contact} to have content removed. ${CANNOT_BE_UNDONE}`;
+  const whatStays = `Your posts, comments, resources and messages in the communities of other people stay there under the name "Deleted member". Delete what you want removed before you delete your account, or tick the box below. Afterwards, write to ${contact} to have content removed. ${CANNOT_BE_UNDONE}`;
 
   // The reason of a refusal: from the provider round trip, or from the deletion itself
   const errors: Partial<Record<string, string>> = form.errors;
   const signInError = deletion?.error ?? errors['sign_in'] ?? null;
+  // Another community goes with the account by now: the description names it
+  const communitiesError = <InputError className="mb-4" message={errors['communities']} />;
 
   // The code of two-factor authentication, when it is on: for every account, as on the API
   const codeField = deletion?.two_factor ? (
@@ -206,6 +210,7 @@ export default function DeleteUserForm({ deletion, communities = [] }: Props) {
   if (proof === 'password') {
     body = (
       <>
+        {communitiesError}
         <label htmlFor="delete-user-password" className="text-sm">
           Enter your password to confirm.
         </label>
@@ -252,6 +257,7 @@ export default function DeleteUserForm({ deletion, communities = [] }: Props) {
   } else {
     body = (
       <>
+        {communitiesError}
         <p role="status" className="text-sm font-medium text-success">
           {`You confirmed with ${label}. You can delete your account until ${formatFullDateTime(new Date(confirmedUntil), zone)}.`}
         </p>
