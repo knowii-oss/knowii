@@ -15,6 +15,7 @@ use App\Events\Events\ReplayChanged;
 use App\Events\Spaces\SpaceContentChanged;
 use App\Exceptions\RecorderRejectedException;
 use App\Http\Controllers\API\EventRoomApiController;
+use App\Jobs\CheckRecordingParts;
 use App\Jobs\HoldFilmsBack;
 use App\Models\Event as EventModel;
 use App\Models\Notification;
@@ -313,6 +314,13 @@ test('the people who run the event read at once that a film can never be publish
 
     Event::assertDispatched(ReplayChanged::class);
     expect($this->event->fresh()->replayVersion())->not->toBe($seen)->and(Notification::query()->where('kind', KnowiiNotificationKind::EventRecording)->count())->toBe(0);
+    // A second person changes only the names, and the team hears it too. The check of the files sends the same event
+    Event::fake([ReplayChanged::class]);
+    Queue::fake([CheckRecordingParts::class]);
+    tmoSelf('other')->assertOk();
+    Event::assertNotDispatched(ReplayChanged::class);
+    tmoSelf('member')->assertOk();
+    Event::assertDispatchedTimes(ReplayChanged::class, 1);
     tmoCall('PATCH', tmoEvent(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY), 'host', input: ['published' => true, 'expected_version' => $seen])
         ->assertConflict()->assertJsonPath('message', 'The replay changed meanwhile, and nothing was saved. A person went out of it, and it cannot be published any more.');
 });
@@ -355,6 +363,7 @@ test('a person in no film changes no replay, and their files go', function (stri
         $later = recordedSession($this->event, 'host', 'member');
     } else {
         ($this->minute)();
+        expect(Replay::query()->sole()->isMadeAgain())->toBeFalse();
         $later = $this->recording;
     }
     $name = $when === 'after the film' ? 'host' : 'other';
@@ -379,6 +388,16 @@ test('two people at once leave nobody: there is no film, and the team hears it',
     expect($film->refresh())->state->toBe(KnowiiReplayState::Failed)->failed_reason->value->toBe('empty')->path->toBeNull()
         ->and(Storage::disk('replays')->allFiles())->toBe([])->and(tmoWatches())->toBeFalse()
         ->and(FilmMessages::ofLine(Notification::query()->where('user_id', $this->c['host']->id)->where('kind', KnowiiNotificationKind::EventRecording)->sole()))->toContain('could not be made again');
+});
+
+test('after the last person there is no replay, and nobody reads that one comes', function () {
+    $film = ($this->stored)();
+    $film->people()->where('user_id', '!=', $this->c['other']->id)->delete();
+    tmoSelf('other')->assertOk()->assertJsonPath('data.replay', 'none')->assertJsonPath('data.in_the_replay', false);
+
+    expect($film->refresh())->state->toBe(KnowiiReplayState::Failed)->failed_reason->value->toBe('empty')->path->toBeNull()
+        ->and(tmoCall('GET', tmoEvent(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY), 'member')->json('data.state'))->not->toBe('again')
+        ->and(Notification::query()->where('kind', KnowiiNotificationKind::EventRecording)->pluck('user_id')->all())->toBe([$this->c['host']->id]);
 });
 
 // The disk of the files
@@ -631,6 +650,74 @@ test('a yes that a check of the files deletes at this moment is no error', funct
     tmoSelf('other')->assertNotFound();
 });
 
+// What the screens read
+// ---------------------------------------------------------------------------------------------------------------------
+
+test('whoever is in the replay reads it under it, and nobody reads it about somebody else', function () {
+    $film = ($this->stored)();
+    $mine = static fn (string $reader, ?array $abilities = null): ?array => tmoCall('GET', tmoEvent(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY), $reader, $abilities)->assertOk()->json('data.mine');
+    $answer = tmoCall('GET', tmoEvent(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY), 'other')->assertOk();
+    // The page of the event has it too. Nothing between the server and the browser stores such an answer
+    expect($answer->json('data.mine'))->toBe(tmoMine('other'))->and($answer->headers->get('Cache-Control'))->toContain('no-store')->toContain('private')
+        ->and(tmoCall('GET', tmoEvent(ApiRoutes::COMMUNITY_SPACE_EVENT), 'other')->json('data.replay.mine'))->toBe($answer->json('data.mine'))
+        ->and($mine('member'))->toBe(tmoMine('member'));
+    foreach (['host', 'owner', 'admin', 'moderator'] as $reader) {
+        expect($mine($reader))->toBeNull();
+    }
+    // A list says nothing, and neither does a token that cannot read the account
+    expect(tmoCall('GET', tmoEvent(ApiRoutes::COMMUNITY_SPACE_EVENTS).'?scope=past', 'other')->assertOk()->json('data.0.replay'))->toMatchArray(['state' => 'published', 'mine' => null]);
+    expect($mine('other', ['events:read']))->toBeNull()->and($mine('other', ['events:read', 'user:read']))->not->toBeNull();
+
+    // For the members there is no replay that is not published. The people who run the event read their own row then too
+    $film->update(['published_at' => null]);
+    expect($mine('other'))->toBeNull()->and(tmoMine('other')['in_the_replay'])->toBeTrue();
+    $this->event->update(['host_id' => $this->c['other']->id]);
+    expect($mine('other')['in_the_replay'])->toBeTrue();
+    $film->update(['published_at' => now()]);
+    tmoSelf('member')->assertOk();
+    expect($mine('member'))->toBe(tmoMine('member'))->and($mine('member'))->toMatchArray(['in_the_replay' => false, 'replay' => 'not_published']);
+});
+
+test('the people who run the event read what follows a "Take out", and that a replay was made again', function (bool $canBeMadeAgain) {
+    $film = ($this->stored)();
+    $team = static fn (): array => tmoCall('GET', tmoEvent(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY), 'host')->json('data.team');
+    $canBeMadeAgain ? null : RecordingParts::deleteFolder($this->recording->cuid);
+    expect($team())->toMatchArray(['can_be_made_again' => $canBeMadeAgain, 'is_made_again' => false, 'made_again_at' => null])->and(array_column($team()['people'], 'is_out'))->toBe([false, false])
+        ->and(tmoMine('other'))->toMatchArray(['is_alone' => false, 'kept_by_team' => false]);
+    tmoTeam('host', 'other')->assertOk();
+    expect(tmoMine('member')['is_alone'])->toBe(false);
+
+    if (! $canBeMadeAgain) {
+        // The film of the team still shows them, and both sides read it
+        expect(array_column($team()['people'], 'is_out', 'cuid'))->toEqual([$this->c['other']->cuid => true, $this->c['member']->cuid => false])
+            ->and($team())->toMatchArray(['is_made_again' => false, 'can_be_made_again' => false])
+            ->and(tmoMine('other'))->toMatchArray(['kept_by_team' => true, 'in_the_replay' => false]);
+
+        return;
+    }
+    expect($team())->toMatchArray(['is_made_again' => true, 'can_be_made_again' => null, 'state' => 'waiting'])->and(tmoMine('other')['kept_by_team'])->toBeFalse()
+        // Whoever else is in it can go out meanwhile
+        ->and(tmoCall('GET', tmoEvent(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY), 'member')->json('data.mine'))->toBe(tmoMine('member'))->toMatchArray(['taken_out_at' => null, 'in_the_replay' => false]);
+    // "Do not publish it by itself"
+    tmoCall('PATCH', tmoEvent(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY), 'host', input: ['published' => false, 'expected_version' => $team()['version']])->assertOk()->assertJsonPath('data.state', 'absent')->assertJsonPath('data.team.is_made_again', true);
+    ($this->made)();
+    app(FinishesFilms::class)->finish();
+    expect($film->refresh())->published_at->toBeNull()->made_again_at->not->toBeNull()
+        ->and($team())->toMatchArray(['state' => 'ready', 'is_made_again' => false, 'made_again_at' => $film->made_again_at->toJSON()])
+        // Nobody else is in it now
+        ->and(tmoMine('member')['is_alone'])->toBeTrue();
+})->with(['it can be made again' => true, 'it cannot' => false]);
+
+test('the page of the account has the recordings of who said yes, also after they left, and no such part for the others', function () {
+    ($this->stored)();
+    $this->c['community']->users()->detach($this->c['other']);
+    config()->set('features.off', ['recordings', 'rooms']);
+    $page = static fn (string $reader): array => tmoCall('GET', '/user/profile', $reader)->assertOk()->inertiaProps();
+
+    expect($page('other')['recordings']['items'])->toBe([tmoMine('other')])->and($page('other')['recordings']['pagination'])->toMatchArray(['nextOffset' => null, 'totalCount' => 1])
+        ->and($page('moderator'))->not->toHaveKey('recordings');
+});
+
 // The open room
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -670,7 +757,7 @@ test('a person who is recorded now stops that first, and a silent media server i
     expect(tmoMine('member')['files_deleted'])->toBeTrue()->and(Storage::disk('media-work')->allFiles("recordings/{$recording->cuid}"))->toBe(["recordings/{$recording->cuid}/list.jsonl"]);
 });
 
-test('an open page never brings an old yes back, and a new yes counts from then on', function (string $way) {
+test('an open page never brings an old yes back, and a new yes counts from then on', function (string $way, bool $isByTeam) {
     tmoRoom($this, 'host', 'member');
     recordingAnswer('member', true)->assertOk();
     $recording = recordingRuns();
@@ -678,7 +765,7 @@ test('an open page never brings an old yes back, and a new yes counts from then 
     // The person closed the page, or lost the connection
     $this->media->leave($this->session->room_name, $this->c['member']->cuid);
     $this->travel(2)->seconds();
-    tmoSelf('member')->assertOk();
+    ($isByTeam ? tmoTeam('host', 'member') : tmoSelf('member'))->assertOk();
 
     // The page repeats the yes by itself: with its place of before, or with another one
     if ($way === 'the same place') {
@@ -686,6 +773,11 @@ test('an open page never brings an old yes back, and a new yes counts from then 
     } else {
         recordingEnter('member', true, isAgain: true);
     }
+    // The page still learns who did it, also after the no that it says by itself
+    $team = static fn (): bool => roomCall('GET', '', 'member')->json('data.recording.taken_out_by_team');
+    expect($team())->toBe($isByTeam);
+    recordingAnswer('member', false)->assertOk();
+    expect($team())->toBe($isByTeam);
     $this->artisan('rooms:settle')->assertSuccessful();
     expect(recordedPeople())->toBe([])->and(tmoCounts('member'))->toBeFalse()->and(RoomAnswers::of($this->session, $this->c['member']->cuid)?->said())->not->toBeTrue();
 
@@ -699,7 +791,7 @@ test('an open page never brings an old yes back, and a new yes counts from then 
     roomCall('POST', '/end', 'host')->assertNoContent();
     RecordingParts::check($recording->refresh());
     expect($recording->tracks()->pluck('file')->all())->toBe(['t2-1.mkv'])->and(array_keys(RecorderList::proofsOf($recording)))->toBe([$this->c['member']->cuid])->and(RecorderList::proofsOf($this->earlier))->toBe([]);
-})->with(['the same place', 'a new place']);
+})->with(['the same place', 'a new place'])->with(['by themselves' => false, 'by the team' => true]);
 
 test('the team takes out somebody who is recorded at this moment, also without an answer of the recorder', function (bool $isSilent) {
     tmoRoom($this, 'host', 'member', 'other');
@@ -714,7 +806,14 @@ test('the team takes out somebody who is recorded at this moment, also without a
     expect(tmoCounts('member'))->toBeFalse()->and(tmoCounts('other'))->toBeTrue()->and(recordedPeople())->toBe($isSilent ? ['member', 'other'] : ['other']);
     $this->artisan('rooms:settle')->assertSuccessful();
     expect(recordedPeople())->toBe(['other'])->and(tmoCounts('member'))->toBeFalse()
-        ->and(roomCall('GET', '', 'member')->json('data.recording.your_answer'))->toBeFalse();
+        ->and(roomCall('GET', '', 'member')->json('data.recording'))->toMatchArray(['your_answer' => false, 'taken_out_by_team' => true]);
+    // The host and the others read nothing of it, and a new answer of the person ends it
+    foreach (['host', 'other'] as $reader) {
+        expect(roomCall('GET', '', $reader)->json('data.recording.taken_out_by_team'))->toBeFalse();
+    }
+    $this->recorder->fail(false);
+    recordingAnswer('member', true)->assertOk();
+    expect(roomCall('GET', '', 'member')->json('data.recording'))->toMatchArray(['your_answer' => true, 'taken_out_by_team' => false]);
 })->with(['the recorder answers' => false, 'the recorder is silent' => true]);
 
 test('a list that read the yes of before and is written later counts for nothing', function (bool $wasOutBefore, int $secondsAhead = 0) {

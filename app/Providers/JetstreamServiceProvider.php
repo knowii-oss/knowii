@@ -11,6 +11,7 @@ use App\Http\Controllers\ProfilePhotoController;
 use App\Http\Controllers\UserProfileController;
 use App\Http\Middleware\HideInstanceRoutes;
 use App\Http\Middleware\ShareJetstreamData;
+use App\Http\Resources\UserRecordingResource;
 use App\Models\User;
 use App\Models\UserEntitlement;
 use App\Support\AccountDeletion;
@@ -19,6 +20,8 @@ use App\Support\InstanceAdministrators;
 use App\Support\OidcEntitlements;
 use App\Support\OpenIdConnect;
 use App\Support\OwnedCommunities;
+use App\Support\Pagination;
+use App\Support\Rooms\OwnRecordings;
 use Illuminate\Http\Request;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Jetstream\Http\Controllers\Inertia\ApiTokenController as JetstreamApiTokenController;
@@ -70,6 +73,8 @@ class JetstreamServiceProvider extends ServiceProvider
         Jetstream::inertia()->whenRendering('Profile/Show', $this->withAccountDeletion(...));
         // The communities that go with the account (#1910, ADR 0024)
         Jetstream::inertia()->whenRendering('Profile/Show', $this->withOwnedCommunities(...));
+        // The recordings that the member said yes to, and the way out (#1941)
+        Jetstream::inertia()->whenRendering('Profile/Show', $this->withRecordings(...));
         // The profile form asks for the current password with a change of the email address when the account has one (#1706)
         Jetstream::inertia()->whenRendering('Profile/Show', $this->withPasswordFlag(...));
         // The proof that the sensitive actions of the profile ask for (ADR 0078): a change of the address, the connected
@@ -137,6 +142,25 @@ class JetstreamServiceProvider extends ServiceProvider
         $user = $request->user();
 
         return $user instanceof User ? [...$data, 'ownedCommunities' => OwnedCommunities::listOf($user)] : $data;
+    }
+
+    /**
+     * The prop `recordings` of the profile page (#1941, ADR 0104): the first page of `GET user/recordings`. Absent for a member who never said yes
+     *
+     * @param  array<string, bool|string|array<array-key, scalar|array<array-key, scalar|null>|null>|null>  $data
+     * @return array<string, bool|string|array<array-key, scalar|array<array-key, scalar|null>|null>|null|array{items: list<array<string, scalar|\DateTimeInterface|array<string, string>|null>>, pagination: array<string, int|null>}>
+     */
+    final public function withRecordings(Request $request, array $data): array
+    {
+        $user = $request->user();
+        if (! $user instanceof User) {
+            return $data;
+        }
+        $page = (new Pagination(OwnRecordings::PER_PAGE, 0))->apply(OwnRecordings::query($user));
+        /** @var list<array<string, scalar|\DateTimeInterface|array<string, string>|null>> $items */
+        $items = UserRecordingResource::collection(OwnRecordings::load($user, $page['items']))->resolve($request);
+
+        return $items === [] ? $data : [...$data, 'recordings' => ['items' => $items, 'pagination' => $page['metadata']['pagination']]];
     }
 
     /**

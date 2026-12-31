@@ -247,7 +247,8 @@ export const ROOM_WORDS = {
   saidYes: 'If this session is recorded, you are in the recording.',
   takeBack: 'Do not record me',
   stopRecordingMe: 'Stop recording me',
-  notRecordedAnyMore: 'You are not in the recording any more. What was recorded before stays, and you can take yourself out later.',
+  notRecordedAnyMore:
+    'You are not in the recording any more. What was recorded before stays, and you can take yourself out later, in your profile.',
   willNotBeIn: 'You will not be in the recording.',
   // Nothing of the person goes out meanwhile
   takingOut: 'We take you out of the recording. Nobody hears or sees you until that is done.',
@@ -255,7 +256,13 @@ export const ROOM_WORDS = {
   notTakenOutWhat: 'Nobody hears or sees you until that is done. We try again.',
   // After it, when the recording stopped (`recordingStopped` comes first): the mark goes only when the recorder stores nothing any more
   stoppedWithoutAnswer: 'Nobody hears or sees you until our server has your answer. We try again.',
-  stoppedAndOut: 'Nothing more of you is recorded. What was recorded before stays, and you can take yourself out later.',
+  stoppedAndOut: 'Nothing more of you is recorded. What was recorded before stays, and you can take yourself out later, in your profile.',
+  // The people who run the event took this person out while they were recorded (#1941)
+  takenOutByTeam: 'Somebody who runs this event took you out of the recording.',
+  takenOutSoon: 'We tell the recorder now.',
+  takenOutWhat: 'Nothing more of you is recorded, and we delete what was recorded of you before.',
+  // Only while there is a recording: without one, "More" has no such button
+  takenOutAgain: 'To be in it again, use \u201cBe in the recording\u201d in \u201cMore\u201d.',
   answerIsLate: 'Your answer did not arrive yet. We try again.',
   screenNotRecorded: 'Your screen will not be in the recording.',
   picturesClosed: 'The pictures of the others are closed here, so that your screen does not show them in the recording.',

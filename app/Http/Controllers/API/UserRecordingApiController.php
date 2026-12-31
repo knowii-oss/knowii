@@ -30,7 +30,8 @@ class UserRecordingApiController extends Controller
      * The events where you said yes to a recording, the newest first, also of a community that you left. `replay` is `published`,
      * `not_published` or `none`, and `in_the_replay` says whether its film shows you now. `taken_out_at` is null while your yes counts.
      * `can_be_made_again` says what "Take me out" does with a replay that shows you: it is made again without you, or it stays offline.
-     * `files_deleted` says that nothing of you is in the raw files any more. Offset pagination (ADR 0011).
+     * `is_alone` says that nobody else is in it, so nothing is made again after you. `files_deleted` says that nothing of you is in the raw files any more, and `kept_by_team` that the people who run the event still have
+     * the replay that shows you, because it could not be made again. Offset pagination (ADR 0011).
      *
      * @throws AuthenticationException
      */

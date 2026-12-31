@@ -99,6 +99,15 @@ export function EventRoom({
     },
     [session],
   );
+  // Another state of the replay can mean that this person was taken out of the recording (#1941): the room asks now, not at its next look
+  const replay = event.replay?.state;
+  const replayBefore = useRef(replay);
+  useEffect(() => {
+    if (replayBefore.current !== replay) {
+      replayBefore.current = replay;
+      void session?.look();
+    }
+  }, [session, replay]);
 
   return session === null ? null : <EventRoomBlock {...{ session, event, ids, now, isHere, takesFocus, onNow, chatCount, onReadChat }} />;
 }

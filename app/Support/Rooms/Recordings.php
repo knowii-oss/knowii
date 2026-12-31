@@ -430,13 +430,14 @@ final class Recordings
      * them. Whatever they said is a no now, and the recorder gets a list without them. Without an answer of it, the next look sends the list
      * again: what the recorder stores until then has no yes that counts
      *
+     * @param  bool  $isByTeam  Their page says who did it
      * @return CarbonImmutable|null When they said the last yes that ends here
      *
      * @throws LockTimeoutException
      */
-    public static function drop(RoomSession $session, string $cuid): ?CarbonImmutable
+    public static function drop(RoomSession $session, string $cuid, bool $isByTeam = false): ?CarbonImmutable
     {
-        $saidAt = RoomAnswers::end($session, $cuid);
+        $saidAt = RoomAnswers::end($session, $cuid, $isByTeam);
         $recording = self::activeOf($session);
         if (self::exist() && $recording?->first_list !== null && $recording->stop_reason === null) {
             try {

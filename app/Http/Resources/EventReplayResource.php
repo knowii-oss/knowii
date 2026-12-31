@@ -9,25 +9,29 @@ use App\Enums\KnowiiReplaySource;
 use App\Enums\KnowiiReplayState;
 use App\Models\Event;
 use App\Models\Replay;
+use App\Models\User;
 use App\Support\Films\FilmMaking;
 use App\Support\Films\FilmResponse;
 use App\Support\InvitationGrants;
+use App\Support\Rooms\OwnRecordings;
 use App\Support\Rooms\RecordingParts;
 use App\Support\VideoEmbed;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * The replay of an event (#1936, ADR 0096), for a reader who passes EventPolicy::viewReplay. Every field but `team` is what
+ * The replay of an event (#1936, ADR 0096), for a reader who passes EventPolicy::viewReplay. Every field but `team` and `mine` is what
  * the members read, the same for every reader: a replay that is not published is not in them. `team` is for the people who
- * run the event (EventPolicy::manageReplay), null for the others.
+ * run the event (EventPolicy::manageReplay), null for the others. `mine` is about the reader alone (#1941): whether they are in the replay, and
+ * since when they are out. So this answer is made for each reader, and nothing between the server and the browser stores it
+ * (KeepAnswersOutOfTheBrowserCache).
  *
  * `video` is the click-to-load player of a lesson, for a link of its two video hosts (VideoEmbed::parse), else null. `film` is a
  * film of this server that can be watched, else null.
  *
  * Where the film of a recording is, and why there is none (#1940), is in `team` only: `progress`, `reason`, `is_recorded`,
- * `can_try_again`, `recording_until`, `missing_ms`, `taken_out_at` and `people`, who is in it (#1941). `is_recorded`, `recording_until` and `people` are large
- * fields: a list would ask event by event. The names also need the ability `events:read`: a token that only writes gets this answer too.
+ * `can_try_again`, `recording_until`, `missing_ms`, and when somebody went out (#1941) `is_made_again`, `made_again_at`, `taken_out_at`, `can_be_made_again` and
+ * `people`, who is in it. `is_recorded`, `recording_until`, `can_be_made_again`, `people` and `mine` are large fields: a list would ask event by event. The names also need the ability `events:read`: a token that only writes gets this answer too.
  *
  * WARNING: aligned with eventReplaySchema (event.schema.ts)
  *
@@ -45,6 +49,7 @@ class EventReplayResource extends AbstractKnowiiJsonResource
         $state = $event->replayState();
         $published = $event->publishedReplay();
         $user = $request->user();
+        $isTeam = Gate::forUser($user)->check('manageReplay', $event);
 
         return [
             // published, again, planned, unavailable or absent
@@ -57,7 +62,10 @@ class EventReplayResource extends AbstractKnowiiJsonResource
             'published_at' => $published?->published_at,
             // From this moment on, a planned replay is not available. Null in every other state
             'planned_until' => $state === KnowiiEventReplayState::Planned ? $event->replayPlannedUntil() : null,
-            'team' => Gate::forUser($user)->check('manageReplay', $event) ? [
+            // What this reader reads about themselves: whether they are in it. Null for everybody who is not, in a list, and for a token
+            // that cannot read the account
+            'mine' => $this->mine($event, $user, $isTeam),
+            'team' => $isTeam ? [
                 // The row, published or not: uploading, waiting, making, ready or failed for a film, ready for a link, none
                 // ("there is no replay"). Null: nothing yet
                 'state' => $event->replay?->state->value,
@@ -81,6 +89,22 @@ class EventReplayResource extends AbstractKnowiiJsonResource
     }
 
     /**
+     * Whoever is in a replay that is not published reads it in their own list (UserRecordingResource), and here nothing: for the members
+     * there is no such replay. The question to the database is the same with a replay and without one
+     */
+    private function mine(Event $event, ?User $user, bool $isTeam): ?UserRecordingResource
+    {
+        $own = $this->serializeLargeFields && $user !== null && InvitationGrants::tokenAllows($user, 'user:read') ? OwnRecordings::of($user, $event) : null;
+        if ($event->replay?->source !== KnowiiReplaySource::Recording) {
+            return null;
+        }
+        // While it is made again, whoever said yes can still go out: their question stays open when somebody else goes first
+        $isRead = $own?->takenOutAt !== null || $event->replayState() === KnowiiEventReplayState::Again || ($own?->isInReplay === true && ($isTeam || $event->hasPublishedReplay()));
+
+        return $own !== null && $isRead ? UserRecordingResource::make($own) : null;
+    }
+
+    /**
      * @return array{url: ?string, video: array{provider: 'youtube'|'vimeo', id: string, url: string, embed_url: string}|null}
      */
     private static function media(?Replay $replay): array
@@ -91,11 +115,12 @@ class EventReplayResource extends AbstractKnowiiJsonResource
     /**
      * What happens with the film of a recording. Everything is null for a link
      *
-     * @return array{progress: ?int, reason: ?string, is_recorded: bool, can_try_again: bool, recording_until: ?\DateTimeInterface, missing_ms: ?int, taken_out_at: ?\DateTimeInterface, people: list<array{cuid: ?string, name: ?string}>|null}
+     * @return array{progress: ?int, reason: ?string, is_recorded: bool, can_try_again: bool, recording_until: ?\DateTimeInterface, missing_ms: ?int, is_made_again: bool, made_again_at: ?\DateTimeInterface, taken_out_at: ?\DateTimeInterface, can_be_made_again: ?bool, people: list<array{cuid: ?string, name: ?string, is_out: bool}>|null}
      */
     private function making(?Replay $replay, int $eventId, bool $readsNames): array
     {
         $film = $replay?->source === KnowiiReplaySource::Recording ? $replay : null;
+        $isRead = $readsNames && $this->serializeLargeFields && $film?->state === KnowiiReplayState::Ready;
         $isOnItsWay = in_array($film?->state, [KnowiiReplayState::Waiting, KnowiiReplayState::Making], true);
 
         return [
@@ -119,23 +144,31 @@ class EventReplayResource extends AbstractKnowiiJsonResource
             'recording_until' => $this->serializeLargeFields && $film !== null && ($isOnItsWay || $film->state === KnowiiReplayState::Failed) ? RecordingParts::lastDayOf($film) : null,
             // The time in which a voice or a picture is not in the film. Only of a film that can be watched
             'missing_ms' => $film?->state === KnowiiReplayState::Ready ? (int) $film->missing_ms : null,
+            // It is made again without somebody who went out, or that failed
+            'is_made_again' => $film?->isMadeAgain() === true,
+            // When the film of now was stored, if it was made again. Null: it is the first one
+            'made_again_at' => $film?->made_again_at,
             // Since when it cannot be published any more: it shows somebody who went out, and it cannot be made again (#1941)
             'taken_out_at' => $film?->taken_out_at,
-            // Who is in it, before it is published and after it. Null in a list, and for a token that cannot read events
-            'people' => $readsNames && $this->serializeLargeFields && $film?->state === KnowiiReplayState::Ready ? self::peopleIn($film) : null,
+            // What happens when somebody goes out: it is made again without them, or it stays offline. Null as `people`
+            'can_be_made_again' => $isRead ? FilmMaking::canMakeAgain($film) : null,
+            // Who is in it, before it is published and after it, and who of them went out. Null in a list, and for a token that cannot read events
+            'people' => $isRead ? self::peopleIn($film) : null,
         ];
     }
 
     /**
      * Who is in the film, by name, and last the ones whose account was deleted (both null)
      *
-     * @return list<array{cuid: ?string, name: ?string}>
+     * @return list<array{cuid: ?string, name: ?string, is_out: bool}>
      */
     private static function peopleIn(Replay $film): array
     {
-        /** @var list<array{cuid: ?string, name: ?string}> */
+        $gone = OwnRecordings::goneFrom($film);
+
+        /** @var list<array{cuid: ?string, name: ?string, is_out: bool}> */
         return $film->people()->leftJoin('users', 'users.id', '=', 'replay_people.user_id')->orderByRaw('lower(users.name) NULLS LAST')->orderBy('replay_people.id')
-            ->toBase()->get(['users.cuid', 'users.name'])->map(static fn (object $person): array => (array) $person)->all();
+            ->toBase()->get(['users.id', 'users.cuid', 'users.name'])->map(static fn (object $person): array => ['cuid' => $person->cuid, 'name' => $person->name, 'is_out' => in_array($person->id, $gone, true)])->all();
     }
 
     private static function isFilm(Replay $replay): bool

@@ -40,6 +40,7 @@ export * from './types/lesson-question.schema';
 export * from './types/event.schema';
 export * from './types/event-answer.schema';
 export * from './types/event-room.schema';
+export * from './types/user-recording.schema';
 export * from './types/removal.schema';
 export * from './types/report.schema';
 export * from './types/course-material.schema';

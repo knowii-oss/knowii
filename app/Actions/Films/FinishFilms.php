@@ -212,6 +212,8 @@ class FinishFilms implements FinishesFilms
                         'size_bytes' => $state->bytes,
                         'duration_ms' => $state->lengthMs,
                         'missing_ms' => $state->missingMs + $order->missingMs,
+                        // Its first film has no list yet. A later one is made again without somebody (#1941)
+                        'made_again_at' => $now->recordings === null ? null : now(),
                         // One that is in the order and not in the film stays in the list: its files could not be read
                         'recordings' => [...array_fill_keys($folders, null), ...$state->recordings],
                         'progress' => null, 'failed_reason' => null, 'work_path' => null, 'work_order' => null, 'work_sum' => null,

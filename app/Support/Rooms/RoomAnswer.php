@@ -19,6 +19,7 @@ final readonly class RoomAnswer
      * @param  array<string, int>  $before  The highest number of each place before this one: the first device can go on when the second
      *                                      one never came in
      * @param  self|null  $kept  The yes of the place that they are in the room with, while this one with a yes too is not used
+     * @param  bool  $isByTeam  The people who run the event took them out (#1941). Only a yes of the person ends it: a page also says no by itself
      */
     public function __construct(
         public string $place,
@@ -29,6 +30,7 @@ final readonly class RoomAnswer
         public ?RecordedScreen $screen = null,
         public array $before = [],
         public ?self $kept = null,
+        public bool $isByTeam = false,
     ) {}
 
     /**

@@ -32,6 +32,8 @@ export const REPLAY_BADGES = {
   waiting: { children: EVENT_WORDS.replayBadges.waiting },
   making: { children: EVENT_WORDS.replayBadges.making },
   failed: { variant: 'danger', icon: <FaTriangleExclamation />, children: EVENT_WORDS.replayBadges.failed },
+  again: { children: EVENT_WORDS.replayBadges.again },
+  kept: { variant: 'warning', icon: <FaEyeSlash />, children: EVENT_WORDS.replayBadges.kept },
   unpublished: { variant: 'warning', icon: <FaEyeSlash />, children: EVENT_WORDS.replayBadges.unpublished },
   published: { variant: 'success', icon: <FaCheck />, children: EVENT_WORDS.replayBadges.published },
 } satisfies Record<keyof typeof EVENT_WORDS.replayBadges, BadgeProps>;

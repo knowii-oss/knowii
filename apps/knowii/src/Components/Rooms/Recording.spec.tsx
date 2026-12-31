@@ -371,6 +371,29 @@ describe('a no that the recorder did not take in time', () => {
   };
   const line = () => screen.queryByText(ROOM_WORDS.stoppedAndOut)?.parentElement ?? null;
 
+  it('says that somebody who runs the event took them out, until the person closes it (#1941)', async () => {
+    world.api.records({ is_planned: true });
+    await goIn(ROOM_WORDS.joinRecorded);
+    await isRecorded();
+    world.api.counts = false;
+    world.api.records({ taken_out_by_team: true });
+    await world.session.look();
+    await passes(500);
+    const line = screen.getByText(ROOM_WORDS.takenOutWhat, { exact: false }).parentElement as HTMLElement;
+    expect(line).toHaveTextContent('Somebody who runs this event took you out of the recording. Nothing more of you is recorded');
+    // It is in the part of the page that a screen reader says by itself
+    expect(line.closest('[role="status"]')).not.toBeNull();
+    expect(button(new RegExp(`^${ROOM_WORDS.recordedNotYou}`))).not.toBeNull();
+    // "More" has the button only while there is a recording
+    expect(line).toHaveTextContent(ROOM_WORDS.takenOutAgain);
+    world.api.recordingIs(null);
+    await passes(500);
+    expect(line).not.toHaveTextContent(ROOM_WORDS.takenOutAgain);
+    await press(ROOM_WORDS.close);
+    expect(screen.queryByText(ROOM_WORDS.takenOutWhat, { exact: false })).toBeNull();
+    expect(document.getElementById('room-title')).toHaveFocus();
+  });
+
   it('ends with a line that says what is true now, and stays until the person closes it', async () => {
     await refuses();
     world.api.recordingIs(null);

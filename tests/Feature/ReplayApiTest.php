@@ -99,7 +99,7 @@ test('the host, the owner and the admins add, publish, take back and remove the 
         ->assertJsonPath('data.source', 'link')
         ->assertJsonPath('data.url', RPL_LINK)
         ->assertJsonPath('data.published_at', '2026-11-10T09:00:00.000000Z')
-        ->assertJsonPath('data.team', ['state' => 'ready', 'source' => 'link', 'progress' => null, 'reason' => null, 'is_recorded' => false, 'can_try_again' => false, 'recording_until' => null, 'missing_ms' => null, 'taken_out_at' => null, 'people' => null, 'url' => RPL_LINK, 'video' => null, 'film' => null, 'version' => $this->event->fresh()->replayVersion(), 'members_told' => true]);
+        ->assertJsonPath('data.team', ['state' => 'ready', 'source' => 'link', 'progress' => null, 'reason' => null, 'is_recorded' => false, 'can_try_again' => false, 'recording_until' => null, 'missing_ms' => null, 'is_made_again' => false, 'made_again_at' => null, 'taken_out_at' => null, 'can_be_made_again' => null, 'people' => null, 'url' => RPL_LINK, 'video' => null, 'film' => null, 'version' => $this->event->fresh()->replayVersion(), 'members_told' => true]);
     expect(Replay::query()->sole()->published_by_id)->toBe($this->c[$reader]->id);
 
     rplCall('PATCH', $reader, ['published' => false])->assertOk()
@@ -373,7 +373,7 @@ test('a cancelled event gives no replay to its readers, the people who run it ke
     $before = rplCall('GET', 'member')->assertOk()->assertJsonPath('data.state', $state)->json('data');
     app(SetsEventStates::class)->setState($this->c['host'], $this->event, ['state' => 'cancelled']);
 
-    rplCall('GET', 'member')->assertOk()->assertJsonPath('data', ['state' => 'absent', 'source' => null, 'url' => null, 'video' => null, 'film' => null, 'published_at' => null, 'planned_until' => null, 'team' => null]);
+    rplCall('GET', 'member')->assertOk()->assertJsonPath('data', ['state' => 'absent', 'source' => null, 'url' => null, 'video' => null, 'film' => null, 'published_at' => null, 'planned_until' => null, 'mine' => null, 'team' => null]);
     rplCall('GET', 'host')->assertOk()->assertJsonPath('data.state', 'absent')->assertJsonPath('data.url', null)
         ->assertJsonPath('data.team.url', $case === 'published' || $case === 'not published' ? RPL_LINK : null);
 

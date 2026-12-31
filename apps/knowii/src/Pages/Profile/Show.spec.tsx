@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import type * as Common from '@knowii/common';
 import type { BreadcrumbItem } from '@/Components/ui';
+import { eventsPagination, ownRecordingFixture } from '@/test-utils/events';
 import { AccountTabs } from './Partials/AccountTabs';
 import UserProfile from './Show';
 
@@ -22,6 +23,7 @@ vi.mock('./Partials/UpdateProfileInformationForm', () => part('Profile informati
 vi.mock('./Partials/UpdateAvatarForm', () => part('Avatar'));
 vi.mock('./Partials/OnlineStatusForm', () => part('Online status'));
 vi.mock('./Partials/MemberListForm', () => part('Member list'));
+vi.mock('./Partials/RecordingsList', () => part('Recordings'));
 vi.mock('./Partials/UpdatePasswordForm', () => part('Password'));
 vi.mock('./Partials/TwoFactorAuthenticationForm', () => part('Two factors'));
 vi.mock('./Partials/LogoutOtherBrowserSessionsForm', () => part('Sessions'));
@@ -88,7 +90,13 @@ describe('the parts of the page for a person who did not verify their address (#
     page.props['jetstream'] = { ...(page.props['jetstream'] as object), canUpdateProfileInformation: true };
     const { unmount } = renderPage();
     expect(parts()).toEqual(expect.arrayContaining(['Avatar', 'Profile information', 'Online status', 'Member list', 'Password']));
+    // Only a person who said yes to a recording has this part (#1941)
+    expect(parts()).not.toContain('Recordings');
     unmount();
+    const recordings = { items: [ownRecordingFixture()], pagination: eventsPagination(null, 1) };
+    const { unmount: close } = render(<UserProfile confirmsTwoFactorAuthentication={false} sessions={[]} recordings={recordings} />);
+    expect(parts()).toContain('Recordings');
+    close();
 
     notVerified();
     renderPage();

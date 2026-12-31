@@ -3,6 +3,7 @@ import { eventAnswerValueSchema } from './event-answer.schema';
 import { pageVideoSchema } from './page.schema';
 import { authorSchema } from './post.schema';
 import { uploadSchema } from './upload.schema';
+import { userRecordingSchema } from './user-recording.schema';
 
 /**
  * The state of an event (#1513, ADR 0053). "Past" is not a state: `is_past` says it, from the end.
@@ -27,8 +28,9 @@ export const eventReplayStateSchema = z.enum(['published', 'again', 'planned', '
 export type EventReplayState = z.infer<typeof eventReplayStateSchema>;
 
 /**
- * The replay of an event (#1936, ADR 0096), for the members who can see the event. Every field but `team` is what they read, the
+ * The replay of an event (#1936, ADR 0096), for the members who can see the event. Every field but `team` and `mine` is what they read, the
  * same for every reader: a replay that is not published is not in them, and a cancelled event gives none. `team` is for the people who run the event, else null.
+ * `mine` is about the reader alone (#1941): null when they are not in the replay, and in a list.
  */
 export const eventReplaySchema = z.object({
   state: eventReplayStateSchema,
@@ -42,6 +44,7 @@ export const eventReplaySchema = z.object({
   published_at: z.coerce.date().nullable(),
   // From this moment on, a planned replay is not available
   planned_until: z.coerce.date().nullable(),
+  mine: userRecordingSchema.nullable(),
   team: z
     .object({
       // Null: nothing yet. `none`: the team said that there is no replay. A film can be anything but `none`, a link is `ready`.
@@ -60,8 +63,13 @@ export const eventReplaySchema = z.object({
       recording_until: z.coerce.date().nullable(),
       missing_ms: z.number().nullable(),
       // Who is in the film (#1941), once it is ready: both are null for an account that was deleted. Null in a list, and for a token that
-      // cannot read events
-      people: z.array(z.object({ cuid: z.string().nullable(), name: z.string().nullable() })).nullable(),
+      // cannot read events. `is_out`: they were taken out, and this film still shows them
+      people: z.array(z.object({ cuid: z.string().nullable(), name: z.string().nullable(), is_out: z.boolean() })).nullable(),
+      // It is made again without somebody who was taken out, or that failed; and when the film of now was stored after it
+      is_made_again: z.boolean(),
+      made_again_at: z.coerce.date().nullable(),
+      // What happens when somebody is taken out of it: it is made again without them, or it stays offline. Null as `people`
+      can_be_made_again: z.boolean().nullable(),
       // Somebody took themselves out, and this film cannot be made again without them: since then only the team sees it, for good (#1941)
       taken_out_at: z.coerce.date().nullable(),
       url: z.string().nullable(),

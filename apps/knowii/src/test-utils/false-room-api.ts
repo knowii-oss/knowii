@@ -51,6 +51,7 @@ const NO_RECORDING: RoomRecording = {
   is_planned: false,
   notice: RECORDING_NOTICE,
   your_answer: null,
+  taken_out_by_team: false,
 };
 
 type RoomCalls = typeof knowiiApiClient.communities.events.room;

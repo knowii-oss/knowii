@@ -34,7 +34,17 @@ const event = {
   space: { cuid: 's1', slug: 'office-hours', name: 'Office hours' },
   body: null,
   body_html: null,
-  replay: { state: 'absent', source: null, url: null, video: null, film: null, published_at: null, planned_until: null, team: null },
+  replay: {
+    state: 'absent',
+    source: null,
+    url: null,
+    video: null,
+    film: null,
+    published_at: null,
+    planned_until: null,
+    mine: null,
+    team: null,
+  },
   notes: null,
   notes_html: null,
   created_at: '2026-11-10T10:00:00.000000Z',
@@ -470,6 +480,39 @@ describe('the calls of events (#1514, ADR 0053)', () => {
       });
     });
 
+    it('takes the reader out by the event, somebody else by their name in the replay, and reads the own list (#1941)', async () => {
+      const own = {
+        event: 'e1',
+        title: 'Weekly review',
+        starts_at: '2026-11-18T16:00:00.000000Z',
+        community: { cuid: 'c1', name: 'Atlas Garden' },
+        agreed_at: null,
+        taken_out_at: '2026-11-20T09:00:00.000Z',
+        taken_out_by_team: false,
+        replay: 'none',
+        in_the_replay: false,
+        can_be_made_again: null,
+        is_alone: false,
+        kept_by_team: false,
+        files_deleted: true,
+      };
+      const { recordings } = knowiiApiClient.users;
+      let fetchMock = answer({ message: 'You are out', data: own });
+      expect(await recordings.takeOut('e1')).toMatchObject({ ok: true, data: { taken_out_at: new Date('2026-11-20T09:00:00Z') } });
+      expect(callOf(fetchMock)).toMatchObject({ url: '/api/v1/user/recordings/e1', options: { method: 'DELETE' } });
+
+      fetchMock = answer({ message: 'Recordings', data: [own], metadata: { pagination } });
+      expect(await recordings.list(20)).toMatchObject({ ok: true, data: { items: [{ event: 'e1' }] } });
+      expect(callOf(fetchMock).url).toBe('/api/v1/user/recordings?limit=20&offset=20');
+
+      fetchMock = answer({ message: 'Replay', data: event.replay });
+      expect((await knowiiApiClient.communities.events.replay.takeOut('c1', 's1', 'e1', 'u2')).ok).toBe(true);
+      expect(callOf(fetchMock)).toMatchObject({
+        url: '/api/v1/communities/c1/spaces/s1/events/e1/replay/people/u2',
+        options: { method: 'DELETE' },
+      });
+    });
+
     it('gives the replay of now when a change or a removal is about another one (409), and only then', async () => {
       const { save, remove } = knowiiApiClient.communities.events.replay;
       const now = {
@@ -484,6 +527,9 @@ describe('the calls of events (#1514, ADR 0053)', () => {
           recording_until: null,
           missing_ms: null,
           people: null,
+          is_made_again: false,
+          made_again_at: null,
+          can_be_made_again: null,
           taken_out_at: null,
           url: 'https://example.com',
           video: null,

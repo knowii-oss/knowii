@@ -1,5 +1,5 @@
 import type { EventReplay } from '@knowii/common';
-import { isolate } from '@knowii/common';
+import { isolate, toDate } from '@knowii/common';
 import { spoken } from '@/Components/Video/film-words';
 import { EVENT_WORDS } from './event-words';
 
@@ -15,6 +15,7 @@ const WORDS = EVENT_WORDS.replayFilmStates;
  */
 export function filmInWords(team: Team, until: string | null): string | null {
   const isKept = until === null ? null : WORDS.isSafe(until);
+  const failed = team.is_made_again ? WORDS.failedAgain : WORDS.failed;
   const goesOn = (what: string) => [what, WORDS.again, isKept].filter((sentence) => sentence !== null).join(' ');
   switch (team.state) {
     case null:
@@ -45,11 +46,11 @@ export function filmInWords(team: Team, until: string | null): string | null {
     case 'failed':
       switch (team.reason) {
         case 'empty':
-          return WORDS.empty;
+          return team.is_made_again ? WORDS.emptyAgain : WORDS.empty;
         case 'expired':
-          return WORDS.expired;
+          return team.is_made_again ? WORDS.expiredAgain : WORDS.expired;
         default:
-          return until === null ? WORDS.failed : `${WORDS.failed} ${team.can_try_again ? WORDS.isSafeToTry(until) : WORDS.isSafe(until)}`;
+          return until === null ? failed : `${failed} ${team.can_try_again ? WORDS.isSafeToTry(until) : WORDS.isSafe(until)}`;
       }
     default:
       return null;
@@ -77,6 +78,23 @@ export function lastWholeDay(until: Date, zone: string | null, now: Date = new D
 }
 
 /**
+ * "31 December 2026", in the zone of the reader
+ */
+export function dayInWords(date: Date | string, zone: string | null): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    ...(zone === null ? {} : { timeZone: zone }),
+  }).format(toDate(date));
+}
+
+/**
+ * With more people, the line has the first names and how many more there are
+ */
+export const NAMES_IN_A_LINE = 6;
+
+/**
  * Who is in the film (#1941), for the people who run the event: they read it before they publish. Null: nobody knows it
  */
 export function peopleInWords(people: Team['people']): string | null {
@@ -85,9 +103,10 @@ export function peopleInWords(people: Team['people']): string | null {
   }
   const names = people.flatMap(({ name }) => (name === null ? [] : [isolate(name)]));
   const gone = people.length - names.length;
-  return EVENT_WORDS.replayPeople(
-    new Intl.ListFormat('en').format([...names, ...(gone === 0 ? [] : [EVENT_WORDS.replayPeopleGone(gone)])]),
-  );
+  const shown = people.length > NAMES_IN_A_LINE ? names.slice(0, NAMES_IN_A_LINE - 1) : names;
+  const rest = people.length - shown.length;
+  const others = rest === 0 ? [] : [rest === gone ? EVENT_WORDS.replayPeopleGone(gone) : EVENT_WORDS.replayPeopleMore(rest)];
+  return EVENT_WORDS.replayPeople(new Intl.ListFormat('en').format([...shown, ...others]));
 }
 
 /**

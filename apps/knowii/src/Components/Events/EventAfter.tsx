@@ -1,11 +1,12 @@
-import type { SpaceEvent } from '@knowii/common';
-import { formatShortStart, toDate, useAppData } from '@knowii/common';
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import type { EventReplay as EventReplayData, SpaceEvent } from '@knowii/common';
+import { formatShortStart, knowiiApiClient, toDate, useAppData } from '@knowii/common';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { FaPen } from 'react-icons/fa6';
 import { ErrorBoundary, focusInView, focusWentAway, LinkButton, MarkdownContent, useAccountTimeZone } from '@/Components/ui';
 import { EVENT_WORDS } from './event-words';
 import { EventReplay } from './EventReplay';
 import { ReplayMedia } from './ReplayMedia';
+import { TakeMeOut } from './TakeMeOut';
 
 export interface EventAfterProps {
   communityCuid: string;
@@ -29,7 +30,7 @@ const titleClasses = 'scroll-mt-24 text-lg font-extrabold focus-visible:outline-
 /**
  * The section "After the event": the replay, the notes, and what the team does with both. The server decides who gets what:
  * `replay` is null for a visitor, and `replay.team` is null for a reader who does not run the event. A cancelled event has no such
- * section: only the people who run it find its replay here.
+ * section: only the people who run it find its replay here. Whoever is in the replay, or was, finds "Take me out" under it (`replay.mine`, #1941).
  */
 export function EventAfter({ communityCuid, spaceCuid, event, canUpdate, editHref, isFirst, now, onChanged }: EventAfterProps) {
   const section = useRef<HTMLElement>(null);
@@ -58,9 +59,11 @@ export function EventAfter({ communityCuid, spaceCuid, event, canUpdate, editHre
   const isOfCancelled = isOver && event.state === 'cancelled' && team?.state === 'ready' && !hasFilm;
   // The block of the people who run the event (EventReplay) says its changes itself
   const isTeamBlock = team !== null && ((isOver && event.state === 'published') || hasFilm);
+  // Whoever took themselves out does not see it for one moment more: the page brings the state of now a moment later
+  const [leftOf, setLeftOf] = useState<EventReplayData | null>(null);
   const media = isOfCancelled
     ? team
-    : isOver && event.state === 'published' && !isTeamBlock && replay?.state === 'published'
+    : isOver && event.state === 'published' && !isTeamBlock && replay?.state === 'published' && replay !== leftOf
       ? replay
       : null;
 
@@ -69,6 +72,7 @@ export function EventAfter({ communityCuid, spaceCuid, event, canUpdate, editHre
   const { showToast } = useAppData();
   const title = useRef<HTMLHeadingElement>(null);
   const focused = useRef<Element | null>(null);
+  const state = replay?.state;
   const address = media === null ? null : (media.film?.url ?? media.url);
   const addressBefore = useRef(address);
   useEffect(() => {
@@ -83,8 +87,18 @@ export function EventAfter({ communityCuid, spaceCuid, event, canUpdate, editHre
     if (heading !== null) {
       focusInView(heading);
     }
-    showToast({ severity: 'info', summary: address === null ? EVENT_WORDS.replayGone : EVENT_WORDS.replayIsAnother });
-  }, [address, isTeamBlock, showToast]);
+    const gone = state === 'again' ? EVENT_WORDS.replayAgain : EVENT_WORDS.replayGone;
+    showToast({ severity: 'info', summary: address === null ? gone : EVENT_WORDS.replayIsAnother });
+  }, [address, isTeamBlock, showToast, state]);
+  // The replay that was made again comes back by itself: a screen reader says it
+  const [isBack, setIsBack] = useState(false);
+  const stateBefore = useRef(state);
+  useEffect(() => {
+    if (stateBefore.current !== state) {
+      setIsBack(stateBefore.current === 'again' && state === 'published');
+      stateBefore.current = state;
+    }
+  }, [state]);
   // Before the end of the event, the block of the team goes away with its recording: the title of the page takes the focus that was in it
   const hadBlock = useRef(isTeamBlock);
   useEffect(() => {
@@ -103,6 +117,21 @@ export function EventAfter({ communityCuid, spaceCuid, event, canUpdate, editHre
     >
       <ReplayMedia ids={ids} media={media} title={event.title} onChanged={onChanged} />
     </div>
+  );
+
+  const mine = replay?.mine ?? null;
+  const takeMeOut = mine !== null && (
+    <TakeMeOut
+      own={mine}
+      look={async () => {
+        const now = await knowiiApiClient.communities.events.replay.get(...ids);
+        return now.ok ? now.data.mine : null;
+      }}
+      onOut={() => {
+        setLeftOf(replay);
+        onChanged();
+      }}
+    />
   );
 
   if (!isOver && !isOfCancelled && !isTeamBlock) {
@@ -139,6 +168,7 @@ export function EventAfter({ communityCuid, spaceCuid, event, canUpdate, editHre
           {EVENT_WORDS.replayBeforeEnd}
         </h2>
         <EventReplay ids={ids} title={event.title} replay={replay} team={team} onChanged={onChanged} notYet={notYet} />
+        {takeMeOut}
       </section>
     );
   }
@@ -146,7 +176,7 @@ export function EventAfter({ communityCuid, spaceCuid, event, canUpdate, editHre
     return null;
   }
   const hasNotes = (event.notes_html ?? '') !== '';
-  if (replay?.team == null && (replay === null || replay.state === 'absent') && !hasNotes && !canUpdate) {
+  if (replay?.team == null && mine === null && (replay === null || replay.state === 'absent') && !hasNotes && !canUpdate) {
     return null;
   }
 
@@ -163,8 +193,12 @@ export function EventAfter({ communityCuid, spaceCuid, event, canUpdate, editHre
           {replay?.state === 'again' && <p className="text-muted">{EVENT_WORDS.replayAgain}</p>}
           {replay?.state === 'planned' && <p className="text-muted">{EVENT_WORDS.replayPlanned}</p>}
           {replay?.state === 'unavailable' && <p className="text-muted">{EVENT_WORDS.replayUnavailable}</p>}
+          <p role="status" className="sr-only">
+            {isBack ? EVENT_WORDS.replayIsBack : null}
+          </p>
         </>
       )}
+      {takeMeOut}
       {hasNotes && (
         <div className="flex flex-col gap-2">
           <h3 className="text-base font-extrabold">{EVENT_WORDS.notes}</h3>

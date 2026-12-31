@@ -45,6 +45,8 @@ export const roomRecordingSchema = z.object({
   notice: recordingNoticeSchema,
   // For the place that the reader has now. Null: they did not answer, or the notice changed since
   your_answer: z.boolean().nullable(),
+  // The people who run the event took the reader out (#1941). Until they answer again
+  taken_out_by_team: z.boolean(),
   // For the people who run the room: why they cannot record, whether nobody said yes, whether the recorder is silent, and why it ended
   cannot_start: planNoticeSchema.nullable().optional(),
   is_empty: z.boolean().optional(),

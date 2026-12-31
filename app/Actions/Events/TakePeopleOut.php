@@ -4,8 +4,12 @@ namespace App\Actions\Events;
 
 use App\Contracts\Events\TakesPeopleOut;
 use App\Contracts\Rooms\MediaServer;
+use App\Enums\KnowiiFilmProblem;
 use App\Enums\KnowiiReplaySource;
+use App\Enums\KnowiiReplayState;
+use App\Events\Events\ReplayChanged;
 use App\Exceptions\ConflictException;
+use App\Jobs\TellAboutFilms;
 use App\Models\Event;
 use App\Models\Recording;
 use App\Models\RecordingPerson;
@@ -78,27 +82,38 @@ class TakePeopleOut implements TakesPeopleOut
     private static function now(User $person, Event $event, User $by, bool $isByTeam): Event
     {
         $session = RoomSessions::openOf($event);
-        $lastYes = $session === null ? null : Recordings::drop($session, $person->cuid);
+        $lastYes = $session === null ? null : Recordings::drop($session, $person->cuid, $isByTeam);
         $list = RecorderList::nextNumber();
         // The yes can have the clock of another server
         $at = max(CarbonImmutable::now(), $lastYes);
         $change = null;
+        $isOnlyNames = false;
 
-        DB::transaction(static function () use ($person, $event, $isByTeam, $lastYes, $list, $at, &$change): void {
+        DB::transaction(static function () use ($person, $event, $isByTeam, $lastYes, $list, $at, &$change, &$isOnlyNames): void {
             // An account that is deleted at this moment comes after this, or was here before: then nobody can say who it was
             User::query()->whereKey($person->id)->lock('for key share')->firstOrFail(['id']);
-            StorageUse::record($event->community, static function () use ($person, $event, $isByTeam, $lastYes, $list, $at, &$change): ?Replay {
+            StorageUse::record($event->community, static function () use ($person, $event, $isByTeam, $lastYes, $list, $at, &$change, &$isOnlyNames): ?Replay {
                 $locked = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
                 // Before the marks: after them the files are checked again, and until then their rows say nothing (RecordingParts::isWhole)
                 $canBeMadeAgain = $locked->replay !== null && FilmMaking::canMakeAgain($locked->replay);
                 $isNew = self::mark($person, $event, $isByTeam, $lastYes !== null, $list, $at);
 
-                $change = ReplayChange::in($locked, static fn (Event $event, ?Replay $replay) => self::takeOutOf($replay, $person, $at, $isNew, $canBeMadeAgain));
+                $hadFilm = $locked->replay?->path !== null;
+                $change = ReplayChange::in($locked, static function (Event $event, ?Replay $replay) use ($person, $at, $isNew, $canBeMadeAgain, &$isOnlyNames): void {
+                    $isOnlyNames = self::takeOutOf($replay, $person, $at, $isNew, $canBeMadeAgain);
+                });
+                if ($hadFilm && $locked->replay->state === KnowiiReplayState::Failed) {
+                    // After the change, which takes the older messages away
+                    TellAboutFilms::dispatch($locked->replay->id);
+                }
 
                 return $locked->replay;
             });
         }, self::ATTEMPTS);
         $change?->tell($by);
+        if ($isOnlyNames) {
+            event(ReplayChanged::for($event));
+        }
         Log::info('A person was taken out of the recordings of an event', ['event' => $event->cuid]);
 
         return $event->refresh();
@@ -127,21 +142,29 @@ class TakePeopleOut implements TakesPeopleOut
         return $isNew;
     }
 
-    private static function takeOutOf(?Replay $replay, User $person, CarbonImmutable $at, bool $isNew, bool $canBeMadeAgain): void
+    /**
+     * @return bool A film that the team keeps shows one more person who went out. The version of the replay does not say it
+     */
+    private static function takeOutOf(?Replay $replay, User $person, CarbonImmutable $at, bool $isNew, bool $canBeMadeAgain): bool
     {
         if ($replay?->source !== KnowiiReplaySource::Recording || $replay->path === null || $replay->people()->where('user_id', $person->id)->doesntExist()) {
-            return;
+            return false;
         }
         if (! $isNew && $replay->taken_out_at !== null) {
             // A second press. The team keeps this film, also when it could be made again by now
-            return;
+            return false;
         }
         if (! $canBeMadeAgain) {
+            $isSecond = $replay->taken_out_at !== null;
             $replay->update(['published_at' => null, 'published_by_id' => null, 'taken_out_at' => $replay->taken_out_at ?? $at]);
 
-            return;
+            return $isSecond;
         }
+        // After the last person there is no replay, and nobody waits for one
+        $isLast = $replay->people()->where('user_id', '!=', $person->id)->doesntExist();
         LooseFiles::goingOne($replay->disk, $replay->path);
-        $replay->update(['disk' => null, 'path' => null, 'size_bytes' => null, 'duration_ms' => null, 'taken_out_at' => null, ...FilmMaking::fromTheStart()]);
+        $replay->update(['disk' => null, 'path' => null, 'size_bytes' => null, 'duration_ms' => null, 'taken_out_at' => null, ...FilmMaking::fromTheStart(), ...$isLast ? ['state' => KnowiiReplayState::Failed, 'failed_reason' => KnowiiFilmProblem::Empty] : []]);
+
+        return false;
     }
 }

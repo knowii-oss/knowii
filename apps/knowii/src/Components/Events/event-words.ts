@@ -271,6 +271,7 @@ export const EVENT_WORDS = {
   // [W] Somebody took themselves out, and the replay is made again without them (#1941). It says nothing about who, or why. It is
   // published by itself, or a person does it when nobody has watched a session of it: so it promises no moment
   replayAgain: 'We are making this replay again. You can watch it here when it is published.',
+  replayIsBack: 'You can watch the replay again.',
   // [W]
   notes: 'Notes',
   // [W] The link of the people who change the event to its form
@@ -288,6 +289,8 @@ export const EVENT_WORDS = {
     waiting: 'Waiting',
     making: 'Being made',
     failed: 'Not made',
+    again: 'Being made again',
+    kept: 'Cannot be published',
   },
   // [W] A film of this server, before it is ready (#1937, #1940): the words of the rooms design (7.5), put together by filmInWords().
   // They say no time that nobody knows, and never who said yes
@@ -310,6 +313,10 @@ export const EVENT_WORDS = {
     isSafeToTry: (day: string) => `The recording is safe until ${day}, so you can try again.`,
     empty: 'There is no replay: the recording has no picture and no sound that we can use. Only the people who say yes are recorded.',
     expired: 'There is no replay: a recording stays for a limited time, and this time is over.',
+    // After somebody was taken out (#1941)
+    failedAgain: 'Somebody was taken out of this replay, and it could not be made again.',
+    emptyAgain: 'There is no replay any more: the last person in it was taken out.',
+    expiredAgain: 'There is no replay any more: somebody was taken out of it, and its recording was deleted before we could make it again.',
   },
   replayRemoveFirst: 'To use a link in its place, remove this first.',
   // [W] A link and a recording (#1940)
@@ -328,9 +335,76 @@ export const EVENT_WORDS = {
   replayReadyToCheck: 'The replay is ready to check.',
   // [W] "Film, 1 h 2 min, 412 MB"
   replayFilm: (film: string) => `Film, ${film}`,
-  // [W] Who is in the film of a recording (#1941): "In this replay: Ada, Bob, and 2 deleted members."
+  // [W] Who is in the film of a recording (#1941): "In this replay: Ada, Bob, and 2 deleted members.", or "..., and 55 more."
   replayPeople: (names: string) => `In this replay: ${names}.`,
   replayPeopleGone: (count: number) => (count === 1 ? 'a deleted member' : `${count} deleted members`),
+  replayPeopleMore: (count: number) => `${count} more`,
+  // [W] A person is taken out of the replay (#1941, ADR 0104), for the people who run the event. They never read who asked for it
+  replayOut: {
+    list: 'Take somebody out',
+    longList: (count: number) => `All ${count} people, and how to take somebody out`,
+    takeOut: 'Take out',
+    you: 'This is you. \u201cTake me out\u201d is under this block.',
+    isOut: 'Taken out',
+    question: (name: string) => `Take ${isolate(name)} out of this replay?`,
+    asked: (name: string) => `Are you sure that ${isolate(name)} asked for this? Nothing puts a person back into a replay.`,
+    comesBack: (name: string) =>
+      `The replay goes offline now, for everybody. We make it again without the voice, the camera and the screen of ${isolate(name)}, and it is published again by itself. Everybody else stays in it.`,
+    comes: (name: string) =>
+      `We make the replay again without the voice, the camera and the screen of ${isolate(name)}. Everybody else stays in it.`,
+    afterPublish: 'Members see it only after you publish it.',
+    isLast: 'Nobody else is in this replay, so it is deleted and it does not come back.',
+    staysOffline: (name: string) =>
+      `Members cannot watch the replay any more, because we cannot make it again without ${isolate(name)}. You keep the film: you can download it and cut ${isolate(name)} out with another tool.`,
+    reads: (name: string) => `${isolate(name)} reads that the people who run this event did this.`,
+    done: (name: string) => `${isolate(name)} is out of the replay.`,
+    doneKept: 'Saved. Members cannot watch the replay any more.',
+    news: 'Somebody was taken out of this replay.',
+    madeAgain: 'Somebody was taken out of this replay, so we make it again without them. Everybody else stays in it.',
+    byItself: 'When it is ready, it is published again by itself.',
+    notByItself: 'Do not publish it by itself',
+    notByItselfDone: 'Saved. You publish the replay when it is ready.',
+    publishedAgain: 'The replay is published again.',
+    madeAgainOn: (day: string) =>
+      `This replay was made again on ${day}, without somebody who was taken out. Watch it once. If you downloaded it before, delete that copy.`,
+    kept: (names: string, areMany: boolean) =>
+      `${names} ${areMany ? 'were' : 'was'} taken out of this replay, and we cannot make it again without them. Members cannot watch it any more.`,
+    keptWhat:
+      'You can keep the talk: download the film, cut them out with another tool, delete this replay, and add your new film as a link. Then delete the copy that shows them.',
+    somebody: 'Somebody',
+    copy: 'If you download the film and somebody is taken out later, delete your copy too.',
+  },
+  // [W] "Take me out" (#1941, ADR 0104), for the person themselves: on the page of the event and in their profile
+  takeMeOut: {
+    title: 'Recordings',
+    description: 'The events where you said yes to a recording. You can take yourself out of each of them, at any time.',
+    list: 'Your recordings',
+    isIn: 'You are in this replay.',
+    isInUnseen: 'You are in this replay. Members cannot watch it now.',
+    saidYes: 'You said yes to this recording. You are not in a replay now.',
+    nothingStored: 'You are not in a replay. Nothing that was recorded of you is stored any more.',
+    press: 'Take me out',
+    questionReplay: 'Take yourself out of this replay?',
+    questionRecording: 'Take yourself out of this recording?',
+    comesBack:
+      'It goes offline now, for everybody. We make it again without your voice, your camera and your screen, and the members can watch that one.',
+    isAlone: 'It goes offline now, for everybody. Nobody else is in it, so we delete it and it does not come back.',
+    staysOffline: (isPublished: boolean) =>
+      `${isPublished ? 'It goes offline now, and the members cannot watch it any more.' : 'The members cannot watch it, now or later.'} We cannot make it again without you, so the people who run this event still have it. You can ask them to delete it.`,
+    notSeen: 'The members cannot see it now. We delete your voice, your camera and your screen. If a replay comes, you are not in it.',
+    whatStays:
+      'What others said or showed of you can stay. A copy that the host downloaded before stays with them. The host can see that you went out. We cannot put you back.',
+    isOut: 'You are out.',
+    byYou: (day: string) => `You took yourself out on ${day}.`,
+    byTeam: (day: string) => `The people who run this event took you out on ${day}.`,
+    beingDeleted: 'Your voice, your camera and your screen are being deleted. You do not have to do anything.',
+    deleted: 'Your voice, your camera and your screen are deleted. You do not have to do anything.',
+    kept: 'The members cannot watch this replay any more. We cannot make it again without you, so the people who run this event still have it. You can ask them to delete it.',
+    notWatched: 'The members cannot watch the replay now. If it comes back, you are not in it.',
+    noReplay: 'There is no replay of this event.',
+    notInIt: 'You are not in this replay any more. Can you still be heard or seen in it? Tell the host',
+    orWrite: 'write to us',
+  },
   replayDownload: 'Download the film',
   replayDelete: 'Delete the replay',
   replayDeleteQuestion: 'Delete this replay?',

@@ -1,4 +1,4 @@
-import type { Community, EventReplay, Pagination, Space, SpaceEvent } from '@knowii/common';
+import type { Community, EventReplay, Pagination, Space, SpaceEvent, UserRecording } from '@knowii/common';
 
 /**
  * Data of the specs of the screens of events (#1514). The instant of the journeys of the design: 18 November 2026,
@@ -41,8 +41,33 @@ const NO_FILM = {
   recording_until: null,
   missing_ms: null,
   people: null,
+  is_made_again: false,
+  made_again_at: null,
+  can_be_made_again: null,
   taken_out_at: null,
 };
+
+/**
+ * An event whose recording the reader is in, and nobody took them out (#1941)
+ */
+export function ownRecordingFixture(changes: Partial<Record<keyof UserRecording, unknown>> = {}): UserRecording {
+  return {
+    event: 'e1',
+    title: 'Weekly review',
+    starts_at: EVENT_START,
+    community: { cuid: 'c1', name: 'Atlas Garden' },
+    agreed_at: EVENT_START,
+    taken_out_at: null,
+    taken_out_by_team: false,
+    replay: 'published',
+    in_the_replay: true,
+    can_be_made_again: true,
+    is_alone: false,
+    kept_by_team: false,
+    files_deleted: false,
+    ...changes,
+  } as UserRecording;
+}
 
 /**
  * The replay of an event, as a member reads it. By default nobody spoke of one (#1936)
@@ -57,6 +82,7 @@ export function replayFixture(changes: Partial<Record<keyof EventReplay, unknown
     film: null,
     published_at: null,
     planned_until: null,
+    mine: null,
     ...changes,
     team,
   } as EventReplay;
