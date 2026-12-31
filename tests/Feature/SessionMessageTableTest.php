@@ -5,6 +5,7 @@ use App\Models\Conversation;
 use App\Models\Event;
 use App\Models\Space;
 use App\Models\User;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -131,4 +132,23 @@ test('the way back is refused while a message of a session exists, and changes n
     expect(fn () => sessionMessageMigration()->down())->toThrow(RuntimeException::class, 'chat_messages holds messages of sessions')
         ->and($message->fresh()->event_id)->toBe($message->event_id)
         ->and(sessionMessageChecks())->toBe(['chat_messages_no_thread_in_conversations', 'chat_messages_one_owner']);
+});
+
+test('the migration makes a half built index again, waits a short time for each lock, and reads the statistics of the column', function () {
+    ChatMessage::factory()->create();
+    DB::statement("UPDATE pg_index SET indisvalid = false WHERE indexrelid = 'chat_messages_event_id_parent_id_id_index'::regclass");
+    sessionMessageMigration()->up();
+    expect(DB::table('pg_index')->whereRaw("indexrelid = to_regclass('chat_messages_event_id_parent_id_id_index')")->value('indisvalid'))->toBeTrue();
+
+    sessionMessageMigration()->down();
+    $steps = [];
+    DB::listen(static function (QueryExecuted $query) use (&$steps): void {
+        if (preg_match('/^(alter table|set local lock_timeout)/i', $query->sql) === 1 && ! str_contains($query->sql, 'VALIDATE')) {
+            $steps[] = stripos($query->sql, 'set') === 0 ? 'wait' : 'lock';
+        }
+    });
+    sessionMessageMigration()->up();
+
+    expect($steps)->toBe(array_merge(...array_fill(0, 6, ['wait', 'lock'])))
+        ->and(DB::table('pg_stats')->where('tablename', 'chat_messages')->where('attname', 'event_id')->exists())->toBeTrue();
 });

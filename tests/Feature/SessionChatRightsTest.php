@@ -183,3 +183,26 @@ test('an event with a message of a session does not go back to a draft', functio
     $this->before->delete();
     expect($states->setState($this->c['host'], $this->event->fresh(), ['state' => 'draft'])->state)->toBe(KnowiiEventState::Draft);
 });
+
+test('without an answer of the media server, one write in some seconds waits for it, and the note answers the others', function () {
+    roomOpen();
+    foreach (['member', 'other'] as $reader) {
+        roomEnter($reader);
+    }
+    $asked = function (int $writes): int {
+        $this->media->calls = [];
+        for ($write = 0; $write < $writes; $write++) {
+            expect(writeRefusal($this->c['member']))->toBeNull();
+        }
+
+        return count(array_keys($this->media->calls, 'people', true));
+    };
+    expect($asked(3))->toBe(3);
+    $this->media->fail(2);
+    expect($asked(3))->toBe(1);
+    $this->travel(SessionChat::ASKS_AGAIN_SECONDS + 1)->seconds();
+    expect($asked(3))->toBe(1);
+    // It answers again: each write asks
+    $this->travel(SessionChat::ASKS_AGAIN_SECONDS + 1)->seconds();
+    expect($asked(3))->toBe(3);
+});

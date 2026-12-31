@@ -19,6 +19,7 @@ use App\Support\ItemDeleteRights;
 use App\Support\SessionChat;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event as EventFacade;
@@ -168,4 +169,32 @@ test('a duplicated event has no message', function () {
     $copy = $this->actingAs($this->c['host'])->postJson('/api/v1/communities/'.$this->c['community']->cuid.'/spaces/'.$this->space->cuid.'/events/'.$this->event->cuid.'/duplicate')->assertSuccessful()->json('data.cuid');
 
     expect(Event::query()->where('cuid', $copy)->sole()->messages()->count())->toBe(0);
+});
+
+test('a message that is deleted while the media server answers takes no edit and no reaction', function () {
+    $message = ($this->write)('member', 'Buy this');
+    // What the request loaded before the wait
+    $loaded = $message->fresh();
+    app(DeletesChatMessages::class)->delete($this->c['moderator'], $message->fresh(), ['ground' => 'policy_spam']);
+
+    expect(fn () => app(UpdatesChatMessages::class)->update($this->c['member'], $loaded, ['body' => 'Buy this now']))->toThrow(ModelNotFoundException::class)
+        ->and(fn () => app(TogglesReactions::class)->toggle($this->c['other'], $loaded, ['emoji' => '👍']))->toThrow(ModelNotFoundException::class)
+        ->and($message->fresh()->body)->toBe('')
+        ->and($message->reactions()->count())->toBe(0);
+});
+
+test('the page that writes does not get its own message back, and a message holds the event with a shared lock', function () {
+    EventFacade::fake([SessionChatChanged::class]);
+    $locks = [];
+    DB::listen(static function (QueryExecuted $query) use (&$locks): void {
+        if (preg_match('/from "events".* for share$/', $query->sql) === 1) {
+            $locks[] = DB::transactionLevel();
+        }
+    });
+    request()->headers->set('X-Socket-ID', '1234.5678');
+    ($this->write)('member', 'Hello');
+
+    EventFacade::assertDispatched(SessionChatChanged::class, static fn (SessionChatChanged $change): bool => $change->socket === '1234.5678');
+    // In the transaction of the message: "back to a draft" waits for it
+    expect($locks)->toBe([DB::transactionLevel() + 1]);
 });

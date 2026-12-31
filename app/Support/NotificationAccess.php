@@ -27,7 +27,8 @@ use Illuminate\Support\Facades\Gate;
  * the membership. The line about a new report stands while its case is open and waits for the person. The line
  * about a full storage (#1909) stands while the person manages the community and the storage has a limit, and the one about a full
  * community (#1910) while its plan has the number that the line says. A line about a comment
- * of a lesson also needs what the comments need: the quiz of the lesson, when it gives a grade (LessonCommentAccess, #1440).
+ * of a lesson also needs what the comments need: the quiz of the lesson, when it gives a grade (LessonCommentAccess, #1440). A line
+ * about a message of an open session needs the right to join it (SessionChat, #1935).
  */
 final class NotificationAccess
 {
@@ -170,7 +171,7 @@ final class NotificationAccess
     public static function prune(Builder $rows): int
     {
         /** @var Collection<int, Notification> $candidates */
-        $candidates = (clone $rows)->get(['notifications.id', 'notifications.cuid', 'notifications.user_id', 'notifications.community_id', 'notifications.space_id', 'notifications.kind', 'notifications.comment_id', 'notifications.moderation_case_id', 'notifications.storage_alert_id', 'notifications.member_alert_id']);
+        $candidates = (clone $rows)->get(['notifications.id', 'notifications.cuid', 'notifications.user_id', 'notifications.community_id', 'notifications.space_id', 'notifications.kind', 'notifications.comment_id', 'notifications.chat_message_id', 'notifications.moderation_case_id', 'notifications.storage_alert_id', 'notifications.member_alert_id']);
         if ($candidates->isEmpty()) {
             return 0;
         }
@@ -189,8 +190,11 @@ final class NotificationAccess
         $candidates->loadMissing('memberAlert');
         $ofCases = ModerationNotices::withStandingRole($candidates);
         $behindQuiz = self::behindQuiz($candidates, $spaces, $communities, $users);
+        // All the messages here are of open sessions, so one answer stands for each person and event
+        $readsSession = [];
+        $ofSessions = SessionChat::ofOpenSessions(array_values(array_filter($candidates->pluck('chat_message_id')->unique()->all(), is_int(...))))->keyBy('id');
 
-        $doomed = $candidates->filter(function (Notification $row) use ($spaces, $communities, $users, $ofCases, $behindQuiz): bool {
+        $doomed = $candidates->filter(function (Notification $row) use ($spaces, $communities, $users, $ofCases, $behindQuiz, $ofSessions, &$readsSession): bool {
             if ($row->moderation_case_id !== null) {
                 return ! isset($ofCases[$row->id]);
             }
@@ -207,7 +211,12 @@ final class NotificationAccess
             }
             $space = $row->space_id === null ? null : $spaces->get($row->space_id);
 
-            return isset($behindQuiz[$row->id]) || ! self::canView($user, $community, $space);
+            if (isset($behindQuiz[$row->id]) || ! self::canView($user, $community, $space)) {
+                return true;
+            }
+            $ofSession = $ofSessions->get($row->chat_message_id);
+
+            return $ofSession !== null && ! ($readsSession[$user->id.':'.$ofSession->event_id] ??= SessionChat::reads($user, $ofSession));
         });
         if ($doomed->isEmpty()) {
             return 0;

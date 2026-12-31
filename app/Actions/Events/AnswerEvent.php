@@ -68,14 +68,14 @@ class AnswerEvent implements AnswersEvents
         $target = KnowiiEventAnswer::from($validated['answer']);
         self::assertOffered($event, $target);
 
-        [$answer, $placesChanged] = DB::transaction(function () use ($user, $event, $target): array {
+        [$answer, $placesChanged, $losesYes] = DB::transaction(function () use ($user, $event, $target): array {
             $locked = self::lock($user, $event);
             self::assertOffered($locked, $target);
 
             $current = EventAnswer::query()->where('event_id', $locked->id)->where('user_id', $user->id)->first();
             // The same answer again changes nothing, and is never refused for the limit
             if ($current !== null && $current->answer === $target) {
-                return [$current, false];
+                return [$current, false, false];
             }
 
             $wasYes = $current?->answer === KnowiiEventAnswer::Yes;
@@ -95,12 +95,13 @@ class AnswerEvent implements AnswersEvents
             return [
                 EventAnswer::query()->where('event_id', $locked->id)->where('user_id', $user->id)->firstOrFail(),
                 $limit !== null && $wasYes !== ($target === KnowiiEventAnswer::Yes),
+                $wasYes && $target !== KnowiiEventAnswer::Yes,
             ];
         });
 
         $event->forgetAnswers();
         Log::info('Event answered', ['event' => $event->cuid]);
-        self::checkRoom($user, $event);
+        self::checkRoom($user, $event, $losesYes);
         self::placesChanged($event, $placesChanged);
         // The lines of the event that the new answer does not give go (#1482): a reminder is for a Yes only
         app(PrunesNotifications::class)->forAnswer($user, $event, $answer->answer);
@@ -114,22 +115,23 @@ class AnswerEvent implements AnswersEvents
 
         self::assertAllowed($user, $event);
 
-        $placesChanged = DB::transaction(function () use ($user, $event): bool {
+        [$placesChanged, $losesYes] = DB::transaction(function () use ($user, $event): array {
             $locked = self::lock($user, $event);
 
             $current = EventAnswer::query()->where('event_id', $locked->id)->where('user_id', $user->id)->first();
             if ($current === null) {
-                return false;
+                return [false, false];
             }
             $current->delete();
+            $wasYes = $current->answer === KnowiiEventAnswer::Yes;
 
             // A member who leaves a Yes frees a place. Nobody is promoted: there is no waiting list
-            return $locked->placesLimit() !== null && $current->answer === KnowiiEventAnswer::Yes;
+            return [$wasYes && $locked->placesLimit() !== null, $wasYes];
         });
 
         $event->forgetAnswers();
         Log::info('Event answer cleared', ['event' => $event->cuid]);
-        self::checkRoom($user, $event);
+        self::checkRoom($user, $event, $losesYes);
         self::placesChanged($event, $placesChanged);
         // Without an answer, no line of the event is for the member any more (#1482)
         app(PrunesNotifications::class)->forAnswer($user, $event, null);
@@ -204,11 +206,12 @@ class AnswerEvent implements AnswersEvents
     }
 
     /**
-     * The live room of an event for the ones who said Yes (#1931): a member who takes the Yes back goes out of it
+     * The live room of an event for the ones who said Yes (#1931): a member who takes the Yes back goes out of it. Every other answer
+     * changes nothing for the person, whether the room is open or not (#1935)
      */
-    private static function checkRoom(User $user, Event $event): void
+    private static function checkRoom(User $user, Event $event, bool $losesYes): void
     {
-        if ($event->location_visibility === KnowiiEventLocationVisibility::Going) {
+        if ($losesYes && $event->location_visibility === KnowiiEventLocationVisibility::Going) {
             RoomPlaces::checkOf($event, $user);
         }
     }

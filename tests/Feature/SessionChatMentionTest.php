@@ -130,3 +130,48 @@ test('the email about a mention names the event, opens it at the message and ask
         ->and(ItemAddress::forMail($item->item, $item->community, $item->space, $item->page))
         ->toBe(route('events.show', ['communitySlug' => $this->c['community']->slug, 'spaceSlug' => $this->space->slug, 'eventSlug' => $this->event->slug]).'?message='.$message->cuid.'#message-'.$message->cuid);
 });
+
+test('the line and the email about a message of an open session go with the right to join', function (Closure $loss, bool $isGone) {
+    ($this->write)();
+    $loss->call($this);
+    $member = $this->c['member']->fresh();
+    $content = NotificationMailItems::choose($member, new NotificationMailChoices('UTC'), CarbonImmutable::now(), 0, false);
+    $line = Notification::query()->where('user_id', $member->id)->sole();
+    app('auth')->forgetGuards();
+
+    expect($content->items)->toHaveCount($isGone ? 0 : 1)
+        ->and($content->unviewable)->toBe($isGone ? [$line->id] : [])
+        ->and($this->actingAs($member)->getJson('/'.ApiRoutes::path(ApiRoutes::NOTIFICATIONS))->assertOk()->json('data'))->toHaveCount($isGone ? 0 : 1);
+})->with([
+    'they still may join' => [fn () => null, false],
+    'the Yes becomes a No' => [fn () => $this->event->answers()->where('user_id', $this->c['member']->id)->update(['answer' => 'no']), true],
+    'the team removes them' => [function () {
+        roomEnter('member');
+        roomCall('DELETE', '/people/'.$this->c['member']->cuid, 'host')->assertSuccessful();
+    }, true],
+    'the session is over' => [function () {
+        $this->event->answers()->where('user_id', $this->c['member']->id)->update(['answer' => 'no']);
+        roomCall('POST', '/end', 'host')->assertSuccessful();
+    }, false],
+]);
+
+test('the right to join decides about each line alone: its reader, and its session', function () {
+    $write = fn (): ChatMessage => app(CreatesChatMessages::class)->create($this->c['host']->fresh(), $this->event->fresh(), [
+        'body' => 'Come in @'.$this->c['member']->username.' @'.$this->c['admin']->username,
+    ]);
+    $earlier = $write();
+    $this->travel(5)->minutes();
+    roomCall('POST', '/end', 'host')->assertSuccessful();
+    $this->travel(1)->minutes();
+    roomOpen();
+    roomEnter('host');
+    $now = $write();
+    $lines = fn (): array => Notification::query()->orderBy('id')->get()->map(fn (Notification $line): string => ($line->user_id === $this->c['member']->id ? 'member' : 'admin').' '.($line->chat_message_id === $earlier->id ? 'earlier' : 'now'))->sort()->values()->all();
+    expect($now->id)->not->toBe($earlier->id)->and($lines())->toBe(['admin earlier', 'admin now', 'member earlier', 'member now']);
+
+    // An administrator may always join
+    $this->event->answers()->where('user_id', $this->c['member']->id)->update(['answer' => 'no']);
+    NotificationAccess::prune(Notification::query()->orderBy('id'));
+
+    expect($lines())->toBe(['admin earlier', 'admin now', 'member earlier']);
+});

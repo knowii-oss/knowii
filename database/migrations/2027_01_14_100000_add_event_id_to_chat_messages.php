@@ -12,8 +12,8 @@ use Illuminate\Support\Facades\Schema;
  *
  * The table can be large, so no step holds its full lock while it reads the rows: the checks and the key are added `NOT VALID`, then
  * validated in a step of their own, and the index is built while the reads and the writes go on. A step that needs the full lock waits
- * for it 5 seconds at most, because everybody else waits behind it, and then tries again. Each step runs only when its result is
- * missing, so a run that stopped goes on from there; an index that it left half built goes first.
+ * for it 5 seconds at most, because everybody else waits behind it, and then tries again after 5 seconds, for about 2 minutes in all.
+ * Each step runs only when its result is missing, so a run that stopped goes on from there; an index that it left half built goes first.
  */
 return new class extends Migration
 {
@@ -36,7 +36,12 @@ return new class extends Migration
         'chat_messages_threads_in_spaces' => 'parent_id IS NULL OR space_id IS NOT NULL',
     ];
 
-    private const int TRIES = 5;
+    /**
+     * With the waits, less than the time that the container of the application has for its start (compose.production.yaml)
+     */
+    private const int TRIES = 12;
+
+    private const int REST_SECONDS = 5;
 
     /**
      * The answer of PostgreSQL when `lock_timeout` is over
@@ -58,12 +63,12 @@ return new class extends Migration
         // Every row has a space or a conversation, and no event: the validations find no row against them
         self::validate(self::KEY, ...array_keys(self::CHECKS));
 
-        $isHalfBuilt = DB::table('pg_index')->whereRaw('indexrelid = to_regclass(?)', [self::INDEX])->where('indisvalid', false)->exists();
-        if ($isHalfBuilt) {
-            DB::statement('DROP INDEX CONCURRENTLY IF EXISTS '.self::INDEX);
-        }
         // A test runs the steps inside its own transaction, where PostgreSQL refuses this way
         $way = DB::transactionLevel() === 0 ? 'CONCURRENTLY ' : '';
+        $isHalfBuilt = DB::table('pg_index')->whereRaw('indexrelid = to_regclass(?)', [self::INDEX])->where('indisvalid', false)->exists();
+        if ($isHalfBuilt) {
+            DB::statement('DROP INDEX '.$way.'IF EXISTS '.self::INDEX);
+        }
         DB::statement('CREATE INDEX '.$way.'IF NOT EXISTS '.self::INDEX.' ON chat_messages (event_id, parent_id, id) WHERE event_id IS NOT NULL');
         // PostgreSQL knows nothing of a new column until its next look at the table, and would read the messages of an event without the index
         DB::statement('ANALYZE chat_messages (event_id)');
@@ -142,6 +147,7 @@ return new class extends Migration
                 if ($exception->getCode() !== self::LOCK_NOT_AVAILABLE || $try === self::TRIES) {
                     throw $exception;
                 }
+                sleep(self::REST_SECONDS);
             }
         }
     }

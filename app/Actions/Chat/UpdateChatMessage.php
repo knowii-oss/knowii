@@ -21,7 +21,7 @@ class UpdateChatMessage implements UpdatesChatMessages
     final public function update(User $user, ChatMessage $message, array $input): ChatMessage
     {
         if ($message->event !== null) {
-            SessionChat::assertWrites($user, $message->event);
+            SessionChat::assertWrites($user, $message->event, $message);
         }
         Gate::forUser($user)->authorize('update', $message);
 
