@@ -320,7 +320,9 @@ test('without a setting there is no lock and no sum', function (bool $isSwitched
     StorageFiles::image($this->owner, $this->community);
     StorageFiles::article(StorageFiles::space($this->community, KnowiiSpaceType::Resources));
 
-    expect(implode("\n", $queries))->not->toContain('for no key update')->not->toContain('stored_bytes, size_bytes');
+    // The row of the community is the one that everybody shares. A new text of an article holds its own row only
+    expect(array_filter($queries, static fn (string $sql): bool => str_ends_with($sql, 'for no key update') && ! str_contains($sql, 'from "community_resources"')))->toBe([])
+        ->and(implode("\n", $queries))->not->toContain('stored_bytes, size_bytes');
 })->with(['no plans' => false, 'the plans switched off' => true]);
 
 test('with plans, a file of a shared community takes the lock also without a number, and counts nothing then', function (KnowiiCommunityVisibility $visibility, bool $waits) {
