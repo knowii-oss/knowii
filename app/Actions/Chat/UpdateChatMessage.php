@@ -6,18 +6,23 @@ use App\Contracts\Chat\UpdatesChatMessages;
 use App\Models\ChatMessage;
 use App\Models\User;
 use App\Support\ChatMessageEvents;
+use App\Support\SessionChat;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 
 /**
- * The author changes the text of their message (#1185). The message shows "edited".
+ * The author changes the text of their message (#1185). The message shows "edited". In the chat of a session (#1935), while they are in
+ * the room.
  */
 class UpdateChatMessage implements UpdatesChatMessages
 {
     final public function update(User $user, ChatMessage $message, array $input): ChatMessage
     {
+        if ($message->event !== null) {
+            SessionChat::assertWrites($user, $message->event);
+        }
         Gate::forUser($user)->authorize('update', $message);
 
         /** @var array{body: string} $validated */

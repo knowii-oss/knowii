@@ -927,6 +927,15 @@ class Constants
 
     public const string WS_CHANNEL_USER = 'user.{userCuid}';
 
+    // The chat of one session of a live event (#1935, ADR 0103). A connection that outlives the session hears nothing of the next one
+    public const string WS_CHANNEL_SESSION_CHAT_PARAM_COMMUNITY_CUID = '{communityCuid}';
+
+    public const string WS_CHANNEL_SESSION_CHAT_PARAM_EVENT_CUID = '{eventCuid}';
+
+    public const string WS_CHANNEL_SESSION_CHAT_PARAM_SESSION_CUID = '{sessionCuid}';
+
+    public const string WS_CHANNEL_SESSION_CHAT = 'community.{communityCuid}.event.{eventCuid}.session.{sessionCuid}';
+
     // At most this many members in an online list (API and pages)
     public const int MAX_ONLINE_MEMBERS_LISTED = 100;
 }
