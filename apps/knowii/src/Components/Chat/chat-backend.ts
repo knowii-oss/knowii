@@ -1,4 +1,4 @@
-import type { ApiResult, ChatMessage, ChatThread, ContentRemovalInput, ReactionTarget } from '@knowii/common';
+import type { ApiResult, ChatMessage, ChatThread, ContentRemovalInput, EventIds, ReactionTarget } from '@knowii/common';
 import { knowiiApiClient } from '@knowii/common';
 
 /**
@@ -29,6 +29,23 @@ export function spaceChatBackend(communityCuid: string, spaceCuid: string): Chat
     remove: (messageCuid, reason) => chat.delete(communityCuid, spaceCuid, messageCuid, reason ?? {}),
     markAsRead: (messageCuid) => chat.markAsRead(communityCuid, spaceCuid, messageCuid),
     reactionTarget: (messageCuid) => ({ communityCuid, spaceCuid, messageCuid }),
+  };
+}
+
+/**
+ * The chat of the live sessions of an event (#1935). Nothing is unread there: a session is not a place that a person comes back to
+ */
+export function sessionChatBackend(ids: EventIds): ChatBackend {
+  const { chat } = knowiiApiClient.communities.events;
+  return {
+    list: (before) => chat.list(ids, before),
+    get: (messageCuid) => chat.get(ids, messageCuid),
+    thread: (messageCuid) => chat.thread(ids, messageCuid),
+    create: (body, parentCuid) => chat.create(ids, { body, ...(parentCuid ? { parent_cuid: parentCuid } : {}) }),
+    update: (messageCuid, body) => chat.update(ids, messageCuid, { body }),
+    remove: (messageCuid, reason) => chat.delete(ids, messageCuid, reason ?? {}),
+    markAsRead: () => Promise.resolve({ ok: true, data: undefined, message: '' }),
+    reactionTarget: (messageCuid) => ({ ...ids, messageCuid }),
   };
 }
 

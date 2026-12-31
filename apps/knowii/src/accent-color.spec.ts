@@ -32,7 +32,7 @@ const FILLS: Places = {
   './Components/ui/Switch.tsx': [2, 'it is on'],
   './Components/Comments/CommentItem.tsx': [1, 'the comment that the link names'],
   './Components/Emoji/EmojiPicker.tsx': [2, 'an emoji that you chose'],
-  './Components/Reactions/ReactionBar.tsx': [2, 'a reaction that you gave'],
+  './Components/Reactions/ReactionBar.tsx': [4, 'a reaction that you gave'],
 
   './Components/ui/SaveStatus.tsx': [1, 'the work of the machine: it saves'],
   './Components/ui/Spinner.tsx': [2, 'the work of the machine: it loads'],

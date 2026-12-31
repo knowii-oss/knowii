@@ -15,6 +15,14 @@ export interface DrawerProps {
   side?: 'left' | 'right';
   // The accessible name of the close button: "Close menu" for the navigation drawers
   closeLabel?: string;
+  /**
+   * A button beside the close button: what a person must reach while the drawer is over the page
+   */
+  action?: ReactNode;
+  /**
+   * The padding and the scroll of the content are its own
+   */
+  isBare?: boolean;
   children?: ReactNode;
   className?: string;
 }
@@ -22,7 +30,17 @@ export interface DrawerProps {
 /**
  * Panel that slides in from the side of the screen (navigation menus). Modal: same keyboard behavior as the Dialog.
  */
-export function Drawer({ open, onClose, title, side = 'left', closeLabel = 'Close menu', children, className }: DrawerProps) {
+export function Drawer({
+  open,
+  onClose,
+  title,
+  side = 'left',
+  closeLabel = 'Close menu',
+  action,
+  isBare = false,
+  children,
+  className,
+}: DrawerProps) {
   useReturnFocus(open);
 
   return (
@@ -43,8 +61,9 @@ export function Drawer({ open, onClose, title, side = 'left', closeLabel = 'Clos
               className,
             )}
           >
-            <div className="flex items-center justify-between gap-4 border-b border-border px-5 py-3.5">
-              <DialogTitle className="flex items-center gap-3 text-xl font-extrabold">{title}</DialogTitle>
+            <div className={cn('flex items-center border-b border-border', isBare ? 'gap-1 py-1 pr-1 pl-4' : 'gap-4 px-5 py-3.5')}>
+              <DialogTitle className="mr-auto flex min-w-0 items-center gap-3 text-xl font-extrabold">{title}</DialogTitle>
+              {action}
               <button
                 type="button"
                 onClick={onClose}
@@ -54,7 +73,7 @@ export function Drawer({ open, onClose, title, side = 'left', closeLabel = 'Clos
                 <FaXmark aria-hidden="true" className="size-6" />
               </button>
             </div>
-            <div className="flex grow flex-col overflow-y-auto px-5 py-4">{children}</div>
+            <div className={cn('flex min-h-0 grow flex-col', !isBare && 'overflow-y-auto px-5 py-4')}>{children}</div>
           </DialogPanel>
         </div>
       </PanelRoot>

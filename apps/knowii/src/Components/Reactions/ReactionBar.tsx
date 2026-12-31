@@ -1,8 +1,8 @@
-import type { ReactNode, Ref } from 'react';
-import { useCallback, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import type { ReactNode, Ref, RefObject } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import type { ReactionSummary, ReactionTarget, WhoReacted } from '@knowii/common';
 import { knowiiApiClient, MAX_REACTION_EMOJI_PER_ITEM, QUICK_REACTIONS, reactionEmojiSchema, useAppData } from '@knowii/common';
-import { FaRegFaceSmile } from 'react-icons/fa6';
+import { FaPlus, FaRegFaceSmile } from 'react-icons/fa6';
 import { useIsVisitor } from '@/Components/Reader/Reader';
 import { cn, Dialog, Spinner } from '@/Components/ui';
 import type { EmojiPickerCloseReason, EmojiPickerProps } from '@/Components/Emoji/EmojiPicker';
@@ -37,6 +37,10 @@ export interface ReactionBarProps {
    */
   children?: ReactNode;
   /**
+   * The button that adds a reaction stands beside the menu of the item, and the row is there with reactions only (the chat of a live room)
+   */
+  isCompact?: boolean;
+  /**
    * For tests: loads the emoji data of the picker
    */
   loadEmojiData?: EmojiPickerProps['loadData'];
@@ -59,7 +63,17 @@ function toSummary(input: ReactionBarProps['initialReactions']): ReactionSummary
  * With a mouse, the quick reactions that nobody used yet show after them while the pointer is on the item (`group/item` on
  * its element). They are a shortcut: the keyboard, a finger and a screen reader find the same ones first in the picker.
  */
-export function ReactionBar({ ref, target, initialReactions, canReact, onChanged, itemLabel, children, loadEmojiData }: ReactionBarProps) {
+export function ReactionBar({
+  ref,
+  target,
+  initialReactions,
+  canReact,
+  onChanged,
+  itemLabel,
+  children,
+  isCompact = false,
+  loadEmojiData,
+}: ReactionBarProps) {
   const { showToast } = useAppData();
   const isVisitor = useIsVisitor();
   const [reactions, setReactions] = useState<ReactionSummary>(() => toSummary(initialReactions));
@@ -72,6 +86,7 @@ export function ReactionBar({ ref, target, initialReactions, canReact, onChanged
   const [whoReacted, setWhoReacted] = useState<{ open: boolean; data: WhoReacted | null }>({ open: false, data: null });
 
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [quickOpen, setQuickOpen] = useState(false);
   const pickerTrigger = useRef<HTMLButtonElement>(null);
   const quick = QUICK_REACTIONS.filter(({ emoji }) => !reactions.some((reaction) => reaction.emoji === emoji));
   const reacted = useMemo(() => new Set(reactions.filter((reaction) => reaction.reacted).map((reaction) => reaction.emoji)), [reactions]);
@@ -116,6 +131,21 @@ export function ReactionBar({ ref, target, initialReactions, canReact, onChanged
     }
   }, []);
 
+  const closeQuick = useCallback((backTo: HTMLElement | null) => {
+    setQuickOpen(false);
+    backTo?.focus();
+  }, []);
+  const press = () => {
+    if (isCompact) {
+      setQuickOpen(!quickOpen && !pickerOpen);
+      closePicker('focus');
+    } else if (pickerOpen) {
+      closePicker();
+    } else {
+      setPickerOpen(true);
+    }
+  };
+
   const pick = (emoji: string) => {
     closePicker();
     void toggle(emoji);
@@ -157,25 +187,31 @@ export function ReactionBar({ ref, target, initialReactions, canReact, onChanged
   }
 
   return (
-    <div className="group/reactions flex flex-wrap items-center gap-x-1 max-md:min-h-11">
+    <div
+      className={cn('group/reactions flex flex-wrap items-center gap-x-1', isCompact ? reactions.length > 0 && 'py-1' : 'max-md:min-h-11')}
+    >
       {children}
       <div
         role="group"
         aria-label={`Reactions to ${itemLabel}`}
         // Without a button before it, the icon starts where the text starts
-        className={cn('flex flex-wrap items-center gap-1.5', !children && canReact && '-ms-2 max-md:-ms-3.5')}
+        className={cn('flex flex-wrap items-center gap-1.5', !children && canReact && !isCompact && '-ms-2 max-md:-ms-3.5')}
       >
         {canReact && (
-          <div className="relative">
+          <div className={isCompact ? 'absolute top-1 right-12 md:right-10' : 'relative'}>
             <button
               ref={pickerTrigger}
               type="button"
               aria-label={`Add a reaction to ${itemLabel}`}
               title="Add a reaction"
               aria-haspopup="dialog"
-              aria-expanded={pickerOpen}
-              onClick={() => (pickerOpen ? closePicker() : setPickerOpen(true))}
-              className="flex size-8 cursor-pointer items-center justify-center rounded-lg text-muted hover:bg-overlay/10 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary max-md:size-11"
+              aria-expanded={pickerOpen || quickOpen}
+              onClick={press}
+              className={cn(
+                'flex size-8 cursor-pointer items-center justify-center rounded-lg text-muted hover:bg-overlay/10 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary max-md:size-11',
+                // The row is over it. It takes the focus back
+                quickOpen && 'opacity-0',
+              )}
             >
               <FaRegFaceSmile aria-hidden="true" className="size-4" />
             </button>
@@ -189,6 +225,22 @@ export function ReactionBar({ ref, target, initialReactions, canReact, onChanged
               />
             )}
           </div>
+        )}
+        {quickOpen && (
+          <QuickReactions
+            opener={pickerTrigger}
+            label={`Add a reaction to ${itemLabel}`}
+            reacted={reacted}
+            onPick={(emoji) => {
+              closeQuick(pickerTrigger.current);
+              void toggle(emoji);
+            }}
+            onMore={() => {
+              closeQuick(null);
+              setPickerOpen(true);
+            }}
+            onClose={(isAway) => closeQuick(isAway ? null : pickerTrigger.current)}
+          />
         )}
         {reactions.map((reaction) => (
           <button
@@ -213,7 +265,7 @@ export function ReactionBar({ ref, target, initialReactions, canReact, onChanged
             <span aria-hidden="true">{reaction.count}</span>
           </button>
         ))}
-        {canReact && !pickerOpen && quick.length > 0 && (
+        {canReact && !pickerOpen && !isCompact && quick.length > 0 && (
           // They take the room that is left on the row, and never a new row: the ones without room are cut
           <span
             aria-hidden="true"
@@ -254,6 +306,78 @@ export function ReactionBar({ ref, target, initialReactions, canReact, onChanged
           </ul>
         )}
       </Dialog>
+    </div>
+  );
+}
+
+interface QuickReactionsProps {
+  label: string;
+  reacted: ReadonlySet<string>;
+  opener: RefObject<HTMLButtonElement | null>;
+  onPick: (emoji: string) => void;
+  onMore: () => void;
+  /**
+   * `isAway`: the person went to another place, which keeps the focus
+   */
+  onClose: (isAway: boolean) => void;
+}
+
+const QUICK_BUTTON =
+  'flex h-11 min-w-0 flex-1 cursor-pointer items-center justify-center rounded-lg text-lg hover:bg-overlay/10 aria-pressed:bg-secondary/15 md:h-8 md:text-base large-text:basis-1/3';
+
+/**
+ * Five reactions in one row, over the head of the message, and under it with large text: a list of all the emoji would cover the chat. "More emoji" comes where the
+ * button was, so that a second press gives no reaction
+ */
+function QuickReactions({ label, reacted, opener, onPick, onMore, onClose }: QuickReactionsProps) {
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    row.current?.querySelector('button')?.focus({ preventScroll: true });
+    row.current?.scrollIntoView({ block: 'nearest' });
+    const away = (event: Event) => {
+      if (event.target instanceof Node && !row.current?.contains(event.target) && !opener.current?.contains(event.target)) {
+        onClose(true);
+      }
+    };
+    document.addEventListener('pointerdown', away);
+    document.addEventListener('focusin', away);
+    return () => {
+      document.removeEventListener('pointerdown', away);
+      document.removeEventListener('focusin', away);
+    };
+    // Once: the parent gives a new function with each render
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <div
+      ref={row}
+      role="group"
+      aria-label={label}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+          onClose(false);
+        }
+      }}
+      className="absolute top-1 right-12 left-1 z-30 ml-auto flex max-w-66 rounded-lg bg-surface-elevated border border-border shadow-lg md:right-10 md:max-w-48 large-text:top-13 large-text:right-1 large-text:flex-wrap"
+    >
+      {QUICK_REACTIONS.map(({ emoji, name }) => (
+        <button
+          key={emoji}
+          type="button"
+          title={name}
+          aria-label={name}
+          aria-pressed={reacted.has(emoji)}
+          onClick={() => onPick(emoji)}
+          className={QUICK_BUTTON}
+        >
+          <span aria-hidden="true">{emoji}</span>
+        </button>
+      ))}
+      <button type="button" title="More emoji" aria-label="More emoji" aria-haspopup="dialog" onClick={onMore} className={QUICK_BUTTON}>
+        <FaPlus aria-hidden="true" className="size-4 text-muted" />
+      </button>
     </div>
   );
 }

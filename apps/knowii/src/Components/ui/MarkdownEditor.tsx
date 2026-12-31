@@ -1006,7 +1006,8 @@ export function MarkdownEditor({
       </div>
 
       <div id={writePanelId} role="tabpanel" aria-labelledby={writeTabId} hidden={tab !== 'write'}>
-        <div className={cn(compact && 'flex items-end')}>
+        {/* With large text on a phone, the button goes under the field, which keeps the width */}
+        <div className={cn(compact && 'flex items-end large-text:flex-col-reverse large-text:items-stretch')}>
           {compact && toolsButton}
           <div
             // The copy of the text gives the height where the browser has no `field-sizing` (`grows-with-copy`, styles.css). The
