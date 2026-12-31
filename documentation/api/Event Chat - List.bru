@@ -1,0 +1,19 @@
+meta {
+  name: Event Chat - List
+  type: http
+  seq: 340
+}
+
+get {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of an events space>/events/<cuid of an event>/messages
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  The newest first-level messages of the live sessions of an event (#1935), oldest first in the page. Add ?before=<cuid of a message> for the older ones; metadata.has_more says whether more exist. For the members who can open the event, with or without a replay; 404 for everybody else. While a session is open, a person who may not join it gets the messages of the sessions before it. Ability chat:read.
+}

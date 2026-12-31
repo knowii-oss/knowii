@@ -1,0 +1,27 @@
+meta {
+  name: Event Chat - Toggle a reaction
+  type: http
+  seq: 346
+}
+
+post {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of an events space>/events/<cuid of an event>/messages/<cuid of a message>/reactions
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "emoji": "👍"
+  }
+}
+
+docs {
+  Adds the reaction of the member to a message of the open session, or removes it when it exists. Returns the summary. The people who are in the room write, while the session is open. 422 with the reason when no session is open, or when you are not in the room. A person who may not join gets 404, whether a session is open or not.
+  Ability chat:write.
+}

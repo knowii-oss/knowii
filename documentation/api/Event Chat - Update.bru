@@ -1,0 +1,27 @@
+meta {
+  name: Event Chat - Update
+  type: http
+  seq: 344
+}
+
+patch {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of an events space>/events/<cuid of an event>/messages/<cuid of a message>
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "body": "Hello all!"
+  }
+}
+
+docs {
+  The author changes the text of their message. The people who are in the room write, while the session is open. 422 with the reason when no session is open, or when you are not in the room. A person who may not join gets 404, whether a session is open or not.
+  A message of an earlier session keeps its text (403). Rate limited. Ability chat:write.
+}

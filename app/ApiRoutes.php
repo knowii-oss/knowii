@@ -294,6 +294,15 @@ final class ApiRoutes
 
     public const COMMUNITY_SPACE_EVENT_COMMENT_REACTIONS = self::COMMUNITY_SPACE_EVENT_COMMENT.'/reactions';
 
+    // The chat of the live sessions of an event (#1935, ADR 0103), as the messages of a chat space. Read also when no room is open
+    public const COMMUNITY_SPACE_EVENT_MESSAGES = self::COMMUNITY_SPACE_EVENT.'/messages';
+
+    public const COMMUNITY_SPACE_EVENT_MESSAGE = self::COMMUNITY_SPACE_EVENT_MESSAGES.'/{'.self::PARAM_MESSAGE.'}';
+
+    public const COMMUNITY_SPACE_EVENT_MESSAGE_THREAD = self::COMMUNITY_SPACE_EVENT_MESSAGE.'/thread';
+
+    public const COMMUNITY_SPACE_EVENT_MESSAGE_REACTIONS = self::COMMUNITY_SPACE_EVENT_MESSAGE.'/reactions';
+
     // The upcoming events of every events space that the reader can read (#1513)
     public const COMMUNITY_EVENTS = self::COMMUNITY.'/events';
 

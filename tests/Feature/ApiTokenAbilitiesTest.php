@@ -5,6 +5,7 @@ use App\Contracts\Comments\CreatesComments;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Models\AccessGroup;
+use App\Models\ChatMessage;
 use App\Models\Event as EventModel;
 use App\Models\ModerationCase;
 use App\Models\Page;
@@ -331,6 +332,7 @@ function tabHiddenItems(): array
     $forBuyers = EventModel::factory()->inSpace($groups)->hostedBy($c['owner'])->create(['title' => 'For the buyers']);
     $draft = EventModel::factory()->inSpace($public)->hostedBy($c['moderator'])->draft()->create(['title' => 'A draft']);
     $comment = app(CreatesComments::class)->create($c['owner'], $forBuyers, ['body' => 'For the buyers only']);
+    $message = ChatMessage::factory()->inSessionOf($forBuyers)->create(['author_id' => $c['owner']->id]);
     // A moderation case about a post of the admin: the member has no queue (#1394)
     $members = Space::factory()->inGroup($group)->create(['type' => KnowiiSpaceType::Discussion, 'visibility' => KnowiiSpaceVisibility::Members]);
     $case = ModerationCase::factory()->onPost(Post::factory()->inSpace($members)->create(['author_id' => $c['admin']->id]))->create();
@@ -349,6 +351,7 @@ function tabHiddenItems(): array
         'a draft of another host' => ['method' => 'GET', 'item' => $event($public, $draft->cuid), 'missing' => $event($public, 'nothing-here'), 'body' => []],
         'the reactions of a comment of an event' => ['method' => 'GET', 'item' => $ofComment(ApiRoutes::COMMUNITY_SPACE_EVENT_COMMENT_REACTIONS, $comment->cuid), 'missing' => $ofComment(ApiRoutes::COMMUNITY_SPACE_EVENT_COMMENT_REACTIONS, 'nothing-here'), 'body' => []],
         'the change of a comment of an event' => ['method' => 'PATCH', 'item' => $ofComment(ApiRoutes::COMMUNITY_SPACE_EVENT_COMMENT, $comment->cuid), 'missing' => $ofComment(ApiRoutes::COMMUNITY_SPACE_EVENT_COMMENT, 'nothing-here'), 'body' => ['body' => 'Changed']],
+        'a message of the chat of an event' => ['method' => 'GET', 'item' => $event($groups, $forBuyers->cuid).'/messages/'.$message->cuid, 'missing' => $event($groups, $forBuyers->cuid).'/messages/nothing-here', 'body' => []],
         'a moderation case' => ['method' => 'GET', 'item' => $ofCase($case->cuid), 'missing' => $ofCase('nothing-here'), 'body' => []],
         'the decision on a moderation case' => ['method' => 'POST', 'item' => $ofCase($case->cuid).'/decision', 'missing' => $ofCase('nothing-here').'/decision', 'body' => ['content_action' => 'kept']],
     ];

@@ -1,0 +1,19 @@
+meta {
+  name: Event Chat - Thread
+  type: http
+  seq: 342
+}
+
+get {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of an events space>/events/<cuid of an event>/messages/<cuid of a message>/thread
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  The thread of a first-level message: the message and its replies, oldest first. Ability chat:read.
+}

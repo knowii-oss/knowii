@@ -1,0 +1,19 @@
+meta {
+  name: Event Chat - Get
+  type: http
+  seq: 341
+}
+
+get {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of an events space>/events/<cuid of an event>/messages/<cuid of a message>
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  One message of the chat of the sessions. A message of the open session is a 404 for a person who may not join it. Ability chat:read.
+}
