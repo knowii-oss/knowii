@@ -19,6 +19,7 @@ A place in a room is given once, and the voices go on without asking our server 
 5. The end of a sign-in (a sign-out, a new password, "Log out other browsers", a deleted account) ends every place of the account, with no question. A new place is given after the earlier ones are taken away: until then the answer is 409, "Try again".
 6. A removal that got no answer is tried again after 1, 5 and 15 seconds, then each minute until it is answered. When the media server refuses it for good, the session gets a room under another name, for which nobody holds a place. A place ends with each removal: without an answer about one person, our server asks a second time, and holds that name itself for the moment. A place ends also when there is still no answer: the others are checked all the same, and a person who is not in the session is gone when their place opens nothing any more. A person who is there is asked for again until there is an answer (#1976).
 7. A place that a program got with an API token ends also when the token is deleted, expires or loses the ability `rooms:join`. The note keeps the token of each place, so a later place of the same account changes nothing about an earlier one.
+8. A raised hand goes with the place (#1935). The media server shows it to everybody, as an attribute of the person that only our server writes. A second note in the cache says whose hand is up and since when, because the media server forgets it with each connection. So a person who comes back after a lost connection, or goes on with another device, keeps the place in the line. The time is the one of our server, and two hands never have the same one. The hand goes with "Leave", with each removal of point 1, with the session, and 12 minutes at most after the person was last seen. `check` also makes the media server follow this note: a hand that the team lowered does not come back with an earlier place.
 
 ## Consequences
 
@@ -31,4 +32,5 @@ A place in a room is given once, and the voices go on without asking our server 
 
 1. End every place at each call of `LiveConnections`: a block of a third person would throw people out of a session.
 2. Store who is in a room and look there: the list could differ from the truth, and it is a record of who came.
-3. Places that end after some minutes and are asked for again: the media server renews them by itself, and each renewal could interrupt the sound.
+3. Hold the raised hands on the media server only: a person who lost the connection for some seconds would go to the end of the line.
+4. Places that end after some minutes and are asked for again: the media server renews them by itself, and each renewal could interrupt the sound.
