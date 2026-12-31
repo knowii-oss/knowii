@@ -10,6 +10,7 @@ const person = (cuid: string, more: Partial<ConnectedPerson> = {}): ConnectedPer
   screen: false,
   speaking: false,
   weak: false,
+  stopped: false,
   hand: null,
   ...more,
 });

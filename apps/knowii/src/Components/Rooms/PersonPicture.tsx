@@ -31,6 +31,7 @@ export interface PersonPictureProps {
 export function PersonPicture({ connection, person, author, size, isPinned, onPin, style, className }: PersonPictureProps) {
   const element = useRef<HTMLVideoElement>(null);
   const { cuid, camera, isMe } = person;
+  const isSeen = camera && !person.stopped;
   useEffect(() => (camera && element.current ? connection.show(cuid, 'camera', element.current) : undefined), [connection, cuid, camera]);
   const name = isMe ? ROOM_WORDS.you : (author?.name ?? ROOM_WORDS.someone);
   const whose = isMe ? ROOM_WORDS.yourPictureLower : name;
@@ -39,6 +40,7 @@ export function PersonPicture({ connection, person, author, size, isPinned, onPi
     person.speaking && ROOM_WORDS.speaking,
     !person.microphone && ROOM_WORDS.microphoneOff,
     person.weak && ROOM_WORDS.weak,
+    camera && !isSeen && ROOM_WORDS.pictureStopped,
     person.hand !== null && ROOM_WORDS.handUp,
   ].filter(Boolean);
 
@@ -51,18 +53,18 @@ export function PersonPicture({ connection, person, author, size, isPinned, onPi
         className,
       )}
     >
-      {camera ? (
+      {/* It stays under the avatar when it is stopped: the page sees there when it moves again */}
+      {camera && (
         <video
           ref={element}
           autoPlay
           playsInline
           muted
           aria-hidden="true"
-          className={cn('absolute inset-0 -z-10 size-full object-cover', isMe && '-scale-x-100')}
+          className={cn('absolute inset-0 -z-10 size-full object-cover', isMe && '-scale-x-100', !isSeen && 'opacity-0')}
         />
-      ) : (
-        <Avatar name={author?.name} imageUrl={author?.avatar_url} size={isSmall ? 'md' : 'xl'} />
       )}
+      {!isSeen && <Avatar name={author?.name} imageUrl={author?.avatar_url} size={isSmall ? 'md' : 'xl'} />}
       {person.hand !== null && <HandSign isSmall={isSmall} />}
       <p
         className={cn(

@@ -233,8 +233,9 @@ describe('a live room (#1933)', () => {
       const sign = (name: string) => controls().getByRole('button', { name }).querySelector('svg')?.innerHTML;
       const before = sign('Share screen');
       await press('Share screen');
-      // A phone shows no words on the button: another sign, not only another color
+      // Another sign, not only another color, and a word on a phone
       expect(sign('Stop sharing')).not.toBe(before);
+      expect(within(controls().getByRole('button', { name: 'Stop sharing' })).getByText('Stop')).toHaveClass('sm:hidden');
       const card = screen.getByRole('region', { name: 'You share your screen' });
       expect(card).toHaveTextContent(
         'Everybody in this session sees it. This page does not show it to you again. They also hear the sound of the tab.',

@@ -161,14 +161,25 @@ export function DeviceStates({ devices }: { devices: RoomDevices }) {
  * The microphone and the camera of this person (#1933, rooms design 3.2): at the door, and behind "More" in the room. The browser is
  * asked only after a press. A refusal says what to do in this browser
  */
-export function DeviceControls({ devices, isAtDoor }: { devices: RoomDevices; isAtDoor: boolean }) {
+export function DeviceControls({
+  devices,
+  isAtDoor,
+  hasCamera = true,
+}: {
+  devices: RoomDevices;
+  isAtDoor: boolean;
+  /**
+   * False: this person stopped the pictures, and the camera stays off
+   */
+  hasCamera?: boolean;
+}) {
   const state = useDevices(devices);
   const isAsking = state.microphone.asking || state.camera.asking;
   return (
     <div className="flex flex-col gap-3">
       {/* Two in a row where both have room for their longest word */}
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-2">
-        {ROOM_DEVICE_KINDS.map((kind) => {
+        {ROOM_DEVICE_KINDS.filter((kind) => hasCamera || kind !== 'camera').map((kind) => {
           const { on, asking } = state[kind];
           const use = kind === 'microphone' ? ROOM_WORDS.useMicrophone : ROOM_WORDS.useCamera;
           return (

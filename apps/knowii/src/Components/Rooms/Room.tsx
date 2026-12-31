@@ -38,6 +38,7 @@ import {
   useMediaQuery,
 } from '@/Components/ui';
 import type { ConnectedPerson, RoomConnection } from './connection';
+import { STOPS } from './connection';
 import { DeviceControls, DeviceIcon, DeviceStates, useDevices } from './DeviceControls';
 import { LeaveRoomDialog } from './LeaveRoomDialog';
 import { ANY_LENGTH, OwnRecording, RecordDialog, RecordingLines, RecordingMark, RecordingQuestion, TALL, useRecording } from './Recording';
@@ -64,12 +65,16 @@ interface BarButtonProps extends ComponentProps<'button'> {
    */
   words?: string;
   /**
+   * The words on a phone, for a state that the sign does not say
+   */
+  short?: string;
+  /**
    * A number of new things on the sign. The name says it too
    */
   count?: number;
 }
 
-function BarButton({ label, icon, look = 'plain', words = label, count = 0, ...props }: BarButtonProps) {
+function BarButton({ label, icon, look = 'plain', words = label, short, count = 0, ...props }: BarButtonProps) {
   return (
     <button
       type="button"
@@ -99,6 +104,11 @@ function BarButton({ label, icon, look = 'plain', words = label, count = 0, ...p
           <CountBadge count={count} max={9} placement="corner" />
         </span>
       </span>
+      {short !== undefined && (
+        <span aria-hidden="true" className="sm:hidden">
+          {short}
+        </span>
+      )}
       {/* A phone has no room for four words, and the sign of "Leave" is the one that people do not know */}
       <span aria-hidden="true" className={cn(look !== 'leave' && 'max-sm:hidden')}>
         {words}
@@ -241,6 +251,7 @@ export function Room({ session, connection, title, endsAt, me, backPresses, chat
   const devices = useDevices(session.devices);
   const screen = useSyncExternalStore(session.screen.subscribe, session.screen.getState);
   const { mark, isCovered, pressed } = useRecording(session.recording);
+  const line = useSyncExternalStore(session.line.subscribe, session.line.getState);
   // The people of the stage: while the own screen can be in the recording, it shows names in place of the pictures of the others (#1939)
   const shown = useMemo(
     () => (isCovered ? people.map((one) => (one.isMe ? one : { ...one, camera: false })) : people),
@@ -295,6 +306,10 @@ export function Room({ session, connection, title, endsAt, me, backPresses, chat
   }, [chat.isOpen]);
   const toggle = async (kind: RoomDeviceKind) => {
     const { on, asking } = session.devices.getState()[kind];
+    if (kind === 'camera' && line.isOff) {
+      session.say(ROOM_WORDS.picturesAreStopped);
+      return;
+    }
     if (on || asking) {
       session.devices.turnOff(kind, { keepsOpen: true });
       return;
@@ -450,6 +465,7 @@ export function Room({ session, connection, title, endsAt, me, backPresses, chat
           {/* Never over a picture. Always in the page, so that a screen reader reads what comes */}
           <div role="status" aria-live="polite" className="flex flex-col gap-1 empty:sr-only">
             {isAway && <Banner tone="warning">{ROOM_WORDS.again}</Banner>}
+            {line.isWeak && !line.isOff && <Banner tone="warning">{ROOM_WORDS.lineIsWeak}</Banner>}
             {sharer !== null && <p className="sr-only">{sharer.isMe ? ROOM_WORDS.youShare : ROOM_WORDS.shares(nameOf(sharer))}.</p>}
             <RecordingLines {...{ session, canRun, Banner }} onRecord={() => setPanel('record')} />
             {closes !== null && <Banner tone="warning">{closes}</Banner>}
@@ -513,6 +529,13 @@ export function Room({ session, connection, title, endsAt, me, backPresses, chat
             onShowPeople={showPeople}
             hasSound={screen.hasSound}
             onStopScreen={session.screen.stop}
+            stoppedWords={
+              line.isOff
+                ? ROOM_WORDS.screenIsStoppedByYou
+                : STOPS.indexOf(line.stops) >= STOPS.indexOf('screen')
+                  ? ROOM_WORDS.screenIsStopped
+                  : null
+            }
             isLow={isBelow}
             aside={
               screen.step === 'on' && (
@@ -583,6 +606,7 @@ export function Room({ session, connection, title, endsAt, me, backPresses, chat
               key={kind}
               label={ROOM_WORDS[kind](on)}
               aria-busy={asking || undefined}
+              aria-disabled={(kind === 'camera' && line.isOff) || undefined}
               look={on ? 'plain' : 'off'}
               icon={<DeviceIcon kind={kind} on={on} />}
               onClick={() => void toggle(kind)}
@@ -594,10 +618,12 @@ export function Room({ session, connection, title, endsAt, me, backPresses, chat
             label={ROOM_WORDS.share(screen.step === 'on')}
             aria-busy={screen.step === 'choosing' || screen.step === 'asking' || undefined}
             // It keeps the focus: the connection can be back in a second
-            aria-disabled={(isAway && screen.step !== 'on') || undefined}
+            aria-disabled={((isAway || line.isOff) && screen.step !== 'on') || undefined}
             look={screen.step === 'on' ? 'on' : 'plain'}
             icon={screen.step === 'on' ? <FaRectangleXmark /> : <FaDisplay />}
-            onClick={session.screen.press}
+            // The own screen goes out: the border does not say it alone
+            {...(screen.step === 'on' ? { short: ROOM_WORDS.shareShort } : {})}
+            onClick={() => (line.isOff ? session.say(ROOM_WORDS.picturesAreStopped) : session.screen.press())}
           />
         )}
         {canRecord && !isPhone && (
@@ -735,7 +761,13 @@ export function Room({ session, connection, title, endsAt, me, backPresses, chat
       <Dialog open={panel === 'more'} onClose={() => setPanel(null)} title={ROOM_WORDS.settings}>
         <div className="flex flex-col gap-4">
           <OwnRecording session={session} onDone={() => setPanel(null)} />
-          <DeviceControls devices={session.devices} isAtDoor={false} />
+          <DeviceControls devices={session.devices} isAtDoor={false} hasCamera={!line.isOff} />
+          <Switch
+            label={ROOM_WORDS.stopPictures}
+            description={ROOM_WORDS.stopPicturesWhat}
+            checked={line.isOff}
+            onChange={session.stopPictures}
+          />
           {room?.session && <ChatSettings {...{ chat, aloud }} onAloud={setAloud} />}
           {canRecord && isPhone && (
             // Far from "Stop recording me", which stands at the top: this one is for everybody

@@ -321,6 +321,43 @@ export const ROOM_CONTRACT: ContractCase[] = [
     },
   },
   {
+    name: 'pictures stop in their order and come back, and the others see that the own one is off (#1934)',
+    run: async (world) => {
+      const room = await world.openRoom();
+      const ada = await goIn(world, room, 'ada');
+      const ben = await goIn(world, room, 'ben');
+      for (const [cuid, one] of [
+        ['ada', ada],
+        ['ben', ben],
+      ] as const) {
+        await world.allow(room, cuid, ['camera']);
+        await one.send('camera', world.track('camera'));
+      }
+      await reaches(ada, 'Ada gets the picture of Ben', () => person(ada, 'ben')?.camera === true);
+      await reaches(ben, 'Ben gets the picture of Ada', () => person(ben, 'ada')?.camera === true);
+      const element = world.element();
+      const stop = ada.show('ben', 'camera', element);
+      await becomes('the picture shows', () => element.srcObject !== null);
+      const isStopped = (cuid: string) => person(ada, cuid)?.stopped;
+      ada.stops('small');
+      await wait(1500);
+      holds(isStopped('ben') === false && element.srcObject !== null, 'the only one is no small picture');
+      ada.stops('people');
+      await reaches(ada, 'the picture of Ben stops', () => isStopped('ben') === true && element.srcObject === null);
+      holds(isStopped('ada') === false && person(ben, 'ada')?.camera === true, 'the own one goes on');
+      ada.stops('own');
+      await reaches(ben, 'Ben sees that the camera of Ada is off', () => person(ben, 'ada')?.camera === false);
+      holds(isStopped('ada') === true && person(ada, 'ada')?.camera === true, 'Ada reads that her camera is on, and that it stopped');
+      ada.stops('nothing');
+      await reaches(ben, 'Ben sees Ada again', () => person(ben, 'ada')?.camera === true);
+      await reaches(ada, 'Ada sees Ben again', () => isStopped('ben') === false && element.srcObject !== null);
+      stop();
+      holds((await ada.invented()) < 0.05, 'nothing of the sound is missing');
+      await ada.close();
+      await ben.close();
+    },
+  },
+  {
     name: 'a shared screen comes with its sound, beside the camera, and ends with its right',
     run: async (world) => {
       const room = await world.openRoom();

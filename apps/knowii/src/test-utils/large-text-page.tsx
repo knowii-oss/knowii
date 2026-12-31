@@ -201,6 +201,16 @@ const isLate = async (api: FalseRoomApi) => {
   await press(ROOM_WORDS.stopRecordingMe);
   await wait(3500);
 };
+// The shared screen of Ben stops for the sound
+const isWeak = async (api: FalseRoomApi) => {
+  api.media.allow(api.name, 'u2', ['screen']);
+  await api.others.get('u2')?.send('screen', picture().getVideoTracks()[0] ?? null);
+  api.connection.misses = 0.5;
+  await wait(9000);
+  if (!document.body.textContent.includes(ROOM_WORDS.screenIsStopped)) {
+    throw new Error('Nothing stopped');
+  }
+};
 const BAR = ['Microphone', leave];
 
 function Question() {
@@ -404,6 +414,7 @@ const CASES: Record<string, Case> = {
   'the list of the people': { show: room({ isHost: true, others: ['u2', 'u3', 'u4'], presses: [join, '4 people'] }) },
   '"Leave" of a host': { show: room({ isHost: true, presses: [join, leave] }) },
   'an own shared screen': { show: room({ presses: [join, share(false)] }), stays: BAR },
+  'the room, with a weak connection': { show: room({ presses: [join], then: isWeak }), stays: BAR },
   'the chat': { show: room({ presses: [join, ROOM_WORDS.chat] }), stays: ['Microphone', ROOM_WORDS.closeChat, 'Send'] },
   'a reaction in the chat': { show: room({ presses: [join, ROOM_WORDS.chat, 'Add a reaction'] }), stays: ['Like', 'More emoji', 'Send'] },
   'a question with a long name': { show: async (render) => render(<Question />) },

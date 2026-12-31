@@ -5,6 +5,7 @@ import type { ClosedBecause, ConnectedPerson, MakesConnection, RoomConnection } 
 import { CannotConnect } from './connection';
 import type { RoomDeviceKind } from './room-devices';
 import { ROOM_DEVICE_KINDS, RoomDevices } from './room-devices';
+import { RoomLine } from './room-line';
 import { RoomRecording, wantsAnswer } from './room-recording';
 import { COMES_BACK_MS, CutAtDoor, EVERYTHING_MS, RoomReturn } from './room-return';
 import { RoomScreen } from './room-screen';
@@ -35,6 +36,10 @@ export interface JoinRefusal {
    * The door asks again by itself at this moment (milliseconds). Null: it does not
    */
   againAt: number | null;
+  /**
+   * What the page tried, when the network lets nothing through
+   */
+  tried?: string;
   /**
    * The room was full, and our server keeps a place for this person now. Only a press goes in
    */
@@ -226,6 +231,7 @@ export class RoomSession extends Watched<RoomSessionState> {
   readonly devices = new RoomDevices();
   readonly screen: RoomScreen;
   readonly recording: RoomRecording;
+  readonly line = new RoomLine((words) => this.say(words));
   readonly #return: RoomReturn;
   readonly #ids: RoomIds;
   readonly #makes: MakesConnection;
@@ -681,6 +687,7 @@ export class RoomSession extends Watched<RoomSessionState> {
     // It can have ended meanwhile
     this.#follow();
     this.recording.connected();
+    this.line.connected(connection);
   }
 
   #stopFollowing(): void {
@@ -829,13 +836,27 @@ export class RoomSession extends Watched<RoomSessionState> {
             : error instanceof JoinRefused && error.status === 409 && !error.wantsAnswer;
         if (tries === TRIES || !(isCut || getsBetter)) {
           // The network of a person who was offline blocks nothing
-          throw isOfNetwork && (isCut || !navigator.onLine) ? new JoinRefused(0, REFUSAL_WORDS.noAnswer) : error;
+          if (isOfNetwork && (isCut || !navigator.onLine)) {
+            throw new JoinRefused(0, REFUSAL_WORDS.noAnswer);
+          }
+          throw isOfNetwork && error instanceof CannotConnect ? await this.#whoBlocks(error, assertStays) : error;
         }
         await (isCut ? this.#waitsForNetwork(cut, turn) : wait(SECOND));
       }
     } finally {
       cut.stops();
     }
+  }
+
+  /**
+   * Nothing came through. The network of this person blocks the session only when our server says now that the media server answers: while
+   * that one is away, nobody gets in from anywhere
+   */
+  async #whoBlocks(error: CannotConnect, assertStays: () => void): Promise<Error> {
+    const room = await this.look();
+    assertStays();
+    // The door says beside it that the rooms do not answer
+    return room !== null && room.people !== null ? error : new JoinRefused(0, ROOM_WORDS.notJoined);
   }
 
   /**
@@ -874,6 +895,7 @@ export class RoomSession extends Watched<RoomSessionState> {
     }
     let text: string = error instanceof JoinRefused ? error.message : ROOM_WORDS.notJoined;
     let isFull = false;
+    let tried: string | undefined;
     if (error instanceof JoinRefused && error.wantsAnswer) {
       // It is recorded since a moment, or the words changed: the door has them after this look
       this.set({ step: 'door' });
@@ -891,10 +913,11 @@ export class RoomSession extends Watched<RoomSessionState> {
       isFull = true;
     } else if (error instanceof CannotConnect && error.why === 'network') {
       text = ROOM_WORDS.networkBlocks;
+      tried = ROOM_WORDS.networkBlocksWhat(error.isReached);
     } else if (error instanceof CannotConnect && error.why === 'browser') {
       text = ROOM_WORDS.browserCannot;
     }
-    this.set({ step: 'door', refusal: { text, againAt: isFull ? Date.now() + FULL_AGAIN_MS : null } });
+    this.set({ step: 'door', refusal: { text, againAt: isFull ? Date.now() + FULL_AGAIN_MS : null, ...(tried ? { tried } : {}) } });
     this.#lookLater();
     if (isFull) {
       this.#waitForPlace();
@@ -951,6 +974,18 @@ export class RoomSession extends Watched<RoomSessionState> {
     if (!isClosed && this.#stops.length > 0) {
       this.#send();
     }
+  };
+
+  /**
+   * "Stop the pictures" (#1934): this person sees no picture and sends none until they turn it off. The camera and the shared screen stay
+   * off after it, until they turn them on
+   */
+  readonly stopPictures = (isOff: boolean): void => {
+    if (isOff) {
+      this.devices.turnOff('camera', { keepsOpen: true, isChoice: false });
+      this.screen.stop();
+    }
+    this.line.turnOff(isOff);
   };
 
   // What this person sends follows the devices, and nothing else
@@ -1169,6 +1204,7 @@ export class RoomSession extends Watched<RoomSessionState> {
     this.devices.stop();
     this.devices.hush(false);
     this.recording.ends();
+    this.line.ends();
     return this.getState().connection;
   }
 
