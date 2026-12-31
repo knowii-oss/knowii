@@ -345,7 +345,7 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
       : null;
 
   return (
-    <div className="flex h-full flex-col gap-2 overflow-y-auto px-2 pt-2 sm:px-3 [@media(height>=20rem)]:scroll-pb-32">
+    <div className="flex h-full flex-col gap-2 overflow-y-auto px-2 pt-2 sm:px-3 [@media(height>=17rem)]:scroll-pb-32">
       <div className="flex flex-wrap items-center gap-2">
         <div className="min-w-24 flex-1">
           <DialogTitle
@@ -444,7 +444,7 @@ export function Room({ session, connection, title, endsAt, me, backPresses }: Ro
       <div
         role="group"
         aria-label={ROOM_WORDS.controls}
-        className="z-10 -mx-2 flex flex-wrap items-stretch justify-center gap-1.5 bg-background px-2 pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:-mx-3 sm:gap-2 sm:px-3 [@media(height>=20rem)]:sticky [@media(height>=20rem)]:bottom-0"
+        className="z-10 -mx-2 flex flex-wrap items-stretch justify-center gap-1.5 bg-background px-2 pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:-mx-3 sm:gap-2 sm:px-3 [@media(height>=17rem)]:sticky [@media(height>=17rem)]:bottom-0"
       >
         {ROOM_DEVICE_KINDS.map((kind) => {
           const { on, asking } = devices[kind];

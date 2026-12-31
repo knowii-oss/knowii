@@ -377,6 +377,8 @@ describe('a no that the recorder did not take in time', () => {
     // Nothing goes out before our server has the answer
     expect(screen.queryByText(ROOM_WORDS.notTakenOut, { exact: false })).toBeNull();
     expect(screen.getByText(ROOM_WORDS.stoppedWithoutAnswer).parentElement).toHaveTextContent(ROOM_WORDS.recordingStopped);
+    // One line for the eyes: the other one is for a screen reader
+    expect(screen.getAllByText(ROOM_WORDS.recordingStopped, { exact: false })).toHaveLength(2);
     expect(button(ROOM_WORDS.tryAgain)).not.toBeNull();
     expect(line()).toBeNull();
     world.api.isOffline = false;
@@ -553,6 +555,7 @@ describe('the people who run the room (#1939)', () => {
     world.api.recordingIs(null);
     await passes(500);
     expect(screen.getByText(/Nobody who can run the session was here/).parentElement).toHaveTextContent(ROOM_WORDS.recordingStopped);
+    expect(screen.getAllByText(ROOM_WORDS.recordingStopped, { exact: false })).toHaveLength(2);
     await press(ROOM_WORDS.goOnWithout);
     expect(screen.queryByText(/Nobody who can run the session was here/)).toBeNull();
   });

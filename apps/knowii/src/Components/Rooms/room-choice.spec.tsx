@@ -398,6 +398,13 @@ describe('nobody hears or sees a person who did not choose it (#1933)', () => {
     });
   });
 
+  it('goes from the door back to the page with Escape', async () => {
+    await stand();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await passes(500);
+    expect(world.session.getState().step).toBe('page');
+  });
+
   it('stays in with Escape, and the focus stays where it is', async () => {
     await goIn();
     const control = screen.getByRole('button', { name: 'More' });

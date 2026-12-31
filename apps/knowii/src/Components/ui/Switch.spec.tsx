@@ -32,6 +32,11 @@ describe('Switch (#1569)', () => {
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
   });
 
+  it('stands above its words with large text on a phone', () => {
+    render(<ControlledSwitch />);
+    expect(screen.getByRole('switch').parentElement).toHaveClass('large-text:flex-col-reverse', 'large-text:gap-2');
+  });
+
   it('turns on and off with Space, a click on it and a click on its label', async () => {
     const onChange = vi.fn();
     render(<ControlledSwitch onChange={onChange} />);

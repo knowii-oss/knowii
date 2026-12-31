@@ -183,6 +183,13 @@ describe('SegmentedControl', () => {
     expect(screen.getByRole('radio', { name: 'Private' })).not.toBeChecked();
   });
 
+  it('never gets wider than its place: an option goes on in a second line', () => {
+    render(<ControlledSegmentedControl />);
+    const group = screen.getByRole('radiogroup');
+    expect(group).toHaveClass('max-w-full', 'flex-wrap');
+    expect(group.querySelector('label')).toHaveClass('max-w-full', 'large-text:px-1.5');
+  });
+
   it('changes the value on click and with the arrow keys', async () => {
     render(<ControlledSegmentedControl />);
     await userEvent.click(screen.getByText('Private'));

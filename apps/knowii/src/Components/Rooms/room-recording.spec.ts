@@ -546,6 +546,167 @@ describe('"Stop recording me" (#1939)', () => {
   });
 });
 
+describe('what a person reads when the recording stopped', () => {
+  /**
+   * A no that our server has not taken after 4 seconds
+   */
+  const noIsLate = async () => {
+    api.isOffline = true;
+    session.recording.no();
+    await settle(4000);
+    expect(recording()).toMatchObject({ isHeld: true, isLate: true });
+  };
+  const online = async () => {
+    api.isOffline = false;
+    await settle(10_000);
+    expect(recording()).toMatchObject({ isHeld: false, step: 'still' });
+  };
+  beforeEach(async () => {
+    api.records({ is_planned: true });
+    await goIn(true);
+  });
+
+  it('is only that it stopped, for a person who said yes again after the late no', async () => {
+    await isRecorded();
+    await noIsLate();
+    await online();
+    session.recording.yes();
+    await settle();
+    expect(recording().said).toBe(true);
+    api.recordingIs(null);
+    await settle();
+    expect(recording().ended).toBe('stopped');
+  });
+
+  it('is the same while this yes is on its way', async () => {
+    await isRecorded();
+    await noIsLate();
+    await online();
+    holdsAnswers();
+    session.recording.yes();
+    await settle();
+    api.recordingIs(null);
+    await settle();
+    expect(recording()).toMatchObject({ step: 'yes', ended: 'stopped' });
+  });
+
+  it('counts a no that our server refused once as late, also when it took the next one at once', async () => {
+    await isRecorded();
+    api.next.answer = [refused(503)];
+    session.recording.no();
+    await settle(1500);
+    expect(recording()).toMatchObject({ said: false, isHeld: false });
+    api.recordingIs(null);
+    await settle();
+    expect(recording().ended).toBe('out');
+  });
+
+  it('counts a no that is on its way for 4 seconds as late', async () => {
+    await isRecorded();
+    const go = holdsAnswers();
+    session.recording.no();
+    await settle(4000);
+    go();
+    await settle();
+    api.recordingIs(null);
+    await settle();
+    expect(recording().ended).toBe('out');
+  });
+
+  it('is nothing of the kind after a no in time, and after a late yes', async () => {
+    session.recording.no();
+    await settle();
+    await isRecorded();
+    api.next.answer = [refused(503)];
+    session.recording.yes();
+    await settle(1500);
+    session.recording.no();
+    await settle();
+    expect(recording()).toMatchObject({ said: false, isHeld: false });
+    api.recordingIs(null);
+    await settle();
+    expect(recording().ended).toBe('stopped');
+  });
+
+  it('does not count for a recording that this person was never in', async () => {
+    api.recordingIs('starting');
+    await settle();
+    await noIsLate();
+    await online();
+    api.recordingIs('running');
+    await settle();
+    api.recordingIs(null);
+    await settle();
+    expect(recording().ended).toBe('stopped');
+  });
+
+  it('does not count for the next recording', async () => {
+    await isRecorded();
+    await noIsLate();
+    await online();
+    api.recordingIs(null);
+    await settle();
+    expect(recording().ended).toBe('out');
+    api.recordingIs('starting', 'r2');
+    await settle();
+    expect(recording().ended).toBeNull();
+    api.recordingIs('running', 'r2');
+    await settle();
+    api.recordingIs(null);
+    await settle();
+    expect(recording().ended).toBe('stopped');
+  });
+
+  it('does not count after "Leave" and a new "Join"', async () => {
+    await isRecorded();
+    await noIsLate();
+    await online();
+    void session.leave();
+    await settle(5000);
+    void goIn(true, []);
+    await settle(500);
+    expect(recording()).toMatchObject({ said: true, mark: { state: 'running' } });
+    api.recordingIs(null);
+    await settle();
+    expect(recording().ended).toBe('stopped');
+  });
+
+  it('is nothing after a countdown that ended before a recording', async () => {
+    api.recordingIs('starting');
+    await settle(1000);
+    api.recordingIs(null);
+    await settle();
+    expect(recording()).toMatchObject({ mark: null, ended: null });
+  });
+
+  it('is one line, and not a second one from the answer', async () => {
+    await isRecorded();
+    await noIsLate();
+    api.recordingIs(null);
+    await settle();
+    expect(recording()).toMatchObject({ isHeld: true, ended: 'stopped' });
+    const said: (string | null)[] = [];
+    const stops = session.subscribe(() => said.push(session.getState().notice));
+    await online();
+    stops();
+    expect(recording().ended).toBe('out');
+    expect(said.filter((words) => words !== null)).toEqual([]);
+  });
+
+  it('never goes back to "We could not take you out", when the no came after the stop', async () => {
+    await isRecorded();
+    api.recordingIs(null);
+    await settle(1000);
+    await noIsLate();
+    expect(recording().ended).toBe('stopped');
+    await settle(10_000);
+    expect(recording()).toMatchObject({ isHeld: true, ended: 'stopped' });
+    await online();
+    await settle(10_000);
+    expect(recording()).toMatchObject({ isHeld: false, said: false });
+  });
+});
+
 describe('a yes that is taken back before a recording (#1939)', () => {
   it('says that the person will not be in it, and nothing about what was recorded', async () => {
     api.records({ is_planned: true });
