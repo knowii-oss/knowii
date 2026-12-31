@@ -25,6 +25,7 @@ test('the image holds the media programs, is built from fixed sources, and has t
         ->and(preg_match_all('/^ADD .+$/m', $dockerfile, $sources))->toBeGreaterThan(10)
         ->and(array_filter($sources[0], static fn (string $line): bool => ! preg_match('/^ADD --checksum=sha256:[0-9a-f]{64} /', $line)))->toBe([])
         ->and(mediaImageFile('media/ffmpeg/build.sh'))->toContain('--disable-everything', '--disable-network', "--enable-protocol=file \\\n")
+        ->and($dockerfile)->toMatch('/^RUN apt-get update .* nasm=\d\S+ xz-utils /m')
         ->and($dockerfile)->toContain("\nUSER 1000:1000\n")
         ->and(mediaImageFile('Dockerfile'))->toContain("ARG APP_UID=1000\nARG APP_GID=1000\n")
         ->and(mediaImageFile('.dockerignore'))->toMatch('/^media$/m');

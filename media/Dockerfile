@@ -11,7 +11,9 @@ ARG GO_IMAGE=golang:1.26-bookworm@sha256:d82c8c8dab5c865232fec0667bc1d1e77968007
 # FFmpeg reads what browsers sent. So it is a build of our own, with the few readers that a recording needs, and without a network: see
 # media/ffmpeg/build.sh. Each source has a fixed sum. documentation/architecture/film-maker.md says how to take a new version
 FROM ${GO_IMAGE} AS ffmpeg
-RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends nasm xz-utils >/dev/null
+# nasm makes a part of the program, so it has a fixed version: with it, two builds give the same bytes. xz only opens the archives, and
+# they have their sums
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends nasm=2.16.01-1 xz-utils >/dev/null
 WORKDIR /src
 ADD --checksum=sha256:1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433 https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz ./
 ADD --checksum=sha256:93cd47eb719c325107f2d3cf087d06299e944c3b48a40b55537302304dea1dd5 https://download.savannah.gnu.org/releases/freetype/freetype-2.15.0.tar.xz ./
