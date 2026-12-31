@@ -811,7 +811,7 @@ test('the export lists the recordings that the member said yes to, and none with
 
     $rows = json_decode(runUserExport($f['member'])['activity.json'], true)['recordings'];
     expect($rows)->toHaveCount(1)
-        ->and($rows[0])->toMatchArray(['cuid' => $yes->cuid, 'event' => $yes->event->cuid, 'you_agreed_at' => '2027-01-12T18:00:05+00:00', 'notice_version' => '1-30', 'in_the_replay' => false]);
+        ->and($rows[0])->toMatchArray(['cuid' => $yes->cuid, 'event' => $yes->event->cuid, 'you_agreed_at' => '2027-01-12T18:00:05+00:00', 'notice_version' => '1-30', 'in_the_replay' => false, 'taken_out_at' => null, 'taken_out_by_the_team' => false]);
     $film->people()->create(['user_id' => $f['member']->id]);
     expect(json_decode(runUserExport($f['member'])['activity.json'], true)['recordings'][0]['in_the_replay'])->toBeTrue();
     // While it is made again, nobody is in it
@@ -823,6 +823,13 @@ test('the export lists the recordings that the member said yes to, and none with
         $film->update(['recordings' => $list]);
         expect(json_decode(runUserExport($f['member'])['activity.json'], true)['recordings'][0]['in_the_replay'])->toBeFalse();
     }
+    // They went out of a film that the team keeps, or it is made again
+    $film->update(['recordings' => [$yes->cuid => 0]]);
+    $yes->people()->where('user_id', $f['member']->id)->update(['taken_out_at' => now(), 'taken_out_by_team' => true]);
+    expect(json_decode(runUserExport($f['member'])['activity.json'], true)['recordings'][0])->toMatchArray(['in_the_replay' => false, 'taken_out_by_the_team' => true]);
+    $yes->people()->update(['taken_out_at' => null]);
+    $film->update(['state' => 'waiting', 'disk' => null, 'path' => null, 'size_bytes' => null, 'duration_ms' => null]);
+    expect(json_decode(runUserExport($f['member'])['activity.json'], true)['recordings'][0]['in_the_replay'])->toBeFalse();
 });
 
 test('the export of an account needs two times the space of the images and of the avatar', function () {

@@ -1,0 +1,19 @@
+meta {
+  name: Events - Replay - Take a person out
+  type: http
+  seq: 350
+}
+
+delete {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of an events space>/events/<cuid of an event>/replay/people/<cuid of a person of team.people>
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Takes a person out of the replay who asked you to (#1941): the host, the owner and the admins. The replay goes offline at once and is made again without them. When it cannot be made again, it stays offline and team.taken_out_at says since when. The answer is the replay of now. 404 for a person who is not in team.people. Ability events:write.
+}

@@ -46,6 +46,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property ?int $missing_ms The time in which something is not in the film. Before it is stored: what the first film did not have
  * @property array<string, ?int>|null $recordings What the stored film is made from: the cuid of each recording, and where it begins in the film, in
  *                                                milliseconds (null: nothing of it could be read). Null: all recordings of the event, until the first film is stored
+ * @property ?Carbon $taken_out_at Somebody in this film was taken out (#1941), and it cannot be made again: nobody publishes it any more
  * @property ?Carbon $created_at
  * @property ?Carbon $updated_at
  * @property-read Event $event
@@ -91,6 +92,7 @@ class Replay extends Model
         'next_try_at',
         'missing_ms',
         'recordings',
+        'taken_out_at',
     ];
 
     /**
@@ -124,6 +126,7 @@ class Replay extends Model
             'waiting_since' => 'datetime',
             'next_try_at' => 'datetime',
             'recordings' => 'array',
+            'taken_out_at' => 'datetime',
         ];
     }
 

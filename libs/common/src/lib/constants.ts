@@ -402,6 +402,9 @@ export const USER_IDENTITIES_API_PATH = `${API_BASE_PATH}/user/identities`;
 export const USER_FREQUENT_EMOJI_API_PATH = `${API_BASE_PATH}/user/frequent-emoji`;
 // "Your events" of the member, in all their communities (#1515). WARNING: aligned with ApiRoutes::USER_EVENTS
 export const USER_EVENTS_API_PATH = `${API_BASE_PATH}/user/events`;
+// The recordings that the member said yes to, by the event, and "Take me out" (#1941). WARNING: aligned with ApiRoutes::USER_RECORDINGS
+export const USER_RECORDINGS_API_PATH = `${API_BASE_PATH}/user/recordings`;
+export const USER_RECORDING_API_PATH = `${USER_RECORDINGS_API_PATH}/{eventCuid}`;
 // "Your programs" of the member, in all their communities (#1868). WARNING: aligned with ApiRoutes::USER_PROGRAMS
 export const USER_PROGRAMS_API_PATH = `${API_BASE_PATH}/user/programs`;
 // The reports that the member sent, in all their communities (#1394, ADR 0081). WARNING: aligned with ApiRoutes::USER_REPORTS
@@ -461,6 +464,8 @@ export const COMMUNITY_SPACE_EVENT_ANSWERS_API_PATH = `${COMMUNITY_SPACE_EVENT_A
 export const COMMUNITY_SPACE_EVENT_REPLAY_API_PATH = `${COMMUNITY_SPACE_EVENT_API_PATH}/replay`;
 // Its stored film (#1937), part by part. The server writes the whole address in the replay
 export const COMMUNITY_SPACE_EVENT_REPLAY_FILM_API_PATH = `${COMMUNITY_SPACE_EVENT_REPLAY_API_PATH}/film`;
+// A person who is in that film (#1941): the team takes them out
+export const COMMUNITY_SPACE_EVENT_REPLAY_PERSON_API_PATH = `${COMMUNITY_SPACE_EVENT_REPLAY_API_PATH}/people/{userCuid}`;
 // The live room of an event (#1931, ADR 0092)
 export const COMMUNITY_SPACE_EVENT_ROOM_API_PATH = `${COMMUNITY_SPACE_EVENT_API_PATH}/room`;
 export const COMMUNITY_SPACE_EVENT_ROOM_SESSIONS_API_PATH = `${COMMUNITY_SPACE_EVENT_ROOM_API_PATH}/sessions`;

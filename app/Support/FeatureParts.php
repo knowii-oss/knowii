@@ -42,6 +42,7 @@ final readonly class FeatureParts
     /**
      * @param  list<string>  $pages  The names of the routes of routes/web.php
      * @param  list<string>  $apiPaths  The addresses of routes/api.php (ApiRoutes)
+     * @param  list<string>  $apiPathsWhileOff  The addresses that stay while the feature is off: a person takes back what the instance holds of them
      * @param  list<class-string>  $jobs  They ask at the start of the run and end
      * @param  list<class-string>  $commands  The same. Not the ones that end an access, end a payment or delete old data
      * @param  list<class-string>  $alsoWhileOff  The jobs and commands that end what is open, so they run also while the feature is off
@@ -59,6 +60,7 @@ final readonly class FeatureParts
     private function __construct(
         public array $pages = [],
         public array $apiPaths = [],
+        public array $apiPathsWhileOff = [],
         public array $jobs = [],
         public array $commands = [],
         public array $alsoWhileOff = [],
@@ -127,6 +129,7 @@ final readonly class FeatureParts
             // The recordings of the live rooms (#1939, ADR 0094 and 0095). They use the abilities of the rooms
             KnowiiFeature::Recordings => new self(
                 apiPaths: [ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_RECORDING, ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_ANSWER],
+                apiPathsWhileOff: [ApiRoutes::USER_RECORDINGS, ApiRoutes::USER_RECORDING],
                 alsoWhileOff: [AdvanceRecording::class, CheckRecordingParts::class, FinishFilmsCommand::class, HoldFilmsBack::class, TellAboutFilms::class],
                 notificationKinds: [KnowiiNotificationKind::EventRecording],
                 words: ['recording', 'films'],

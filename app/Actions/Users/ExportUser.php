@@ -1006,7 +1006,7 @@ final class ExportUser implements ExportsUsers
 
     /**
      * The recordings of live rooms that the member said yes to, and when (#1939), and whether they are in the replay that was made of it
-     * (#1941). A no is written nowhere
+     * (#1941). A no is written nowhere. `taken_out_at`: this yes does not count any more
      *
      * @return Generator<int, Row>
      */
@@ -1024,7 +1024,9 @@ final class ExportUser implements ExportsUsers
                 'notice_version' => $yes->notice_version,
                 'started_at' => $this->date($yes->recording->started_at),
                 'ended_at' => $this->date($yes->recording->ended_at),
-                'in_the_replay' => isset(($films->get($yes->recording->event_id)->recordings ?? [])[$yes->recording->cuid]),
+                'taken_out_at' => $this->date($yes->taken_out_at),
+                'taken_out_by_the_team' => $yes->taken_out_by_team,
+                'in_the_replay' => $yes->taken_out_at === null && isset(($films->get($yes->recording->event_id)->recordings ?? [])[$yes->recording->cuid]),
             ];
         }
     }

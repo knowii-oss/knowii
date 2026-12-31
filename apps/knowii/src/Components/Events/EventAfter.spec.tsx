@@ -142,6 +142,13 @@ describe('EventAfter, the section after the event (#1516, design 2.4 and 6.2 poi
     await expectNoViolation(container);
   });
 
+  it('tells a member that the replay is made again and comes back, and not why (#1941)', async () => {
+    const { container } = renderAfter(past({ replay: replayFixture({ state: 'again' }) }));
+
+    expect(screen.getByText('We are making this replay again. You can watch it here when it is ready.')).toBeInTheDocument();
+    await expectNoViolation(container);
+  });
+
   it('tells a member that the replay is not available, with the words of the design (#1936)', async () => {
     const { container } = renderAfter(past({ replay: replayFixture({ state: 'unavailable' }) }));
 

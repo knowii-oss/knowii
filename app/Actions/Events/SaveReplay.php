@@ -9,6 +9,7 @@ use App\Enums\KnowiiFilmProblem;
 use App\Enums\KnowiiReplaySource;
 use App\Enums\KnowiiReplayState;
 use App\Exceptions\BusinessException;
+use App\Exceptions\ConflictException;
 use App\Models\Event;
 use App\Models\Replay;
 use App\Models\User;
@@ -44,6 +45,8 @@ class SaveReplay implements SavesReplays
     public const string NOTHING_TO_MAKE_MESSAGE = 'There is no replay to make again.';
 
     public const string NEVER_A_FILM_MESSAGE = 'This recording cannot become a replay.';
+
+    public const string TAKEN_OUT_MESSAGE = 'A person took themselves out of this replay, and it cannot be made again without them. It cannot be published any more.';
 
     public const string NO_FILMS_HERE_MESSAGE = 'This server does not make replays at the moment.';
 
@@ -135,6 +138,8 @@ class SaveReplay implements SavesReplays
             if ($replay->state !== KnowiiReplayState::Ready) {
                 throw ValidationException::withMessages(['published' => self::NOT_READY_MESSAGE]);
             }
+            // The film still shows this person (#1941)
+            throw_if($replay->taken_out_at !== null, new ConflictException(self::TAKEN_OUT_MESSAGE));
             $replay->update(self::publication($user, $replay, true));
         });
     }

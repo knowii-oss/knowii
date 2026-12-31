@@ -140,6 +140,11 @@ final class ApiRoutes
 
     public const USER_BLOCK = self::USER_BLOCKS.'/{'.self::PARAM_USER_CUID.'}';
 
+    // The recordings that the current user said yes to, by the event (#1941, ADR 0104)
+    public const USER_RECORDINGS = 'user/recordings';
+
+    public const USER_RECORDING = self::USER_RECORDINGS.'/{'.self::PARAM_EVENT.'}';
+
     // The OpenID Connect provider accounts that the current user connected (#1385, ADR 0045)
     public const USER_IDENTITIES = 'user/identities';
 
@@ -265,6 +270,9 @@ final class ApiRoutes
 
     // The stored film of a replay, part by part (#1937)
     public const COMMUNITY_SPACE_EVENT_REPLAY_FILM = self::COMMUNITY_SPACE_EVENT_REPLAY.'/film';
+
+    // A person who is in the film of the replay (#1941)
+    public const COMMUNITY_SPACE_EVENT_REPLAY_PERSON = self::COMMUNITY_SPACE_EVENT_REPLAY.'/people/{'.self::PARAM_USER_CUID.'}';
 
     // The live room of an event (#1931, ADR 0092 and 0093)
     public const COMMUNITY_SPACE_EVENT_ROOM = self::COMMUNITY_SPACE_EVENT.'/room';

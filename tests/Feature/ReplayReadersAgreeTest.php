@@ -52,7 +52,11 @@ function rraEvent(string $case, bool $expected = false, int $days = 1): EventMod
         'no replay', '"no replay" of a cancelled event' => $replay->none()->create(),
         'a film' => $replay->film(KnowiiReplaySource::File)->create(),
         'a film that is not published' => $replay->film()->unpublished()->create(),
-        'a film that is being made' => $replay->create(['source' => 'recording', 'url' => null, 'state' => 'making', 'published_at' => now()]),
+        'a film that is being made' => $replay->create(['source' => 'recording', 'url' => null, 'state' => 'making', 'published_at' => null]),
+        'a film that is made again' => $replay->create(['source' => 'recording', 'url' => null, 'state' => 'making', 'published_at' => now()]),
+        'a film that waits to be made again' => $replay->create(['source' => 'recording', 'url' => null, 'state' => 'waiting', 'published_at' => now()]),
+        'a film that could not be made again' => $replay->create(['source' => 'recording', 'url' => null, 'state' => 'failed', 'failed_reason' => 'broken', 'published_at' => now()]),
+        'a film that cannot be made again without somebody' => $replay->film()->unpublished()->create(['taken_out_at' => now()]),
     };
 
     if (str_ends_with($case, 'of a cancelled event')) {
@@ -70,6 +74,7 @@ function rraPath(string $route, ?EventModel $event = null): string
 test('the page, the API, a program, a report and the messages agree on the replay of an event', function (string $case, bool $expected, int $days, string $state) {
     $event = rraEvent($case, $expected, $days);
     $hasReplay = $state === 'published';
+    $keepsIt = $hasReplay || $state === 'again';
     $member = User::query()->findOrFail($this->c['member']->id);
     EventAnswer::factory()->to($event)->of($member)->yes()->create();
     $program = Program::factory()->published()->create(['community_id' => $this->c['community']->id]);
@@ -108,10 +113,10 @@ test('the page, the API, a program, a report and the messages agree on the repla
     ProgramPaths::counts($member, $list);
     expect($step['event']['has_replay'])->toBe($hasReplay)
         ->and($step['event']['replay'])->toBe($state)
-        // Without a replay it counts for nobody, whether one can still come or not
-        ->and($step['counts'] ?? true)->toBe($hasReplay)
-        ->and($path->json('data.counts.steps'))->toBe($hasReplay ? 1 : 0)
-        ->and($list->sole()->counts->steps)->toBe($hasReplay ? 1 : 0);
+        // Without a replay it counts for nobody, whether one can still come or not. One that is made again comes back (#1941)
+        ->and($step['counts'] ?? true)->toBe($keepsIt)
+        ->and($path->json('data.counts.steps'))->toBe($keepsIt ? 1 : 0)
+        ->and($list->sole()->counts->steps)->toBe($keepsIt ? 1 : 0);
 
     // The messages of the members who answered, and the copy of a report
     expect(app(EventAnswerFanOut::class)->stillTrue($event->fresh(['space']), KnowiiEventNotice::Replay, null, $event->starts_at->toIso8601String()))->toBe($hasReplay);
@@ -130,7 +135,11 @@ test('the page, the API, a program, a report and the messages agree on the repla
     'no replay' => ['no replay', true, 1, 'unavailable'],
     'a film' => ['a film', true, 1, 'published'],
     'a film that is not published' => ['a film that is not published', true, 8, 'unavailable'],
-    'a film that is being made' => ['a film that is being made', true, 1, 'planned'],
+    'a film that is made for the first time' => ['a film that is being made', true, 1, 'planned'],
+    'a film that is made again' => ['a film that is made again', false, 30, 'again'],
+    'a film that waits to be made again' => ['a film that waits to be made again', true, 1, 'again'],
+    'a film that could not be made again' => ['a film that could not be made again', false, 1, 'absent'],
+    'a film that cannot be made again without somebody' => ['a film that cannot be made again without somebody', true, 8, 'unavailable'],
 ]);
 
 test('a list of events asks for the replays once, whatever their number and their state', function () {

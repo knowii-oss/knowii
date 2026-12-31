@@ -268,6 +268,8 @@ export const EVENT_WORDS = {
   replayIsAnother: 'This is another replay now.',
   // [W] For a member, when the host said that a replay will exist and no link is there yet
   replayPlanned: 'The host plans a replay. It shows here when the host adds it.',
+  // [W] Somebody took themselves out, and the replay comes back without them (#1941). It says nothing about who, or why
+  replayAgain: 'We are making this replay again. You can watch it here when it is ready.',
   // [W]
   notes: 'Notes',
   // [W] The link of the people who change the event to its form

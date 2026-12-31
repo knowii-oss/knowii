@@ -9,6 +9,7 @@ use App\Enums\KnowiiEventAnswer;
 use App\Enums\KnowiiEventLocationVisibility;
 use App\Enums\KnowiiEventReplayState;
 use App\Enums\KnowiiEventState;
+use App\Enums\KnowiiReplaySource;
 use App\Enums\KnowiiReplayState;
 use App\Http\Resources\EventResource;
 use App\Support\CommunityRoles;
@@ -346,6 +347,25 @@ class Event extends Model implements HoldsComments
     }
 
     /**
+     * The members have the replay, or they get it back (`KnowiiEventReplayState::Again`): the event is no lost step of a program
+     */
+    final public function keepsItsReplay(): bool
+    {
+        return in_array($this->replayState(), [KnowiiEventReplayState::Published, KnowiiEventReplayState::Again], true);
+    }
+
+    /**
+     * The same for the database, of an event that is not cancelled
+     *
+     * @param  literal-string  $events  The table or the alias of the events
+     * @return literal-string
+     */
+    public static function keptReplaySql(string $events): string
+    {
+        return 'EXISTS (SELECT 1 FROM replays WHERE replays.event_id = '.$events.".id AND replays.published_at IS NOT NULL AND (replays.state = 'ready' OR (replays.source = 'recording' AND replays.state IN ('waiting', 'making'))))";
+    }
+
+    /**
      * The events whose replay the members have
      *
      * @param  Builder<Event>  $query
@@ -368,6 +388,7 @@ class Event extends Model implements HoldsComments
         return match (true) {
             $this->state === KnowiiEventState::Cancelled => KnowiiEventReplayState::Absent,
             $replay?->state === KnowiiReplayState::Ready && $replay->published_at !== null => KnowiiEventReplayState::Published,
+            $replay?->source === KnowiiReplaySource::Recording && $replay->published_at !== null && in_array($replay->state, [KnowiiReplayState::Waiting, KnowiiReplayState::Making], true) => KnowiiEventReplayState::Again,
             $replay?->state === KnowiiReplayState::None => KnowiiEventReplayState::Unavailable,
             ! $this->replay_expected => KnowiiEventReplayState::Absent,
             $this->replayPlannedUntil()->isFuture() => KnowiiEventReplayState::Planned,
@@ -386,7 +407,7 @@ class Event extends Model implements HoldsComments
         $replay = $this->replay;
         $state = $replay?->state === KnowiiReplayState::Making ? KnowiiReplayState::Waiting : $replay?->state;
 
-        return substr(hash('sha256', serialize([$replay?->cuid, $replay?->waiting_since?->getTimestamp(), $state?->value, $replay?->source?->value, $replay?->url, $replay?->path, $replay?->published_at !== null])), 0, 16);
+        return substr(hash('sha256', serialize([$replay?->cuid, $replay?->waiting_since?->getTimestamp(), $state?->value, $replay?->source?->value, $replay?->url, $replay?->path, $replay?->published_at !== null, $replay?->taken_out_at !== null])), 0, 16);
     }
 
     /**

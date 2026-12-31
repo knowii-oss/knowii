@@ -301,7 +301,9 @@ test('each route, job, command, mail and event of a feature is in its parts', fu
         }
     }
     $inParts = array_values(array_unique(array_map(static fn (array $row): string => implode('|', $row[0]->methods()).' '.$row[0]->uri(), switchRoutes($parts))));
-    expect($inParts)->toEqualCanonicalizing($byWord)->and($inParts)->toEqualCanonicalizing($byMiddleware);
+    // What stays while it is off: a person gets out of an instance that stopped to record (#1941)
+    $stays = array_values(array_filter($byWord, static fn (string $id): bool => array_any($parts->apiPathsWhileOff, static fn (string $path): bool => str_ends_with($id, ' '.ApiRoutes::BASE_PATH.'/'.$path))));
+    expect([...$inParts, ...$stays])->toEqualCanonicalizing($byWord)->and($inParts)->toEqualCanonicalizing($byMiddleware);
 
     // The classes that run or tell something by themselves
     $found = [];

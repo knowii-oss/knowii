@@ -39,7 +39,7 @@ final class StepsOnHold
     private static function holding(string $steps): string
     {
         return '((EXISTS (SELECT 1 FROM events WHERE events.id = '.$steps.'.event_id'
-            ." AND (events.state = 'cancelled' OR (events.state = 'published' AND events.ends_at < ? AND NOT ".Event::publishedReplaySql('events').')))'
+            ." AND (events.state = 'cancelled' OR (events.state = 'published' AND events.ends_at < ? AND NOT ".Event::keptReplaySql('events').')))'
             .' AND NOT EXISTS (SELECT 1 FROM program_marks WHERE program_marks.event_id = '.$steps.'.event_id AND program_marks.user_id = ?))'
             .' OR EXISTS (SELECT 1 FROM spaces WHERE spaces.id = '.$steps.".space_id AND spaces.type = 'course'"
             ." AND NOT EXISTS (SELECT 1 FROM pages WHERE pages.space_id = spaces.id AND pages.kind = 'page')))";

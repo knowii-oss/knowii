@@ -144,6 +144,44 @@ final class NewFileWriters
     }
 
     /**
+     * Two processes: the first one stands still before this statement, the second one runs until it waits for a row of the first (or to its end, when
+     * nothing is locked yet), and then the first one goes on
+     */
+    public static function together(Closure $first, string $standsAt, Closure $second, bool $isLocked = true): void
+    {
+        // A film that is not stored after an error says it here, and not in the log
+        Exceptions::fake()->throwOnReport();
+        $one = self::process($first, static function () use ($standsAt): void {
+            $isOver = false;
+            DB::beforeExecuting(static function (string $query) use ($standsAt, &$isOver): void {
+                if (! $isOver && preg_match($standsAt, $query) === 1) {
+                    $isOver = true;
+                    posix_kill(getmypid(), SIGSTOP);
+                }
+            });
+        });
+        $two = null;
+        try {
+            pcntl_waitpid($one, $status, WUNTRACED);
+            expect(pcntl_wifstopped($status))->toBeTrue('the first one stands at its statement');
+            $two = self::process($second, static fn () => DB::statement("SET application_name = 'the second one'"));
+            $waits = false;
+            for ($tries = 0; $isLocked && $tries < 1000 && ! $waits; $tries++) {
+                usleep(10_000);
+                $waits = DB::table('pg_stat_activity')->where('application_name', 'the second one')->where('wait_event_type', 'Lock')->exists();
+            }
+            expect($waits)->toBe($isLocked, 'the second one waits for a row of the first');
+            $signals = $isLocked ? [] : [pcntl_waitpid($two, $status) === $two ? pcntl_wtermsig($status) : null];
+            posix_kill($one, SIGCONT);
+            expect([...$signals, self::end($one), ...($isLocked ? [self::end($two)] : [])])->toBe([SIGTERM, SIGTERM], 'both came to their end');
+        } finally {
+            foreach (array_filter([$one, $two]) as $child) {
+                posix_kill($child, SIGKILL);
+            }
+        }
+    }
+
+    /**
      * The process stops by force at this step of its work with files: before a statement or a commit, from the first line of a new file on
      *
      * @return bool False: it had fewer steps, and it is over

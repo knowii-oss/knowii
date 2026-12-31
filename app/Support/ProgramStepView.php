@@ -92,13 +92,13 @@ final readonly class ProgramStepView
     }
 
     /**
-     * An event that nobody can do now: it is cancelled, or it is over and has no replay. StepsOnHold holds the same rule for
+     * An event that nobody can do now: it is cancelled, or it is over and has no replay, also none that is made again. StepsOnHold holds the same rule for
      * the database
      */
     public function isLostEvent(): bool
     {
         $event = $this->event();
 
-        return $event !== null && ($event->state === KnowiiEventState::Cancelled || ($event->isPast() && ! $event->hasPublishedReplay()));
+        return $event !== null && ($event->state === KnowiiEventState::Cancelled || ($event->isPast() && ! $event->keepsItsReplay()));
     }
 }

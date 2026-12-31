@@ -157,6 +157,9 @@ describe('the replay for the people who run the event (#1936)', () => {
       const { unmount: last } = mount(none());
       expect(screen.getByText(/Members read: “The replay is not available for this session\.”/)).toBeInTheDocument();
       last();
+      const { unmount: made } = mount(replayFixture({ state: 'again', team: team({ state: 'making', source: 'recording' }) }));
+      expect(screen.getByText(/Members read: “We are making this replay again\./)).toBeInTheDocument();
+      made();
       mount(published());
       expect(screen.getByText('Members who can see this event see it. Visitors do not.')).toBeInTheDocument();
       expect(screen.queryByText(/Members read/)).toBeNull();

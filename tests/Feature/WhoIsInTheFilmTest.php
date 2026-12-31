@@ -29,9 +29,7 @@ use App\Support\Films\FilmOrder;
 use App\Support\Films\FilmWork;
 use App\Support\Rooms\RecordingParts;
 use Illuminate\Log\Events\MessageLogged;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
-use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
@@ -262,44 +260,6 @@ test('a token gets the names with the ability to read events only, also when it 
 // ---------------------------------------------------------------------------------------------------------------------
 
 /**
- * Two processes: the first one stands still before this statement, the second one runs until it waits for a row of the first (or to its end, when
- * nothing is locked yet), and then the first one goes on
- */
-function witTogether(Closure $first, string $standsAt, Closure $second, bool $isLocked = true): void
-{
-    // A film that is not stored after an error says it here, and not in the log
-    Exceptions::fake()->throwOnReport();
-    $one = NewFileWriters::process($first, static function () use ($standsAt): void {
-        $isOver = false;
-        DB::beforeExecuting(static function (string $query) use ($standsAt, &$isOver): void {
-            if (! $isOver && preg_match($standsAt, $query) === 1) {
-                $isOver = true;
-                posix_kill(getmypid(), SIGSTOP);
-            }
-        });
-    });
-    $two = null;
-    try {
-        pcntl_waitpid($one, $status, WUNTRACED);
-        expect(pcntl_wifstopped($status))->toBeTrue('the first one stands at its statement');
-        $two = NewFileWriters::process($second, static fn () => DB::statement("SET application_name = 'the second one'"));
-        $waits = false;
-        for ($tries = 0; $isLocked && $tries < 1000 && ! $waits; $tries++) {
-            usleep(10_000);
-            $waits = DB::table('pg_stat_activity')->where('application_name', 'the second one')->where('wait_event_type', 'Lock')->exists();
-        }
-        expect($waits)->toBe($isLocked, 'the second one waits for a row of the first');
-        $signals = $isLocked ? [] : [pcntl_waitpid($two, $status) === $two ? pcntl_wtermsig($status) : null];
-        posix_kill($one, SIGCONT);
-        expect([...$signals, NewFileWriters::end($one), ...($isLocked ? [NewFileWriters::end($two)] : [])])->toBe([SIGTERM, SIGTERM], 'both came to their end');
-    } finally {
-        foreach (array_filter([$one, $two]) as $child) {
-            posix_kill($child, SIGKILL);
-        }
-    }
-}
-
-/**
  * Not one file more or less than the row of the film says, an hour after the last delete
  */
 function witFiles(): array
@@ -318,7 +278,7 @@ test('an account that is deleted while its film is stored is in the film, or the
         $film = ($this->made)();
         $delete = fn () => app(DeletesAccounts::class)->delete($this->c['other']->fresh(), ['password' => 'password']);
         $store = static fn () => app(FinishesFilms::class)->finish();
-        $isAccountFirst ? witTogether($delete, '/^update "recordings"/', $store) : witTogether($store, WIT_WRITES_THE_PEOPLE, $delete);
+        $isAccountFirst ? NewFileWriters::together($delete, '/^update "recordings"/', $store) : NewFileWriters::together($store, WIT_WRITES_THE_PEOPLE, $delete);
 
         expect(User::query()->find($this->c['other']->id))->toBeNull()
             ->and($film->refresh()->state)->toBe($isAccountFirst ? KnowiiReplayState::Waiting : KnowiiReplayState::Ready)
@@ -333,7 +293,7 @@ test('a replay that is removed while its film is stored leaves no film and no na
         ($this->made)();
         $remove = fn () => app(RemovesReplays::class)->remove($this->c['host'], EventModel::query()->findOrFail($this->event->id));
         $store = static fn () => app(FinishesFilms::class)->finish();
-        $isRemovalFirst ? witTogether($remove, '/^delete from "replays"/', $store) : witTogether($store, WIT_WRITES_THE_PEOPLE, $remove);
+        $isRemovalFirst ? NewFileWriters::together($remove, '/^delete from "replays"/', $store) : NewFileWriters::together($store, WIT_WRITES_THE_PEOPLE, $remove);
 
         expect(Replay::query()->count())->toBe(0)->and(ReplayPerson::query()->count())->toBe(0)->and(Recording::query()->sole()->parts_deleted_at)->not->toBeNull()->and(witFiles())->toBe([]);
     });
@@ -345,7 +305,7 @@ test('two runs that store the same film at once store it once, with each person 
         $film = ($this->made)();
         // As if the lock of a run did not hold: a connection that went away gives it back
         $store = static fn () => Closure::bind(static fn (): bool => FinishFilms::finishOne(Replay::query()->with('event.community')->sole()), null, FinishFilms::class)();
-        witTogether($store, $standsAt, $store, $isLocked);
+        NewFileWriters::together($store, $standsAt, $store, $isLocked);
 
         expect($film->refresh()->state)->toBe(KnowiiReplayState::Ready)->and(witPeople())->toBe(['member', 'other'])->and(witFiles())->toBe([$film->path]);
     });
@@ -355,7 +315,7 @@ test('a run that begins while another one stores a film stores nothing', functio
     withoutTestTransaction(function (): void {
         $this->recording = filmsSetUp($this, 'member', 'other');
         $film = ($this->made)();
-        witTogether(static fn () => expect(app(FinishesFilms::class)->finish())->toBe(1), WIT_WRITES_THE_PEOPLE, static fn () => expect(app(FinishesFilms::class)->finish())->toBeNull(), false);
+        NewFileWriters::together(static fn () => expect(app(FinishesFilms::class)->finish())->toBe(1), WIT_WRITES_THE_PEOPLE, static fn () => expect(app(FinishesFilms::class)->finish())->toBeNull(), false);
 
         expect(witPeople())->toBe(['member', 'other'])->and(witFiles())->toBe([$film->refresh()->path]);
     });
@@ -405,7 +365,7 @@ test('the film and a yes of a new owner, who locks the community before the acco
         $this->recording = filmsSetUp($this, 'member', 'other');
         $film = ($this->made)();
         $accept = transferAsked($this->c['owner'], $this->c['community'], $this->c['member']);
-        witTogether(static fn () => expect(app(FinishesFilms::class)->finish())->toBe(1), '/from "communities".* for no key update/', $accept);
+        NewFileWriters::together(static fn () => expect(app(FinishesFilms::class)->finish())->toBe(1), '/from "communities".* for no key update/', $accept);
 
         expect($film->refresh()->state)->toBe(KnowiiReplayState::Ready)->and(witPeople())->toBe(['member', 'other'])
             ->and($this->c['community']->fresh()->owner_id)->toBe($this->c['member']->id)->and(witFiles())->toBe([$film->path]);

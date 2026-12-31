@@ -56,8 +56,12 @@ final class RoomAnswers
     {
         $before = null;
         $place = Str::lower(Str::random(24));
-        self::inOrder($session, $cuid, static function () use ($session, $cuid, $place, $isYes, $isAgain, $there, &$before): void {
+        self::inOrder($session, $cuid, static function () use ($session, $cuid, $place, &$isYes, $isAgain, $there, &$before): void {
             $before = self::of($session, $cuid);
+            if ($isAgain && $before?->mayBeRepeated() !== true) {
+                // Nobody pressed anything: a no on another device, or "Take me out" (#1941), stays
+                $isYes = $isYes === true ? null : $isYes;
+            }
             $agreedAt = $isAgain && $before?->mayBeRecorded() === true ? $before->agreedAt : CarbonImmutable::now();
             $numbers = $before === null ? [] : self::numbersOf($before);
             // A page that comes back by itself is the same one: its connection of before is over
@@ -124,6 +128,27 @@ final class RoomAnswers
                 self::write($session, $cuid, new RoomAnswer($place, $number, before: $now->before));
             }
         });
+    }
+
+    /**
+     * A no of this person that comes from outside the room (#1941): for each place that they have, also one that they do not use yet
+     *
+     * @return CarbonImmutable|null When they said the last yes that ends here. Null: there was none
+     *
+     * @throws LockTimeoutException
+     */
+    public static function end(RoomSession $session, string $cuid): ?CarbonImmutable
+    {
+        $last = null;
+        self::inOrder($session, $cuid, static function () use ($session, $cuid, &$last): void {
+            $before = self::of($session, $cuid);
+            if ($before !== null) {
+                $last = max($before->agreedAt, $before->kept?->agreedAt);
+                self::write($session, $cuid, new RoomAnswer($before->place, $before->number, false, before: self::numbersOf($before)));
+            }
+        });
+
+        return $last;
     }
 
     public static function of(RoomSession $session, string $cuid): ?RoomAnswer

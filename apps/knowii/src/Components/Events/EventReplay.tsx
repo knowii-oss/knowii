@@ -300,7 +300,9 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
   const membersRead =
     replay.state === 'absent'
       ? EVENT_WORDS.replayMembersReadNothing
-      : EVENT_WORDS.replayMembersRead(replay.state === 'planned' ? EVENT_WORDS.replayPlanned : EVENT_WORDS.replayUnavailable);
+      : EVENT_WORDS.replayMembersRead(
+          { again: EVENT_WORDS.replayAgain, planned: EVENT_WORDS.replayPlanned }[replay.state as string] ?? EVENT_WORDS.replayUnavailable,
+        );
   const says = [
     filmSays,
     status === 'published' ? EVENT_WORDS.replayPublishedWho : null,

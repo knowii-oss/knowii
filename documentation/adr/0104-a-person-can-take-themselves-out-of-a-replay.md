@@ -1,6 +1,6 @@
 # 0104. A person can take themselves out of a replay
 
-- Status: Accepted (2026-12-31). Built: who and what is in a film (points 5, 6 and 9). The rest comes with the next slices of #1941
+- Status: Accepted (2026-12-31). Built: who and what is in a film (points 5, 6 and 9), and "Take me out" on the server (points 1 to 3, 7, 8 without the command, 12 and 17, and point 4 without the end after 7 days). The rest comes with the next slices of #1941
 - Date: 2026-12-31
 - Issue: #1941
 - Replaces: point 8 of [ADR 0095](0095-only-a-person-who-says-yes-is-in-a-recording.md) where they differ, and says how its points 9 and 10 are done. Its other points stay. Also how long the files stay, in point 5 of [ADR 0094](0094-a-recording-stores-the-tracks-and-the-film-comes-after.md)
@@ -38,6 +38,7 @@ A person who said yes to a recording can change their mind after the session. Th
 14. **What was taken out stays out after a restore.** Each removal is a small file of its own, outside the database, with identifiers and a time only. The application does each of them again at every start, before it answers. A line changes only what was there at its time, so a yes that came after it still counts. The files go when no backup can hold the old film any more.
 15. There is no way back in: the files are deleted. The question before the press says it.
 16. No instance records before all of this is built.
+17. A person whom the host removes from a session is not recorded from this moment on, whatever they said before. What was recorded before has their yes, and it stays until they take themselves out.
 
 ## Consequences
 

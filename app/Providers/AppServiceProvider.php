@@ -71,6 +71,7 @@ use App\Actions\Events\RemindEvents;
 use App\Actions\Events\RemoveReplay;
 use App\Actions\Events\SaveReplay;
 use App\Actions\Events\SetEventState;
+use App\Actions\Events\TakePeopleOut;
 use App\Actions\Events\UpdateEvent;
 use App\Actions\Files\ChangeFileAddresses;
 use App\Actions\Files\CheckPlace;
@@ -254,6 +255,7 @@ use App\Contracts\Events\RemindsEvents;
 use App\Contracts\Events\RemovesReplays;
 use App\Contracts\Events\SavesReplays;
 use App\Contracts\Events\SetsEventStates;
+use App\Contracts\Events\TakesPeopleOut;
 use App\Contracts\Events\UpdatesEvents;
 use App\Contracts\Files\ChangesFileAddresses;
 use App\Contracts\Files\ChecksPlaces;
@@ -657,6 +659,7 @@ class AppServiceProvider extends ServiceProvider
         app()->singleton(ModeratesRooms::class, ModerateRoom::class);
         app()->singleton(RecordsRooms::class, RecordRoom::class);
         app()->singleton(RemovesReplays::class, RemoveReplay::class);
+        app()->singleton(TakesPeopleOut::class, TakePeopleOut::class);
         // The answers of members to events (#1515, ADR 0053)
         app()->singleton(AnswersEvents::class, AnswerEvent::class);
         // The planner of the notification emails (#1393, ADR 0084)
