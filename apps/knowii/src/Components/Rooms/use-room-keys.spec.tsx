@@ -47,6 +47,7 @@ describe('the keys of a live room', () => {
   beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
   afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
     vi.clearAllMocks();
   });
 
@@ -114,6 +115,32 @@ describe('the keys of a live room', () => {
     expect(toggle).not.toHaveBeenCalled();
     fireEvent.keyDown(field, { key: 'd', ctrlKey: true });
     expect(toggle).toHaveBeenCalledExactlyOnceWith('microphone');
+  });
+
+  it('turns a device on or off once while the keys are held', () => {
+    render(
+      <Room>
+        <button>Camera</button>
+      </Room>,
+    );
+    fireEvent.keyDown(screen.getByRole('button'), { key: 'd', ctrlKey: true });
+    fireEvent.keyDown(screen.getByRole('button'), { key: 'd', ctrlKey: true, repeat: true });
+    expect(toggle).toHaveBeenCalledExactlyOnceWith('microphone');
+  });
+
+  it.each(['d', 'e'])('leaves Ctrl+%s to a text on a Mac, where it moves or deletes, and has it outside a text', (key) => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15');
+    render(
+      <Room>
+        <input aria-label="Search" />
+        <button>Camera</button>
+      </Room>,
+    );
+    // `true`: the browser gets the key
+    expect(fireEvent.keyDown(screen.getByRole('textbox'), { key, ctrlKey: true })).toBe(true);
+    expect(toggle).not.toHaveBeenCalled();
+    fireEvent.keyDown(screen.getByRole('button'), { key, ctrlKey: true });
+    expect(toggle).toHaveBeenCalledOnce();
   });
 
   it('turns the camera on and off with Ctrl+E where nothing else uses it', () => {

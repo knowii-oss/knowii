@@ -47,15 +47,15 @@ function sessionChatPath(?string $cuid = null, string $path = '', ?Event $event 
 }
 
 test('the people in the room write to each other, and everybody reads it afterwards', function () {
-    roomOpen();
+    $session = roomOpen();
     foreach (['host', 'admin'] as $reader) {
         roomEnter($reader);
     }
     $first = sessionChatCall('POST', 'host', input: ['body' => 'Hello **everyone**'])->assertCreated()
-        ->assertJsonPath('data.author.cuid', $this->c['host']->cuid)->assertJsonPath('data.can_delete', true)->assertJsonPath('data.reply_count', 0)->json('data.cuid');
+        ->assertJsonPath('data.author.cuid', $this->c['host']->cuid)->assertJsonPath('data.can_delete', true)->assertJsonPath('data.reply_count', 0)->assertJsonPath('data.session.cuid', $session->cuid)->json('data.cuid');
     $message = ChatMessage::query()->where('cuid', $first)->sole();
     sessionChatCall('POST', 'admin', input: ['body' => 'Hi', 'parent_cuid' => $first])->assertCreated()->assertJsonPath('data.parent_cuid', $first);
-    sessionChatCall('PATCH', 'host', $message, input: ['body' => 'Hello all'])->assertOk()->assertJsonPath('data.body', 'Hello all');
+    sessionChatCall('PATCH', 'host', $message, input: ['body' => 'Hello all'])->assertOk()->assertJsonPath('data.body', 'Hello all')->assertJsonPath('data.session.cuid', $session->cuid);
     sessionChatCall('POST', 'admin', $message, '/reactions', ['emoji' => '👍'])->assertOk()->assertJsonPath('data.0.emoji', '👍');
     // At the door: the reason, and nothing is written
     sessionChatCall('POST', 'owner', input: ['body' => 'Hello'])->assertUnprocessable()->assertJsonPath('message', SessionChat::NOT_IN_THE_ROOM_MESSAGE);

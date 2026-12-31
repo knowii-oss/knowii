@@ -220,7 +220,7 @@ describe('ChatSpace', () => {
   });
 
   it('opens the thread of a message in a side panel and replies in it', async () => {
-    const parent = message('m1', 'Question?', 'ada', { reply_count: 1 });
+    const parent = message('m1', 'Question?', 'ada', { reply_count: 1, last_reply_at: new Date() });
     vi.spyOn(knowiiApiClient.communities.chat, 'thread').mockResolvedValue({
       ok: true,
       message: '',
@@ -232,6 +232,8 @@ describe('ChatSpace', () => {
     vi.spyOn(knowiiApiClient.communities.chat, 'get').mockResolvedValue({ ok: true, message: '', data: { ...parent, reply_count: 2 } });
     renderChat([parent]);
 
+    // The words on the button are its name, with the moment
+    expect(screen.getByRole('button', { name: /^1 reply\s*· last .+/ })).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: /1 reply/ }));
     const panel = await screen.findByRole('dialog', { name: 'Thread' });
     expect(await within(panel).findByText('An answer')).toBeInTheDocument();

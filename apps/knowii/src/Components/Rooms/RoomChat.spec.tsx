@@ -8,8 +8,14 @@ import { dropAndReconnect, emitChannelHeard, emitSocketEvent, fakeEcho } from '@
 import { refused } from '@/test-utils/false-room-api';
 import type { RoomWorld } from '@/test-utils/room-page';
 import { CHAT_IDS, ROOM_TIMES, endRoomWorld, passes, show, startRoomWorld } from '@/test-utils/room-page';
+import type * as MessageList from '@/Components/Chat/message-list';
+import { leavingCount } from '@/Components/Chat/message-list';
 import { RoomFrame } from './RoomFrame';
 
+vi.mock('@/Components/Chat/message-list', async (original) => {
+  const list = await original<typeof MessageList>();
+  return { ...list, leavingCount: vi.fn(list.leavingCount) };
+});
 vi.mock('@inertiajs/react', async (original) => ({ ...(await original<object>()), router: { on: vi.fn(() => vi.fn()) } }));
 
 // A whole room for each case, on a machine that can be busy
@@ -66,6 +72,8 @@ const chatButton = () => controls().getByRole('button', { name: /^Chat/ });
 const log = () => screen.getByRole('log', { name: 'Messages' });
 const field = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Write in the chat' });
 const said = () => screen.getAllByRole('status').map((one) => one.textContent);
+const saysNew = () => said().filter((one) => /new messages? in the chat/.test(one ?? ''));
+const reply = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Reply in the thread' });
 const turns = (state: 'visible' | 'hidden') => {
   Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
   fireEvent(document, new Event('visibilitychange'));
@@ -74,11 +82,16 @@ const turns = (state: 'visible' | 'hidden') => {
  * A wide window: the chat is beside the pictures. Without it, a phone with large text: over them
  */
 let isWide = true;
+/**
+ * A tall window: the chat is under the pictures
+ */
+let isUpright = false;
+let isTouch = false;
 const watchers = new Set<(event: { matches: boolean }) => void>();
 const stubWindow = () =>
   vi.stubGlobal('matchMedia', (query: string) => ({
     get matches() {
-      return isWide && query.includes('landscape');
+      return (isWide && query.includes('landscape')) || (isUpright && query.includes('portrait')) || (isTouch && query.includes('coarse'));
     },
     addEventListener: (_: string, watcher: () => void) => watchers.add(watcher),
     removeEventListener: (_: string, watcher: () => void) => watchers.delete(watcher),
@@ -108,9 +121,13 @@ async function goIn(address = '/') {
 }
 
 beforeEach(() => {
+  vi.mocked(leavingCount).mockReset();
   world = startRoomWorld();
   world.api.openRoom();
   isWide = true;
+  isUpright = false;
+  isTouch = false;
+  localStorage.clear();
   stubWindow();
   written = [];
   document.title = 'Review';
@@ -185,6 +202,7 @@ describe('the chat of a live room (#1935)', () => {
     expect(chatButton()).toHaveAccessibleName('Chat, 2 new messages');
     writes('In the dark', 'u3');
     writes('Mine, from my phone', 'u1');
+    writes('Gone again', 'u3', { deleted_at: new Date() });
     dropAndReconnect(CHANNEL);
     await passes(50);
     expect(chatButton()).toHaveAccessibleName('Chat, 3 new messages');
@@ -197,6 +215,50 @@ describe('the chat of a live room (#1935)', () => {
     await comes('Just now');
     await passes(1500);
     expect(within(log()).getByText('Just now')).toBeVisible();
+  });
+
+  it('counts a message once, also when the list has it before the channel tells it', async () => {
+    writes('Before me');
+    await goIn();
+    const early = writes('In the list first');
+    emitChannelHeard(CHANNEL);
+    await passes(100);
+    await tell(early);
+    expect(chatButton()).toHaveAccessibleName('Chat, 1 new message');
+  });
+
+  it('does not call new what the open chat showed, when the connection comes back later', async () => {
+    writes('Before me');
+    await goIn();
+    await press('Chat');
+    await comes('Seen');
+    await press('Close the chat');
+    writes('Missed');
+    emitChannelHeard(CHANNEL);
+    await passes(100);
+    expect(chatButton()).toHaveAccessibleName('Chat, 1 new message');
+  });
+
+  it('calls nothing new when no read says what was there before', async () => {
+    writes('Old one');
+    writes('Old two');
+    vi.mocked(api.list).mockResolvedValueOnce(refused(503, 'No answer.'));
+    await goIn();
+    emitChannelHeard(CHANNEL);
+    await passes(100);
+    expect(chatButton()).toHaveAccessibleName('Chat');
+    await comes('New');
+    expect(chatButton()).toHaveAccessibleName('Chat, 1 new message');
+  });
+
+  it('opens at the first one that is there when more came than one page has', async () => {
+    await goIn();
+    for (let at = 0; at < 4; at += 1) {
+      await comes(`New ${at}`);
+    }
+    vi.mocked(api.list).mockResolvedValue(ok({ messages: written.slice(-2), hasMore: true }));
+    await press(/^Chat/);
+    expect(within(log()).getByRole('separator', { name: '4 new messages' }).parentElement).toHaveTextContent('New 2');
   });
 
   it('shows where a person left when they looked at another tab', async () => {
@@ -218,7 +280,7 @@ describe('the chat of a live room (#1935)', () => {
     await comes('One');
     await comes('Two');
     expect(heard()).toEqual([]);
-    await passes(2000);
+    await passes(2200);
     expect(heard()).toEqual(['2 new messages in the chat']);
     await comes('Three');
     await passes(25_000);
@@ -238,6 +300,7 @@ describe('the chat of a live room (#1935)', () => {
       await passes(500);
     };
     await choose('Each message');
+    expect(localStorage.getItem('room-chat-aloud')).toBe('each');
     expect(log()).toHaveAttribute('aria-live', 'polite');
     await press('Close the chat');
     await choose('Nothing');
@@ -245,6 +308,45 @@ describe('the chat of a live room (#1935)', () => {
     await passes(60_000);
     expect(heard()).toEqual([]);
   });
+
+  it('says how many while many people write, with the chat closed and open', async () => {
+    await goIn();
+    const heard: string[] = [];
+    const manyWrite = async () => {
+      for (let at = 0; at < 21; at += 1) {
+        await comes(`Message ${at}`);
+        await passes(1800);
+        const [now] = saysNew();
+        if (now && now !== heard.at(-1)) {
+          heard.push(now);
+        }
+      }
+    };
+    await manyWrite();
+    expect(heard).toHaveLength(2);
+    await press(/^Chat/);
+    expect(saysNew()).toEqual([]);
+    await manyWrite();
+    expect(heard.length).toBeGreaterThanOrEqual(3);
+    expect(heard.length).toBeLessThanOrEqual(4);
+  }, 60_000);
+
+  it('says the same number again when the chat is open and one more comes', async () => {
+    await goIn();
+    await press('Chat');
+    await comes('One');
+    await passes(2500);
+    expect(saysNew()).toEqual(['1 new message in the chat']);
+    await comes('Two');
+    const heard: string[][] = [];
+    for (let at = 0; at < 620; at += 1) {
+      await passes(50);
+      heard.push(saysNew() as string[]);
+    }
+    // Empty for a moment, and there again
+    expect(heard.some((one) => one.length === 0)).toBe(true);
+    expect(heard.at(-1)).toEqual(['1 new message in the chat']);
+  }, 60_000);
 
   it('has a sound for the person who shares, and for the others when they turn it on. The card shows the last three', async () => {
     const sounds = vi.fn();
@@ -281,6 +383,9 @@ describe('the chat of a live room (#1935)', () => {
     await passes(10_000);
     await comes('Quiet now');
     expect(sounds).toHaveBeenCalledOnce();
+    // For the next session too, and only for a person who shares
+    expect(localStorage.getItem('room-chat-sound-sharing')).toBe('no');
+    expect(localStorage.getItem('room-chat-sound')).toBeNull();
     // The whole screen shows this page too
     vi.spyOn(world.session.screen, 'isWhole').mockReturnValue(true);
     await press('Open the chat');
@@ -337,6 +442,70 @@ describe('the chat of a live room (#1935)', () => {
     expect(within(log()).getByRole('separator', { name: '1 new message' }).parentElement).toHaveTextContent('Something else');
     // Names lead out of the session: they are words here
     expect(within(log()).queryByRole('link')).toBeNull();
+  });
+
+  it('says in its own thread why a reply was not sent, and reads no reply by itself', async () => {
+    writes('How long are your titles?', 'u3', { reply_count: 1 });
+    writes('Two words', 'u2', { parent_cuid: 'm1' });
+    writes('Which notes do you keep?', 'u2', { reply_count: 1 });
+    writes('All of them', 'u3', { parent_cuid: 'm3' });
+    await goIn();
+    await press('Chat');
+    await press('1 reply to Cem Aksoy');
+    expect(screen.getByRole('log', { name: 'Replies' })).toHaveAttribute('aria-live', 'off');
+    vi.mocked(api.create).mockResolvedValueOnce(refused(422, 'Not now.', { isRule: true }));
+    fireEvent.change(reply(), { target: { value: 'My answer' } });
+    fireEvent.keyDown(reply(), { key: 'Enter' });
+    await passes(100);
+    expect(screen.getByRole('alert')).toHaveTextContent('Not sent. Not now.');
+    await press('All messages');
+    await press('1 reply to Ben Host');
+    expect(reply()).toHaveValue('');
+    expect(screen.queryByRole('alert')).toBeNull();
+    await press('All messages');
+    await press('1 reply to Cem Aksoy');
+    expect(reply()).toHaveValue('My answer');
+    expect(screen.getByRole('alert')).toHaveTextContent('Not sent. Not now.');
+  });
+
+  it('keeps the last messages of a long session, with each number, and what a person writes', async () => {
+    // Ten and five, and not 150 and 100, which take minutes here
+    const { leavingCount: rule } = await vi.importActual<typeof MessageList>('@/Components/Chat/message-list');
+    vi.mocked(leavingCount).mockImplementation((messages, isInUse) => rule(messages, isInUse, { showsAtMost: 10, keeps: 5 }));
+    const articles = () => within(log()).getAllByRole('article').length;
+    const manyCame = (count: number) => Array.from({ length: count }, (_, at) => writes(`Message ${at}`));
+    manyCame(8);
+    writes('How long are your titles?', 'u3', { reply_count: 1 });
+    await goIn();
+    await press('Chat');
+    expect(articles()).toBe(9);
+    await comes('One more');
+    expect(articles()).toBe(10);
+    // In a thread
+    await press('1 reply to Cem Aksoy');
+    for (let at = 0; at < 8; at += 1) {
+      await comes(`The next one ${at}`);
+      await passes(1100);
+    }
+    await press(/^All messages 8 new/);
+    expect(articles()).toBeLessThanOrEqual(10);
+    expect(within(log()).getByRole('separator', { name: '8 new messages' })).toBeVisible();
+    expect(log()).toHaveTextContent('The next one 7');
+    expect(within(log()).getByRole('button', { name: 'Load older messages' })).toBeInTheDocument();
+
+    // The message that a person edits stays
+    await press('Close the chat');
+    written = [];
+    writes('Mine', 'u1');
+    manyCame(9);
+    await press(/^Chat/);
+    fireEvent.keyDown(field(), { key: 'ArrowUp' });
+    await passes(100);
+    await comes('One more');
+    expect(articles()).toBe(11);
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Edit your message' }), { key: 'Escape' });
+    await passes(100);
+    expect(articles()).toBe(5);
   });
 
   it('asks at most once a second when many write', async () => {
@@ -413,6 +582,43 @@ describe('the chat of a live room (#1935)', () => {
     expect(within(screen.getByRole('dialog', { name: 'Chat' })).getByRole('textbox')).toHaveValue('Half a thought');
   });
 
+  it('stays in the thread when the phone turns, and comes back to an edit', async () => {
+    writes('Mine', 'u1', { reply_count: 1 });
+    writes('Two words', 'u2', { parent_cuid: 'm1' });
+    await goIn();
+    await press('Chat');
+    await press('1 reply to Ada Lovelace');
+    fireEvent.change(reply(), { target: { value: 'My answer' } });
+    await changesWindow({ isWide: false, width: 360 });
+    expect(within(screen.getByRole('dialog', { name: 'Chat' })).getByRole('textbox', { name: 'Reply in the thread' })).toHaveValue(
+      'My answer',
+    );
+
+    await press('All messages');
+    fireEvent.keyDown(field(), { key: 'ArrowUp' });
+    await passes(100);
+    const edit = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Edit your message' });
+    fireEvent.change(edit(), { target: { value: 'Mine, better' } });
+    await press('Close the chat');
+    await press(/^Chat/);
+    expect(edit()).toHaveValue('Mine, better');
+  });
+
+  it('keeps an image or a video that waits in its place, and asks before the chat closes', async () => {
+    await goIn();
+    await press('Chat');
+    await press('Add a video');
+    const address = () => document.querySelector<HTMLInputElement>('[data-room-chat] input[type=url]');
+    fireEvent.change(address() as HTMLInputElement, { target: { value: 'https://www.youtube.com/watch?v=' } });
+    await changesWindow({ isWide: false, width: 360 });
+    expect(address()).toHaveValue('https://www.youtube.com/watch?v=');
+    await press('Close the chat');
+    expect(address()).toHaveValue('https://www.youtube.com/watch?v=');
+    await press('Discard');
+    expect(screen.queryByRole('log')).toBeNull();
+    expect(address()).toBeNull();
+  });
+
   it.each<[string, () => unknown]>([
     ['"Leave"', () => fireEvent.click(controls().getByRole('button', { name: 'Leave' }))],
     ['a removal by the team', () => world.api.media.remove(world.api.name, 'u1')],
@@ -422,6 +628,15 @@ describe('the chat of a live room (#1935)', () => {
     ],
     ['another device', () => world.api.goesElsewhere()],
     ['the end of the session', () => world.api.closeRoom()],
+    ['a tab that closes', () => fireEvent(window, new Event('pagehide'))],
+    [
+      'a loss that does not come back',
+      () => {
+        world.api.isOffline = true;
+        world.api.connection.end('lost');
+        return passes(65_000);
+      },
+    ],
   ])('leaves the live channel with the room: %s', async (_, goesOut) => {
     const left = vi.spyOn(fakeEcho, 'leaveChannel');
     await goIn();
@@ -433,6 +648,28 @@ describe('the chat of a live room (#1935)', () => {
     expect(left).toHaveBeenCalledExactlyOnceWith(`private-${CHANNEL}`);
   });
 
+  it('joins the channel again with the room, one time, and not at a door that refuses', async () => {
+    const joined = vi.spyOn(fakeEcho, 'private');
+    const ofChat = () => joined.mock.calls.filter(([name]) => name === CHANNEL).length;
+    world.api.next.join = [refused(500, 'No.')];
+    await goIn();
+    await passes(1000);
+    expect(world.session.getState().step).toBe('door');
+    expect(ofChat()).toBe(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await passes(500);
+    expect(ofChat()).toBe(1);
+    fireEvent.click(controls().getByRole('button', { name: 'Leave' }));
+    await passes(500);
+    world.session.toDoor();
+    await passes(100);
+    fireEvent.click(screen.getByRole('button', { name: 'Join' }));
+    await passes(500);
+    expect(ofChat()).toBe(2);
+    await comes('Welcome back');
+    expect(chatButton()).toHaveAccessibleName('Chat, 1 new message');
+  });
+
   it('opens a link of a message in another tab', async () => {
     writes('A list', 'u2', { body_html: '<p><a href="https://example.org/list">A list</a></p>' });
     const opened = vi.spyOn(window, 'open').mockReturnValue(null);
@@ -441,5 +678,151 @@ describe('the chat of a live room (#1935)', () => {
     // `false`: this tab stays in the room
     expect(fireEvent.click(within(log()).getByRole('link', { name: 'A list' }))).toBe(false);
     expect(opened).toHaveBeenCalledWith('https://example.org/list', '_blank', 'noopener');
+  });
+
+  it('has the first number of nine and more on the tab, and the full one on the button', async () => {
+    await goIn();
+    for (let at = 0; at < 11; at += 1) {
+      await comes(`Message ${at}`);
+    }
+    expect(document.title).toBe('(9+) Review');
+    expect(chatButton()).toHaveAccessibleName('Chat, 11 new messages');
+  });
+
+  it('leaves an image to its large view, and opens no tab for it', async () => {
+    writes('A picture', 'u2', {
+      body_html: '<p class="image-gallery"><a class="image-gallery-item" href="#picture">The garden</a></p>',
+    });
+    const opened = vi.spyOn(window, 'open').mockReturnValue(null);
+    await goIn();
+    await press('Chat');
+    fireEvent.click(within(log()).getByText('The garden'));
+    expect(opened).not.toHaveBeenCalled();
+  });
+
+  it('loads the messages again after a failure', async () => {
+    writes('Before me');
+    await goIn();
+    vi.mocked(api.list).mockResolvedValueOnce(refused(503, 'No answer.'));
+    await press('Chat');
+    expect(screen.getByRole('alert')).toHaveTextContent('The messages did not load.');
+    await press('Try again');
+    expect(within(log()).getByText('Before me')).toBeVisible();
+    expect(screen.getByText('Stays on the page of the event')).toBeVisible();
+  });
+
+  it('stays open when Escape closes a question over it, and says that an edit is saved', async () => {
+    writes('Mine', 'u1');
+    await goIn();
+    await press('Chat');
+    await press('More actions for the message by Ada Lovelace');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+    await passes(500);
+    const question = screen.getByRole('dialog', { name: /Delete/ });
+    fireEvent.keyDown(within(question).getAllByRole('button')[0] as HTMLElement, { key: 'Escape' });
+    await passes(500);
+    expect(screen.queryByRole('dialog', { name: /Delete/ })).toBeNull();
+    expect(log()).toBeVisible();
+
+    vi.spyOn(api, 'update').mockImplementation(async () => ok({ ...(written[0] as ChatMessage), body: 'Better' }));
+    fireEvent.keyDown(field(), { key: 'ArrowUp' });
+    await passes(100);
+    const edit = screen.getByRole('textbox', { name: 'Edit your message' });
+    fireEvent.change(edit, { target: { value: 'Better' } });
+    fireEvent.keyDown(edit, { key: 'Enter' });
+    await passes(200);
+    expect(said()).toContain('Saved');
+  });
+
+  it('opens a thread from the menu of a message, and shows the list again after the chat was closed', async () => {
+    writes('How long are your titles?', 'u3');
+    await goIn();
+    await press('Chat');
+    await press('More actions for the message by Cem Aksoy');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Reply in a thread' }));
+    await passes(500);
+    expect(reply()).toHaveFocus();
+    await press('Close the chat');
+    await press('Chat');
+    expect(log()).toBeVisible();
+    expect(screen.queryByRole('textbox', { name: 'Reply in the thread' })).toBeNull();
+  });
+
+  it('closes the row of reactions when the focus goes on, and gives its place to the list of all emoji', async () => {
+    writes('Before me');
+    await goIn();
+    await press('Chat');
+    const row = () => screen.queryByRole('group', { name: 'Add a reaction to the message by Ben Host' });
+    const smiley = within(log()).getByRole('button', { name: 'Add a reaction to the message by Ben Host' });
+    fireEvent.click(smiley);
+    expect(row()).not.toBeNull();
+    act(() => field().focus());
+    expect(row()).toBeNull();
+    fireEvent.click(smiley);
+    fireEvent.click(screen.getByRole('button', { name: 'More emoji' }));
+    expect(row()).toBeNull();
+    expect(smiley).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('leaves the keyboard of a phone closed, and counts no message of the person', async () => {
+    isTouch = true;
+    writes('Before me');
+    await goIn();
+    await press('Chat');
+    expect(screen.getByRole('button', { name: 'Close the chat' })).toHaveFocus();
+    turns('hidden');
+    await comes('For you');
+    await comes('From my computer', 'u1');
+    await passes(1100);
+    turns('visible');
+    await passes(200);
+    expect(within(log()).getByRole('separator', { name: '1 new message' }).parentElement).toHaveTextContent('For you');
+    await press('Go to the first new message');
+    expect(document.activeElement).toHaveAccessibleName('Message by Ben Host');
+    expect(document.activeElement).toHaveTextContent('For you');
+  });
+
+  it('starts at the first new message, says how many are under it, and goes to the newest', async () => {
+    // The rows of a log that shows three of them
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const row = this.closest('li');
+      const at = row?.closest('[role=log]') ? [...(row.parentElement?.children ?? [])].indexOf(row) * 100 : 0;
+      const top = row ? at - (row.closest('[role=log]')?.scrollTop ?? 0) : 0;
+      return new DOMRect(0, top, 300, row ? 100 : 300);
+    });
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(300);
+    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(function (this: Element) {
+      return this.querySelectorAll('li').length * 100;
+    });
+    writes('Before me');
+    await goIn();
+    for (let at = 0; at < 8; at += 1) {
+      await comes(`Message ${at}`);
+    }
+    await press(/^Chat/);
+    await passes(200);
+    expect(log().scrollTop).toBe(100);
+    fireEvent.scroll(log());
+    await press(/^5\s*more messages$/);
+    expect(log().scrollTop).toBe(900);
+    expect(field()).toHaveFocus();
+    expect(screen.queryByRole('button', { name: /more messages|To the newest/ })).toBeNull();
+  });
+
+  it('is under the pictures in a tall window, with the name of the person who speaks beside a shared screen', async () => {
+    isWide = false;
+    isUpright = true;
+    await goIn();
+    await press('Chat');
+    const chat = within(screen.getByRole('region', { name: 'Chat' }));
+    await world.api.shares('u2');
+    world.api.others.get('u2')?.is({ speaking: true });
+    await passes(1000);
+    expect(chat.getByText('Ben Host')).toBeVisible();
+    // Only the screen is over it. The faces are there again without the chat
+    const faces = () => screen.queryByRole('list', { name: 'Who is here' });
+    expect(faces()).toBeNull();
+    await press('Close the chat');
+    expect(faces()).toBeVisible();
   });
 });

@@ -46,6 +46,10 @@ interface ThreadContentProps {
    * How many messages came in the room since the thread opened. For `inPlace`, where the room is out of view
    */
   newInRoom?: number;
+  /**
+   * New replies come without a word of a screen reader (a live room)
+   */
+  isQuiet?: boolean | undefined;
   thread: OpenThread;
   onClose: () => void;
   onRetry: () => void;
@@ -163,8 +167,7 @@ function ThreadColumn({ onClose, inPlace = false, first = null, newInRoom = 0, c
             className="flex min-h-11 shrink-0 cursor-pointer items-center gap-2 self-start rounded-lg px-2 text-sm font-bold hover:bg-overlay/10 md:min-h-8"
           >
             <FaArrowLeft aria-hidden="true" />
-            All messages
-            {newInRoom > 0 && <Badge>{newInRoom} new</Badge>}
+            All messages {newInRoom > 0 && <Badge>{newInRoom} new</Badge>}
           </button>
           <h3 id={TITLE_ID} tabIndex={-1} className="truncate border-b border-border px-2 pb-1 text-sm font-normal text-muted">
             <span className="sr-only">Thread:</span> {/* The replies start at the last one: the question stays in view */}
@@ -214,6 +217,7 @@ function ThreadContent({
   focusRequest,
   takesFocus,
   communityCuid,
+  isQuiet = false,
   readers,
   follow,
   canWrite,
@@ -324,7 +328,7 @@ function ThreadContent({
             !failed && <Spinner label="Loading the replies" />
           ) : (
             // It comes with the replies in it: a screen reader says the ones that come later only
-            <div role="log" aria-label="Replies" aria-live="polite">
+            <div role="log" aria-label="Replies" aria-live={isQuiet ? 'off' : 'polite'}>
               <ol className="flex flex-col gap-1">
                 {replies.map((reply) => (
                   <li key={reply.cuid}>

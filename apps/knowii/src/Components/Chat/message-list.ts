@@ -39,6 +39,18 @@ export function withLiveMessage(feed: Feed, message: ChatMessage): Feed {
   return isBeforeFeed ? feed : { ...feed, messages: withMessage(feed.messages, message) };
 }
 
+// A session can have thousands of messages, and a page that holds them all has no time left for the next one
+const LIMITS = { showsAtMost: 150, keeps: 100 };
+
+/**
+ * How many of the oldest messages leave a long feed whose reader is at the end (#1935): "Load older messages" brings them again. None
+ * when one of them is in use
+ */
+export function leavingCount(messages: ChatMessage[], isInUse: (cuid: string) => boolean, { showsAtMost, keeps } = LIMITS): number {
+  const count = messages.length > showsAtMost ? messages.length - keeps : 0;
+  return messages.slice(0, count).some((message) => isInUse(message.cuid)) ? 0 : count;
+}
+
 /**
  * What a page received since a request started. The answer of that request can be older: these messages win over it, and an
  * own reaction, whose live update does not come back to the page, stays

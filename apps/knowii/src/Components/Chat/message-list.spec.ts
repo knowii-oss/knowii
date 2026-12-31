@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatMessage } from '@knowii/common';
 import type { CaughtUp, Feed, NewestMessages, NewMessagesLine } from './message-list';
-import { catchUp, caughtUpText, newMessagesLine, newMessagesText, ReceivedMessages, withLiveMessage, withMessage } from './message-list';
+import {
+  catchUp,
+  caughtUpText,
+  leavingCount,
+  newMessagesLine,
+  newMessagesText,
+  ReceivedMessages,
+  withLiveMessage,
+  withMessage,
+} from './message-list';
 
 const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 8, minute));
 const message = (minute: number, extra: Partial<ChatMessage> = {}): ChatMessage =>
@@ -218,5 +227,14 @@ describe('the line of new messages (#1849)', () => {
     expect(caughtUpText(caught([], range(1, 3), { isCut: true, missedMore: true }), 'me')).toBe(
       'At least 3 new messages came while you were not connected. The older messages are not shown any more.',
     );
+  });
+});
+
+describe('a long feed (#1935)', () => {
+  it('lets the oldest messages go when it has more than 150, and none when one of them is in use', () => {
+    expect(leavingCount(range(1, 150), () => false)).toBe(0);
+    expect(leavingCount(range(1, 151), () => false)).toBe(51);
+    expect(leavingCount(range(1, 151), (cuid) => cuid === 'm51')).toBe(0);
+    expect(leavingCount(range(1, 151), (cuid) => cuid === 'm52')).toBe(51);
   });
 });

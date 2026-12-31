@@ -180,7 +180,10 @@ function ThreadSummary({ message, onOpenThread, timeOf }: ChatMessageItemProps) 
   return (
     <button
       type="button"
-      aria-label={`${message.reply_count === 1 ? '1 reply' : `${message.reply_count} replies`} to ${message.author?.name ?? 'a deleted member'}`}
+      aria-label={
+        timeOf &&
+        `${message.reply_count === 1 ? '1 reply' : `${message.reply_count} replies`} to ${message.author?.name ?? 'a deleted member'}`
+      }
       onClick={(event) => onOpenThread?.(message, event.currentTarget)}
       className="touch-target w-fit cursor-pointer gap-1 rounded text-sm font-bold"
     >
