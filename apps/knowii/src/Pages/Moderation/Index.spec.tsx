@@ -251,6 +251,19 @@ describe('the queue of the team (#1394, design 6.4 points 2 to 4)', () => {
     await expectNoAxeViolations();
   });
 
+  it('leaves the focus where the person went while the next 20 load', async () => {
+    let answer: (value: never) => void = () => undefined;
+    vi.spyOn(knowiiApiClient.communities.moderationCases, 'list').mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    renderPage('open', [line('m1')], 20);
+    await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    const first = screen.getAllByRole('link', { name: 'Post in General by Bruno Author' })[0] as HTMLElement;
+    act(() => first.focus());
+    await act(async () => answer({ ok: true, message: '', data: { items: [line('m2')], pagination: { nextOffset: null } } } as never));
+
+    expect(screen.getAllByRole('link', { name: 'Post in General by Bruno Author' })).toHaveLength(2);
+    expect(first).toHaveFocus();
+  });
+
   it('names the button of the closed list "Load older", and shows a failure as an alert', async () => {
     vi.spyOn(knowiiApiClient.communities.moderationCases, 'list').mockResolvedValue({
       ok: false,

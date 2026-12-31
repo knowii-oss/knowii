@@ -12,6 +12,7 @@ import {
   LoadMoreButton,
   RelativeTime,
   Skeleton,
+  useFocusAfterRender,
 } from '@/Components/ui';
 import { INVITE_LINK_WORDS } from './invite-link-words';
 
@@ -63,12 +64,14 @@ export function InviteLinkUsesDialog({ communityCuid, link, open, onClose }: Inv
     };
   }, [communityCuid, linkCuid, tries]);
 
+  const focusAfterRender = useFocusAfterRender();
   const loadMore = async () => {
     if (nextOffset === null || loading) {
       return;
     }
     setLoading(true);
     setError(null);
+    const pressed = document.activeElement;
     const result = await knowiiApiClient.communities.inviteLinks.uses(communityCuid, linkCuid, PAGE_SIZE, nextOffset);
     setLoading(false);
     if (!result.ok) {
@@ -78,6 +81,10 @@ export function InviteLinkUsesDialog({ communityCuid, link, open, onClose }: Inv
     setUses((current) => [...current, ...result.data.items]);
     setNextOffset(result.data.pagination.nextOffset ?? null);
     setLoaded(INVITE_LINK_WORDS.loaded(result.data.items.length));
+    if (document.activeElement === pressed) {
+      // The button goes away with the last page: the reader continues on the first new person
+      focusAfterRender(() => place.current?.querySelectorAll<HTMLElement>('li')[uses.length]);
+    }
   };
 
   return (
@@ -118,7 +125,11 @@ export function InviteLinkUsesDialog({ communityCuid, link, open, onClose }: Inv
         ) : (
           <ul className="flex flex-col divide-y divide-border" aria-label={INVITE_LINK_WORDS.whoJoined} aria-busy={loading}>
             {uses.map((use) => (
-              <li key={`${use.member.cuid}-${use.joined_at}`} className="flex items-center gap-3 py-2">
+              <li
+                key={`${use.member.cuid}-${use.joined_at}`}
+                tabIndex={-1}
+                className={cn('flex items-center gap-3 py-2', focusTargetClasses)}
+              >
                 <Avatar name={use.member.name} imageUrl={use.member.avatar_url ?? null} size="sm" />
                 <span dir="auto" className="min-w-0 flex-1 font-bold wrap-anywhere">
                   {use.member.name}

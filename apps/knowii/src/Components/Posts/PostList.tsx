@@ -5,7 +5,17 @@ import { FaArrowUp, FaPen } from 'react-icons/fa6';
 import { SignInPrompt, useIsVisitor } from '@/Components/Reader/Reader';
 import { FIRST_STEPS_WORDS } from '@/Components/Communities/first-steps-words';
 import { readersOf } from '@/Components/Spaces/readers';
-import { Button, cn, EmptyState, ErrorBoundary, focusTargetClasses, LoadMoreButton, useFocusAfterEmptyBox } from '@/Components/ui';
+import {
+  Button,
+  cn,
+  EmptyState,
+  ErrorBoundary,
+  focusTargetClasses,
+  linkOfListItem,
+  LoadMoreButton,
+  useFocusAfterEmptyBox,
+  useFocusAfterRender,
+} from '@/Components/ui';
 import { useListAfterDrop } from '@/Components/ShownAgain/use-list-after-drop';
 import { PostCard } from './PostCard';
 import { PostComposer } from './PostComposer';
@@ -131,17 +141,24 @@ export function PostList({ community, space, initialPosts, canContribute, canRea
 
   const href = (post: Post) => route(POST_URL, { communitySlug: community.slug, spaceSlug: space.slug, postSlug: post.slug });
 
+  const focusAfterRender = useFocusAfterRender();
   const loadMore = async () => {
     if (nextOffset === null) {
       return;
     }
     setLoading(true);
+    const pressed = document.activeElement;
     const result = await knowiiApiClient.communities.posts.list(community.cuid, space.cuid, POSTS_PER_PAGE, nextOffset);
     setLoading(false);
     if (result.ok) {
       // A post can move between pages when new posts arrive: skip the ones already shown
       setPosts((current) => [...current, ...result.data.items.filter((post) => !current.some((shown) => shown.cuid === post.cuid))]);
       setNextOffset(result.data.pagination.nextOffset);
+      const first = result.data.items.find((post) => !posts.some((shown) => shown.cuid === post.cuid));
+      if (first && document.activeElement === pressed) {
+        // The button goes away with the last page: the reader continues on the first new post
+        focusAfterRender(() => linkOfListItem(sectionRef.current, first.cuid));
+      }
     } else {
       showToast({ severity: 'error', summary: result.message });
     }

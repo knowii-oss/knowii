@@ -166,6 +166,8 @@ describe('PostList', () => {
     expect(list).toHaveBeenCalledWith('c1', 's1', 20, 20);
     expect(screen.getAllByRole('article')).toHaveLength(3);
     expect(screen.queryByRole('button', { name: 'Load more posts' })).not.toBeInTheDocument();
+    // The button is gone: the focus is on the first new post
+    await waitFor(() => expect(screen.getAllByRole('article')[2]).toContainElement(document.activeElement as HTMLElement));
   });
 
   it('offers the composer only to members who can post', async () => {

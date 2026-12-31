@@ -29,6 +29,13 @@ describe('the focus after "Load more"', () => {
     expect(moving.length).toBeGreaterThan(10);
   });
 
+  it('is in each list with that button', () => {
+    const without = Object.entries(files)
+      .filter(([file, code]) => loadersOf(code).length > 0 && !moving.some((one) => one.file === file))
+      .map(([file]) => file);
+    expect(without).toEqual([]);
+  });
+
   // The comments watch the keys and the presses of the person too (person-moves.ts)
   it.each(moving)('$file: moves only when the person stayed', ({ loader }) => {
     expect(COMPARES.test(loader) || loader.includes('!personMoved')).toBe(true);
