@@ -8,10 +8,12 @@ use App\Enums\KnowiiSpaceType;
 use App\Exceptions\StorageUnavailableException;
 use App\Models\Community;
 use App\Models\CourseMaterial;
+use App\Models\LooseFile;
 use App\Models\Replay;
 use App\Models\Space;
 use App\Models\StoragePlace;
 use App\Support\Files\FilePlaces;
+use App\Support\Files\LooseFiles;
 use App\Support\Files\NewFile;
 use App\Support\Files\PlacedFile;
 use App\Support\Files\PlaceFolder;
@@ -177,13 +179,12 @@ test('each use of a file gives a true answer, whatever is with the disk', functi
     }
     Storage::disk('local')->deleteDirectory('exports');
 
-    // A delete: the row goes, the file stays, and the log says so
-    Log::spy();
+    // A delete: the row goes, the file stays, and a line has it until the place is open. A line that waits for its place counts no try
     $this->deleteJson(placeMaterialPath($this->course, $this->file))->assertNoContent();
     app(DeletesCommunities::class)->delete($this->c['owner'], $this->c['community']);
     expect(CourseMaterial::query()->count())->toBe(0)->and(placeFiles()[OtherDisk::folder()])->toBe($before[OtherDisk::folder()]);
-    $folder = dirname((string) $this->file->path);
-    Log::shouldHaveReceived('error')->withArgs(static fn (string $message, array $context): bool => $message === 'Files that a delete could not take are still on their disk' && $context['disk'] === 'disk2' && $context['path'] === $folder);
+    expect(LooseFile::query()->where('place', 'disk2')->stillThere()->where('tries', 0)->pluck('path')->all())
+        ->toContain(dirname((string) $this->file->path).'/', "course-materials/{$this->c['community']->cuid}/", "films/{$this->c['community']->cuid}/");
 })->with(array_keys(placeStates()));
 
 test('a file that is there and that the disk does not give is no empty answer, and not "not there"', function () {
@@ -201,6 +202,28 @@ test('a file that is there and that the disk does not give is no empty answer, a
         ->expectsOutput('The export stopped, and there is no export file: it needs files that are at the place "disk2". The place "disk2" is open, and it does not give the file '.$this->file->path
             .'. Look at its disk with dmesg, at the rights of this file and its folders, and for a link in its path. Repair this first, then start the export again.')->assertFailed();
     array_map(static fn (string $path): bool => chmod($path, 0600), $paths);
+});
+
+test('a download that breaks in the middle names its place in the log', function () {
+    $path = OtherDisk::root().'/'.$this->file->path;
+    $answer = (new PlacedFile(Storage::disk('disk2'), 'disk2', (string) $this->file->path))->download('a.pdf', []);
+    // The answer has its size already, and the disk gives a part only
+    file_put_contents($path, 'a part');
+    $named = (string) $this->file->path;
+    Log::spy();
+
+    ob_start();
+    $answer->sendContent();
+
+    expect(ob_get_clean())->toBe('a part');
+    Log::shouldHaveReceived('error')->withArgs(static fn (string $message, array $context): bool => $message === 'A place did not take or give a file' && $context['place'] === 'disk2' && str_contains($context['problem'], $named))->once();
+});
+
+test('a full work folder of an export is not the fault of the place of the file', function () {
+    $file = new PlacedFile(Storage::disk('disk2'), 'disk2', (string) $this->file->path);
+
+    // This device of Linux is always full
+    expect(fn () => $file->copyTo('/dev/full'))->toThrow(RuntimeException::class, 'the disk of its work folder is full');
 });
 
 test('an export stops when a disk goes away after its films were found, and writes no file', function () {
@@ -263,12 +286,12 @@ test('a disk that gives a part of a file gives no copy', function () {
         ->and(md5_file($copy))->toBe(md5_file(OtherDisk::root().'/'.$this->file->path));
 });
 
-test('the comparison names the files of a delete that the disk did not see, and says at night what it did not compare', function () {
+test('the file of a delete waits while its disk is away, and the comparison says at night what it did not compare', function () {
     // Somebody deletes a file while the disk is away
     OtherDisk::goAway();
     $this->deleteJson(placeMaterialPath($this->course, $this->file))->assertNoContent();
     DB::table('course_materials')->delete();
-    DB::table('replays')->where('id', $this->goneFilm->id)->delete();
+    DB::table('replays')->delete();
     Log::spy();
     $this->travel(2)->days();
     $this->artisan('storage:compare')->expectsOutputToContain('Not compared: disk2. The place "disk2" is closed')->assertExitCode(1);
@@ -276,8 +299,11 @@ test('the comparison names the files of a delete that the disk did not see, and 
     Log::shouldNotHaveReceived('info', ['The storage and the files are the same']);
 
     OtherDisk::comeBack();
-    $this->artisan('storage:compare')->expectsOutput('Files without a row at the place "disk2":')->expectsOutput('  '.$this->file->path)->assertSuccessful();
-    expect(app(ComparesStorage::class)->compare()['at_added_places'])->toBe(['disk2' => ['files_without_row' => [$this->file->path]]]);
+    // The film lost its row without a delete of the application. The file of the course has a line, so it is no difference
+    $this->artisan('storage:compare')->expectsOutput('Files without a row at the place "disk2":')->expectsOutput('  '.$this->film->path)->assertSuccessful();
+    expect(app(ComparesStorage::class)->compare()['at_added_places'])->toBe(['disk2' => ['files_without_row' => [$this->film->path]]]);
+    $this->artisan('storage:settle')->assertSuccessful();
+    expect(OtherDisk::root().'/'.$this->file->path)->not->toBeFile()->and(OtherDisk::root().'/'.$this->film->path)->toBeFile();
 });
 
 test('the comparison names the files that a backup did not have', function () {
@@ -347,7 +373,7 @@ test('a place that is closed says it in the log once, and each use of a file fin
     'a download' => [fn ($test) => $test->get(placeMaterialPath($test->course, $test->file, '/download'), ['Accept' => 'application/json'])],
 ]);
 
-test('a community takes the folder of its films with it at each place, and no other folder', function () {
+test('a community takes its folders with it at each place, and no other folder', function () {
     $folder = 'films/'.$this->c['community']->cuid;
     $other = communityWithMembers();
     DB::table('communities')->where('id', $other['community']->id)->update(['films_place' => 'disk2']);
@@ -357,9 +383,13 @@ test('a community takes the folder of its films with it at each place, and no ot
     config()->set('filesystems.disks.disk3', ['driver' => 'local', 'root' => OtherDisk::root('disk3')]);
     PlaceMark::make(OtherDisk::root('disk3'), 'three');
     StoragePlace::query()->create(['name' => 'disk3', 'holds' => 'private-files', 'mark' => 'three', 'opened_at' => now()]);
-    DB::table('communities')->where('id', $this->c['community']->id)->update(['films_place' => 'disk3']);
+    DB::table('communities')->where('id', $this->c['community']->id)->update(['films_place' => 'disk3', 'images_place' => 'disk3', 'course_files_place' => 'disk3']);
     foreach (['disk2', 'disk3', 'replays'] as $place) {
         Storage::disk($place)->put($folder.'/half.mp4', 'x');
+    }
+    $others = [['public', 'uploads/'], ['disk3', 'uploads/'], ['local', 'course-materials/'], ['disk3', 'course-materials/']];
+    foreach ($others as [$place, $kind]) {
+        Storage::disk($place)->put($kind.$this->c['community']->cuid.'/half.tmp', 'x');
     }
 
     app(DeletesCommunities::class)->delete($this->c['owner'], $this->c['community']);
@@ -367,7 +397,20 @@ test('a community takes the folder of its films with it at each place, and no ot
     foreach (['disk2', 'disk3', 'replays'] as $place) {
         expect(Storage::disk($place)->exists($folder))->toBeFalse();
     }
+    foreach ($others as [$place, $kind]) {
+        expect(Storage::disk($place)->exists($kind.$this->c['community']->cuid))->toBeFalse($place.' '.$kind);
+    }
     expect(OtherDisk::root().'/'.$film->path)->toBeFile();
+});
+
+test('a disk that goes away in the middle of a delete is no try', function () {
+    Storage::disk('disk2')->put('films/a/b.mp4', 'x');
+    placeWhile('delete', static fn () => OtherDisk::goAway());
+
+    LooseFiles::going(['disk2' => ['films/a/b.mp4']]);
+
+    $line = LooseFile::query()->sole();
+    expect([$line->tries, $line->problem, $line->gone_at])->toBe([0, null, null]);
 });
 
 test('the rest of the site works while a disk is away', function () {
@@ -596,11 +639,12 @@ test('a file is not missing, and a delete is not done, when the disk goes away i
     expect(fn () => FilePlaces::folders('disk2', 'course-materials'))->toThrow(StorageUnavailableException::class);
     OtherDisk::comeBack();
 
-    foreach (['delete' => fn (): bool => FilePlaces::deleteFiles('disk2', [(string) $this->film->path]), 'deleteDirectory' => fn (): bool => FilePlaces::deleteFolderOn('disk2', dirname((string) $this->file->path))] as $method => $delete) {
+    // The files of a folder go first, then the disk leaves: nobody knows, so the answer is no "it is gone"
+    foreach (['delete' => (string) $this->film->path, 'deleteDirectory' => dirname((string) $this->file->path).'/'] as $method => $path) {
         placeWhile($method, static fn () => OtherDisk::goAway());
-        expect($delete())->toBeFalse();
+        expect(FilePlaces::take('disk2', [$path])[$path])->toBeString();
         OtherDisk::comeBack();
-        expect(OtherDisk::root().'/'.$this->film->path)->toBeFile()->and(OtherDisk::root().'/'.$this->file->path)->toBeFile();
+        expect(OtherDisk::root().'/'.$this->film->path)->toBeFile();
     }
 });
 
@@ -632,12 +676,19 @@ test('a full disk takes no file and keeps no part of it, and its other files ope
     }
 
     $answer->assertStatus(503)->assertJsonPath('message', StorageUnavailableException::CANNOT_STORE);
-    // The place is open, so only the log can say it
-    Log::shouldHaveReceived('error')->withArgs(static fn (string $message, array $context): bool => $message === 'A place did not take or give a file' && $context['place'] === 'disk2' && $context['problem'] !== '');
+    // The place is open, so only the log can say it: once in an hour, and not once for each file
+    Log::shouldHaveReceived('error')->withArgs(static fn (string $message, array $context): bool => $message === 'A place did not take or give a file' && $context['place'] === 'disk2' && $context['problem'] !== '')->once();
     expect(CourseMaterial::query()->count())->toBe(2)->and(OtherDisk::everythingIn(OtherDisk::root()))->toBe($before);
     $this->get(placeMaterialPath($this->course, $this->file, '/download'))->assertOk();
     $this->deleteJson(placeMaterialPath($this->course, $this->file))->assertNoContent();
     expect(OtherDisk::root().'/'.$this->file->path)->not->toBeFile();
+});
+
+test('a reason is new once an hour, whatever file it is about', function () {
+    expect(PlaceState::isNew('disk2', 'Unable to write a/b.pdf: no space'))->toBeTrue()->and(PlaceState::isNew('disk2', 'Unable to write c/d.pdf: no space'))->toBeFalse()
+        ->and(PlaceState::isNew('disk2', 'Unable to write a/b.pdf: an error of the disk'))->toBeTrue()->and(PlaceState::isNew('disk3', 'Unable to write a/b.pdf: no space'))->toBeTrue();
+    $this->travel(61)->minutes();
+    expect(PlaceState::isNew('disk2', 'Unable to write c/d.pdf: no space'))->toBeTrue();
 });
 
 test('a place where no folder can be made refuses the file, and gives and deletes the others', function () {
@@ -648,5 +699,5 @@ test('a place where no folder can be made refuses the file, and gives and delete
     $this->post(placeMaterialPath($this->course), ['kind' => 'file', 'title' => 'New', 'file' => StorageFiles::pdf()], ['Accept' => 'application/json'])->assertStatus(503);
     expect(CourseMaterial::query()->count())->toBe(2);
     $this->get(placeFilmPath($this->film))->assertOk();
-    expect(FilePlaces::deleteFiles('disk2', [(string) $this->film->path]))->toBeTrue()->and(OtherDisk::root().'/'.$this->film->path)->not->toBeFile();
+    expect(FilePlaces::take('disk2', [(string) $this->film->path]))->toBe([$this->film->path => null])->and(OtherDisk::root().'/'.$this->film->path)->not->toBeFile();
 });

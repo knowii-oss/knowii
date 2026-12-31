@@ -51,7 +51,7 @@ final class StorageUnavailableException extends BusinessException
     }
 
     /**
-     * The words as one line of plain text: one of the two texts of this class, and nothing of the request
+     * The words as one line of plain text, for the address of a stored image: one of the two texts of this class, and nothing of the request
      */
     public function line(): string
     {

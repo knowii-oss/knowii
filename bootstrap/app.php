@@ -425,7 +425,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->render(function (StorageUnavailableException $e, Request $request) {
             $headers = ['Cache-Control' => 'no-store', 'Retry-After' => '300'];
             if (! $request->expectsJson()) {
-                // A link to a file, or a player: one line, and no page
+                // The address of a stored image (/files/...): one line, and no page. The downloads and the films are addresses of the API,
+                // which always answers JSON (#1716)
                 return response($e->line(), 503, [...$headers, 'Content-Type' => 'text/plain; charset=UTF-8']);
             }
 

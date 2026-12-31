@@ -51,10 +51,16 @@ final readonly class PlacedFile
         if ($target === false) {
             throw new RuntimeException('Cannot write the export file');
         }
-        $copied = stream_copy_to_stream($source, $target);
+        // For an added place, the sizes say what went wrong, and not the warning of PHP
+        $copied = $size === null ? stream_copy_to_stream($source, $target) : @stream_copy_to_stream($source, $target);
         fclose($target);
         fclose($source);
         if ($size !== null && $copied !== $size) {
+            // The disk of the copy can be the full one: the place of the file is not to blame then
+            if (@file_put_contents($copy, str_repeat('0', 1024 * 1024), FILE_APPEND) !== 1024 * 1024) {
+                throw new RuntimeException('Cannot write the export file: the disk of its work folder is full');
+            }
+
             throw FilePlaces::notGiven($this->place, $this->path);
         }
 
@@ -75,10 +81,16 @@ final readonly class PlacedFile
         $file = $this->stream();
         $answer = $this->ask(fn (): StreamedResponse => $this->disk->download($this->path, $name, $headers));
 
-        return $answer->setCallback(static function () use ($file): void {
+        $size = (int) $answer->headers->get('Content-Length');
+
+        return $answer->setCallback(function () use ($file, $size): void {
             if ($file !== null) {
-                fpassthru($file);
+                $sent = @fpassthru($file);
                 fclose($file);
+                if ($sent < $size) {
+                    // The browser sees a transfer that broke. The operator reads which place it was
+                    FilePlaces::notGiven($this->place, $this->path)->report();
+                }
             }
         });
     }
