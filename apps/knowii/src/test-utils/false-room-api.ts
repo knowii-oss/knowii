@@ -205,6 +205,7 @@ export class FalseRoomApi {
     const there = this.name === '' ? [] : this.media.inRoom(this.name).map((one) => one.asPerson(false));
     return {
       open: this.name !== '',
+      session: this.name === '' ? null : 'cksession',
       opened_at: this.name === '' ? null : new Date(EVENT_START),
       opens_at: new Date(Date.parse(EVENT_START) - 3_600_000),
       closes_at: null,

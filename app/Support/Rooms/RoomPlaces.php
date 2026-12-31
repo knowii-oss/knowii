@@ -13,6 +13,7 @@ use App\Exceptions\RoomChangedException;
 use App\Exceptions\RoomElsewhereException;
 use App\Exceptions\RoomRefusedException;
 use App\Jobs\CheckRoomPlaces;
+use App\Jobs\EndLiveConnections;
 use App\Models\Event;
 use App\Models\RoomSession;
 use App\Models\User;
@@ -279,19 +280,39 @@ final class RoomPlaces
     }
 
     /**
-     * Who may join this event changed: ask again for the people of its session, after the commit
+     * Who may join this event changed: ask again for the people of its session, after the commit. The live connections of the ones who
+     * may not join end too, whatever the media server answers: a channel asks its rule only when it starts (ADR 0075), and the one of the
+     * chat is for the people who may join (#1935). Their pages connect again with the rights of now
+     *
+     * @param  User|null  $person  Whose right changed. Null: anybody of the people who were in the session in the last minutes
      */
-    public static function checkOf(Event $event): void
+    public static function checkOf(Event $event, ?User $person = null): void
     {
         if (! $event->has_room) {
             return;
         }
-        DB::afterCommit(static function () use ($event): void {
+        DB::afterCommit(static function () use ($event, $person): void {
             $session = Features::exists(KnowiiFeature::Rooms) ? RoomSessions::openOf($event) : null;
             if ($session !== null) {
+                self::endConnections($session, $person === null ? array_map(strval(...), array_keys(RoomNote::read($session))) : [$person->cuid]);
                 CheckRoomPlaces::dispatch($session->cuid);
             }
         });
+    }
+
+    /**
+     * End the live connections of the ones among these people who may not join, with the rights that are stored now. The job itself, and not
+     * LiveConnections::endFor, which asks for the places of every open session
+     *
+     * @param  list<string>  $cuids
+     */
+    private static function endConnections(RoomSession $session, array $cuids): void
+    {
+        $event = Event::query()->whereKey($session->event_id)->first();
+        $lost = self::accounts($cuids)->reject(static fn (User $user): bool => Gate::forUser($user)->allows('joinRoom', $event));
+        if ($lost->isNotEmpty()) {
+            EndLiveConnections::dispatch(array_values($lost->map(static fn (User $user): string => $user->cuid)->all()));
+        }
     }
 
     /**

@@ -169,7 +169,7 @@ test('the end is for everyone, says who ended it, and comes once', function (str
 
 test('the members who can join read who is there and what is on', function () {
     roomCall('GET', '', 'member')->assertOk()->assertJsonPath('data', [
-        'open' => false, 'opened_at' => null, 'opens_at' => '2026-11-10T08:30:00.000000Z', 'closes_at' => null, 'closes_because' => null, 'ended_at' => null, 'ended_because' => null, 'max_people' => 12,
+        'open' => false, 'session' => null, 'opened_at' => null, 'opens_at' => '2026-11-10T08:30:00.000000Z', 'closes_at' => null, 'closes_because' => null, 'ended_at' => null, 'ended_because' => null, 'max_people' => 12,
         'can_join' => true, 'can_run' => false, 'can_moderate' => false, 'turned_off' => [], 'access_ends_at' => null, 'people' => [],
     ]);
     expect($this->media->calls)->toBe([]);

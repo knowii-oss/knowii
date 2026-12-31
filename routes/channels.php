@@ -11,8 +11,10 @@ use App\Broadcasting\SpacePresenceChannel;
 use App\Constants;
 use App\Models\Community;
 use App\Models\Conversation;
+use App\Models\Event;
 use App\Models\Space;
 use App\Models\User;
+use App\Support\SessionChat;
 use Illuminate\Support\Facades\Broadcast;
 
 // Broadcast::channel('App.Models.User.{id}', static function ($user, $id) {
@@ -46,6 +48,14 @@ Broadcast::channel(Constants::WS_CHANNEL_CONVERSATION, static function (User $us
     return $conversation !== null && $user->can('view', $conversation);
 });
 Broadcast::channel(Constants::WS_CHANNEL_CONVERSATION_PRESENCE, ConversationPresenceChannel::class);
+
+// The chat of one session of a live event (#1935, ADR 0103): the people who may join it and have a place in it. Everything else, a
+// session that is over included, answers as a channel that does not exist
+Broadcast::channel(Constants::WS_CHANNEL_SESSION_CHAT, static function (User $user, string $communityCuid, string $eventCuid, string $sessionCuid) {
+    $event = Event::query()->where('cuid', $eventCuid)->whereRelation('community', 'cuid', $communityCuid)->first();
+
+    return $event !== null && SessionChat::hears($user, $event, $sessionCuid);
+});
 
 // The events of one member: their conversations changed (#1186). Every page of the account also joins its presence
 // form (`presence-user.{cuid}`, ADR 0075), also when the member hides the online status. Nobody else joins it, and its

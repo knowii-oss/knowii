@@ -100,7 +100,7 @@ class AnswerEvent implements AnswersEvents
 
         $event->forgetAnswers();
         Log::info('Event answered', ['event' => $event->cuid]);
-        self::checkRoom($event);
+        self::checkRoom($user, $event);
         self::placesChanged($event, $placesChanged);
         // The lines of the event that the new answer does not give go (#1482): a reminder is for a Yes only
         app(PrunesNotifications::class)->forAnswer($user, $event, $answer->answer);
@@ -129,7 +129,7 @@ class AnswerEvent implements AnswersEvents
 
         $event->forgetAnswers();
         Log::info('Event answer cleared', ['event' => $event->cuid]);
-        self::checkRoom($event);
+        self::checkRoom($user, $event);
         self::placesChanged($event, $placesChanged);
         // Without an answer, no line of the event is for the member any more (#1482)
         app(PrunesNotifications::class)->forAnswer($user, $event, null);
@@ -206,10 +206,10 @@ class AnswerEvent implements AnswersEvents
     /**
      * The live room of an event for the ones who said Yes (#1931): a member who takes the Yes back goes out of it
      */
-    private static function checkRoom(Event $event): void
+    private static function checkRoom(User $user, Event $event): void
     {
         if ($event->location_visibility === KnowiiEventLocationVisibility::Going) {
-            RoomPlaces::checkOf($event);
+            RoomPlaces::checkOf($event, $user);
         }
     }
 
