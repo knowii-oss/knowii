@@ -147,13 +147,13 @@ final class DeleteMemberContent implements DeletesMemberContent
     }
 
     /**
-     * The messages of the member in chat spaces
+     * The messages of the member in chat spaces and in the chat of live sessions (#1935): the ones with threads
      *
      * @return Builder<ChatMessage>
      */
     private static function spaceMessagesOf(User $user): Builder
     {
-        return ChatMessage::query()->where('author_id', $user->id)->whereNotNull('space_id');
+        return ChatMessage::query()->where('author_id', $user->id)->whereNull('conversation_id');
     }
 
     /**

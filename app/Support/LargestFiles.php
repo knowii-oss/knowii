@@ -118,7 +118,7 @@ final readonly class LargestFiles
 
         return [
             UploadUsage::query()->whereKey(array_filter(array_column($rows, 'first_id')))
-                ->with(['post.space.community', 'comment.post.space.community', 'comment.communityResource.space.community', 'comment.event.space.community', 'comment.page.space.community', 'page.space.community', 'chatMessage.space.community', 'chatMessage.parent', 'event.space.community', 'spaceLockScreen.space.community'])
+                ->with(['post.space.community', 'comment.post.space.community', 'comment.communityResource.space.community', 'comment.event.space.community', 'comment.page.space.community', 'page.space.community', 'chatMessage.space.community', 'chatMessage.event.space.community', 'chatMessage.parent', 'event.space.community', 'spaceLockScreen.space.community'])
                 ->get()->keyBy('upload_id'),
             array_column(array_map(static fn (object $row): array => ['id' => $row->upload_id, 'counts' => [max(0, $row->shown - 1), $row->private]], $rows), 'counts', 'id'),
         ];
@@ -134,6 +134,13 @@ final readonly class LargestFiles
 
             return Gate::forUser($this->reader)->check('manageLockScreen', $space)
                 ? $this->place(KnowiiStoragePlace::LockScreen, null, $space, route('lock-screens.edit', self::routeOf($space)), $others)
+                : null;
+        }
+        if ($usage->chatMessage?->event !== null) {
+            $event = $usage->chatMessage->event;
+
+            return SessionChat::reads($this->reader, $usage->chatMessage)
+                ? $this->place(KnowiiStoragePlace::ChatMessage, $event->title, $event->space, ItemAddress::forMail($usage->chatMessage, $event->space->community, $event->space, $event), $others)
                 : null;
         }
         if ($usage->chatMessage !== null) {

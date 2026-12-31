@@ -1018,17 +1018,18 @@ final class ExportUser implements ExportsUsers
     }
 
     /**
-     * The messages of the member in chat spaces. The message that they answer shows its cuid only.
+     * The messages of the member in chat spaces and in the chat of live sessions (#1935). The message that they answer shows its cuid only.
      *
      * @return Generator<int, Row>
      */
     private function chatMessages(User $user): Generator
     {
-        $messages = ChatMessage::query()->where('author_id', $user->id)->whereNotNull('space_id')->with(['space', 'parent']);
+        $messages = ChatMessage::query()->where('author_id', $user->id)->whereNull('conversation_id')->with(['space', 'event.space', 'parent']);
         foreach ($messages->lazyById(self::CHUNK) as $message) {
             yield [
                 'cuid' => $message->cuid,
-                ...$this->place($message->community_id, $message->space),
+                ...$this->place($message->community_id, $message->spaceOfPlace()),
+                'event' => $message->event === null ? null : ['cuid' => $message->event->cuid, 'title' => $message->event->title],
                 'parent' => $message->parent?->cuid,
                 'body' => $message->body,
                 'edited_at' => $this->date($message->edited_at),
@@ -1515,7 +1516,7 @@ final class ExportUser implements ExportsUsers
             'comments.json' => 'your comments (Markdown) on posts, resources, events, lessons and pages, with the cuid and the title of what they answer',
             'pages.json' => 'the pages and lessons you wrote (Markdown)',
             'events.json' => 'the events that you host or created, or whose replay you published, with their title, times, zone and state, and for each one which of the three it is',
-            'chat-messages.json' => 'your messages in chat spaces',
+            'chat-messages.json' => 'your messages in chat spaces and in the chat of live sessions (with the event)',
             'direct-messages.json' => 'your direct messages, with the cuid of their conversation',
             'reactions.json' => 'your reactions to posts, comments and messages',
             'resources.json' => 'the community resources that you added, with the saved copy of the page (Markdown)',
