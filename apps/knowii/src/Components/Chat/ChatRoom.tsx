@@ -67,8 +67,9 @@ const LIVE_EVENTS = {
   conversation: () => [...CONVERSATION_EVENTS],
   session: () => [...SESSION_CHAT_EVENTS],
 } as const;
+// Where the typed words are. The ones of a session stay with its event: they are still there when the session is over
 const cuidOfLive = (live: ChatRoomLive): string =>
-  live.type === 'space' ? live.spaceCuid : live.type === 'session' ? live.sessionCuid : live.conversationCuid;
+  live.type === 'space' ? live.spaceCuid : live.type === 'session' ? live.eventCuid : live.conversationCuid;
 
 export interface ChatRoomProps {
   communityCuid: string;
@@ -83,6 +84,14 @@ export interface ChatRoomProps {
    * not sent stands beside its words, and names lead nowhere: the way to a profile leads out of the session
    */
   isPanel?: boolean;
+  /**
+   * What people wrote in the sessions of an event, on its page (#1935): to read only, from the first message on, and nothing comes live
+   */
+  isPast?: boolean;
+  /**
+   * The words of the part of the log that a message is of: a line stands before the first message of each part
+   */
+  partOf?: (message: ChatMessage) => string | null;
   /**
    * New messages come without a word of a screen reader: people speak at the same time
    */
@@ -122,6 +131,7 @@ export interface ChatRoomProps {
   onRefused?: () => void;
   initialMessages: ChatMessage[];
   hasMore: boolean;
+  hasNewer?: boolean;
   // The first message after the last one the member read: the "new messages" line goes before it
   firstUnreadCuid: string | null;
   currentUserCuid: string | null;
@@ -194,11 +204,11 @@ const olderLoadedText = (count: number) => (count === 1 ? '1 older message loade
  * typing (#1187). Chat spaces (#1185) and conversations (#1186) use it.
  */
 export function ChatRoom(props: ChatRoomProps) {
-  const { backend, currentUserCuid, isPanel = false } = props;
-  const isPage = !isPanel;
+  const { backend, currentUserCuid, isPanel = false, isPast = false } = props;
+  const isPage = !isPanel && !isPast;
   const { showToast } = useAppData();
-  const [feed, setFeed] = useState<Feed>({ messages: props.initialMessages, hasMore: props.hasMore });
-  const { messages, hasMore } = feed;
+  const [feed, setFeed] = useState<Feed>({ messages: props.initialMessages, hasMore: props.hasMore, hasNewer: props.hasNewer === true });
+  const { messages, hasMore, hasNewer } = feed;
   // The feed of this moment, also before it renders: an answer that joins its messages to the feed leaves no gap
   const feedNow = useRef(feed);
   const changeFeed = useCallback((change: (current: Feed) => Feed) => {
@@ -433,17 +443,30 @@ export function ChatRoom(props: ChatRoomProps) {
 
   const reads = useMemo(() => new MessageReads(backend), [backend]);
   const [finger] = useState(() => new Finger());
+  // The replies that come together, with one read of their thread
+  const replyReads = useMemo(() => {
+    const { get, thread: readThread } = backend;
+    if (threadCuid === null || !readThread) {
+      return null;
+    }
+    const list = async () => {
+      const result = await readThread(threadCuid);
+      return result.ok ? { ...result, data: { messages: result.data.replies, hasMore: false } } : result;
+    };
+    return new MessageReads({ get, list });
+  }, [backend, threadCuid]);
   const reload = useCallback(
     async (cuid: string, isReply = false) => {
       // In a room, many people write at the same time. The newest page has no reply
-      const result = await (isPanel && !isReply ? reads.read(cuid) : answerInTime(backend.get(cuid)));
+      const ofRoom = isReply ? replyReads : reads;
+      const result = await (isPanel && ofRoom ? ofRoom.read(cuid) : answerInTime(backend.get(cuid)));
       if (result.ok) {
         await finger.whenUp();
         applyMessage(result.data);
       }
       return result;
     },
-    [applyMessage, backend, finger, isPanel, reads],
+    [applyMessage, backend, finger, isPanel, reads, replyReads],
   );
 
   // The messages of the time without a connection (#1849)
@@ -531,6 +554,7 @@ export function ChatRoom(props: ChatRoomProps) {
   const live = props.live;
   useSocket({
     channel: live as { type: 'space'; communityCuid: string; spaceCuid: string },
+    enabled: !isPast,
     event: LIVE_EVENTS[live.type]() as unknown as (typeof SPACE_MESSAGE_EVENTS)[number][],
     callback: (event, payload) => {
       const data = payload as { message_cuid?: string | null; parent_cuid?: string | null };
@@ -558,7 +582,7 @@ export function ChatRoom(props: ChatRoomProps) {
         void showThread(thread.cuid);
       }
     },
-    currentUserCuid !== null,
+    currentUserCuid !== null && !isPast,
   );
   // "Try again" goes away with the failure: the messages take its focus, or the message field in an empty room
   const hadFailure = useRef(false);
@@ -649,7 +673,7 @@ export function ChatRoom(props: ChatRoomProps) {
       // The place of now, also when a scroll during the load ended near the bottom of a short log
       stick(false);
       keepPlace();
-      changeFeed((current) => ({ messages: withOlder(page.messages, current.messages), hasMore: page.hasMore }));
+      changeFeed((current) => ({ ...current, messages: withOlder(page.messages, current.messages), hasMore: page.hasMore }));
       return true;
     },
     [changeFeed, keepPlace, stick],
@@ -766,6 +790,31 @@ export function ChatRoom(props: ChatRoomProps) {
     // The button goes with the last page: the log takes its focus
     if (!result.data.hasMore && olderRef.current?.contains(document.activeElement)) {
       focusAfterRender(() => logRef.current);
+    }
+  };
+
+  // In the order of time, for a person who reads from the start on
+  const newerRef = useRef<HTMLDivElement>(null);
+  const [loadingNewer, setLoadingNewer] = useState(false);
+  const loadNewer = async () => {
+    const after = messages.at(-1)?.cuid;
+    if (after === undefined || !backend.listOn) {
+      return;
+    }
+    setLoadingNewer(true);
+    setCameText('');
+    const result = await backend.listOn({ after });
+    setLoadingNewer(false);
+    if (!result.ok) {
+      showToast({ severity: 'error', summary: result.message });
+      return;
+    }
+    const { messages: came, hasNewer: goesOn } = result.data;
+    changeFeed((current) => ({ ...current, messages: [...current.messages, ...came], hasNewer: goesOn }));
+    setCameText(came.length === 1 ? '1 more message loaded' : `${came.length} more messages loaded`);
+    // The button goes with the last page: the first of the new messages takes its focus
+    if (!goesOn && newerRef.current?.contains(document.activeElement)) {
+      focusAfterRender(() => document.getElementById(`message-${came[0]?.cuid}`));
     }
   };
 
@@ -1019,6 +1068,11 @@ export function ChatRoom(props: ChatRoomProps) {
       return;
     }
     hasStarted.current = true;
+    if (isPast) {
+      stick(false);
+      log.scrollTop = 0;
+      return;
+    }
     startAt(props.firstUnreadCuid === null ? null : document.getElementById(`message-${props.firstUnreadCuid}`)?.parentElement);
   });
 
@@ -1065,13 +1119,13 @@ export function ChatRoom(props: ChatRoomProps) {
   const [below, setBelow] = useState<number | null>(null);
   const lookBelow = useCallback(() => {
     const log = logRef.current;
-    if (!log || isPage) {
+    if (!log || !isPanel) {
       return;
     }
     const isAtEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
     const end = log.getBoundingClientRect().bottom;
     setBelow(isAtEnd ? null : [...log.querySelectorAll('article[id]')].filter((one) => one.getBoundingClientRect().top > end - 24).length);
-  }, [isPage, logRef]);
+  }, [isPanel, logRef]);
   useEffect(() => {
     const frame = requestAnimationFrame(lookBelow);
     return () => cancelAnimationFrame(frame);
@@ -1100,6 +1154,7 @@ export function ChatRoom(props: ChatRoomProps) {
   const newLine = caughtUpLine ?? awayLine ?? props.newLine;
   const newLineCuid = newLine?.cuid ?? props.firstUnreadCuid;
   const newLineText = newLine ? newMessagesText(newLine) : 'New messages';
+  const parts = props.partOf ? messages.map(props.partOf) : null;
   // Of the messages (null), or of this thread
   const problemIn = (inThread: string | null) =>
     problem?.threadCuid === inThread && (
@@ -1160,7 +1215,7 @@ export function ChatRoom(props: ChatRoomProps) {
               onLogScroll();
               lookBelow();
             }}
-            className={cn('min-h-0 grow basis-0 overflow-y-auto', isPage && 'rounded-lg border border-border bg-well p-2')}
+            className={cn('min-h-0 grow basis-0 overflow-y-auto', !isPanel && 'rounded-lg border border-border bg-well p-2')}
           >
             {hasMore && (
               // Not a message: a screen reader does not say its changes ("Loading") as news of the log
@@ -1172,8 +1227,11 @@ export function ChatRoom(props: ChatRoomProps) {
               </div>
             )}
             <ol>
-              {messages.map((message) => (
+              {messages.map((message, at) => (
                 <li key={message.cuid}>
+                  {parts?.[at] && parts[at] !== parts[at - 1] && (
+                    <h3 className="mt-3 mb-1 border-b border-border px-2 pb-1 text-sm font-bold text-muted">{parts[at]}</h3>
+                  )}
                   {message.cuid === newLineCuid && (
                     <p
                       role="separator"
@@ -1196,6 +1254,13 @@ export function ChatRoom(props: ChatRoomProps) {
                 </li>
               ))}
             </ol>
+            {hasNewer && (
+              <div ref={newerRef} aria-live="off">
+                <LoadMoreButton size="sm" onClick={() => void loadNewer()} loading={loadingNewer} className="py-1">
+                  Load more messages
+                </LoadMoreButton>
+              </div>
+            )}
           </div>
         )}
 

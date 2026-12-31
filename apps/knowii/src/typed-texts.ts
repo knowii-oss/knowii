@@ -61,6 +61,10 @@ export interface PlaceTexts {
    */
   endEdit: (messageCuid: string, text: TypedText | null) => void;
   /**
+   * What the member typed in a chat that takes nothing more: the message, the replies and the edits (#1935)
+   */
+  unsent: () => TypedText[];
+  /**
    * The answer to a comment: what the member typed before, else its first words (the name of the person that it answers)
    */
   startReply: (commentCuid: string, start: string) => TypedText;
@@ -124,6 +128,7 @@ function placeTexts(): PlaceTexts {
     startEdit: edits.start,
     edit: edits.get,
     endEdit: edits.end,
+    unsent: () => [...fields.values(), ...edits.all().map(([, text]) => text)].filter((text) => text.changed() && text.get().trim() !== ''),
     startReply: replies.start,
     reply: replies.get,
     endReply: replies.end,

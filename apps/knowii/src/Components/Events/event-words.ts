@@ -46,6 +46,9 @@ export const EVENT_WORDS = {
   draft: 'Draft',
   cancelled: 'Cancelled',
   happeningNow: 'Happening now',
+  // The chat of the live sessions (#1935)
+  chatOfSessions: 'Chat of the sessions',
+  messageGone: 'This message is not available. It was deleted, or you may not read it.',
   over: 'This event is over',
   // [Q] Who sees a draft, on its page
   draftNotice: 'Draft. Only the host, the owner and the admins see it.',

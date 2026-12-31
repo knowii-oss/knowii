@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { Comment, Community, EventPermissions, Pagination, SpaceEvent } from '@knowii/common';
@@ -88,7 +88,9 @@ vi.mock('@/Components/Spaces/CommunityShell', async () => {
   };
 });
 
-beforeAll(() => {
+beforeAll(async () => {
+  // The file of the messages is there: a test with a clock of its own does not load it
+  await import('@/Components/Rooms/SessionLog');
   Object.defineProperty(globalThis, 'route', { value: eventsRoute, writable: true });
   // jsdom has no scrollIntoView: the first field with an error scrolls into view
   Element.prototype.scrollIntoView = vi.fn();
@@ -241,6 +243,27 @@ describe('the page of an event (#1514, design 6.2)', () => {
       await passes(1.1);
       expect(screen.getByRole('region', { name: 'Live room' })).toHaveTextContent('This session is over.');
       expect(states()).toBe('This event is over');
+      // The chat of the page has the messages of this session now
+      expect(shared.reload).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ only: ['event'] }));
+    });
+
+    it('leads from the session that is over to its chat, at the end of the page (#1935)', async () => {
+      vi.spyOn(knowiiApiClient.communities.events.chat, 'list').mockResolvedValue({
+        ok: true,
+        message: '',
+        data: { messages: [], hasMore: false, hasNewer: false },
+      });
+      vi.useFakeTimers({ now: new Date(EVENT_START).getTime() + 10 * 60_000, shouldAdvanceTime: true });
+      const api = new FalseRoomApi().install();
+      api.openRoom();
+      api.closeRoom();
+      renderPage(inRoom({ chat_count: 3 }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Read the chat (3)' }));
+      const section = screen.getByRole('button', { name: 'Chat of the sessions (3)' });
+      expect(section).toHaveAttribute('aria-expanded', 'true');
+      expect(section).toHaveFocus();
+      expect(comesAfter(screen.getByRole('heading', { name: /^Comments/ }), section)).toBe(true);
+      expect(await screen.findByText('No messages yet')).toBeVisible();
     });
 
     it.each(['outsider', 'visitor'] as const)(

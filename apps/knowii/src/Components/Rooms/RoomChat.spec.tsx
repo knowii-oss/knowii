@@ -136,7 +136,7 @@ beforeEach(() => {
     return message ? ok(message) : refused(404, 'Not found.');
   };
   const firstLevel = () => written.filter((one) => one.parent_cuid === null);
-  vi.spyOn(api, 'list').mockImplementation(async () => ok({ messages: firstLevel(), hasMore: false }));
+  vi.spyOn(api, 'list').mockImplementation(async () => ok({ messages: firstLevel(), hasMore: false, hasNewer: false }));
   vi.spyOn(api, 'get').mockImplementation(byCuid);
   vi.spyOn(api, 'thread').mockImplementation(async (_ids, cuid) =>
     ok({ message: written.find((one) => one.cuid === cuid) as ChatMessage, replies: written.filter((one) => one.parent_cuid === cuid) }),
@@ -195,17 +195,23 @@ describe('the chat of a live room (#1935)', () => {
 
   it('counts what came before the channel was ready and while it was lost, and loses nothing while it opens', async () => {
     writes('Before me');
+    // The answer about the messages comes at the press of "Join", and this one after it
+    vi.mocked(api.list).mockImplementationOnce(async () => {
+      const page = ok({ messages: [...written], hasMore: false, hasNewer: false });
+      writes('While I go in');
+      return page;
+    });
     await goIn();
     writes('Too early to hear');
     emitChannelHeard(CHANNEL);
     await comes('Heard');
-    expect(chatButton()).toHaveAccessibleName('Chat, 2 new messages');
+    expect(chatButton()).toHaveAccessibleName('Chat, 3 new messages');
     writes('In the dark', 'u3');
     writes('Mine, from my phone', 'u1');
     writes('Gone again', 'u3', { deleted_at: new Date() });
     dropAndReconnect(CHANNEL);
     await passes(50);
-    expect(chatButton()).toHaveAccessibleName('Chat, 3 new messages');
+    expect(chatButton()).toHaveAccessibleName('Chat, 4 new messages');
 
     // The list is on its way, and somebody writes
     const answer = await api.list(CHAT_IDS);
@@ -424,6 +430,47 @@ describe('the chat of a live room (#1935)', () => {
     } else {
       expect(screen.queryByRole('region', { name: 'Chat' })).toBeNull();
     }
+  });
+
+  it('follows a link while the person is in the room, and says one sentence for a message that is not there', async () => {
+    writes('The start');
+    const gone = writes('Gone', 'u3', { deleted_at: new Date() });
+    await goIn();
+    const goes = async (cuid: string) => {
+      // jsdom says a new `location.hash` by its own clock
+      window.history.replaceState(null, '', `#message-${cuid}`);
+      fireEvent(window, new Event('hashchange'));
+      // Each answer is on the screen before the next question
+      for (let at = 0; at < 6; at += 1) {
+        await passes(100);
+      }
+    };
+    for (const cuid of [gone.cuid, 'nothinghere']) {
+      await goes(cuid);
+      expect(screen.getByText('This message is not available. It was deleted, or you may not read it.')).toBeVisible();
+      expect(screen.queryByRole('region', { name: 'Chat' })).toBeNull();
+      await passes(9000);
+    }
+    await goes('m1');
+    expect(document.activeElement).toHaveTextContent('The start');
+  });
+
+  it('reads the replies that come together one time', async () => {
+    writes('How long are your titles?', 'u3', { reply_count: 1 });
+    writes('Two words', 'u2', { parent_cuid: 'm1' });
+    await goIn();
+    await press('Chat');
+    await press('1 reply to Cem Aksoy');
+    const { thread, get } = { thread: vi.mocked(api.thread), get: vi.mocked(api.get) };
+    const [threads, replies] = [thread.mock.calls.length, get.mock.calls.length];
+    for (let at = 0; at < 5; at += 1) {
+      await tell(writes(`Reply ${at}`, 'u3', { parent_cuid: 'm1' }));
+    }
+    await passes(1100);
+    expect(within(screen.getByRole('log', { name: 'Replies' })).getAllByRole('article')).toHaveLength(6);
+    expect(thread.mock.calls.length - threads).toBe(1);
+    // The first reply, and the message that they answer
+    expect(get.mock.calls.length - replies).toBeLessThanOrEqual(3);
   });
 
   it('opens a thread in the place of the messages, with the number of what comes meanwhile', async () => {

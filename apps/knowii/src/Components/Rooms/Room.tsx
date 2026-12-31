@@ -46,6 +46,7 @@ import { ROOM_DEVICE_KINDS } from './room-devices';
 import { canShareScreen } from './room-screen';
 import type { RoomSession } from './room-session';
 import { ROOM_WORDS, problemWords, roomBrowser, roomTime } from './room-words';
+import { EVENT_WORDS } from '@/Components/Events/event-words';
 import { RoomStage, useSpeaker } from './RoomStage';
 import { useRoomKeys } from './use-room-keys';
 import type { RoomChoices } from './view';
@@ -218,13 +219,14 @@ export interface RoomProps {
    */
   backPresses: number;
   chatIds: ChatIds;
+  chatBefore: Promise<string | null> | null;
 }
 
 /**
  * A live room (#1933, rooms design 6): the pictures, what a person must know now, and the controls. The names, the rights and the times
  * come from our server, the microphones, the cameras and the speech from the connection. The two meet here
  */
-export function Room({ session, connection, title, endsAt, me, backPresses, chatIds }: RoomProps) {
+export function Room({ session, connection, title, endsAt, me, backPresses, chatIds, chatBefore }: RoomProps) {
   const { room, named, notice, isAway, kept } = useSyncExternalStore(session.subscribe, session.getState);
   const { people: connected, soundWaits } = useSyncExternalStore(connection.subscribe, connection.getState);
   // A connection that closed knows nobody any more, and the people stay on the screen while the page is "Connecting again" (#1934)
@@ -263,7 +265,14 @@ export function Room({ session, connection, title, endsAt, me, backPresses, chat
   const [choices, setChoices] = useState<RoomChoices>({ pinned: null, everybody: false });
   const [panel, setPanel] = usePanel();
   const [hasKeys, setHasKeys] = useState(true);
-  const chat = useRoomChat({ ids: chatIds, sessionCuid: room?.session ?? null, meCuid: me.cuid, isSharing: screen.step === 'on' });
+  const chat = useRoomChat({
+    ids: chatIds,
+    sessionCuid: room?.session ?? null,
+    meCuid: me.cuid,
+    isSharing: screen.step === 'on',
+    before: chatBefore,
+    onGone: () => session.say(EVENT_WORDS.messageGone),
+  });
   const [aloud, setAloud] = useAloud();
   const speaker = useSpeaker(people);
   const isBelow = chat.isOpen && chat.place === 'below';

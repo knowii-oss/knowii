@@ -1,7 +1,7 @@
 import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChatMessage, EventIds } from '@knowii/common';
-import { SESSION_CHAT_EVENTS, useSocket, useSocketHeard } from '@knowii/common';
+import { HttpStatus, SESSION_CHAT_EVENTS, useSocket, useSocketHeard } from '@knowii/common';
 import { FaVolumeHigh, FaXmark } from 'react-icons/fa6';
 import { ChatRoom } from '@/Components/Chat/ChatRoom';
 import { sessionChatBackend } from '@/Components/Chat/chat-backend';
@@ -84,13 +84,21 @@ interface UseRoomChatOptions {
   sessionCuid: string | null;
   meCuid: string;
   isSharing: boolean;
+  /**
+   * The newest message when the person pressed "Join"
+   */
+  before: Promise<string | null> | null;
+  /**
+   * A link names a message that is deleted, or that this person may not read
+   */
+  onGone: () => void;
 }
 
 /**
  * Whether the chat of the open session is there, and what came while it was not (#1935). The page counts, the server does not: nothing of
  * a session is unread afterwards
  */
-export function useRoomChat({ ids, sessionCuid, meCuid, isSharing }: UseRoomChatOptions): RoomChatState {
+export function useRoomChat({ ids, sessionCuid, meCuid, isSharing, before, onGone }: UseRoomChatOptions): RoomChatState {
   const { communityCuid, spaceCuid, eventCuid } = ids;
   const backend = useMemo(() => sessionChatBackend({ communityCuid, spaceCuid, eventCuid }), [communityCuid, spaceCuid, eventCuid]);
   const [fresh, setFresh] = useState<readonly { cuid: string; isReply: boolean }[]>([]);
@@ -159,24 +167,39 @@ export function useRoomChat({ ids, sessionCuid, meCuid, isSharing }: UseRoomChat
   };
   useSocketHeard(channel, () => void readNewest(true), sessionCuid !== null);
   const [goTo, setGoTo] = useState<RoomChatState['goTo']>(null);
+  // A line of the notifications or an email names a message of this session: the chat opens there. The page said already that the message
+  // of the address is gone, when the person came with it
+  const follow = async (says: boolean) => {
+    const cuid = messageInAddress();
+    if (cuid === null) {
+      return;
+    }
+    const result = await backend.get(cuid);
+    if (result.ok && !result.data.deleted_at && result.data.session?.cuid === sessionCuid) {
+      setGoTo({ cuid, threadCuid: result.data.parent_cuid });
+      setIsOpen(true);
+    } else if (says && (result.ok ? result.data.deleted_at : result.status === HttpStatus.NOT_FOUND)) {
+      onGone();
+    }
+  };
   const hasStarted = useRef(false);
   useEffect(() => {
     if (sessionCuid === null || hasStarted.current) {
       return;
     }
     hasStarted.current = true;
-    firstRead.current = readNewest(false);
-    // A line of the notifications or an email names a message of this session: the chat opens there
-    const cuid = messageInAddress();
-    if (cuid !== null) {
-      void backend.get(cuid).then((result) => {
-        if (result.ok && result.data.session?.cuid === sessionCuid) {
-          setGoTo({ cuid, threadCuid: result.data.parent_cuid });
-          setIsOpen(true);
-        }
-      });
-    }
+    firstRead.current = before === null ? readNewest(false) : before.then((cuid) => void (cuid && knows(cuid)));
+    void follow(false);
   });
+  const latestFollow = useRef(follow);
+  useEffect(() => {
+    latestFollow.current = follow;
+  });
+  useEffect(() => {
+    const onLink = () => void latestFollow.current(true);
+    window.addEventListener('hashchange', onLink);
+    return () => window.removeEventListener('hashchange', onLink);
+  }, []);
   const open = useCallback(() => {
     const messages = fresh.filter((one) => !one.isReply);
     setLine(messages[0] ? { cuid: messages[0].cuid, count: messages.length, atLeast: false } : null);
@@ -466,7 +489,7 @@ function Messages({ ids, sessionCuid, meCuid, chat, aloud, isWholeScreenShown, o
   );
 }
 
-const NOBODY = {
+export const NOBODY = {
   channel: null,
   visible: false,
   fetchMembers: () => Promise.resolve({ ok: true as const, data: [], message: '' }),
@@ -503,7 +526,7 @@ export function RoomChat({ microphone, speaker, ...props }: RoomChatProps) {
               <Speaker name={speaker} />
             </div>
           )}
-          <Messages {...props} />
+          <Messages key={chat.goTo?.cuid ?? ''} {...props} />
           {chat.question}
         </div>
       </Drawer>
@@ -553,7 +576,7 @@ export function RoomChat({ microphone, speaker, ...props }: RoomChatProps) {
             <FaXmark aria-hidden="true" className="size-5" />
           </button>
         </div>
-        <Messages {...props} />
+        <Messages key={chat.goTo?.cuid ?? ''} {...props} />
         {chat.question}
       </section>
     </div>

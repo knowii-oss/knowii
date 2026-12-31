@@ -1,4 +1,4 @@
-import type { ApiResult, ChatMessage, ChatThread, ContentRemovalInput, EventIds, ReactionTarget } from '@knowii/common';
+import type { ApiResult, ChatMessage, ChatThread, ContentRemovalInput, EventIds, ReactionTarget, SessionMessages } from '@knowii/common';
 import { knowiiApiClient } from '@knowii/common';
 
 /**
@@ -7,6 +7,10 @@ import { knowiiApiClient } from '@knowii/common';
  */
 export interface ChatBackend {
   list: (before?: string) => Promise<ApiResult<{ messages: ChatMessage[]; hasMore: boolean }>>;
+  /**
+   * Reads on in the order of time: from `start` ("first", or a message), or after a message. The sessions of an event only
+   */
+  listOn?: (from: { start: string } | { after: string }) => Promise<ApiResult<SessionMessages>>;
   get: (messageCuid: string) => Promise<ApiResult<ChatMessage>>;
   // Threads: chat spaces only
   thread?: ((messageCuid: string) => Promise<ApiResult<ChatThread>>) | undefined;
@@ -38,7 +42,8 @@ export function spaceChatBackend(communityCuid: string, spaceCuid: string): Chat
 export function sessionChatBackend(ids: EventIds): ChatBackend {
   const { chat } = knowiiApiClient.communities.events;
   return {
-    list: (before) => chat.list(ids, before),
+    list: (before) => chat.list(ids, before ? { before } : {}),
+    listOn: (from) => chat.list(ids, from),
     get: (messageCuid) => chat.get(ids, messageCuid),
     thread: (messageCuid) => chat.thread(ids, messageCuid),
     create: (body, parentCuid) => chat.create(ids, { body, ...(parentCuid ? { parent_cuid: parentCuid } : {}) }),

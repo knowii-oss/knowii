@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { fireEvent, screen, within } from '@testing-library/react';
 import axe from 'axe-core';
 import type { SpaceEvent } from '@knowii/common';
-import { knowiiApiClient } from '@knowii/common';
+import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { startHistoryMoves } from '@/history-moves';
 import { EVENT_START } from '@/test-utils/events';
 import { ROOM_IDS, refused, refusedByPlan } from '@/test-utils/false-room-api';
@@ -12,10 +12,12 @@ import { endRoomWorld, passes, roomEvent, show, startRoomWorld } from '@/test-ut
 import { EventRoom } from './EventRoom';
 import { isRoomFirst } from './live-room';
 import { ROOM_DEVICES_KEY } from './room-devices';
+import { textsOf } from '@/typed-texts';
 
+const reader = vi.hoisted(() => ({ cuid: 'u1' }));
 vi.mock('@inertiajs/react', () => ({
   Link: ({ children, ...props }: React.ComponentProps<'a'>) => <a {...props}>{children}</a>,
-  usePage: () => ({ props: { auth: { user: { cuid: 'u1', name: 'Ada Lovelace', username: 'ada', avatar_url: null } } } }),
+  usePage: () => ({ props: { auth: { user: { cuid: reader.cuid, name: 'Ada Lovelace', username: 'ada', avatar_url: null } } } }),
   router: { on: vi.fn() },
 }));
 
@@ -267,6 +269,83 @@ describe('the live room on the page of an event (#1933)', () => {
     await passes();
     expect(region()).not.toHaveTextContent('removed you');
     expect(within(region()).getByRole('button', { name: 'Join' })).toBeVisible();
+  });
+
+  describe('the chat after the session (#1935)', () => {
+    const LABEL = 'You wrote this in the chat, and it was not sent. You can copy your words.';
+    const withChat = (props: Partial<React.ComponentProps<typeof EventRoom>> = {}) => (
+      <AppDataProvider>
+        <EventRoom event={roomEvent()} ids={ROOM_IDS} now={new Date()} makes={world.api.makes} {...props} />
+      </AppDataProvider>
+    );
+    afterEach(() => {
+      reader.cuid = 'u1';
+    });
+
+    it('keeps the words that a person typed when the session ended, until they close them, and for nobody else', async () => {
+      vi.setSystemTime(START + MINUTE);
+      world.api.openRoom();
+      const { unmount } = await show(withChat());
+      await press('Join');
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Join' }));
+      await passes(200);
+      await press('Chat');
+      await passes(500);
+      fireEvent.change(screen.getByRole('textbox', { name: 'Write in the chat' }), { target: { value: 'My last question' } });
+      world.api.closeRoom();
+      await passes(1000);
+      expect(region()).toHaveTextContent('This session is over.');
+      expect(within(region()).getByRole('textbox', { name: LABEL })).toHaveValue('My last question');
+      // The person comes back to the page. Then somebody else signs in, in the same tab
+      unmount();
+      reader.cuid = 'u2';
+      const other = await show(withChat());
+      expect(region()).toHaveTextContent('This session is over.');
+      expect(within(region()).queryByRole('textbox')).toBeNull();
+      other.unmount();
+      reader.cuid = 'u1';
+      await show(withChat());
+      await press('Discard');
+      expect(within(region()).queryByRole('textbox')).toBeNull();
+      expect(screen.getByRole('heading', { name: 'Live room' })).toHaveFocus();
+    });
+
+    it('shows a reply and an edit too, and nothing while the room is open', async () => {
+      vi.setSystemTime(START + MINUTE);
+      const texts = textsOf('u1', { communityCuid: 'c1', communitySlug: '', cuid: 'e1', spaceCuid: 's1' });
+      texts.field('m1').set('My reply');
+      texts.startEdit('m2', 'Before').set('After');
+      texts.startEdit('m3', 'Not touched');
+      world.api.openRoom();
+      const { unmount } = await show(withChat());
+      expect(within(region()).queryByRole('textbox')).toBeNull();
+      world.api.closeRoom();
+      unmount();
+      await show(withChat());
+      const words = () =>
+        within(region())
+          .queryAllByRole<HTMLTextAreaElement>('textbox')
+          .map((one) => one.value);
+      expect(words()).toEqual(['My reply', 'After']);
+      fireEvent.click(screen.getAllByRole('button', { name: 'Discard' })[1] as HTMLElement);
+      await passes();
+      expect(words()).toEqual(['My reply']);
+    });
+
+    it('leads to the messages of the page when a session is over, and only when there are some', async () => {
+      vi.setSystemTime(START + MINUTE);
+      world.api.openRoom();
+      const onReadChat = vi.fn();
+      const props = { chatCount: 12, onReadChat };
+      const { rerender } = await show(withChat(props));
+      expect(screen.queryByRole('button', { name: 'Read the chat (12)' })).toBeNull();
+      world.api.closeRoom();
+      await passes(70_000);
+      await press('Read the chat (12)');
+      expect(onReadChat).toHaveBeenCalledOnce();
+      rerender(withChat({ ...props, chatCount: 0 }));
+      expect(screen.queryByRole('button', { name: /^Read the chat/ })).toBeNull();
+    });
   });
 
   it('says that it is over when the event is cancelled while the person is there', async () => {
