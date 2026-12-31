@@ -2,11 +2,13 @@
 
 namespace App\Support\Rooms;
 
+use App\Enums\KnowiiFilmProblem;
 use App\Enums\KnowiiReplaySource;
 use App\Models\Event;
 use App\Models\Recording;
 use App\Models\RecordingPerson;
 use App\Models\RecordingTrack;
+use App\Models\Replay;
 use App\Models\ReplayPerson;
 use App\Models\User;
 use App\Support\Films\FilmMaking;
@@ -30,6 +32,28 @@ final class OwnRecordings
     }
 
     /**
+     * The one of this event. Null: they said yes to no recording of it
+     */
+    public static function of(User $user, Event $event): ?OwnRecording
+    {
+        return self::recordingsOf($user)->where('event_id', $event->id)->exists() ? self::load($user, new Collection([$event]))[0] : null;
+    }
+
+    /**
+     * Who went out of this stored film, and is still in it: it cannot be made again. No yes of theirs to its recordings counts
+     *
+     * @return list<int>
+     */
+    public static function goneFrom(Replay $film): array
+    {
+        $itsRecordings = Recording::query()->where('event_id', $film->event_id)->whereIn('cuid', array_keys($film->recordings ?? []))->select('id');
+        $stay = RecordingPerson::query()->whereNotNull('user_id')->whereNull('taken_out_at')->whereIn('recording_id', $itsRecordings)->select('user_id');
+
+        /** @var list<int> */
+        return $film->taken_out_at === null ? [] : $film->people()->whereNotNull('user_id')->whereNotIn('user_id', $stay)->pluck('user_id')->all();
+    }
+
+    /**
      * @param  Collection<int, Event>  $events
      * @return list<OwnRecording>
      */
@@ -40,15 +64,14 @@ final class OwnRecordings
         $films = ReplayPerson::query()->where('user_id', $user->id)->get(['replay_id'])->keyBy('replay_id');
         $withFiles = RecordingTrack::query()->where('user_id', $user->id)->distinct()->get(['recording_id'])->keyBy('recording_id');
 
-        return array_values($events->map(static function (Event $event) use ($yeses, $films, $withFiles): OwnRecording {
+        return array_values($events->map(static function (Event $event) use ($user, $yeses, $films, $withFiles): OwnRecording {
             $mine = $yeses->filter(static fn (RecordingPerson $yes): bool => $yes->recording->event_id === $event->id);
             $counts = $mine->whereNull('taken_out_at')->isNotEmpty();
             $last = $mine->sortBy('taken_out_at')->last();
             $film = $event->replay?->path !== null && isset($films[$event->replay->id]) ? $event->replay : null;
-            if ($film?->taken_out_at !== null && ! $mine->contains(static fn (RecordingPerson $yes): bool => $yes->taken_out_at === null && array_key_exists($yes->recording->cuid, $film->recordings ?? []))) {
-                // The team has the film that they went out of. Whoever else is in it is still in it
-                $film = null;
-            }
+            // Whoever else is in it is still in it
+            $isKeptByTeam = $film !== null && in_array($user->id, self::goneFrom($film), true);
+            $film = $isKeptByTeam ? null : $film;
 
             return new OwnRecording(
                 event: $event,
@@ -59,10 +82,12 @@ final class OwnRecordings
                 isInReplay: $film !== null,
                 replay: match (true) {
                     $event->hasPublishedReplay() => 'published',
-                    $event->replay?->source === KnowiiReplaySource::Recording => 'not_published',
+                    $event->replay?->source === KnowiiReplaySource::Recording && $event->replay->failed_reason !== KnowiiFilmProblem::Empty => 'not_published',
                     default => 'none',
                 },
                 canBeMadeAgain: $film === null ? null : FilmMaking::canMakeAgain($film),
+                isAlone: $film?->people()->where('user_id', '!=', $user->id)->doesntExist() === true,
+                isKeptByTeam: $isKeptByTeam,
                 areFilesDeleted: $mine->every(static fn (RecordingPerson $yes): bool => ! isset($withFiles[$yes->recording_id])
                     && ($yes->recording->parts_deleted_at !== null || ($yes->recording->ended_at !== null && $yes->recording->parts_checked_at !== null))),
             );

@@ -177,7 +177,7 @@ test('each file that gives an event a place in the calendar of the rooms asks fo
     $readers = ['app/Actions/Communities/ExportCommunity.php', 'app/Actions/Events/SaveReplay.php', 'app/Actions/Users/ExportUser.php', 'app/Http/Resources/EventReplayResource.php', 'app/Http/Resources/EventResource.php',
         'app/Http/Resources/ProgramStepResource.php', 'app/Models/Event.php', 'app/Support/StepsOnHold.php',
         // The state of a recording, and of the film that is made of it
-        'app/Actions/Films/FinishFilms.php', 'app/Support/Films/FilmMaking.php', 'app/Http/Resources/EventRoomResource.php', 'app/Support/Rooms/Recordings.php'];
+        'app/Actions/Events/TakePeopleOut.php', 'app/Actions/Films/FinishFilms.php', 'app/Support/Films/FilmMaking.php', 'app/Http/Resources/EventRoomResource.php', 'app/Support/Rooms/Recordings.php'];
     $create = 'app/Actions/Events/CreateEvent.php';
     $copy = 'app/Actions/Events/DuplicateEvent.php';
 

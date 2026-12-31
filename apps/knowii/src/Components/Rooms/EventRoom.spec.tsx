@@ -5,7 +5,7 @@ import axe from 'axe-core';
 import type { SpaceEvent } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { startHistoryMoves } from '@/history-moves';
-import { EVENT_START } from '@/test-utils/events';
+import { EVENT_START, replayFixture } from '@/test-utils/events';
 import { ROOM_IDS, refused, refusedByPlan } from '@/test-utils/false-room-api';
 import type { RoomWorld } from '@/test-utils/room-page';
 import { endRoomWorld, passes, roomEvent, show, startRoomWorld } from '@/test-utils/room-page';
@@ -137,6 +137,18 @@ describe('the live room on the page of an event (#1933)', () => {
     await show(block());
     expect(region()).not.toHaveTextContent('do not answer');
     expect(region().textContent.includes(words)).toBe(status === 401);
+  });
+
+  it('asks at once when the replay of the event has another state: this person can be out of it (#1941)', async () => {
+    const withReplay = (state: string) => block(roomEvent({ replay: replayFixture({ state }) }));
+    const { rerender } = await show(withReplay('published'));
+    const asked = vi.mocked(calls.get).mock.calls.length;
+    rerender(withReplay('published'));
+    await passes(50);
+    expect(calls.get).toHaveBeenCalledTimes(asked);
+    rerender(withReplay('again'));
+    await passes(50);
+    expect(calls.get).toHaveBeenCalledTimes(asked + 1);
   });
 
   it('says one sentence when the access of a person ends during the session', async () => {

@@ -133,8 +133,8 @@ class EventRoomResource extends AbstractKnowiiJsonResource
     {
         $last = $this->session === null ? null : Recordings::lastOf($this->session);
         $active = $last?->ended_at === null ? $last : null;
-        $answer = $this->session === null || $reader === null ? null : RoomAnswers::of($this->session, $reader->cuid);
-        $answer = $this->place === null ? $answer : $answer?->for($this->place);
+        $ofAllPlaces = $this->session === null || $reader === null ? null : RoomAnswers::of($this->session, $reader->cuid);
+        $answer = $this->place === null ? $ofAllPlaces : $ofAllPlaces?->for($this->place);
 
         return [
             'id' => $active?->cuid,
@@ -144,6 +144,8 @@ class EventRoomResource extends AbstractKnowiiJsonResource
             'is_planned' => Recordings::isPlanned($event),
             'notice' => RecordingNotice::words(),
             'your_answer' => $answer?->said(),
+            // The people who run the event took the reader out (#1941), on each of their devices. Until they say yes again
+            'taken_out_by_team' => $ofAllPlaces?->isByTeam === true,
             ...$canRun ? [
                 'cannot_start' => $active === null && $reader !== null ? Recordings::refusal($event, $reader) : null,
                 'is_empty' => $active !== null && $this->people !== null && ! Recordings::holdsSomebody($this->session, $this->people),

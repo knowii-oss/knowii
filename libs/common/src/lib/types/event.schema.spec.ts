@@ -27,7 +27,17 @@ const fromServer = {
   space: { cuid: 's1', slug: 'office-hours', name: 'Office hours' },
   body: null,
   body_html: null,
-  replay: { state: 'absent', source: null, url: null, video: null, film: null, published_at: null, planned_until: null, team: null },
+  replay: {
+    state: 'absent',
+    source: null,
+    url: null,
+    video: null,
+    film: null,
+    published_at: null,
+    planned_until: null,
+    mine: null,
+    team: null,
+  },
   notes: null,
   notes_html: null,
   created_at: '2026-11-10T10:00:00.000000Z',
@@ -129,6 +139,21 @@ describe('eventSchema (#1513)', () => {
         film: null,
         published_at: '2026-11-19T09:00:00.000000Z',
         planned_until: null,
+        mine: {
+          event: 'e1',
+          title: 'Weekly review',
+          starts_at: '2026-11-18T16:00:00.000000Z',
+          community: { cuid: 'c1', name: 'Atlas Garden' },
+          agreed_at: '2026-11-18T16:01:00.000Z',
+          taken_out_at: '2026-11-20T09:00:00.000Z',
+          taken_out_by_team: false,
+          replay: 'not_published',
+          in_the_replay: false,
+          can_be_made_again: null,
+          is_alone: false,
+          kept_by_team: true,
+          files_deleted: true,
+        },
         team: {
           state: 'ready',
           source: 'link',
@@ -139,9 +164,12 @@ describe('eventSchema (#1513)', () => {
           recording_until: null,
           missing_ms: null,
           people: [
-            { cuid: 'ada', name: 'Ada' },
-            { cuid: null, name: null },
+            { cuid: 'ada', name: 'Ada', is_out: true },
+            { cuid: null, name: null, is_out: false },
           ],
+          is_made_again: false,
+          made_again_at: null,
+          can_be_made_again: false,
           taken_out_at: '2026-11-20T09:00:00.000000Z',
           url: player.url,
           video: player,
@@ -157,6 +185,7 @@ describe('eventSchema (#1513)', () => {
     expect(member.replay?.published_at).toEqual(new Date('2026-11-19T09:00:00Z'));
     expect(member.replay?.team?.members_told).toBe(true);
     expect(member.replay?.team?.taken_out_at).toEqual(new Date('2026-11-20T09:00:00Z'));
+    expect(member.replay?.mine?.taken_out_at).toEqual(new Date('2026-11-20T09:00:00Z'));
     expect(member.notes_html).toContain('<strong>slides</strong>');
 
     const visitor = eventSchema.parse({ ...fromServer, replay: null, notes: 'The slides' });

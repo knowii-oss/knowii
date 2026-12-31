@@ -1,6 +1,16 @@
+import type { ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import type { ApiReplaceResult, EventReplay as EventReplayData, EventReplayRequest } from '@knowii/common';
-import { bytesInWords, HttpStatus, knowiiApiClient, MAX_LENGTH_EVENT_REPLAY_URL, safeHttpUrl, toDate, useAppData } from '@knowii/common';
+import {
+  bytesInWords,
+  HttpStatus,
+  isolate,
+  knowiiApiClient,
+  MAX_LENGTH_EVENT_REPLAY_URL,
+  safeHttpUrl,
+  toDate,
+  useAppData,
+} from '@knowii/common';
 import { FaDownload } from 'react-icons/fa6';
 import {
   Badge,
@@ -21,8 +31,10 @@ import {
 import { filmLength } from '@/Components/Video/film-words';
 import { REPLAY_BADGES } from './event-state-badges';
 import { EVENT_WORDS } from './event-words';
-import { filmInWords, lastWholeDay, missingInWords, peopleInWords } from './replay-film';
+import { dayInWords, filmInWords, lastWholeDay, missingInWords } from './replay-film';
 import { ReplayMedia } from './ReplayMedia';
+import type { PersonInReplay } from './ReplayPeople';
+import { ReplayPeople } from './ReplayPeople';
 
 export interface EventReplayProps {
   ids: readonly [string, string, string];
@@ -38,14 +50,17 @@ export interface EventReplayProps {
 
 type Action = 'publish' | 'take-back' | 'save' | 'never' | 'undo';
 
+const OUT = EVENT_WORDS.replayOut;
+
 /**
  * A question about the replay of the moment it opened: what comes meanwhile does not change its words
  */
 interface Question {
-  act: 'remove' | 'again';
+  act: 'remove' | 'again' | 'take-out';
   version: string;
+  person?: string;
   title: string;
-  words: string;
+  words: ReactNode;
   label: string;
   done: string;
 }
@@ -79,7 +94,8 @@ const wentAwayWith = (control: Element | null): boolean => focusWentAway() && co
  * mistake. Every other act forgets it.
  *
  * The film of a recording comes by itself (#1940): the block says what happens with it, and a screen reader hears once that it is there or
- * that there is none. The members read nothing of it. Under the film are the names of who is in it (#1941).
+ * that there is none. The members read nothing of it. Under the film are the names of who is in it (#1941),
+ * and "Take out" for a person who asked for it. The film is then made again without them and comes back by itself, or only this team keeps it.
  */
 export function EventReplay({ ids, title, replay: given, team: givenTeam, onChanged, notYet = null }: EventReplayProps) {
   const { showToast } = useAppData();
@@ -123,7 +139,12 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
     new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', ...(zone === null ? {} : { timeZone: zone }) }).format(toDate(date));
   const filmSays = filmInWords(team, team.recording_until === null ? null : lastWholeDay(toDate(team.recording_until), zone));
   const missing = missingInWords(team.missing_ms, film?.duration_ms ?? null);
-  const people = peopleInWords(team.people);
+  // Somebody was taken out (#1941): it is made again without them, or it cannot be made again and nobody can publish it any more
+  const isMadeAgain = team.is_made_again && isComing && status !== 'failed';
+  const isKept = team.taken_out_at !== null;
+  const isSomebodyOut = team.is_made_again || isKept;
+  const out = (team.people ?? []).filter((person) => person.is_out).map(({ name }) => (name === null ? OUT.somebody : isolate(name)));
+  const badge = isMadeAgain ? 'again' : isKept ? 'kept' : status;
 
   // The last control of the block that had the focus
   const lastFocused = useRef<Element | null>(null);
@@ -138,8 +159,15 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
   const hasFilm = film !== null;
   // Nobody said yes to the recording: no replay comes, and no row says so
   const isEmpty = team.state === null && team.reason === 'empty';
-  const news = hasFilm ? EVENT_WORDS.replayReadyToCheck : status === 'failed' || isEmpty ? filmSays : null;
+  const news = hasFilm
+    ? isPublished
+      ? OUT.publishedAgain
+      : EVENT_WORDS.replayReadyToCheck
+    : status === 'failed' || isEmpty
+      ? filmSays
+      : null;
   const newsNow = useRef(news);
+  const wasSomebodyOut = useRef(isSomebodyOut);
   // Before the effect that reads it
   useEffect(() => {
     newsNow.current = news;
@@ -147,10 +175,12 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
   useEffect(() => {
     const isOwn = known.current === null || known.current === version;
     known.current = version;
-    const isByItself = isOnItsWay || (wasOnItsWay.current && (hasFilm || isEmpty));
+    const isNewlyOut = isSomebodyOut && !wasSomebodyOut.current;
+    wasSomebodyOut.current = isSomebodyOut;
+    const isByItself = isNewlyOut || isOnItsWay || (wasOnItsWay.current && (hasFilm || isEmpty));
     wasOnItsWay.current = isOnItsWay;
     // Without a row the version stays, so nobody else can have changed it
-    setArrived((!isOwn || isEmpty) && isByItself ? newsNow.current : null);
+    setArrived((!isOwn || isEmpty) && isByItself ? (isNewlyOut ? OUT.news : newsNow.current) : null);
     if (isOwn) {
       return;
     }
@@ -160,7 +190,7 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
     if (heading.current !== null && wentAwayWith(lastFocused.current)) {
       focusInView(heading.current);
     }
-  }, [version, isOnItsWay, hasFilm, isEmpty]);
+  }, [version, isOnItsWay, hasFilm, isEmpty, isSomebodyOut]);
 
   // A refusal can take the whole block away: the event was cancelled or moved meanwhile. Its words are then a message of the page
   const unsaid = useRef<string | null>(null);
@@ -296,6 +326,28 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
     setIsAsking(true);
   };
 
+  const askOut = ({ cuid, name }: PersonInReplay) => {
+    const isLast = (team.people ?? []).filter((person) => person.cuid !== null).length === 1;
+    const canCome = team.can_be_made_again === true;
+    // The replay of a cancelled event comes back with its event: there is no "Publish" for it
+    const later = notYet === null ? `${OUT.comes(name)} ${OUT.afterPublish}` : OUT.comes(name);
+    const follows = !canCome ? OUT.staysOffline(name) : isLast ? OUT.isLast : isPublished ? OUT.comesBack(name) : later;
+    setQuestion({
+      act: 'take-out',
+      version,
+      person: cuid,
+      title: OUT.question(name),
+      words: [OUT.asked(name), follows, OUT.reads(name)].map((words) => (
+        <span key={words} className="mt-3 block first:mt-0">
+          {words}
+        </span>
+      )),
+      label: OUT.takeOut,
+      done: canCome ? OUT.done(name) : OUT.doneKept,
+    });
+    setIsAsking(true);
+  };
+
   const until = replay.planned_until?.toString();
   const membersRead =
     replay.state === 'absent'
@@ -303,11 +355,17 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
       : EVENT_WORDS.replayMembersRead(
           { again: EVENT_WORDS.replayAgain, planned: EVENT_WORDS.replayPlanned }[replay.state as string] ?? EVENT_WORDS.replayUnavailable,
         );
+  const canPublish = status === 'unpublished' && !isKept;
   const says = [
+    isMadeAgain ? OUT.madeAgain : null,
     filmSays,
+    isMadeAgain && replay.state === 'again' ? OUT.byItself : null,
+    isKept ? OUT.kept(new Intl.ListFormat('en').format(out.length === 0 ? [OUT.somebody] : out), out.length > 1) : null,
+    isKept ? OUT.keptWhat : null,
     status === 'published' ? EVENT_WORDS.replayPublishedWho : null,
-    status === 'unpublished' ? (film === null ? EVENT_WORDS.replayUnpublishedWho : EVENT_WORDS.replayReadyToCheck) : null,
-    status === 'unpublished' ? notYet : null,
+    canPublish ? (film === null ? EVENT_WORDS.replayUnpublishedWho : EVENT_WORDS.replayReadyToCheck) : null,
+    canPublish ? notYet : null,
+    team.made_again_at !== null && !isKept ? OUT.madeAgainOn(dayInWords(team.made_again_at, zone)) : null,
   ].filter((sentence) => sentence !== null);
   // What the members read, in a smaller voice under what happens with the film
   const readsNow = [
@@ -339,10 +397,10 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
           className="scroll-mt-24 text-base font-extrabold focus-visible:outline-2 focus-visible:outline-primary"
         >
           {EVENT_WORDS.replay}
-          <span className="sr-only">: {EVENT_WORDS.replayBadges[status]}</span>
+          <span className="sr-only">: {EVENT_WORDS.replayBadges[badge]}</span>
         </h3>
         <span aria-hidden="true">
-          <Badge {...REPLAY_BADGES[status]} />
+          <Badge {...REPLAY_BADGES[badge]} />
         </span>
       </div>
       {/* Always there: a screen reader says the words that come in it */}
@@ -360,9 +418,14 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
       {team.state === 'ready' && !changing && (
         <div className="flex flex-col gap-2">
           <ReplayMedia ids={ids} media={team} title={title} onChanged={onChanged} />
-          {filmIs !== null && <p className="text-xs text-muted">{EVENT_WORDS.replayFilm(filmIs)}</p>}
-          {people !== null && <p className="text-sm wrap-anywhere">{people}</p>}
+          {filmIs !== null && (
+            <p className="text-xs text-muted">
+              <span>{EVENT_WORDS.replayFilm(filmIs)}</span>
+              {team.source === 'recording' && !isKept && `. ${OUT.copy}`}
+            </p>
+          )}
           {missing !== null && <p className="text-sm">{missing}</p>}
+          <ReplayPeople people={team.people} onAsk={askOut} />
         </div>
       )}
 
@@ -434,7 +497,7 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
 
       {!isForm && (
         <>
-          {status === 'unpublished' && notYet === null && (
+          {canPublish && notYet === null && (
             <p id="replay-hint" className="text-sm">
               {EVENT_WORDS.replayAtOnce} {tells}
             </p>
@@ -456,12 +519,22 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
                 {EVENT_WORDS.replayTryAgain}
               </Button>
             )}
+            {isMadeAgain && replay.state === 'again' && (
+              <Button
+                variant="secondary"
+                className="h-11 md:h-10"
+                loading={busy === 'take-back'}
+                onClick={() => void run('take-back', save({ published: false }), OUT.notByItselfDone)}
+              >
+                {OUT.notByItself}
+              </Button>
+            )}
             {isComing && status !== 'uploading' && team.state !== null && (
               <Button variant="secondary" className="h-11 md:h-10" onClick={() => ask('remove')}>
                 {EVENT_WORDS.replayRemove}
               </Button>
             )}
-            {status === 'unpublished' && notYet === null && (
+            {canPublish && notYet === null && (
               <Button
                 className="h-11 md:h-10"
                 aria-describedby="replay-hint"
@@ -532,7 +605,9 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
           const result: ApiReplaceResult<EventReplayData | null> =
             question?.act === 'again'
               ? await knowiiApiClient.communities.events.replay.save(...ids, { state: 'waiting', expected_version: seen })
-              : await remove(seen);
+              : question?.person !== undefined
+                ? await knowiiApiClient.communities.events.replay.takeOut(...ids, question.person)
+                : await remove(seen);
           if (!result.ok) {
             if (!refused(result, result.message)) {
               return result.message;

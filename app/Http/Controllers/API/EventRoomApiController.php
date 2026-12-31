@@ -66,7 +66,8 @@ class EventRoomApiController extends Controller
      * `recording` is there only on an instance with a recorder. `state` is `starting` (a countdown of 5 seconds), `running`, `stopping` (the recorder
      * has not said yet that it stopped) or null. `notice` is what a person reads before they say yes, with its version. `is_planned` says that the
      * event announces a replay. `your_answer` is what counts now of what you said, and nobody else reads it. With `place`, the `id` of your place, it is about
-     * this place: null when nothing that you said counts for it. Without it, it is about the place that you got last. The people who
+     * this place: null when nothing that you said counts for it. Without it, it is about the place that you got last.
+     * `taken_out_by_team` says that the people who run the event took you out of the recording (#1941), until you say yes again. The people who
      * run the room also read `cannot_start`, `is_empty` (nobody said yes, so nothing is recorded), `has_no_answer` (we cannot reach the recorder at the
      * moment) and why the last recording ended.
      *

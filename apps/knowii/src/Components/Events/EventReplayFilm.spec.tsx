@@ -8,6 +8,7 @@ import { knowiiApiClient } from '@knowii/common';
 import { AccountTimeZoneProvider } from '@/Components/ui';
 import { replayFixture } from '@/test-utils/events';
 import { stubFilm } from '@/test-utils/film';
+import { EVENT_WORDS } from './event-words';
 import { EventReplay } from './EventReplay';
 import { lastWholeDay, missingInWords, peopleInWords } from './replay-film';
 
@@ -259,7 +260,7 @@ it('says once that nothing is in the recording, also without a row of a replay',
 });
 
 describe('who is in the film', () => {
-  const people = (...names: (string | null)[]) => names.map((name, at) => ({ cuid: name === null ? null : `p${at}`, name }));
+  const people = (...names: (string | null)[]) => names.map((name, at) => ({ cuid: name === null ? null : `p${at}`, name, is_out: false }));
 
   it.each<[string, Team['people'], string | null]>([
     ['a list of events, or a link', null, null],
@@ -268,19 +269,25 @@ describe('who is in the film', () => {
     ['two', people('Ada', 'Bob'), 'In this replay: Ada and Bob.'],
     ['a person whose account is gone', people('Ada', 'Bob', null), 'In this replay: Ada, Bob, and a deleted member.'],
     ['only people whose accounts are gone', people(null, null), 'In this replay: 2 deleted members.'],
+    ['six', people('A', 'B', 'C', 'D', 'E', 'F'), 'In this replay: A, B, C, D, E, and F.'],
+    ['more than six stay one line', people('A', 'B', 'C', 'D', 'E', 'F', null), 'In this replay: A, B, C, D, E, and 2 more.'],
     ['a name that reads from the right', people('Ada', '\u05d3\u05e0\u05d4'), 'In this replay: Ada and \u2068\u05d3\u05e0\u05d4\u2069.'],
   ])('%s', (_case, given, words) => {
     expect(peopleInWords(given)).toBe(words);
   });
 
-  it.each(['planned', 'published'] as const)('is beside the film, with every name, however long: %s', (state) => {
+  it.each(['planned', 'published'] as const)('is one line beside the film, and a list with every name, however long: %s', (state) => {
     stubFilm(3720);
     const names = [...Array.from({ length: 60 }, (_, at) => `Person ${at + 1}`), 'W'.repeat(255)];
     mount({ ...ready({ people: people(...names) }), state });
 
-    const line = screen.getByText(/^In this replay: Person 1, Person 2, /);
+    const line = screen.getByText('In this replay: Person 1, Person 2, Person 3, Person 4, Person 5, and 56 more.');
     expect(line).toHaveClass('wrap-anywhere');
-    expect(names.filter((name) => !line.textContent.includes(name))).toEqual([]);
+    expect(
+      within(screen.getByText('All 61 people, and how to take somebody out').closest('details') as HTMLElement).getAllByRole('listitem', {
+        hidden: true,
+      }),
+    ).toHaveLength(61);
     // The host reads it before the button that publishes
     const button = screen.getByRole('button', { name: state === 'planned' ? 'Publish the replay' : 'Take back' });
     expect(line.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -289,6 +296,148 @@ describe('who is in the film', () => {
   it('says nothing while no film is there', () => {
     mount(on({ state: 'making', progress: 40 }));
     expect(screen.queryByText(/In this replay/)).toBeNull();
+  });
+});
+
+describe('"Take out", for a person who asked for it (#1941)', () => {
+  const ADA = { cuid: 'ada', name: 'Ada', is_out: false };
+  const BOB = { cuid: 'bob', name: 'Bob', is_out: false };
+  const GONE = { cuid: null, name: null, is_out: false };
+  const { replay } = knowiiApiClient.communities.events;
+  const open = async (name: string) => {
+    await userEvent.click(screen.getByText('Take somebody out'));
+    await userEvent.click(button(`Take out: ${name}`));
+    return screen.findByRole('dialog', { name: `Take ${name} out of this replay?` });
+  };
+  const OUT = EVENT_WORDS.replayOut;
+
+  it.each<[string, EventReplayData['state'], Partial<Team>, string]>([
+    ['published', 'published', { can_be_made_again: true, people: [ADA, BOB] }, OUT.comesBack('Bob')],
+    ['not published', 'planned', { can_be_made_again: true, people: [ADA, BOB] }, `${OUT.comes('Bob')} ${OUT.afterPublish}`],
+    ['the only person who is left', 'published', { can_be_made_again: true, people: [BOB, GONE] }, OUT.isLast],
+    ['it cannot be made again', 'published', { can_be_made_again: false, people: [ADA, BOB] }, OUT.staysOffline('Bob')],
+  ])('asks to be sure, and says what happens to the replay: %s', async (_case, state, changes, follows) => {
+    stubFilm(3720);
+    mount({ ...ready(changes), state });
+    expect(await open('Bob')).toHaveAccessibleDescription(OUT.asked('Bob') + follows + OUT.reads('Bob'));
+  });
+
+  it('has no button for the reader themselves, for an account that is gone, and for who is out already', async () => {
+    stubFilm(3720);
+    mount(ready({ people: [ADA, BOB, { cuid: 'cleo', name: 'Cleo', is_out: true }, GONE] }));
+    await userEvent.click(screen.getByText('Take somebody out'));
+    expect(screen.getAllByRole('listitem').map((one) => one.textContent)).toEqual([
+      'AdaThis is you. \u201cTake me out\u201d is under this block.',
+      'BobTake out: Bob',
+      'CleoTaken out',
+    ]);
+  });
+
+  it('shows the state of now after it, gives the title the focus, and keeps a refusal in the question', async () => {
+    stubFilm(3720);
+    const again = { ...on({ state: 'waiting', is_made_again: true, version: 'v2' }), state: 'again' } as EventReplayData;
+    const takeOut = vi
+      .spyOn(replay, 'takeOut')
+      .mockResolvedValueOnce({ ok: false, status: 503, message: 'The rooms do not answer.', errors: {} });
+    takeOut.mockResolvedValueOnce({ ok: true, message: '', data: again });
+    mount({ ...ready({ can_be_made_again: true, people: [ADA, BOB] }), state: 'published' }, again);
+    const dialog = await open('Bob');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Take out' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('The rooms do not answer.');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Take out' }));
+    await waitFor(() => expect(title()).toHaveFocus());
+    expect(takeOut).toHaveBeenLastCalledWith('c1', 's1', 'e1', 'bob');
+    expect(showToast).toHaveBeenCalledExactlyOnceWith({ severity: 'success', summary: 'Bob is out of the replay.' });
+    expect(title()).toHaveAccessibleName('Replay: Being made again');
+    // The own act is no news from another place
+    expect(screen.getByRole('status')).toHaveTextContent(/^$/);
+  });
+
+  const MADE_AGAIN = 'Somebody was taken out of this replay, so we make it again without them. Everybody else stays in it.';
+
+  it('says that it is made again and comes back by itself, and the host can stop that', async () => {
+    const save = vi.spyOn(replay, 'save');
+    const later = on({ state: 'waiting', is_made_again: true, version: 'v2' });
+    save.mockResolvedValue({ ok: true, message: '', data: later });
+    mount({ ...on({ state: 'making', progress: 40, is_made_again: true, version: 'v1' }), state: 'again' }, later);
+    expect(screen.getByText(/^Somebody was taken out/)).toHaveTextContent(
+      `${MADE_AGAIN} The replay is being made: 40 %. ${NO_WAIT} When it is ready, it is published again by itself.`,
+    );
+    expect(screen.getByText(/^Members read: /)).toHaveTextContent(
+      '\u201cWe are making this replay again. You can watch it here when it is ready.\u201d',
+    );
+    expect(buttons()).toEqual(['Do not publish it by itself', 'Remove']);
+    await userEvent.click(button('Do not publish it by itself'));
+    expect(save).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'e1', { published: false, expected_version: 'v1' });
+    await waitFor(() => expect(buttons()).toEqual(['Remove']));
+    expect(screen.queryByText(/published again by itself/)).toBeNull();
+    expect(screen.getByText(/^Somebody was taken out/)).toHaveTextContent(MADE_AGAIN);
+  });
+
+  it.each<[Partial<Team>, string, string[]]>([
+    [
+      { reason: null, can_try_again: true },
+      'Somebody was taken out of this replay, and it could not be made again. The recording is safe until 23 January, so you can try again.',
+      ['Try again', 'Remove'],
+    ],
+    [{ reason: 'empty' }, 'There is no replay any more: the last person in it was taken out.', ['Remove']],
+    [
+      { reason: 'expired' },
+      'There is no replay any more: somebody was taken out of it, and its recording was deleted before we could make it again.',
+      ['Remove'],
+    ],
+  ])('says why it did not come back: %o', (changes, words, acts) => {
+    mount(on({ state: 'failed', is_made_again: true, ...changes }));
+    expect(screen.getByText(words)).toBeInTheDocument();
+    expect(buttons()).toEqual(acts);
+  });
+
+  it('asks to watch a replay once that was made again, and to delete the old copy', () => {
+    stubFilm(3720);
+    mount({ ...ready({ made_again_at: new Date('2026-12-31T10:00:00Z') }), state: 'published' });
+    expect(
+      screen.getByText(
+        /made again on 31 December 2026, without somebody who was taken out\. Watch it once\. If you downloaded it before, delete that copy\.$/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('has no "Publish" for a film that shows somebody who is out, and says how to keep the talk', async () => {
+    stubFilm(3720);
+    const { container } = mount(
+      ready({ taken_out_at: new Date('2026-12-31T10:00:00Z'), people: [ADA, { ...BOB, is_out: true }] }),
+      undefined,
+      'Not yet.',
+    );
+    expect(title()).toHaveAccessibleName('Replay: Cannot be published');
+    expect(
+      screen.getByText(
+        /^Bob was taken out of this replay, and we cannot make it again without them\. Members cannot watch it any more\. You can keep the talk: download the film, cut them out with another tool, delete this replay, and add your new film as a link\. Then delete the copy that shows them\./,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/ready to check|Not yet\.|When you publish it/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Publish the replay' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Download the film' })).toBeInTheDocument();
+    expect(button('Delete the replay')).toBeInTheDocument();
+    expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
+  });
+
+  it('says once that somebody was taken out, and that the replay is back, and never "in another place"', () => {
+    stubFilm(3720);
+    const { come } = mount({ ...ready({ version: 'v1' }), state: 'published' });
+    for (const [now, said] of [
+      [{ ...on({ state: 'waiting', is_made_again: true, version: 'v2' }), state: 'again' }, 'Somebody was taken out of this replay.'],
+      [{ ...on({ state: 'making', is_made_again: true, version: 'v3' }), state: 'again' }, ''],
+      [
+        { ...ready({ version: 'v4', made_again_at: new Date('2027-01-05T10:00:00Z') }), state: 'published' },
+        'The replay is published again.',
+      ],
+      [ready({ version: 'v5', taken_out_at: new Date('2027-01-05T11:00:00Z') }), 'Somebody was taken out of this replay.'],
+    ] as [EventReplayData, string][]) {
+      come(now);
+      expect(screen.getByRole('status').textContent).toBe(said);
+      expect(screen.getByRole('status')).toHaveClass('sr-only');
+    }
   });
 });
 

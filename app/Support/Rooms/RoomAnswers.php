@@ -68,7 +68,7 @@ final class RoomAnswers
             $kept = $isAgain || $there === null ? null : $before?->for($there);
             self::write($session, $cuid, $isYes === true
                 ? new RoomAnswer($place, 0, true, RecordingNotice::version(), $agreedAt, before: $numbers, kept: $kept?->mayBeRecorded() === true ? $kept : null)
-                : new RoomAnswer($place, 0, $isYes, before: $numbers));
+                : new RoomAnswer($place, 0, $isYes, before: $numbers, isByTeam: $before?->isByTeam === true));
         });
 
         return [$place, $before];
@@ -96,7 +96,7 @@ final class RoomAnswers
             if ($before?->place !== $place && ! $isThere) {
                 // The answer of another place stays. This number counts all the same: nothing older of this place comes after it
                 if ($before !== null) {
-                    self::write($session, $cuid, new RoomAnswer($before->place, $before->number, $before->isYes, $before->notice, $before->agreedAt, $before->screen, [...$before->before, $place => $number], $before->kept?->place === $place ? null : $before->kept));
+                    self::write($session, $cuid, new RoomAnswer($before->place, $before->number, $before->isYes, $before->notice, $before->agreedAt, $before->screen, [...$before->before, $place => $number], $before->kept?->place === $place ? null : $before->kept, $before->isByTeam));
                 }
 
                 return;
@@ -109,7 +109,7 @@ final class RoomAnswers
             self::write($session, $cuid, $isYes
                 // The time of the yes is the one of the first word, also when a shared screen changes
                 ? new RoomAnswer($place, $number, true, RecordingNotice::version(), $mine?->mayBeRecorded() === true ? $mine->agreedAt : CarbonImmutable::now(), $screen, $numbers, $before?->place === $place ? $before->kept : null)
-                : new RoomAnswer($place, $number, false, before: $numbers));
+                : new RoomAnswer($place, $number, false, before: $numbers, isByTeam: $before?->isByTeam === true));
         });
 
         return $isWritten;
@@ -133,18 +133,19 @@ final class RoomAnswers
     /**
      * A no of this person that comes from outside the room (#1941): for each place that they have, also one that they do not use yet
      *
+     * @param  bool  $isByTeam  The people who run the event said it: the page of the person says so
      * @return CarbonImmutable|null When they said the last yes that ends here. Null: there was none
      *
      * @throws LockTimeoutException
      */
-    public static function end(RoomSession $session, string $cuid): ?CarbonImmutable
+    public static function end(RoomSession $session, string $cuid, bool $isByTeam = false): ?CarbonImmutable
     {
         $last = null;
-        self::inOrder($session, $cuid, static function () use ($session, $cuid, &$last): void {
+        self::inOrder($session, $cuid, static function () use ($session, $cuid, $isByTeam, &$last): void {
             $before = self::of($session, $cuid);
             if ($before !== null) {
                 $last = max($before->agreedAt, $before->kept?->agreedAt);
-                self::write($session, $cuid, new RoomAnswer($before->place, $before->number, false, before: self::numbersOf($before)));
+                self::write($session, $cuid, new RoomAnswer($before->place, $before->number, false, before: self::numbersOf($before), isByTeam: $isByTeam));
             }
         });
 
@@ -188,6 +189,7 @@ final class RoomAnswers
                     is_string($recording) && is_string($track) ? new RecordedScreen($recording, $track, is_string($sound) ? $sound : null) : null,
                     array_filter(is_array($one['before'] ?? null) ? $one['before'] : [], static fn ($number, $place): bool => is_int($number) && is_string($place), ARRAY_FILTER_USE_BOTH),
                     $answer,
+                    ($one['team'] ?? null) === true,
                 );
             }
             if ($answer !== null) {
@@ -237,7 +239,7 @@ final class RoomAnswers
     }
 
     /**
-     * @return array{place: string, number: int, yes: bool|null, notice: string, at: int|null, before: array<string, int>, screen: array{string, string, string|null}|null}
+     * @return array{place: string, number: int, yes: bool|null, notice: string, at: int|null, before: array<string, int>, screen: array{string, string, string|null}|null, team: bool}
      */
     private static function stored(RoomAnswer $answer): array
     {
@@ -249,6 +251,7 @@ final class RoomAnswers
             'at' => $answer->agreedAt?->getTimestampMs(),
             'before' => array_slice($answer->before, -self::MOST_PLACES, null, true),
             'screen' => $answer->screen === null ? null : [$answer->screen->recording, $answer->screen->track, $answer->screen->sound],
+            'team' => $answer->isByTeam,
         ];
     }
 

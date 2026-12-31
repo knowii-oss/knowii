@@ -53,7 +53,9 @@ class EventReplayApiController extends Controller
      * replay as it is, published or not, with its `version` for the next change. For the film of a recording it says what happens now
      * (#1940): `state` `waiting` or `making` with its `progress`, `failed` with its `reason`, how long the recording stays
      * (`recording_until`), and for a film that is ready the time in which something is missing (`missing_ms`) and who is in it
-     * (#1941): `people`, null for a token without `events:read` that changes the replay.
+     * (#1941): `people`, null for a token without `events:read` that changes the replay. `mine` is about you alone: your
+     * row of `GET /user/recordings` when you went out, while the replay is made again, and when you are in it and it is published or you run the
+     * event. Else null, and with a token without `user:read`.
      *
      * @throws AuthenticationException
      */

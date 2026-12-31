@@ -78,6 +78,10 @@ export interface RoomRecordingState {
    */
   ended: 'stopped' | 'out' | null;
   /**
+   * Somebody who runs the event took this person out of the recording (#1941). It stays until they close it, or say yes again
+   */
+  isTakenOut: boolean;
+  /**
    * "Record" or "Stop recording" is on its way. Null: none of them
    */
   pressed: 'record' | 'stop' | null;
@@ -114,6 +118,7 @@ const NOTHING: RoomRecordingState = {
   isAsked: false,
   isCovered: false,
   ended: null,
+  isTakenOut: false,
   pressed: null,
 };
 
@@ -262,7 +267,7 @@ export class RoomRecording extends Watched<RoomRecordingState> {
 
   /**
    * What our server knows of the answer, for the question of `asks`. It can count a yes no more: this person said no at the door of
-   * another device, the words changed, or our server lost it. The recorder can have the list of before for some time, so the page asks our
+   * another device, the people who run the event took them out (#1941), the words changed, or our server lost it. The recorder can have the list of before for some time, so the page asks our
    * server to take them out first. Then it asks them again
    */
   readonly hears = (answer: boolean | null | undefined, asked: number | null): void => {
@@ -274,15 +279,21 @@ export class RoomRecording extends Watched<RoomRecordingState> {
       this.#losesYes();
       return;
     }
-    this.set({ said: null });
+    const isTakenOut = this.#isTakenOut();
+    this.set({ said: isTakenOut ? false : null, isTakenOut });
     void this.#covers();
   };
+
+  readonly #isTakenOut = (): boolean => this.#world.room()?.recording?.taken_out_by_team === true;
 
   /**
    * A yes that counts no more. "Recorded, not you" is true only after our server confirmed it
    */
   #losesYes(): void {
-    this.#asksAfter = true;
+    // Whoever was taken out reads why, and is not asked the same question again
+    const isTakenOut = this.#isTakenOut();
+    this.#asksAfter = !isTakenOut;
+    this.set({ isTakenOut });
     this.#notesIn();
     void this.#sends(false);
   }
@@ -297,7 +308,7 @@ export class RoomRecording extends Watched<RoomRecordingState> {
     this.#version = this.notice()?.version ?? '';
     this.#asksAfter = false;
     this.#wasLate = false;
-    this.set({ isAsked: false });
+    this.set({ isAsked: false, isTakenOut: false });
     void this.#sends(true, true);
   };
 
@@ -339,6 +350,8 @@ export class RoomRecording extends Watched<RoomRecordingState> {
     clearTimeout(this.#endedTimer);
     this.set({ ended: null });
   };
+
+  readonly readsTakenOut = (): void => this.set({ isTakenOut: false });
 
   /**
    * Before a shared screen goes out: it waits for the gate, and the pictures of the others are closed when the recording can hold it

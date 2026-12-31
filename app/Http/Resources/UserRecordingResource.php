@@ -6,7 +6,9 @@ use App\Support\Rooms\OwnRecording;
 use Illuminate\Http\Request;
 
 /**
- * An event where the current user said yes to a recording (#1941). Only this person reads it.
+ * An event where the current user said yes to a recording (#1941). Only this person reads it: never put it in an answer for somebody else.
+ *
+ * WARNING: aligned with userRecordingSchema (user-recording.schema.ts)
  *
  * @mixin OwnRecording
  */
@@ -36,6 +38,10 @@ class UserRecordingResource extends AbstractKnowiiJsonResource
             'in_the_replay' => $own->isInReplay,
             // Whether the replay can be made again without you. Null: you are in none
             'can_be_made_again' => $own->canBeMadeAgain,
+            // Nobody else is in the replay: after you, there is none
+            'is_alone' => $own->isAlone,
+            // You went out, and it could not be made again: the people who run the event still have the film that shows you
+            'kept_by_team' => $own->isKeptByTeam,
             // Nothing of you is in the raw files of the recordings
             'files_deleted' => $own->areFilesDeleted,
         ];

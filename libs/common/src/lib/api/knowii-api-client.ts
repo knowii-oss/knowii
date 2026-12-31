@@ -26,6 +26,8 @@ import {
   USER_FREQUENT_EMOJI_API_PATH,
   USER_GETTING_STARTED_API_PATH,
   USER_EVENTS_API_PATH,
+  USER_RECORDING_API_PATH,
+  USER_RECORDINGS_API_PATH,
   USER_PROGRAMS_API_PATH,
   USER_PROGRAMS_PER_PAGE,
   CONVERSATION_API_PARAM_CONVERSATION,
@@ -162,6 +164,7 @@ import {
   COMMUNITY_SPACE_EVENT_ANSWER_API_PATH,
   COMMUNITY_SPACE_EVENT_ANSWERS_API_PATH,
   COMMUNITY_SPACE_EVENT_REPLAY_API_PATH,
+  COMMUNITY_SPACE_EVENT_REPLAY_PERSON_API_PATH,
   COMMUNITY_SPACE_EVENT_ROOM_ANSWER_API_PATH,
   COMMUNITY_SPACE_EVENT_ROOM_API_PATH,
   COMMUNITY_SPACE_EVENT_ROOM_END_API_PATH,
@@ -277,6 +280,8 @@ import {
 import type { EventReplayRequest, EventRequest, EventScope, EventUpdateRequest } from './communities/event-request.schema';
 import type { EventReplay, EventState, SpaceEvent } from '../types/event.schema';
 import { eventReplaySchema, eventSchema } from '../types/event.schema';
+import type { UserRecording } from '../types/user-recording.schema';
+import { userRecordingSchema } from '../types/user-recording.schema';
 import type { EventRoom, RoomPlace } from '../types/event-room.schema';
 import { eventRoomSchema, roomAnswerSchema, roomPlaceSchema } from '../types/event-room.schema';
 import type { EventAnswer, EventAnswerCounts, EventAnswerMember, EventAnswerValue } from '../types/event-answer.schema';
@@ -1079,6 +1084,16 @@ export const knowiiApiClient = {
             `${eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_REPLAY_API_PATH)}?expected_version=${encodeURIComponent(expectedVersion)}`,
             eventReplaySchema,
             couldNot('remove the replay'),
+          ),
+        /**
+         * Takes a person who asked for it out of the replay (#1941), and gives the replay of now. Nothing puts them back
+         */
+        takeOut: (communityCuid: string, spaceCuid: string, eventCuid: string, userCuid: string): Promise<ApiResult<EventReplay>> =>
+          apiRequest(
+            'delete',
+            eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_REPLAY_PERSON_API_PATH).replace('{userCuid}', userCuid),
+            eventReplaySchema,
+            couldNot('take the person out'),
           ),
       },
       /**
@@ -2829,6 +2844,25 @@ export const knowiiApiClient = {
     programs: {
       list: (offset: number, limit: number = USER_PROGRAMS_PER_PAGE): Promise<ApiResult<Paginated<UserProgram>>> =>
         apiPageRequest(`${USER_PROGRAMS_API_PATH}?limit=${limit}&offset=${offset}`, userProgramSchema, couldNot('load your programs')),
+    },
+    /**
+     * The events where the current member said yes to a recording (#1941), newest first, also in a community that they left. `takeOut`
+     * takes them out of all recordings and of the replay of one event, and gives what is true then. A second time gives the same
+     */
+    recordings: {
+      list: (offset: number, limit = 20): Promise<ApiResult<Paginated<UserRecording>>> =>
+        apiPageRequest(
+          `${USER_RECORDINGS_API_PATH}?limit=${limit}&offset=${offset}`,
+          userRecordingSchema,
+          couldNot('load your recordings'),
+        ),
+      takeOut: (eventCuid: string): Promise<ApiResult<UserRecording>> =>
+        apiRequest(
+          'delete',
+          apiPath(USER_RECORDING_API_PATH, { [SPACE_API_PARAM_EVENT]: eventCuid }),
+          userRecordingSchema,
+          couldNot('take you out'),
+        ),
     },
     /**
      * The reports that the current member sent, in all their communities, newest first (#1394)

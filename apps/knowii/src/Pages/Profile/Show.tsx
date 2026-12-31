@@ -5,7 +5,9 @@ import type {
   ActionProofState,
   ConnectedAccount,
   OwnedCommunity,
+  Paginated,
   Session,
+  UserRecording,
 } from '@knowii/common';
 import { API_TOKENS_URL, useTypedPage } from '@knowii/common';
 import UpdateProfileInformationForm from '@/Pages/Profile/Partials/UpdateProfileInformationForm';
@@ -18,6 +20,7 @@ import LogoutOtherBrowserSessionsForm from '@/Pages/Profile/Partials/LogoutOther
 import DeleteUserForm from '@/Pages/Profile/Partials/DeleteUserForm';
 import ConnectedAccountsForm from '@/Pages/Profile/Partials/ConnectedAccountsForm';
 import EntitlementsCard from '@/Pages/Profile/Partials/EntitlementsCard';
+import RecordingsList from '@/Pages/Profile/Partials/RecordingsList';
 import ActionProofNotice from '@/Components/ActionProofNotice';
 import ActionSection from '@/Components/ActionSection';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
@@ -43,6 +46,8 @@ interface Props {
   accountDeletion?: AccountDeletionState;
   // The shared communities that go with the account (#1910)
   ownedCommunities?: OwnedCommunity[];
+  // Only for a person who said yes to a recording (#1941): the first page
+  recordings?: Paginated<UserRecording>;
   // The proof that the sensitive actions of the page ask for (ADR 0078)
   actionProof?: ActionProofState;
 }
@@ -81,6 +86,13 @@ export default function UserProfile(props: Props) {
           <OnlineStatusForm showOnlineStatus={page.props.auth.user.show_online_status !== false} />
           <Divider className="my-10" />
           <MemberListForm showInMemberList={page.props.auth.user.show_in_member_list !== false} />
+          <Divider className="my-10" />
+        </>
+      )}
+
+      {isMember && props.recordings !== undefined && (
+        <>
+          <RecordingsList first={props.recordings} />
           <Divider className="my-10" />
         </>
       )}

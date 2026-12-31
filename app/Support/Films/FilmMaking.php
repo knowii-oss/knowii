@@ -124,11 +124,11 @@ final class FilmMaking
     /**
      * A film that nobody tried yet, for the row of its replay
      *
-     * @return array{state: KnowiiReplayState, waiting_since: \DateTimeInterface, tries: int, next_try_at: null, failed_reason: null, missing_ms: null}
+     * @return array{state: KnowiiReplayState, waiting_since: \DateTimeInterface, tries: int, next_try_at: null, failed_reason: null, missing_ms: null, made_again_at: null}
      */
     public static function fromTheStart(): array
     {
-        return ['state' => KnowiiReplayState::Waiting, 'waiting_since' => now(), 'tries' => 0, 'next_try_at' => null, 'failed_reason' => null, 'missing_ms' => null];
+        return ['state' => KnowiiReplayState::Waiting, 'waiting_since' => now(), 'tries' => 0, 'next_try_at' => null, 'failed_reason' => null, 'missing_ms' => null, 'made_again_at' => null];
     }
 
     /**

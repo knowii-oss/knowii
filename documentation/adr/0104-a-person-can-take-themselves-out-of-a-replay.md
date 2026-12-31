@@ -1,6 +1,6 @@
 # 0104. A person can take themselves out of a replay
 
-- Status: Accepted (2026-12-31). Built: who and what is in a film (points 5, 6 and 9), and "Take me out" on the server (points 1 to 3, 7, 8 without the command, 12 and 17, and point 4 without the end after 7 days). The rest comes with the next slices of #1941
+- Status: Accepted (2026-12-31). Built: who and what is in a film (points 5, 6 and 9), and "Take me out" with its screens (points 1 to 3, 7, 8 without the command, 12 and 17, and point 4 without the end after 7 days). The rest comes with the next slices of #1941
 - Date: 2026-12-31
 - Issue: #1941
 - Replaces: point 8 of [ADR 0095](0095-only-a-person-who-says-yes-is-in-a-recording.md) where they differ, and says how its points 9 and 10 are done. Its other points stay. Also how long the files stay, in point 5 of [ADR 0094](0094-a-recording-stores-the-tracks-and-the-film-comes-after.md)

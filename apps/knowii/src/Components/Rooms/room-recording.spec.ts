@@ -188,6 +188,46 @@ describe('what our server knows of the answer (#1939)', () => {
     expect(recording()).toMatchObject({ said: true, isAsked: false });
   });
 
+  it('says why when the people who run the event took them out, and does not ask them again (#1941)', async () => {
+    api.records({ is_planned: true });
+    await goIn(true);
+    await isRecorded();
+    api.counts = false;
+    api.records({ taken_out_by_team: true });
+    const arrives = holdsAnswers();
+    await session.look();
+    await settle();
+    expect(recording()).toMatchObject({ isTakenOut: true, step: 'no', isAsked: false, isHeld: false });
+    arrives();
+    await settle();
+    expect(recording()).toMatchObject({ isTakenOut: true, said: false, step: 'still', isAsked: false });
+    await settle(120_000);
+    expect(recording()).toMatchObject({ isTakenOut: true, said: false });
+    // A new yes is their own word, and ends it
+    session.recording.yes();
+    await settle();
+    expect(recording()).toMatchObject({ isTakenOut: false, said: true });
+  });
+
+  it.each(['before the recording', 'with the yes that the page repeats'])('says it too %s', async (when) => {
+    api.records({ is_planned: true });
+    await goIn(true);
+    if (when !== 'before the recording') {
+      await isRecorded();
+    }
+    api.counts = null;
+    api.records({ taken_out_by_team: true });
+    if (when === 'before the recording') {
+      await session.look();
+    } else {
+      session.recording.connected();
+    }
+    await settle();
+    expect(recording()).toMatchObject({ isTakenOut: true, said: false, isAsked: false });
+    session.recording.readsTakenOut();
+    expect(recording()).toMatchObject({ isTakenOut: false, said: false });
+  });
+
   it('is asked for the place that this page has now', async () => {
     api.records({ is_planned: true });
     session.toDoor();

@@ -274,7 +274,7 @@ export function RecordingLines({
   Banner: Line;
 }) {
   const { recording } = session;
-  const { mark, step, isLate, isHeld, isCovered, ended } = useRecording(recording);
+  const { mark, step, isLate, isHeld, isCovered, ended, isTakenOut } = useRecording(recording);
   const { room } = useSyncExternalStore(session.subscribe, session.getState);
   const now = room?.recording;
   // "Go on without it" counts for this end. The next recording that stops says it again
@@ -282,6 +282,20 @@ export function RecordingLines({
   if (mark !== null && isRead) {
     setIsRead(false);
   }
+  const close = (reads: () => void) => (
+    <Button
+      size="sm"
+      variant="secondary"
+      className={TALL}
+      onClick={() => {
+        // The button goes with the line
+        document.getElementById('room-title')?.focus();
+        reads();
+      }}
+    >
+      {ROOM_WORDS.close}
+    </Button>
+  );
   const why = canRun && mark === null && !isRead && now?.last_ended_because ? ROOM_WORDS.stoppedBecause[now.last_ended_because] : undefined;
   return (
     <>
@@ -293,24 +307,16 @@ export function RecordingLines({
         </div>
       )}
       {ended === 'out' && (
-        <Banner
-          tone="plain"
-          action={
-            <Button
-              size="sm"
-              variant="secondary"
-              className={TALL}
-              onClick={() => {
-                // The button goes with the line
-                document.getElementById('room-title')?.focus();
-                recording.readsEnd();
-              }}
-            >
-              {ROOM_WORDS.close}
-            </Button>
-          }
-        >
+        <Banner tone="plain" action={close(recording.readsEnd)}>
           {ROOM_WORDS.recordingStopped} <span className="font-normal">{ROOM_WORDS.stoppedAndOut}</span>
+        </Banner>
+      )}
+      {isTakenOut && (
+        <Banner tone="plain" action={close(recording.readsTakenOut)}>
+          {ROOM_WORDS.takenOutByTeam}{' '}
+          <span className="font-normal">
+            {step === 'no' ? ROOM_WORDS.takenOutSoon : ROOM_WORDS.takenOutWhat} {step !== 'no' && mark !== null && ROOM_WORDS.takenOutAgain}
+          </span>
         </Banner>
       )}
       {isHeld && !isLate && ended === null && <Banner tone="plain">{ROOM_WORDS.takingOut}</Banner>}
