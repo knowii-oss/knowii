@@ -59,6 +59,26 @@
 @custom-variant large-text (@media (width < 19rem));
 
 /*
+ * The words in a row, on that phone: one rule for a title beside its icon, an answer beside its circle and a name beside its avatar.
+ * Such words are `min-w-0` with `wrap-anywhere` or `break-words`. They need room for a word of 12 letters (7em). Without it, they go under
+ * the icon and take the whole line. So a word goes on in a second line only when it is longer than the line, as a long address or a long
+ * name. The words of a column under each other take these classes on the column. The room at the sides of a card, a box or a window does
+ * not grow with the text there (`large-text:px-[12px]`).
+ */
+@layer utilities {
+  @variant large-text {
+    /* Not a column: with `flex-wrap`, it can get wider than its place */
+    :where(:not([class*='flex-col']):has(> .min-w-0:is(.wrap-anywhere, .break-words))) {
+      flex-wrap: wrap;
+    }
+    .min-w-0:is(.wrap-anywhere, .break-words) {
+      flex: 1 1 0%;
+      min-width: min(100%, 7em);
+    }
+  }
+}
+
+/*
  * chat-end: variant, for a chat under the bar of a program that says the end of a stage, of a web address or of the program
  * (`data-says-an-end`, `StepBar`). In a window under 30rem high, the bar leaves these words out and the page scrolls.
  * low-chat: variant, for a chat under that bar with little room: in a low window, and under such an end at each height.
@@ -299,7 +319,7 @@
  * Up to 100rem (1600 px) wide, centered: wider screens get more columns inside, not longer lines.
  */
 @utility page-container {
-  @apply mx-auto w-full max-w-400 px-4 sm:px-6 md:px-8 lg:px-12;
+  @apply mx-auto w-full max-w-400 px-4 sm:px-6 md:px-8 lg:px-12 large-text:px-[16px];
 }
 
 @utility page-content-boundaries {

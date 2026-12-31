@@ -233,7 +233,7 @@ export function LessonQuiz({
                       aria-describedby={missing ? errorId : undefined}
                       disabled={!canAnswer}
                       className={cn(
-                        'flex min-w-0 flex-col gap-2 rounded-lg border bg-well p-4',
+                        'flex min-w-0 flex-col gap-2 rounded-lg border bg-well p-4 large-text:px-[8px]',
                         missing ? 'border-danger-text' : 'border-border',
                       )}
                     >
@@ -248,7 +248,7 @@ export function LessonQuiz({
                         <label
                           key={choice.cuid}
                           className={cn(
-                            'flex min-h-11 items-center gap-3 rounded-lg border border-border px-3 py-2',
+                            'flex min-h-11 items-center gap-3 rounded-lg border border-border px-3 py-2 large-text:px-[8px]',
                             canAnswer ? 'cursor-pointer hover:bg-overlay/10' : 'opacity-80',
                           )}
                         >
@@ -342,7 +342,7 @@ function ReviewedQuestion({ question, number, review }: { question: QuizQuestion
   const selected = new Set(review?.selected ?? []);
   const correct = new Set(review?.correct_choices ?? []);
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-border bg-well p-4">
+    <div className="flex flex-col gap-2 rounded-lg border border-border bg-well p-4 large-text:px-[8px]">
       <p className="flex flex-wrap items-center gap-2">
         <span className="text-xs font-extrabold tracking-wide text-muted uppercase">Question {number}</span>
         <Badge {...(review?.correct ? QUIZ_RESULT_BADGES.correct : QUIZ_RESULT_BADGES.notCorrect)} />
@@ -354,7 +354,7 @@ function ReviewedQuestion({ question, number, review }: { question: QuizQuestion
             key={choice.cuid}
             className={cn(
               // The room at the sides does not grow with the text, so a word has its place on a phone with text at 200 %
-              'flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-[12px] py-2',
+              'flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-[12px] py-2 large-text:px-[8px]',
               correct.has(choice.cuid) ? 'border-success' : 'border-border',
             )}
           >

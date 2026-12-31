@@ -23,12 +23,12 @@ export default function FormSection({ onSubmit, formRef, renderActions, title, d
       <div className="mt-5 md:col-span-2 md:mt-0">
         <Card as="div" className="overflow-hidden">
           <form ref={formRef} onSubmit={onSubmit}>
-            <div className={cn('px-4 py-5 sm:p-6')}>
+            <div className={cn('px-4 py-5 sm:p-6 large-text:px-[12px]')}>
               <div className="grid grid-cols-6 gap-6">{children}</div>
             </div>
 
             {hasActions && (
-              <div className="flex flex-row items-center justify-end border-t border-border bg-overlay/5 px-4 py-3 sm:px-6">
+              <div className="flex flex-row items-center justify-end border-t border-border bg-overlay/5 px-4 py-3 sm:px-6 large-text:px-[12px]">
                 {renderActions?.()}
               </div>
             )}

@@ -103,7 +103,7 @@ export function OwnershipOfferCard({ community, offer }: OwnershipOfferCardProps
         icon={<FaKey aria-hidden="true" />}
       />
       <CardBody className="flex flex-col items-start gap-4 wrap-anywhere">
-        <ul className="flex list-disc flex-col gap-2 pl-5">
+        <ul className="flex list-disc flex-col gap-2 pl-5 large-text:pl-[20px]">
           <li>
             You run the community: you choose its spaces and who helps you, and you can change its name. You can ask another member to
             become the owner, or delete the community.

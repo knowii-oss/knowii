@@ -23,7 +23,7 @@ export interface LegalPageProps {
 export default function LegalPage({ title, updated, draft, html }: LegalPageProps) {
   return (
     <SiteLayout title={title}>
-      <article className="readable-width mx-auto mt-6 w-full rounded-xl border border-border bg-surface p-6 md:p-8">
+      <article className="readable-width mx-auto mt-6 w-full rounded-xl border border-border bg-surface p-6 md:p-8 large-text:px-[12px]">
         {draft && (
           <p role="note" className="mb-6 rounded-lg border border-warning bg-warning/10 p-3 text-sm text-primary">
             Draft: this text is not final yet. It can change before it applies.

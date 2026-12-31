@@ -6,11 +6,17 @@ import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createInertiaApp } from '@inertiajs/react';
-import type { RoomRecording } from '@knowii/common';
-import { AppDataProvider } from '@knowii/common';
+import type { Author, Community, LessonQuiz as Quiz, OwnershipOffer, Page, RoomRecording } from '@knowii/common';
+import { AppDataProvider, useAppData } from '@knowii/common';
 import { ApplicationToolkitProvider } from '@/Components/ApplicationToolkit';
 import AuthenticationCard from '@/Components/AuthenticationCard';
-import { ConfirmDialog, Dialog, DialogCloseButton, Button, applyTheme } from '@/Components/ui';
+import { OwnershipOfferCard } from '@/Components/Communities/OwnershipOfferCard';
+import { MemberIdentity } from '@/Components/Members/MemberIdentity';
+import { LessonQuiz } from '@/Components/SpacePages/LessonQuiz';
+import { PageRows } from '@/Components/SpacePages/PageRows';
+import { applyTheme, Badge, Button, ConfirmDialog, Dialog, DialogCloseButton, NoAccessPanel, Toaster } from '@/Components/ui';
+import ActionSection from '@/Components/ActionSection';
+import { OwnedCommunitiesNotice } from '@/Pages/Profile/Partials/OwnedCommunitiesNotice';
 import type { MakesConnection } from '@/Components/Rooms/connection';
 import { RoomFrame } from '@/Components/Rooms/RoomFrame';
 import { RoomSession } from '@/Components/Rooms/room-session';
@@ -165,7 +171,99 @@ function Question() {
   );
 }
 
+const olivia: Author = { ...me, cuid: 'o', name: 'Olivia Konstantinopolitanopoulos', username: 'olivia', can_open: true };
+const garden = { cuid: 'c1', slug: 'garden', name: 'Atlas Garden', member_count: 12 } as Community;
+const question = {
+  cuid: 'q1',
+  owner: olivia,
+  member: olivia,
+  accept_member_role: true,
+  created_at: '2026-12-30T09:00:00Z',
+  ends_at: '2027-01-06T09:00:00Z',
+  refusal: null,
+  owned_max: 10,
+} as OwnershipOffer;
+const quizOf = (labels: string[], result: Quiz['result']): Quiz => ({
+  quiz: {
+    cuid: 'quiz',
+    pass_mark: 80,
+    questions: (['single', 'multiple'] as const).map((kind, position) => ({
+      cuid: kind,
+      position,
+      kind,
+      prompt_html: '<p>What makes a note understandable for somebody else?</p>',
+      choices: labels.map((label, at) => ({ cuid: `${kind}-${at}`, position: at, label })),
+    })),
+  } as Quiz['quiz'],
+  result,
+});
+const LABELS = ['In the search', 'Its description', 'Environments'];
+const lessons = ['Find a note again', 'Environments'].map(
+  (title, position) => ({ cuid: title, title, position, kind: 'page', has_quiz: true, video: position === 0 ? {} : null }) as Page,
+);
+
+function Message() {
+  const { showToast } = useAppData();
+  useEffect(() => showToast({ severity: 'error', summary: 'You took the question back', detail: 'Read the notifications.' }), [showToast]);
+  return <Toaster />;
+}
+
+const onAPage =
+  (content: ReactNode): Case['show'] =>
+  async (render) =>
+    render(<main className="page-container py-6">{content}</main>);
+
 const CASES: Record<string, Case> = {
+  'a quiz': { show: onAPage(<LessonQuiz communityCuid="c1" spaceCuid="s1" pageCuid="p1" quiz={quizOf(LABELS, null)} canAnswer />) },
+  'the result of a quiz': {
+    show: onAPage(
+      <LessonQuiz
+        communityCuid="c1"
+        spaceCuid="s1"
+        pageCuid="p1"
+        quiz={quizOf(LABELS, {
+          attempts: 2,
+          best_score: 50,
+          last_score: 50,
+          passed: false,
+          passed_at: null,
+          review: [{ question: 'single', correct: true, selected: ['single-0'], correct_choices: ['single-0'], explanation_html: null }],
+        })}
+        canAnswer
+      />,
+    ),
+  },
+  'the lessons of a course': {
+    show: onAPage(
+      <PageRows pages={lessons} href={() => '/lesson'} progress={{ completed_lessons: [] } as never} currentCuid="Environments" />,
+    ),
+  },
+  'the question to become the owner': { show: onAPage(<OwnershipOfferCard community={garden} offer={question} />) },
+  'the communities that go with an account': {
+    show: onAPage(
+      <ActionSection title="Pending notifications" description="Permanently delete the communities.">
+        <OwnedCommunitiesNotice
+          communities={[
+            { cuid: 'c1', slug: 'garden', name: 'Community of understanding', member_count: 12, asked: null },
+            { cuid: 'c2', slug: 'pond', name: 'Environments', member_count: 3, asked: 'Olivia' },
+          ]}
+        />
+      </ActionSection>,
+    ),
+  },
+  'the name of an author, and a page without access': {
+    show: onAPage(
+      <>
+        <MemberIdentity author={olivia} communitySlug="garden" badge={<Badge>Moderator</Badge>}>
+          3 minutes ago
+        </MemberIdentity>
+        <NoAccessPanel title="No access" reason="You do not have access to this page.">
+          <Button>Go to your communities</Button>
+        </NoAccessPanel>
+      </>,
+    ),
+  },
+  'a message at the bottom': { show: async (render) => render(<Message />) },
   'the door': { show: room({}) },
   'the door, with everything on': { show: room({ presses: [ROOM_WORDS.useMicrophone, ROOM_WORDS.useCamera] }) },
   'the door of a session that is recorded': { show: room({ recording: planned }) },
@@ -240,21 +338,22 @@ const CASES: Record<string, Case> = {
 };
 
 /**
- * The first word that goes on in a second line although it is short. A long one can be longer than the place that a control has
+ * The words that go on in a second line although they are short. A long one, as a name or an address, can be longer than its line
  */
-function brokenIn(control: HTMLElement): string | null {
+function brokenIn(place: HTMLElement): string[] {
+  const broken: string[] = [];
   const range = document.createRange();
-  const texts = document.createTreeWalker(control, NodeFilter.SHOW_TEXT);
+  const texts = document.createTreeWalker(place, NodeFilter.SHOW_TEXT);
   for (let text = texts.nextNode(); text !== null; text = texts.nextNode()) {
-    for (const word of (text.textContent ?? '').matchAll(/(?<!\p{L})\p{L}{2,11}(?!\p{L})/gu)) {
+    for (const word of (text.textContent ?? '').matchAll(/(?<!\p{L})\p{L}{2,12}(?!\p{L})/gu)) {
       range.setStart(text, word.index);
       range.setEnd(text, word.index + word[0].length);
       if (new Set([...range.getClientRects()].map((part) => Math.round(part.top))).size > 1) {
-        return word[0];
+        broken.push(`"${word[0]}" breaks in its middle, in "${(text.textContent ?? '').trim().slice(0, 60)}"`);
       }
     }
   }
-  return null;
+  return broken;
 }
 
 type Box = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>;
@@ -323,6 +422,8 @@ const floats = (one: HTMLElement): boolean => {
 function faultsOf({ stays = [] }: Case): string[] {
   const faults: string[] = [];
   const { innerWidth, innerHeight } = window;
+  // A window has the page behind it, which its own case looks at
+  faults.push(...brokenIn([...document.querySelectorAll<HTMLElement>('[role=dialog]')].at(-1) ?? document.body));
   const view = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
   const shown = controls().map((one) => {
     const box = one.getBoundingClientRect();
@@ -337,10 +438,6 @@ function faultsOf({ stays = [] }: Case): string[] {
     }
     if (partsOf(one).some((part) => !isIn(part, box))) {
       faults.push(`The words or the sign of "${name}" go out of it`);
-    }
-    const broken = brokenIn(one);
-    if (broken !== null) {
-      faults.push(`"${name}" has no room for the word "${broken}"`);
     }
   }
   shown.forEach((one, at) =>
