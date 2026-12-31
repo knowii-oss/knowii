@@ -843,6 +843,8 @@ export function CommentSection(props: CommentSectionProps) {
         texts.answeredAway();
       } else if (result.status === HttpStatus.NOT_FOUND) {
         void bringWordsBack();
+        // Not the words of the server: they ask to load the page again, which would lose the text
+        return `Not saved. ${GONE_WORDS.edited}`;
       }
       return notSaved(result);
     }

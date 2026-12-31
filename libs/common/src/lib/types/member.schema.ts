@@ -153,8 +153,9 @@ export type CommunityInvitation = z.infer<typeof communityInvitationSchema>;
 export const communityJoinMetadataSchema = z.object({
   hidden_from_member_list: z.boolean(),
   // A path of this instance, as the server builds it: "/" then slugs and the fixed words of the routes, each part of
-  // lower case letters, digits and "-", with one "/" between them
-  landing: z.string().regex(/^\/[a-z0-9-]+(?:\/[a-z0-9-]+)*$/),
+  // lower case letters, digits and "-", with one "/" between them. The search and the members can have the question of the link
+  // after it, as `rawurlencode` writes it
+  landing: z.string().regex(/^\/[a-z0-9-]+(?:\/[a-z0-9-]+)*(?:\?query=(?:[\w.~-]|%[0-9A-F]{2})+)?$/),
 });
 export type CommunityJoinMetadata = z.infer<typeof communityJoinMetadataSchema>;
 

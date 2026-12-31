@@ -65,6 +65,26 @@ describe('the joins and the page after a join (#1398)', () => {
     expect(result.ok && result.data.metadata).toEqual({ hidden_from_member_list: true, landing: '/community/atlas/space/welcome' });
   });
 
+  it('reads the page after the join with the question of the link, and nothing else after the path', async () => {
+    const joined = async (landing: string) => {
+      answer({ message: 'Community joined', data: COMMUNITY, metadata: { hidden_from_member_list: false, landing } });
+      const result = await knowiiApiClient.communities.members.join('c1');
+      return result.ok && 'metadata' in result.data ? result.data.metadata.landing : null;
+    };
+
+    for (const question of ['ada', 'atomic notes', 'https://other.example:80/?a=b&c#d', '\u00e9t\u00e9 ~ 100%']) {
+      const landing = `/community/atlas/search?query=${encodeURIComponent(question)}`;
+      expect(await joined(landing)).toBe(landing);
+    }
+    for (const landing of [
+      '/community/atlas/search?next=ada',
+      '/community/atlas/search?query=a&next=b',
+      '/community/atlas/search?query=a#b',
+    ]) {
+      expect(await joined(landing)).toBeNull();
+    }
+  });
+
   it('refuses an answer of a join without the metadata of the join', async () => {
     answer({ message: 'Community joined', data: COMMUNITY, metadata: { hidden_from_member_list: false } });
 

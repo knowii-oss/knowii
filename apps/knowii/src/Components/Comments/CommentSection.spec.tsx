@@ -1938,6 +1938,9 @@ describe('a comment that goes while a member writes about it', () => {
 
     expect(await screen.findByText(/^Your comment is gone\./)).toBeInTheDocument();
     expect(field()).toHaveValue('Mine, and more');
+    // Never "Reload the page": that would lose the words
+    expect(screen.getByText('Not saved. Your comment is gone.')).toBeInTheDocument();
+    expect(screen.queryByText(REFUSAL_WORDS.gone)).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await discardText();
     await waitFor(() => expect(screen.getByRole('heading', { name: '2 comments' })).toHaveFocus());
