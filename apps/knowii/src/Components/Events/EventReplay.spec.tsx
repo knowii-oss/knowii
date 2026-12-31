@@ -509,7 +509,7 @@ describe('the replay for the people who run the event (#1936)', () => {
         [on('waiting'), ''],
         [on('failed'), 'The replay could not be made.'],
         [on('making'), ''],
-        [film(false), 'The replay is ready to check. Only the people who run this event see it.'],
+        [film(false), 'The replay is ready to check.'],
       ] as const) {
         changeElsewhere(now);
         expect(note()).toEqual([said]);
@@ -700,7 +700,8 @@ describe('the replay for the people who run the event (#1936)', () => {
       const { container } = mount(film(false));
 
       expect(title()).toHaveAccessibleName('Replay: Not published');
-      expect(screen.getByText(/^The replay is ready to check\. Only the people who run this event see it\./)).toBeInTheDocument();
+      // Who reads what is said once: by what the members read
+      expect(screen.getByText(/^The replay is ready to check\. Members read/)).toBeInTheDocument();
       expect(screen.getByRole('figure', { name: 'Film: Weekly review' })).toBeInTheDocument();
       expect(screen.getByText('Film, 1 h 2 min, 412 MB')).toBeInTheDocument();
       const download = screen.getByRole('link', { name: 'Download the film' });

@@ -86,7 +86,7 @@ class EventReplayResource extends AbstractKnowiiJsonResource
     }
 
     /**
-     * What happens with the film of a recording. Everything is null for another replay
+     * What happens with the film of a recording. Everything is null for a link
      *
      * @return array{progress: ?int, reason: ?string, is_recorded: bool, can_try_again: bool, recording_until: ?\DateTimeInterface, missing_ms: ?int}
      */
@@ -99,16 +99,18 @@ class EventReplayResource extends AbstractKnowiiJsonResource
             // In percent, while the film is made. 100: it is made, and not stored yet
             'progress' => $film?->state === KnowiiReplayState::Making ? $film->progress : null,
             // Why it waits: incomplete (something was missing, so it is made once more), no_space, no_answer, no_place or broken. Why there
-            // is no film: broken, empty or expired
+            // is no film: broken, empty or expired. Empty also without a replay, when nobody said yes to the recording: not in a list
             'reason' => match (true) {
+                $replay === null && $this->serializeLargeFields && FilmMaking::isEmptyFor($eventId) => KnowiiFilmProblem::Empty->value,
                 $film === null => null,
                 // Nobody works on it: the recordings are off, or the film maker is not set any more
                 $isOnItsWay && ! FilmMaking::isOn() => KnowiiFilmProblem::NoAnswer->value,
                 $film->state === KnowiiReplayState::Waiting && $film->failed_reason === null && $film->missing_ms !== null => 'incomplete',
                 default => $film->failed_reason?->value,
             },
-            // A session was recorded, and the row of its replay comes with the next steps (FilmMaking), or when the link is gone. False in a list
-            'is_recorded' => $this->serializeLargeFields && ($replay === null || $replay->source === KnowiiReplaySource::Link) && FilmMaking::comesFor($eventId),
+            // A session was recorded, and the row of its replay comes with the next steps (FilmMaking), or when the link is gone: then only
+            // when something is in it, so that nobody removes a link for nothing. False in a list
+            'is_recorded' => $this->serializeLargeFields && ($replay === null || $replay->source === KnowiiReplaySource::Link) && FilmMaking::comesFor($eventId, isChecked: $replay !== null),
             'can_try_again' => $film?->state === KnowiiReplayState::Failed && $film->failed_reason === KnowiiFilmProblem::Broken && FilmMaking::isOn(),
             // The recording is deleted then, with a film or without one. Null in a list
             'recording_until' => $this->serializeLargeFields && ($isOnItsWay || $film?->state === KnowiiReplayState::Failed) ? RecordingParts::lastDayOf($film->event_id) : null,

@@ -270,13 +270,19 @@ What it costs: the replay comes later, without reactions, hands or the grid, and
 | State       | The words                                                                                                                                                                                                                                                                          |
 | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `uploading` | "Uploading: 214 of 512 MB." With "Go on" after a lost connection, and "Cancel"                                                                                                                                                                                                     |
-| `waiting`   | "We make the replay when the live rooms are quiet. You do not have to wait here." No time: nobody knows it. When something does not work, the reason: "There is too little space for the replay at the moment. We try again by ourselves. The recording is safe until 24 January." |
+| `waiting`   | "We make the replay when the live rooms are quiet. You do not have to wait here." No time: nobody knows it. When something does not work, the reason: "There is too little space for the replay at the moment. We try again by ourselves. The recording is safe until 23 January." |
 | `making`    | "The replay is being made: 40 %. You do not have to wait here." At 100 %: "The replay is made. We store it now."                                                                                                                                                                   |
-| `ready`     | "The replay is ready to check. Only the people who run this event see it." With "Publish", once the event is over. When more than 10 seconds or 2 % are missing: "For about 3 minutes, a voice or a picture is missing in the film."                                               |
-| `failed`    | "The replay could not be made. The recording is safe until 24 January, so you can try again." With "Try again". Or why there will be none: the recording has nothing that we can use, or its time is over. With "Remove"                                                           |
+| `ready`     | "The replay is ready to check." With "Publish", once the event is over, and what the members read now. When more than 10 seconds or 2 % are missing: "For about 3 minutes, a voice or a picture is missing in the film."                                                           |
+| `failed`    | "The replay could not be made. The recording is safe until 23 January, so you can try again." With "Try again". Or why there will be none: the recording has nothing that we can use, or its time is over. With "Remove"                                                           |
 | `none`      | "There is no replay for this session."                                                                                                                                                                                                                                             |
 
-A link stays when the session is recorded, and the host reads: "This session was recorded too. Remove the link to use the recording in its place."
+Before the first state, while the files of the session are looked at: "We look at the recording of this session now. Its replay comes next if there is something in it. You do not have to wait here." When nobody said yes, there is no state, and the host reads why there is no replay, with a place for a link.
+
+The day is the last whole day before the first files go, in the zone of the reader: files that go on 24 January at 09:00 are safe until 23 January. On the last day no day is named.
+
+A cancelled event keeps its film. The host can download and delete it, and reads: "The event is cancelled, so members do not see it. When the event is published again, the replay is as it was." "Delete the replay" says that the film and everything that was recorded at the event go for good.
+
+A link stays when the session is recorded, and the host reads: "This session was recorded too. Remove the link to use the recording in its place." It comes once something is in the recording.
 
 A published replay is `ready` with a date of publication. The transcript has its own state (section 8) and never holds the film back.
 

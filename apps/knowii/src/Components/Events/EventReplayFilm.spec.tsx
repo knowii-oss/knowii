@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
@@ -9,7 +9,7 @@ import { AccountTimeZoneProvider } from '@/Components/ui';
 import { replayFixture } from '@/test-utils/events';
 import { stubFilm } from '@/test-utils/film';
 import { EventReplay } from './EventReplay';
-import { missingInWords } from './replay-film';
+import { lastWholeDay, missingInWords } from './replay-film';
 
 /*
  * What the people who run an event read about the film of its recording (#1940), at each moment, and what they can do
@@ -24,6 +24,12 @@ vi.mock('@knowii/common', async (original) => ({
 
 beforeAll(() => {
   Element.prototype.scrollIntoView = vi.fn();
+  // Before the day on which the recording goes. The timers stay real
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-05T12:00:00Z') });
+});
+
+afterAll(() => {
+  vi.useRealTimers();
 });
 
 afterEach(() => {
@@ -35,7 +41,7 @@ type Team = NonNullable<EventReplayData['team']>;
 
 const FILM = { url: '/film?film=f1', download_url: '/film?film=f1&download=1', duration_ms: 3_720_000, size_bytes: 432_013_312 };
 
-/** The film of a recording that is deleted on 24 January in Brussels, late in the evening of the 23rd in UTC */
+/** The film of a recording that is deleted in the first hour of 24 January in Brussels, so the 23rd is its last whole day */
 const on = (changes: Partial<Team>): EventReplayData =>
   replayFixture({
     state: 'planned',
@@ -85,7 +91,7 @@ function mount(replay: EventReplayData, after: EventReplayData = replay, notYet:
 const title = () => screen.getByRole('heading', { level: 3 });
 const buttons = () => screen.queryAllByRole('button').map((one) => one.textContent);
 const button = (name: string) => screen.getByRole('button', { name });
-const SAFE = 'We try again by ourselves. The recording is safe until 24 January.';
+const SAFE = 'We try again by ourselves. The recording is safe until 23 January.';
 const NO_WAIT = 'You do not have to wait here.';
 
 describe('what the host reads about the film', () => {
@@ -94,7 +100,7 @@ describe('what the host reads about the film', () => {
       'the minute before',
       { state: null, source: null, is_recorded: true, recording_until: null },
       'Waiting',
-      `This session was recorded, and its replay comes next. ${NO_WAIT}`,
+      `We look at the recording of this session now. Its replay comes next if there is something in it. ${NO_WAIT}`,
       [],
     ],
     ['it waits', { state: 'waiting' }, 'Waiting', `We make the replay when the live rooms are quiet. ${NO_WAIT}`, ['Remove']],
@@ -148,14 +154,14 @@ describe('what the host reads about the film', () => {
       'no try is left',
       { state: 'failed', reason: 'broken', can_try_again: true },
       'Not made',
-      'The replay could not be made. The recording is safe until 24 January, so you can try again.',
+      'The replay could not be made. The recording is safe until 23 January, so you can try again.',
       ['Try again', 'Remove'],
     ],
     [
       'no film maker',
       { state: 'failed', reason: 'broken' },
       'Not made',
-      'The replay could not be made. The recording is safe until 24 January.',
+      'The replay could not be made. The recording is safe until 23 January.',
       ['Remove'],
     ],
     [
@@ -191,6 +197,33 @@ describe('what the host reads about the film', () => {
     expect(screen.getByText('The replay could not be made yet. We try again by ourselves.')).toBeInTheDocument();
   });
 
+  it.each([
+    // The first and the last minute of a day in Brussels
+    ['2027-01-23T23:00:00Z', 'Europe/Brussels', '23 January'],
+    ['2027-01-23T22:59:00Z', 'Europe/Brussels', '22 January'],
+    ['2027-01-23T23:00:00Z', 'America/New_York', '22 January'],
+    ['2027-01-23T23:00:00Z', null, null],
+    // 28 March 2027 has 23 hours, 31 October 2027 has 25
+    ['2027-03-28T22:30:00Z', 'Europe/Brussels', '28 March'],
+    ['2027-03-28T21:30:00Z', 'Europe/Brussels', '27 March'],
+    ['2027-10-31T22:30:00Z', 'Europe/Brussels', '30 October'],
+    ['2027-10-31T23:30:00Z', 'Europe/Brussels', '31 October'],
+    ['2027-03-01T10:00:00Z', 'Europe/Brussels', '28 February'],
+  ])('names the last day that is over before the recording goes: %s in %s', (until, zone, day) => {
+    expect(lastWholeDay(new Date(until), zone)).toBe(
+      day ?? lastWholeDay(new Date(until), Intl.DateTimeFormat().resolvedOptions().timeZone),
+    );
+  });
+
+  it('promises no day any more on the day when the recording goes', () => {
+    const until = new Date('2027-01-24T13:00:00Z');
+    expect(lastWholeDay(until, 'Europe/Brussels', new Date('2027-01-23T22:59:00Z'))).toBe('23 January');
+    expect(lastWholeDay(until, 'Europe/Brussels', new Date('2027-01-23T23:00:00Z'))).toBeNull();
+    mount(on({ state: 'failed', reason: 'broken', can_try_again: true, recording_until: new Date('2027-01-05T18:00:00Z') }));
+    expect(screen.getByText('The replay could not be made.')).toBeInTheDocument();
+    expect(buttons()).toEqual(['Try again', 'Remove']);
+  });
+
   it.each([true, false])('says beside a link that the session was recorded: %s', (isRecorded) => {
     mount(on({ state: 'ready', source: 'link', url: 'https://films.example.com/1', recording_until: null, is_recorded: isRecorded }));
     expect(screen.queryAllByText(/This session was recorded too\. Remove the link to use the recording in its place\.$/)).toHaveLength(
@@ -211,6 +244,18 @@ describe('what the host reads about the film', () => {
       expect(screen.getByRole('status')).toHaveTextContent(said === '' ? /^$/ : said);
     }
   });
+});
+
+it('says once that nothing is in the recording, also without a row of a replay', () => {
+  const nothing = { state: null, source: null, recording_until: null } as const;
+  const { come } = mount(on({ ...nothing, is_recorded: true }));
+  expect(screen.getByRole('status')).toHaveTextContent(/^$/);
+  come(on({ ...nothing, reason: 'empty' }));
+  expect(screen.getByRole('status')).toHaveTextContent(/^There is no replay: the recording has no picture/);
+  // The block says it too, and a link can take the place
+  expect(title()).toHaveAccessibleName('Replay: No replay yet');
+  expect(screen.getByText(/Only the people who say yes are recorded\. Members read: /)).toBeInTheDocument();
+  expect(buttons()).toEqual(['Publish the replay', 'There will be no replay']);
 });
 
 describe('what is missing in a film that is ready', () => {
@@ -330,7 +375,7 @@ describe('what the host can do', () => {
     mount(ready());
     await userEvent.click(button('Delete the replay'));
     expect(await screen.findByRole('dialog', { name: 'Delete this replay?' })).toHaveAccessibleDescription(
-      'The film and its recording go for good (1 h 2 min, 412 MB). Members do not see it now. This cannot be undone.',
+      'The film and everything that was recorded at this event go for good (1 h 2 min, 412 MB). Members do not see it now. This cannot be undone.',
     );
   });
 

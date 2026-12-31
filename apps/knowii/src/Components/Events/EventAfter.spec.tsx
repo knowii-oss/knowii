@@ -199,8 +199,17 @@ describe('EventAfter, the section after the event (#1516, design 2.4 and 6.2 poi
       expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
       unmount();
 
-      renderAfter(past({ state: 'cancelled', replay: filmOf('ready', { film: file, missing_ms: 0 }) }), { now: BEFORE });
-      expect(screen.getByText(EVENT_WORDS.replayOfCancelled)).toBeInTheDocument();
+      // The film too, before the end and after it: it shows people, so the host can delete it
+      for (const now of [BEFORE, AFTER]) {
+        const { unmount: leave } = renderAfter(past({ state: 'cancelled', replay: filmOf('ready', { film: file, missing_ms: 0 }) }), {
+          now,
+        });
+        expect(screen.getByText(/The event is cancelled, so members do not see it\./)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Delete the replay' })).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Download the film' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Publish the replay' })).toBeNull();
+        leave();
+      }
     });
 
     it('the block goes away with its recording before the end, and the title of the page takes the focus that was in it', () => {

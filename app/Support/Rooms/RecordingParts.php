@@ -4,6 +4,7 @@ namespace App\Support\Rooms;
 
 use App\Contracts\Rooms\Recorder;
 use App\Enums\KnowiiRecorderPhase;
+use App\Events\Events\ReplayChanged;
 use App\Exceptions\RecorderException;
 use App\Jobs\CheckRecordingParts;
 use App\Models\Event;
@@ -115,6 +116,9 @@ final class RecordingParts
         });
         if (! $isWhole) {
             CheckRecordingParts::dispatch($recording->cuid);
+        } elseif ($recording->size_bytes === 0) {
+            // No replay comes of it: the people who run the event read it on the open page too
+            event(ReplayChanged::for($recording->event));
         }
         Log::info('The files of a recording were checked', ['recording' => $recording->cuid, 'kept' => count($parts), 'deleted' => $deleted]);
     }
@@ -180,7 +184,7 @@ final class RecordingParts
      */
     public static function lastDayOf(int $event): ?CarbonInterface
     {
-        return FilmWork::recordingsOf($event)->whereNotNull('ended_at')->reorder('ended_at')->first(['ended_at'])?->ended_at?->addDays(Retention::recordingPartsDays());
+        return FilmWork::recordingsWithFiles($event)->whereNotNull('ended_at')->reorder('ended_at')->first(['ended_at'])?->ended_at?->addDays(Retention::recordingPartsDays());
     }
 
     /**

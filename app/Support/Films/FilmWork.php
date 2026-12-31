@@ -43,6 +43,16 @@ final class FilmWork
     }
 
     /**
+     * The ones where something is stored, or where nobody looked yet: a recording to which nobody said yes has no file
+     *
+     * @return Builder<Recording>
+     */
+    public static function recordingsWithFiles(int $event): Builder
+    {
+        return self::recordingsOf($event)->where(static fn (Builder $files): Builder => $files->whereNull('parts_checked_at')->orWhere('size_bytes', '>', 0));
+    }
+
+    /**
      * The sum of what a film of this event is made from. Each check of the files writes new rows, so the sum is another one as soon as a file
      * went, a person deleted their account, a no counts, or a recording came. Ask it again under the locks before a film is stored
      */

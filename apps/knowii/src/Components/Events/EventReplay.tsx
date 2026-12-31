@@ -21,7 +21,7 @@ import {
 import { filmLength } from '@/Components/Video/film-words';
 import { REPLAY_BADGES } from './event-state-badges';
 import { EVENT_WORDS } from './event-words';
-import { filmInWords, missingInWords } from './replay-film';
+import { filmInWords, lastWholeDay, missingInWords } from './replay-film';
 import { ReplayMedia } from './ReplayMedia';
 
 export interface EventReplayProps {
@@ -121,7 +121,7 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
   const isComing = status === 'uploading' || status === 'waiting' || status === 'making' || status === 'failed';
   const dayOf = (date: Date | string) =>
     new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', ...(zone === null ? {} : { timeZone: zone }) }).format(toDate(date));
-  const filmSays = filmInWords(team, team.recording_until === null ? null : dayOf(team.recording_until));
+  const filmSays = filmInWords(team, team.recording_until === null ? null : lastWholeDay(toDate(team.recording_until), zone));
   const missing = missingInWords(team.missing_ms, film?.duration_ms ?? null);
 
   // The last control of the block that had the focus
@@ -135,7 +135,9 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
   const isOnItsWay = isComing && status !== 'uploading';
   const wasOnItsWay = useRef(isOnItsWay);
   const hasFilm = film !== null;
-  const news = hasFilm ? EVENT_WORDS.replayReadyToCheck : status === 'failed' ? filmSays : null;
+  // Nobody said yes to the recording: no replay comes, and no row says so
+  const isEmpty = team.state === null && team.reason === 'empty';
+  const news = hasFilm ? EVENT_WORDS.replayReadyToCheck : status === 'failed' || isEmpty ? filmSays : null;
   const newsNow = useRef(news);
   // Before the effect that reads it
   useEffect(() => {
@@ -144,9 +146,10 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
   useEffect(() => {
     const isOwn = known.current === null || known.current === version;
     known.current = version;
-    const isByItself = isOnItsWay || (wasOnItsWay.current && hasFilm);
+    const isByItself = isOnItsWay || (wasOnItsWay.current && (hasFilm || isEmpty));
     wasOnItsWay.current = isOnItsWay;
-    setArrived(!isOwn && isByItself ? newsNow.current : null);
+    // Without a row the version stays, so nobody else can have changed it
+    setArrived((!isOwn || isEmpty) && isByItself ? newsNow.current : null);
     if (isOwn) {
       return;
     }
@@ -156,7 +159,7 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
     if (heading.current !== null && wentAwayWith(lastFocused.current)) {
       focusInView(heading.current);
     }
-  }, [version, isOnItsWay, hasFilm]);
+  }, [version, isOnItsWay, hasFilm, isEmpty]);
 
   // A refusal can take the whole block away: the event was cancelled or moved meanwhile. Its words are then a message of the page
   const unsaid = useRef<string | null>(null);
