@@ -67,7 +67,7 @@ function exportInAnotherProcess(Closure $export, int $signal): int
     } catch (Throwable $e) {
         fwrite(STDERR, $e->getMessage()."\n");
     }
-    posix_kill(getmypid(), SIGABRT);
+    posix_kill(getmypid(), SIGUSR2);
     exit;
 }
 
