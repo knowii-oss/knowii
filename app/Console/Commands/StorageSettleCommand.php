@@ -26,11 +26,11 @@ class StorageSettleCommand extends Command
         if ($forget !== null || $this->input->hasParameterOption('--forget', true)) {
             return $this->forget((string) $forget);
         }
+        // The scheduler shares the folder of the exports with every process of the application
+        rescue(ExportFolder::deleteStopped(...));
         $result = $settles->settle();
 
         $this->line("Deleted: {$result['gone']} files or folders, and {$result['pages']} web pages that no community shares. Still to go: {$result['waiting']}.");
-        // The scheduler shares the folder of the exports with every process of the application
-        rescue(ExportFolder::deleteStopped(...));
 
         return self::SUCCESS;
     }

@@ -16,7 +16,7 @@ The export is a copy of personal data: the account, the profile, the messages, t
 
    The command prints the absolute path of one zip file, under `exports/` of the `local` disk: `user-<username>-<YYYYMMDD-HHMMSS>.zip`. If the address is unknown, the command says so and writes nothing. The command stops without a file when the place of a picture is not in the settings any more: the message names the place and says what to do.
 
-   Only the user of the application can read the file. With Docker, copy it out as the [guide](../../SELF_HOSTING.md#run-an-artisan-command) says. An export cleans up after itself, also when the server stops: there is no archive then, so run the command again.
+   Only the user of the application can read the file. With Docker, copy it out as the [guide](../../SELF_HOSTING.md#run-an-artisan-command) says. Without Docker, run the command as the user of PHP-FPM (`sudo -u www-data php artisan users:export member@example.com`): it refuses root. An export cleans up after itself, also when the server stops: there is no archive then, so run the command again.
 
 4. Open the zip file and read `README.txt`. Check that the files you expect are there. Do not read the content for other reasons.
 5. Send the file to the member through a link that expires (for example a file sharing link that ends after a few days, with a password sent in another message). Send it only to the address of the account. Never attach the file to an email.
