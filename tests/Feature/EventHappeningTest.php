@@ -2,6 +2,7 @@
 
 use App\ApiRoutes;
 use App\Enums\KnowiiEventLocationVisibility;
+use App\Enums\KnowiiEventState;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Models\Event;
 use App\Models\RoomSession;
@@ -52,6 +53,13 @@ test('a try before the start says nothing about the session', function () {
     $this->event->update(['starts_at' => now()->addMinutes(20)]);
     RoomSession::factory()->of($this->event)->ended()->create(['opened_at' => now()->subMinutes(10), 'ended_at' => now()->subMinutes(5)]);
     expect(happeningFor('member'))->toBe([null]);
+});
+
+test('a cancelled event is not one that is over', function () {
+    RoomSession::factory()->of($this->event)->ended()->create(['opened_at' => now()->subMinutes(9), 'ended_at' => now()->subMinutes(5)]);
+    expect(happeningFor('host'))->toBe([false]);
+    $this->event->update(['state' => KnowiiEventState::Cancelled]);
+    expect(happeningFor('host'))->toBe([null]);
 });
 
 test('a member who may not join reads the end of a session, and never that a room is open', function () {

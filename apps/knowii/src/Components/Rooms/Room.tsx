@@ -219,7 +219,7 @@ export interface RoomProps {
    */
   backPresses: number;
   chatIds: ChatIds;
-  chatBefore: Promise<string | null> | null;
+  chatBefore: Promise<string | null | undefined> | null;
 }
 
 /**

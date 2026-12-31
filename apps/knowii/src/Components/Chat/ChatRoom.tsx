@@ -169,6 +169,8 @@ const SPACE_MESSAGE_EVENTS = [
 // Pages of older messages that a link from a notification may load to reach its message (#1484)
 const JUMP_MAX_PAGES = 10;
 const NO_FRAME = { current: null };
+// "Load more messages" looks past so many messages that are gone from the server
+const MOST_GONE = 10;
 const JUMP_IN_THREAD_DELAY_MS = 300;
 // How long the log is not live when older messages come: a screen reader looks at the change a little after it
 const QUIET_MS = 1000;
@@ -803,18 +805,33 @@ export function ChatRoom(props: ChatRoomProps) {
     }
     setLoadingNewer(true);
     setCameText('');
-    const result = await backend.listOn({ after });
+    let result = await backend.listOn({ after });
+    // The last message can be gone from the server since it came: then the one before it says where to go on
+    for (const { cuid } of messages.slice(-MOST_GONE, -1).toReversed()) {
+      if (!result.ok || result.data.messages.length > 0) {
+        break;
+      }
+      result = await backend.listOn({ after: cuid });
+    }
     setLoadingNewer(false);
     if (!result.ok) {
       showToast({ severity: 'error', summary: result.message });
       return;
     }
-    const { messages: came, hasNewer: goesOn } = result.data;
-    changeFeed((current) => ({ ...current, messages: [...current.messages, ...came], hasNewer: goesOn }));
+    const came = result.data.messages.filter(({ cuid }) => findMessage(cuid) === null);
+    // They come under what the reader sees. The button is at the end of the list, and a list whose reader is there would go to its new end
+    stick(false);
+    keepPlace();
+    changeFeed((current) => {
+      const all = [...current.messages, ...came];
+      // As in the room: the first ones of a long evening leave, and "Load older messages" brings them again
+      const left = leavingCount(all, (cuid) => document.getElementById(`message-${cuid}`)?.contains(document.activeElement) === true);
+      return { messages: all.slice(left), hasMore: current.hasMore || left > 0, hasNewer: result.data.hasNewer };
+    });
     setCameText(came.length === 1 ? '1 more message loaded' : `${came.length} more messages loaded`);
-    // The button goes with the last page: the first of the new messages takes its focus
-    if (!goesOn && newerRef.current?.contains(document.activeElement)) {
-      focusAfterRender(() => document.getElementById(`message-${came[0]?.cuid}`));
+    // The button is under the new messages now, or gone: the first one of them takes its focus, and the reader goes on there
+    if (newerRef.current?.contains(document.activeElement)) {
+      focusAfterRender(() => (came[0] ? document.getElementById(`message-${came[0].cuid}`) : logRef.current));
     }
   };
 
@@ -1064,10 +1081,13 @@ export function ChatRoom(props: ChatRoomProps) {
   const hasStarted = useRef(false);
   useEffect(() => {
     const log = logRef.current;
-    if (hasStarted.current || isPage || !log || props.goTo) {
+    if (hasStarted.current || isPage || !log) {
       return;
     }
     hasStarted.current = true;
+    if (props.goTo) {
+      return;
+    }
     if (isPast) {
       stick(false);
       log.scrollTop = 0;

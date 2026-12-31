@@ -6,6 +6,7 @@ use App\Enums\KnowiiEventLocationVisibility;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\ChatMessage;
+use App\Models\Event;
 use App\Models\EventAnswer;
 use App\Models\User;
 use Laravel\Sanctum\Sanctum;
@@ -48,6 +49,10 @@ function silenceAnswers(?string $reader, ?array $abilities = null): array
             ApiRoutes::COMMUNITY_SPACE_EVENT, ApiRoutes::COMMUNITY_SPACE_EVENTS, ApiRoutes::COMMUNITY_EVENTS, ApiRoutes::COMMUNITY_SPACE_EVENT_CALENDAR_FILE,
             ApiRoutes::COMMUNITY_SPACE_EVENT_MESSAGES, ApiRoutes::COMMUNITY_SPACE_EVENT_MESSAGE, ApiRoutes::COMMUNITY_SPACE_EVENT_MESSAGE_THREAD, ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM,
             ApiRoutes::COMMUNITY_SPACE_EVENT_ANSWERS,
+        ]),
+        // Each way to read the pages
+        ...array_map(static fn (string $query): string => $path(ApiRoutes::COMMUNITY_SPACE_EVENT_MESSAGES)."?{$query}", [
+            'start=first', 'start='.test()->before->cuid, 'after='.test()->before->cuid, 'before='.test()->before->cuid,
         ]),
         '/api/v1/user/events',
         ...($abilities === null ? [$page, "{$page}/event/{$event->slug}", '/events'] : []),
@@ -101,3 +106,26 @@ test('each address says the same with an open session and without one', function
     'a token with the chat' => ['member', false, ['events:read', 'chat:read']],
     'a token without the chat' => ['member', false, ['events:read']],
 ]);
+
+test('a message that the reader may not read is no place in the pages, as one that is not there', function (?array $abilities) {
+    // Another event of the same space, with its own message
+    $elsewhere = Event::factory()->create(['community_id' => $this->event->community_id, 'space_id' => $this->space->id]);
+    $other = ChatMessage::factory()->inSessionOf($this->event)->create(['author_id' => $this->c['host']->id]);
+    $other->forceFill(['event_id' => $elsewhere->id])->save();
+    roomOpen();
+    $now = ChatMessage::factory()->inSessionOf($this->event)->create(['author_id' => $this->c['host']->id]);
+    $path = '/'.ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_EVENT_MESSAGES, [ApiRoutes::PARAM_COMMUNITY => $this->event->community->cuid, ApiRoutes::PARAM_SPACE => $this->space->cuid, ApiRoutes::PARAM_EVENT => $this->event->cuid]);
+    $user = User::query()->findOrFail($this->c['member']->id);
+    app('auth')->forgetGuards();
+    $abilities === null ? $this->actingAs($user, 'web') : Sanctum::actingAs($user, $abilities);
+    foreach (['start', 'after', 'before'] as $name) {
+        $unknown = $this->getJson("{$path}?{$name}=nothinghere")->assertOk()->assertJsonCount(0, 'data')->getContent();
+        foreach ([$now, $other] as $message) {
+            expect($this->getJson("{$path}?{$name}={$message->cuid}")->assertOk()->getContent())->toBe($unknown);
+        }
+    }
+    // One that was deleted keeps its place
+    $this->before->forceFill(['deleted_at' => now()])->save();
+    $this->getJson("{$path}?start={$this->before->cuid}")->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.body', null);
+    expect($this->getJson("{$path}?start=first")->assertOk()->json('metadata'))->toMatchArray(['has_more' => false, 'has_newer' => false]);
+})->with(['the page' => [null], 'a token' => [['events:read', 'chat:read']]]);

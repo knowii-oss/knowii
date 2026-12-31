@@ -25,9 +25,10 @@ export interface RoomFrameProps {
   chatIds: ChatIds;
 }
 
-const newestMessage = async (ids: ChatIds): Promise<string | null> => {
+// Null: there is no message yet. Undefined: the read did not work
+const newestMessage = async (ids: ChatIds): Promise<string | null | undefined> => {
   const page = await sessionChatBackend(ids).list();
-  return page.ok ? (page.data.messages.at(-1)?.cuid ?? null) : null;
+  return page.ok ? (page.data.messages.at(-1)?.cuid ?? null) : undefined;
 };
 
 /**
@@ -41,7 +42,7 @@ export function RoomFrame({ session, title, when, endsAt, me, hostName, chatIds 
   const isIn = step === 'in' && connection !== null;
 
   // What is in the chat at the press of "Join": what comes after it is new to this person, also while they go in
-  const [chatBefore, setChatBefore] = useState<Promise<string | null> | null>(null);
+  const [chatBefore, setChatBefore] = useState<ReturnType<typeof newestMessage> | null>(null);
   const [stepBefore, setStepBefore] = useState(step);
   if (step !== stepBefore) {
     setStepBefore(step);
