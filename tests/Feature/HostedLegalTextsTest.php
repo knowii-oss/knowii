@@ -556,8 +556,12 @@ test('the legal texts tell what the server knows about a live room, on an instan
             'Your voice, your camera and your screen go to the people in the room while you send them. We do not keep them, unless the session is recorded and you said yes. While a live session runs, the server knows who is in the room, to let people in and out. '.RoomNote::MINUTES.' minutes after you leave, or when the session ends, this is gone. We keep who opened a session, until the event is deleted or you delete your account. When the team removes you from a session, we keep that until the session ends. We keep no list of who came to a meeting.',
             // The storage of the browser that the door of a room uses (#1933)
             '<td>The camera and the microphone that you chose for a live room, and if they were off</td>',
+            // The chat of a session (#1935)
+            'What you write in the chat of a live session stays on the page of the event, for the members who can open the event, also members who join later, until you or the team of the community delete it, or until the event is deleted.',
+            'When you mention a member in the chat of a live session, only a member who can join the session and is not in it can get such an email.',
         ],
-        '/dpa' => ['direct messages, courses, live rooms, invitations', 'read markers, reactions, who is in a live room while it runs, and technical data'],
+        '/content-policy' => ['on a post, a comment, a chat message (also one of a live session), a direct message, a resource, an event or a member profile.'],
+        '/dpa' => ['direct messages, courses, live rooms with their chat, invitations', 'read markers, reactions, who is in a live room while it runs, and technical data'],
     ];
     foreach ($texts as $address => $sentences) {
         $this->get($address)->assertInertia(fn ($page) => $page->where('html', fn (string $html) => ! str_contains($html, 'live room') && ! str_contains($html, 'live session')));
@@ -589,7 +593,7 @@ test('the legal texts tell about the recordings of live sessions, on an instance
             'The community that records a session is responsible for the recording: for its purpose, for who can watch it, and for the requests of the people in it. Knowii asks each person before, and records only the people who say yes. The community does not make a yes a condition to take part in the session.',
             'A yes to an employer is often not free, so a yes in Knowii alone can be too little.',
         ],
-        '/dpa' => ['live rooms, recordings of live sessions, invitations', 'who is in a live room while it runs, the voices, the cameras and the shared screens of the people who said yes to a recording, the time of their yes, and technical data'],
+        '/dpa' => ['live rooms with their chat, recordings of live sessions, invitations', 'who is in a live room while it runs, the voices, the cameras and the shared screens of the people who said yes to a recording, the time of their yes, and technical data'],
     ];
     $media = roomsConfigured();
     $another = 'Do not record the voice, the picture or the screen of other people in a live room with another tool, unless each of them agreed before.';
@@ -715,7 +719,7 @@ test('the legal texts tell about the reports of content, with the period of the 
             && str_contains($html, 'For a direct message, they see the reported message and up to five earlier messages of its author and of the people who reported it. A message of another participant in between shows without its text or the name of its author. They see nothing else of the conversation.'))
     );
     $this->get('/content-policy')->assertInertia(fn ($page) => $page
-        ->where('updated', '2026-12-25')
+        ->where('updated', '2026-12-31')
         ->where('html', fn (string $html) => str_contains($html, 'A person always decides. We do not use automated tools to remove content.')
             && str_contains($html, 'on a post, a comment, a chat message, a direct message, a resource, an event or a member profile.')
             && str_contains($html, 'DeveloPassion SRL also receives such a report, without your name.')
