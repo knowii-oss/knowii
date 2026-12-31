@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"slices"
 	"strconv"
@@ -28,7 +29,7 @@ var (
 const (
 	longestPiece = 60 * fps
 	soundRate    = 48000
-	largestView  = "16000000" // points of one picture that is read: more than a screen has, and less than the memory holds
+	largestView  = "14000000" // points of one picture that is read: more than a screen of 4K. With nine cameras it takes less than 700 MB
 
 	longPause = 10 * second // of a sound. FFmpeg holds a pause in its memory, so a longer one is never given to it
 	lastSound = 200         // ms: the last packet of a sound is not longer
@@ -45,21 +46,49 @@ var (
 // ffmpeg runs FFmpeg until its end. longest is the time of the processor that it may take. Its messages can quote what a browser sent, so
 // only a test gets them.
 func (m *Maker) ffmpeg(ctx context.Context, longest time.Duration, folder string, out io.Writer, args ...string) error {
+	_, err := m.weigh(ctx, longest, folder, out, args...)
+	return err
+}
+
+// weigh does the same, and says how much memory FFmpeg took at most.
+func (m *Maker) weigh(ctx context.Context, longest time.Duration, folder string, out io.Writer, args ...string) (kb int64, err error) {
 	limited, cancel := context.WithTimeout(ctx, mostWait*longest)
 	defer cancel()
 	run := exec.CommandContext(limited, m.FFmpeg, append([]string{"-v", "error", "-nostdin", "-y", "-timelimit", strconv.Itoa(max(1, int(longest/time.Second))), "-filter_complex_threads", "1"}, args...)...)
 	run.Dir, run.Env, run.Stdout, run.Stderr, run.WaitDelay = folder, []string{}, out, m.said, 5*time.Second
-	err := run.Run()
+	if err = run.Start(); err == nil {
+		ended, most := make(chan struct{}), make(chan int64)
+		go func() { most <- memory(run.Process.Pid, ended) }()
+		err = run.Wait()
+		close(ended)
+		kb = <-most
+	}
 	if ctx.Err() != nil {
-		return ctx.Err()
+		return 0, ctx.Err()
 	}
 	if limited.Err() != nil {
-		return errSlow
+		return 0, errSlow
 	}
 	if err != nil {
-		return errDamaged
+		return 0, errDamaged
 	}
-	return nil
+	return kb, nil
+}
+
+// memory follows a program until its end, and gives the most memory that it took, in kB. What the system says after the end (Maxrss) is of
+// no use: the memory of the film maker, which started the program, is in it.
+func memory(pid int, ended <-chan struct{}) (kb int64) {
+	for {
+		if b, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", pid)); err == nil {
+			_, after, _ := strings.Cut(string(b), "VmHWM:")
+			_, _ = fmt.Sscan(after, &kb)
+		}
+		select {
+		case <-ended:
+			return kb
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
 }
 
 // piece is a part of the film with one layout: what FFmpeg gets, and the files that it needs beside the recording.
