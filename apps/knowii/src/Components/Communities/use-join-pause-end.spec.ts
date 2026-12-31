@@ -4,12 +4,8 @@ import { useJoinPauseEnd } from './use-join-pause-end';
 
 const UNTIL = '2027-01-06T13:05:00Z';
 
-beforeEach(() => {
-  vi.useFakeTimers({ now: new Date('2027-01-06T13:03:50Z') });
-});
-afterEach(() => {
-  vi.useRealTimers();
-});
+beforeEach(() => void vi.useFakeTimers({ now: new Date('2027-01-06T13:03:50Z') }));
+afterEach(() => void vi.useRealTimers());
 
 it('reads the page again at the end of a pause, until the pause is gone from the page (#1910)', () => {
   const readAgain = vi.fn();

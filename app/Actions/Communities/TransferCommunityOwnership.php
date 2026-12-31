@@ -173,8 +173,7 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
                 'ends_at' => $now->addDays(Constants::OWNERSHIP_QUESTION_DAYS)->ceilMinute(),
             ]);
 
-            // The delivery row of each email is stored with its change: the two accounts are still there. The owner comes first: a queue that
-            // refuses the second email does not lose the one of the account that asked
+            // The delivery row of each email is stored with its change. The owner comes first: a queue that refuses one does not lose theirs
             return [$offer, [(new OwnershipQuestionSent($user, $offer))->recordDelivery($user), (new OwnershipAsked($member, $offer))->recordDelivery($member)]];
         }, self::ATTEMPTS);
 

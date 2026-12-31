@@ -70,9 +70,6 @@ test('a deletion from the account settings loads the next page in full: then the
     $this->delete('/user', ['password' => 'password'], ['X-Inertia' => 'true'])
         ->assertStatus(409)
         ->assertHeader('X-Inertia-Location', url('/'));
-    // The first page says it, one time
-    $this->get('/')->assertInertia(static fn ($page) => $page->component('Welcome')->where('accountDeleted', true));
-    $this->get('/')->assertInertia(static fn ($page) => $page->where('accountDeleted', false));
 
     expect($user->fresh())->toBeNull();
 })->skip(fn () => ! Features::hasAccountDeletionFeatures(), 'Account deletion is not enabled.');

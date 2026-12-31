@@ -646,6 +646,15 @@ test('the row of a session names the account that it signs in, and no account af
         ->and($row(sessionCookieOf($answer))->user_id)->toBeNull();
 })->with(['sign-out', 'the page', 'the API']);
 
+test('the sentence after the deletion of an account waits for the first page, also when a page of before answers last (#1910)', function () {
+    useSessionDriver('database');
+    $cookies = signInWithForm(User::factory()->withUserProfile()->withPersonalCommunity()->create())['session'];
+    $deleted = sessionCookieOf(browserWith($cookies)->delete('/user', ['password' => 'password']));
+    expect(sessionCookiesSentBy(browserWith($cookies)->get('/')->assertInertia(fn ($page) => $page->where('accountDeleted', false))))->toBe([]);
+    browserWith($deleted)->get('/')->assertInertia(fn ($page) => $page->component('Welcome')->where('accountDeleted', true));
+    browserWith($deleted)->get('/')->assertInertia(fn ($page) => $page->where('accountDeleted', false));
+});
+
 test('a new password that ends after the sign-out of its browser signs nobody in again', function () {
     useSessionDriver('database');
     $user = User::factory()->withUserProfile()->withPersonalCommunity()->create();
