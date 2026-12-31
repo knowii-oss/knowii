@@ -21,7 +21,8 @@ use Illuminate\Support\Facades\Gate;
 use Visus\Cuid2\Cuid2;
 
 /**
- * The message `event_recording` (#1940, ADR 0042): "The film of <event> is ready", or "There is no film of <event>".
+ * The message `event_recording` (#1940, ADR 0042): "The film of <event> is ready", or "There is no film of <event>". When the members had a
+ * replay before, it says that the film waits for a person: a film can come back by itself, and this one does not.
  *
  * It is for the host and for who started a recording, while they run the event. An event whose host does not run it any more tells the
  * owner and the admins. Nobody who muted the space.
@@ -70,6 +71,7 @@ final class FilmMessages
         $film = $notification->event->replay;
 
         return match (true) {
+            $film?->state === KnowiiReplayState::Ready && $film->published_at === null && $notification->event->replay_notified_at !== null => "The film of {$title} is ready, and it waits for you to publish it",
             $film?->state !== KnowiiReplayState::Failed => "The film of {$title} is ready",
             // The members had it: it was made again without a person (#1941)
             $film->published_at !== null => "The replay of {$title} could not be made again",

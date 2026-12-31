@@ -21,7 +21,7 @@ export type EventLocationVisibility = z.infer<typeof eventLocationVisibilitySche
 
 /**
  * What the members read about the replay of an event (#1936, ADR 0096). `again`: it is made again without a person who took themselves
- * out, and it comes back by itself (#1941). WARNING: aligned with KnowiiEventReplayState.php
+ * out, and they have it when it is published (#1941). WARNING: aligned with KnowiiEventReplayState.php
  */
 export const eventReplayStateSchema = z.enum(['published', 'again', 'planned', 'unavailable', 'absent']);
 export type EventReplayState = z.infer<typeof eventReplayStateSchema>;

@@ -60,6 +60,10 @@ final class RecordingParts
 
             return;
         }
+        if (self::areAway($recording)) {
+            // Nothing is compared, and the rows stay: `tidy` asks again each minute
+            return;
+        }
         $list = RecordingList::read($recording->cuid);
         $proofs = RecorderList::proofsOf($recording);
         $noes = $recording->noes ?? [];
@@ -239,11 +243,24 @@ final class RecordingParts
     }
 
     /**
-     * Whether the files of this recording are on the disk now, whatever its row says: no backup has them
+     * Whether the list and each file of this recording are on the disk now, whatever its row says: no backup has them
      */
-    public static function isThere(string $name): bool
+    public static function isWhole(string $name): bool
     {
-        return self::disk()->exists(self::folder($name).'/'.RecordingList::NAME);
+        // The files first: a check deletes them before their rows. While one is on its way, the rows say nothing
+        $files = array_map(basename(...), self::disk()->files(self::folder($name)));
+        $known = RecordingTrack::query()->whereIn('recording_id', Recording::query()->where('cuid', $name)->whereNotNull('parts_checked_at')->select('id'))->pluck('file')->all();
+
+        return array_diff([RecordingList::NAME, ...$known], $files) === [];
+    }
+
+    /**
+     * Whether the files of a recording are away for now: its row says that there are some, its list is not there, and nor is the mark of the
+     * volume. So nobody can say that they are gone. With the mark, they are
+     */
+    public static function areAway(Recording $recording): bool
+    {
+        return $recording->size_bytes > 0 && ! self::disk()->exists(self::folder($recording->cuid).'/'.RecordingList::NAME) && ! self::disk()->exists(RecorderCheck::MARK);
     }
 
     public static function deleteFolder(string $name): void

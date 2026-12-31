@@ -5,6 +5,7 @@ namespace App\Support\Films;
 use App\Constants;
 use App\Models\Recording;
 use App\Models\Replay;
+use App\Support\Rooms\RecordingParts;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Storage;
 
@@ -51,6 +52,14 @@ final class FilmWork
     public static function recordingsWithFiles(Replay $film): Builder
     {
         return self::recordingsOf($film)->where(static fn (Builder $files): Builder => $files->whereNull('parts_checked_at')->orWhere('size_bytes', '>', 0));
+    }
+
+    /**
+     * Whether files of this film are away for now (RecordingParts::areAway). It waits for all of them: a film of the rest would lose a session
+     */
+    public static function isAway(Replay $film): bool
+    {
+        return self::recordingsOf($film)->whereNotNull('ended_at')->get()->contains(RecordingParts::areAway(...));
     }
 
     /**

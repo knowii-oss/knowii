@@ -43,7 +43,8 @@ use Illuminate\Support\Str;
  * (FilmWork::isOfNow)? Somebody who deleted their account while the film was copied is in no film that is stored after it. With the film, the
  * replay gets the names of who is in it and its recordings (#1941): from the order, so they say what is in the file.
  *
- * A film that was published before, and was made again, is published again by itself: the members read it like a change that a person made.
+ * A film that was published before, and was made again, is published again by itself: the members read it like a change that a person made. One
+ * with a session that nobody has watched waits for a person, and the team is told.
  */
 class FinishFilms implements FinishesFilms
 {
@@ -86,6 +87,12 @@ class FinishFilms implements FinishesFilms
 
     private static function finishOne(Replay $film): bool
     {
+        // Who and what the film shows, as long as it is made from what is there now. Else `holdBack` makes it again, and nothing is said about
+        // this one. The order first: what changes after it is found before the film is stored
+        $order = FilmOrder::ofFilm($film);
+        if (! FilmWork::isOfNow($film)) {
+            return false;
+        }
         try {
             $state = app(FilmMaker::class)->state($film->cuid);
         } catch (FilmMakerException) {
@@ -113,8 +120,6 @@ class FinishFilms implements FinishesFilms
             return false;
         }
 
-        // The order that made the film, as long as the sum of `isOfNow` is the same
-        $order = FilmOrder::ofFilm($film);
         if ($order === null || array_diff_key($state->recordings, array_flip(array_column($order->content['recordings'], 'folder'))) !== []) {
             // The lists of the recorder are away, so nobody can say who is in this film. It waits where it is, and that is no try
             FilmMaking::change($film, ['failed_reason' => KnowiiFilmProblem::NoPlace]);

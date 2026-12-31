@@ -46,8 +46,8 @@ class UserRecordingApiController extends Controller
     }
 
     /**
-     * Take yourself out of every recording and of the replay of an event. It needs your own yes and no access to the event. From this answer
-     * on no member sees or hears you in a replay of it, and no later film has you. A published replay goes offline: it is made
+     * Take yourself out of every recording and of the replay of an event. It needs your own yes and no access to the event. A replay that
+     * shows you goes at once: no member can open it any more, and no later film has you. A published replay goes offline: it is made
      * again without your microphone, your camera and your shared screen when its recording is there and this server makes films. Else it stays offline. What
      * others said or showed of you can stay. Nobody can undo it. A second call changes nothing and gives the same answer.
      *

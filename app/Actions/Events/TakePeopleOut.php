@@ -34,8 +34,9 @@ use Illuminate\Support\Facades\Log;
  * 1. In an open room their answer becomes a no first, and the recorder gets a list without them. Then a list gets its number: each yes of an
  *    older list is out. A yes that they say after it is another one, and it counts.
  * 2. One transaction, with the locks of FinishFilms::store (the account, the community, the event): the marks, the files to check again, and the replay. The film that shows them
- *    goes at once. When it can be made again, the replay waits for the new one and comes back by itself. When not, nobody but the team
- *    watches it from now on (`replays.taken_out_at`).
+ *    goes at once. When it can be made again, the replay waits for the new one. FinishFilms publishes that one by itself, or
+ *    leaves it to a person when it has a session that nobody has watched. When not, nobody but the team watches it from now on
+ *    (`replays.taken_out_at`).
  *
  * From the commit on no later step can bring them back: a film that is made or copied now has another sum (FilmWork::isOfNow), and what has
  * to happen after the commit is done by `rooms:settle` when this process stops. No log line says who it was.
@@ -88,9 +89,11 @@ class TakePeopleOut implements TakesPeopleOut
             User::query()->whereKey($person->id)->lock('for key share')->firstOrFail(['id']);
             StorageUse::record($event->community, static function () use ($person, $event, $isByTeam, $lastYes, $list, $at, &$change): ?Replay {
                 $locked = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
+                // Before the marks: after them the files are checked again, and until then their rows say nothing (RecordingParts::isWhole)
+                $canBeMadeAgain = $locked->replay !== null && FilmMaking::canMakeAgain($locked->replay);
                 $isNew = self::mark($person, $event, $isByTeam, $lastYes !== null, $list, $at);
 
-                $change = ReplayChange::in($locked, static fn (Event $event, ?Replay $replay) => self::takeOutOf($replay, $person, $at, $isNew));
+                $change = ReplayChange::in($locked, static fn (Event $event, ?Replay $replay) => self::takeOutOf($replay, $person, $at, $isNew, $canBeMadeAgain));
 
                 return $locked->replay;
             });
@@ -124,7 +127,7 @@ class TakePeopleOut implements TakesPeopleOut
         return $isNew;
     }
 
-    private static function takeOutOf(?Replay $replay, User $person, CarbonImmutable $at, bool $isNew): void
+    private static function takeOutOf(?Replay $replay, User $person, CarbonImmutable $at, bool $isNew, bool $canBeMadeAgain): void
     {
         if ($replay?->source !== KnowiiReplaySource::Recording || $replay->path === null || $replay->people()->where('user_id', $person->id)->doesntExist()) {
             return;
@@ -133,7 +136,7 @@ class TakePeopleOut implements TakesPeopleOut
             // A second press. The team keeps this film, also when it could be made again by now
             return;
         }
-        if (! FilmMaking::canMakeAgain($replay)) {
+        if (! $canBeMadeAgain) {
             $replay->update(['published_at' => null, 'published_by_id' => null, 'taken_out_at' => $replay->taken_out_at ?? $at]);
 
             return;
