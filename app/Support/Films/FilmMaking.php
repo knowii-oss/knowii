@@ -74,6 +74,24 @@ final class FilmMaking
     }
 
     /**
+     * Whether this server makes films now: it has the film maker and the recorder, and the recordings are on
+     */
+    public static function isOn(): bool
+    {
+        return FilmSettings::areSet() && Recordings::exist();
+    }
+
+    /**
+     * A film that nobody tried yet, for the row of its replay
+     *
+     * @return array{state: KnowiiReplayState, waiting_since: \DateTimeInterface, tries: int, next_try_at: null, failed_reason: null, missing_ms: null}
+     */
+    public static function fromTheStart(): array
+    {
+        return ['state' => KnowiiReplayState::Waiting, 'waiting_since' => now(), 'tries' => 0, 'next_try_at' => null, 'failed_reason' => null, 'missing_ms' => null];
+    }
+
+    /**
      * The step of each minute
      */
     public static function settle(): void
@@ -254,10 +272,7 @@ final class FilmMaking
                     return null;
                 }
 
-                return $event->replay()->updateOrCreate([], [
-                    'community_id' => $event->community_id, 'source' => KnowiiReplaySource::Recording, 'state' => KnowiiReplayState::Waiting,
-                    'waiting_since' => now(), 'tries' => 0, 'next_try_at' => null, 'failed_reason' => null, 'missing_ms' => null,
-                ]);
+                return $event->replay()->updateOrCreate([], ['community_id' => $event->community_id, 'source' => KnowiiReplaySource::Recording, ...self::fromTheStart()]);
             });
             if ($film !== null) {
                 self::tell($film);
@@ -266,11 +281,14 @@ final class FilmMaking
     }
 
     /**
-     * The files of a recording have a last day. A film that is not there until then never comes
+     * The files of a recording have a last day. A film that is not there until then never comes, and one that failed has no other try
      */
     private static function expire(): void
     {
-        $films = self::pending()->whereRaw('NOT EXISTS (SELECT 1 FROM recordings WHERE recordings.event_id = replays.event_id AND started_at IS NOT NULL AND parts_deleted_at IS NULL)')->get();
+        $films = Replay::query()->where('source', KnowiiReplaySource::Recording)->orderBy('id')
+            ->where(static fn (Builder $film): Builder => $film->whereIn('state', [KnowiiReplayState::Waiting, KnowiiReplayState::Making])
+                ->orWhere(static fn (Builder $failed): Builder => $failed->where('state', KnowiiReplayState::Failed)->where('failed_reason', KnowiiFilmProblem::Broken)))
+            ->whereRaw('NOT EXISTS (SELECT 1 FROM recordings WHERE recordings.event_id = replays.event_id AND started_at IS NOT NULL AND parts_deleted_at IS NULL)')->get();
         foreach ($films as $film) {
             self::change($film, ['state' => KnowiiReplayState::Failed, 'failed_reason' => KnowiiFilmProblem::Expired]);
         }

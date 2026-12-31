@@ -46,6 +46,15 @@ export const eventReplaySchema = z.object({
       // Null: nothing yet. `none`: the team said that there is no replay. A film can be anything but `none`, a link is `ready`.
       // WARNING: aligned with KnowiiReplayState.php
       state: z.enum(['uploading', 'waiting', 'making', 'ready', 'failed', 'none']).nullable(),
+      source: z.enum(['recording', 'file', 'link']).nullable(),
+      // The film of a recording (#1940): how much of it is made (100: not stored yet), why it waits or why there is none, whether the
+      // team can ask for it again, when its recording is deleted (null in a list), and the time in which something is missing in it
+      progress: z.number().nullable(),
+      // WARNING: aligned with KnowiiFilmProblem.php and EventReplayResource.php
+      reason: z.enum(['incomplete', 'no_space', 'no_answer', 'no_place', 'broken', 'empty', 'expired']).nullable(),
+      can_try_again: z.boolean(),
+      recording_until: z.coerce.date().nullable(),
+      missing_ms: z.number().nullable(),
       url: z.string().nullable(),
       video: pageVideoSchema.nullable(),
       // Only a film that can be watched, published or not
