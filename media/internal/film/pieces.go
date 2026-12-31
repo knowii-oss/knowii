@@ -184,7 +184,9 @@ func (s *studio) piece(r Recording, on *stage, part shot, without []string) piec
 			if b.Screen || f.Width < f.Height {
 				fit = fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=decrease:flags=bicubic,pad=%d:%d:-1:-1:color=%s", b.W, b.H, b.W, b.H, ground)
 			}
-			graph += fmt.Sprintf(";[%d:v]%s,setsar=1", n, fit)
+			// The first picture that can be read is shown from the start of the piece. When the ones before it are damaged, it can be from
+			// after the end that the order gives: from after a no. So nothing from after that end goes in
+			graph += fmt.Sprintf(";[%d:v]trim=end=%.3f,%s,setsar=1", n, float64(f.To)/second-float64(part.From)/fps, fit)
 		}
 		line := ""
 		if !b.Screen {
