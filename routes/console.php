@@ -66,3 +66,7 @@ Schedule::command('access:compare')->dailyAt('02:50')->withoutOverlapping(60)->o
 // The plans of the communities (#1910, ADR 0090): a plan whose last day is over ends, a little after midnight in UTC. A run that
 // comes late does the same work. `app:health` says when it did not run
 Schedule::command('plans:settle')->dailyAt('00:10')->withoutOverlapping(60)->onOneServer();
+
+// The files of deleted content that are still at their place (#1943, ADR 0100): a disk was away, or a process stopped after the
+// delete. The last one of the list, because a disk can answer slowly. Two runs at once do no harm, so its lock ends after 5 minutes
+Schedule::command('storage:settle')->everyMinute()->withoutOverlapping(5)->onOneServer();
