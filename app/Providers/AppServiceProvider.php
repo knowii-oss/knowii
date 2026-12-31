@@ -390,6 +390,7 @@ use App\Support\ReverbLiveConnections;
 use App\Support\ReverbPresenceChannels;
 use App\Support\Rooms\HttpRecorder;
 use App\Support\Rooms\LiveKitMediaServer;
+use App\Support\Sessions\SharedSessions;
 use App\Support\SpaceAccess;
 use Barryvdh\LaravelIdeHelper\IdeHelperServiceProvider;
 use Closure;
@@ -434,6 +435,9 @@ class AppServiceProvider extends ServiceProvider
 
         // An error of a query on the progress of a person has no values (#1864)
         Connection::resolverFor('pgsql', static fn (PDO|Closure $pdo, string $database, string $prefix, array $config): Connection => new PrivatePostgresConnection($pdo, $database, $prefix, $config));
+
+        // A request writes in the session only what it changed
+        $this->app->singleton('session', static fn (Application $app): SessionManager => new SharedSessions($app));
 
         // The session middleware keeps no address that holds a link token or a signature as the previous address (ADR 0062,
         // ADR 0064). Bound in place of the middleware of the framework, built as the framework builds it (one instance, with
