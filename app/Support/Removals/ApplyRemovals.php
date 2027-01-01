@@ -53,6 +53,10 @@ final class ApplyRemovals
                     $result['done']++;
                 }
             } catch (Throwable $e) {
+                // Another start did it at the same moment
+                if (rescue(static fn (): bool => ! self::isOpen($line), false, false)) {
+                    continue;
+                }
                 report($e);
                 // No log line says who went out of what
                 Log::error('A line of the list of removals could not be done', ['kind' => $line->kind->value, 'id' => $line->event === '' ? $line->id : $line->event]);
@@ -61,7 +65,7 @@ final class ApplyRemovals
             }
         }
         // The operator said whose the last community of such an account is
-        rescue(static fn () => User::query()->where('email', 'like', '%'.self::NOBODY)->whereDoesntHave('ownedCommunities', self::shared(...))->get()
+        rescue(static fn () => User::query()->where('email', 'like', '%'.self::NOBODY)->whereNull(['password', 'email_verified_at'])->whereDoesntHave('ownedCommunities', self::shared(...))->get()
             ->each(static fn (User $nobody) => app(DeletesAccounts::class)->delete($nobody)));
 
         return $result;
@@ -72,8 +76,8 @@ final class ApplyRemovals
      */
     public static function problem(): ?string
     {
-        [$lines, $broken] = RemovalList::read();
-        $open = array_values(array_filter($lines, self::isOpen(...)));
+        $broken = RemovalList::read()[1];
+        $open = self::open();
         $communities = self::shared(Community::query()->whereRelation('owner', 'email', 'like', '%'.self::NOBODY)->orderBy('id'))->get(['cuid'])->map(static fn (Community $community): string => $community->cuid)->all();
         $problems = array_filter([
             RemovalList::problem(),
@@ -86,14 +90,26 @@ final class ApplyRemovals
     }
 
     /**
-     * Whether what this line is about is there again
+     * The lines whose matter is there again, for a look before `run`
+     *
+     * @return list<RemovalLine>
+     */
+    public static function open(): array
+    {
+        return array_values(array_filter(RemovalList::read()[0], self::isOpen(...)));
+    }
+
+    /**
+     * Whether what this line is about is there again. A yes that the list of the recorder wrote after the mark of this person counts for nothing
+     * (RecorderList::proofsOf), so it is no reason to do the line again, or to write none
      */
     public static function isOpen(RemovalLine $line): bool
     {
         return match ($line->kind) {
             KnowiiRemoval::Account => User::query()->where('cuid', $line->id)->exists(),
             KnowiiRemoval::Person => RecordingPerson::query()->whereNull('taken_out_at')->where('agreed_at', '<=', $line->at->format('Y-m-d H:i:s.v'))
-                ->whereIn('user_id', User::query()->where('cuid', $line->id)->select('id'))->whereRelation('recording.event', 'cuid', $line->event)->exists(),
+                ->whereIn('user_id', User::query()->where('cuid', $line->id)->select('id'))->whereRelation('recording.event', 'cuid', $line->event)
+                ->whereRaw('NOT EXISTS (SELECT 1 FROM recording_people AS out JOIN recordings ON recordings.id = out.recording_id JOIN events ON events.id = recordings.event_id WHERE events.cuid = ? AND out.user_id = recording_people.user_id AND out.taken_out_at >= recording_people.agreed_at)', [$line->event])->exists(),
             KnowiiRemoval::Replay => Replay::query()->where('cuid', $line->id)->exists(),
             KnowiiRemoval::Request => ReplayRequest::query()->where('cuid', $line->id)->whereNull('answered_at')->exists(),
         };

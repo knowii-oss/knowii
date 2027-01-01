@@ -5,6 +5,7 @@ use App\Enums\KnowiiReplayAnswer;
 use App\Enums\KnowiiReplaysOfAccount;
 use App\Exceptions\BusinessException;
 use App\Jobs\WriteRemoval;
+use App\Models\Community;
 use App\Models\RecordingPerson;
 use App\Models\User;
 use App\Support\Removals\RemovalLine;
@@ -13,6 +14,7 @@ use App\Support\ServerUser;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 
 /*
@@ -89,6 +91,7 @@ test('a file that says nothing holds no other one and not the start, and the ope
     'another kind' => '{"kind":"other","at":"2026-12-29T10:00:00.123Z","id":"accountaccount"}',
     'no time' => '{"kind":"replay","at":"yesterday","id":"replayreplay"}',
     'an address' => '{"kind":"replay","at":"2026-12-29T10:00:00.123Z","id":"blue@example.com"}',
+    'an account without the choice about its texts' => '{"kind":"account","at":"2026-12-29T10:00:00.123Z","id":"accountaccount","communities":[]}',
     'an account without its communities' => '{"kind":"account","at":"2026-12-29T10:00:00.123Z","id":"accountaccount","with_content":false}',
 ]);
 
@@ -107,6 +110,95 @@ test('a list that cannot be written is a problem before the restore, and root do
     chmod($folder.'/replay-replayreplay.json', 0600);
     $this->artisan('removals:apply')->assertSuccessful();
     expect(static fn () => ServerUser::refuseRoot(0))->toThrow(BusinessException::class, 'not as root');
+    // No test runs as root, so the line of the command is read
+    expect(File::get(app_path('Console/Commands/ApplyRemovalsCommand.php')))->toContain('ServerUser::refuseRoot();');
+});
+
+test('a line is there at once after the commit, also when no worker runs, and the job comes too', function () {
+    config()->set('queue.default', 'database');
+    $user = User::factory()->withUserProfile()->create();
+    $undone = User::factory()->withUserProfile()->create();
+    rescue(static fn () => DB::transaction(static function () use ($undone): void {
+        app(DeletesAccounts::class)->delete($undone->fresh());
+        throw new RuntimeException('Undone');
+    }), report: false);
+    app(DeletesAccounts::class)->delete($user->fresh());
+    expect(Storage::disk(RemovalList::DISK)->files())->toBe(["account-{$user->cuid}.json"])
+        ->and(DB::table('jobs')->where('payload', 'like', '%WriteRemoval%')->count())->toBe(1);
+
+    // And nothing about what is still there
+    WriteRemoval::soon(RemovalLine::account($undone->cuid, false, null, []));
+    DB::table('jobs')->delete();
+    expect(Storage::disk(RemovalList::DISK)->files())->toHaveCount(1);
+
+    // A disk that refuses is no error of the deletion: the job tries again
+    $folder = Storage::disk(RemovalList::DISK)->path('');
+    chmod($folder, 0500);
+    app(DeletesAccounts::class)->delete($undone->fresh());
+    chmod($folder, 0700);
+    expect($undone->fresh())->toBeNull()->and(Storage::disk(RemovalList::DISK)->files())->toHaveCount(1)
+        ->and(DB::table('jobs')->where('payload', 'like', '%WriteRemoval%')->count())->toBe(1);
+});
+
+test('the operator looks before it happens, and keeps what must come back', function () {
+    $user = User::factory()->withUserProfile()->create(['name' => 'Blue Example', 'email' => 'blue@example.com']);
+    $shared = Community::factory()->create(['owner_id' => $user->id]);
+    RemovalList::write(RemovalLine::account($user->cuid, false, null, [$shared->cuid]));
+    expect(Artisan::call('removals:apply', ['--dry-run' => true]))->toBe(0)
+        ->and(Artisan::output())->toContain($user->cuid, $shared->cuid, 'To do again: 1. Nothing was changed.')->not->toContain('Blue')->not->toContain('blue@')
+        ->and($user->fresh())->not->toBeNull();
+
+    $disk = Storage::disk(RemovalList::DISK);
+    $disk->put("account-{$user->cuid}.keep", '');
+    $this->artisan('removals:apply')->assertSuccessful();
+    expect($user->fresh())->not->toBeNull()->and($shared->fresh())->not->toBeNull()->and(Artisan::call('app:health', ['--only' => 'removals']))->toBe(0)
+        ->and(Artisan::call('removals:apply', ['--dry-run' => true]))->toBe(0)->and(Artisan::output())->toContain('To do again: 0.');
+
+    // The person deletes the account later: this counts
+    $this->travel(1)->days();
+    app(DeletesAccounts::class)->delete($user->fresh(), ['delete_content' => true]);
+    expect($disk->files())->toBe(["account-{$user->cuid}.json"])->and(RemovalList::read()[0][0])->isWithContent->toBeTrue()->at->equalTo(now()->startOfMillisecond())->toBeTrue();
+});
+
+test('a list that nobody can look into stops the start with the reason, and not the task of each day', function () {
+    $folder = Storage::disk(RemovalList::DISK)->path('');
+    RemovalList::write(RemovalLine::replay('replayreplay'));
+    chmod($folder, 0000);
+    $code = Artisan::call('removals:apply');
+    $said = Artisan::output();
+    $prune = rescue(static fn (): int => Artisan::call('retention:prune'), 99, false);
+    chmod($folder, 0700);
+    expect($code)->toBe(1)->and($said)->toContain('or cannot read a file in it', 'What stays deleted after a restore', 'so the site must not open')->and($prune)->toBe(0);
+});
+
+test('a copy of the folder inside itself is named, because nothing in it is done', function () {
+    $user = User::factory()->withUserProfile()->create();
+    Storage::disk(RemovalList::DISK)->put("removals/account-{$user->cuid}.json", RemovalLine::account($user->cuid, false, null, [])->json());
+    $this->artisan('removals:apply')->expectsOutputToContain('There is a folder "removals" in')->assertSuccessful();
+    expect(Artisan::call('app:health', ['--only' => 'removals']))->toBe(1)->and(Artisan::output())->toContain('nothing reads its files');
+});
+
+test('a file that says nothing gets its line when the account is deleted again', function () {
+    $user = User::factory()->withUserProfile()->create();
+    $disk = Storage::disk(RemovalList::DISK);
+    $disk->put("account-{$user->cuid}.json", '{');
+    // Another file in its place, and not a new text in this one: a stop leaves the old file or the new one
+    link($disk->path("account-{$user->cuid}.json"), $disk->path('before'));
+    app(DeletesAccounts::class)->delete($user->fresh());
+    expect($disk->get('before'))->toBe('{')->and(RemovalList::read())->sequence(fn ($lines) => $lines->toHaveCount(1), fn ($broken) => $broken->toBe([]));
+});
+
+test('two starts at the same moment are no failure', function () {
+    $user = User::factory()->withUserProfile()->create();
+    RemovalList::write(RemovalLine::account($user->cuid, false, null, []));
+    $isFirst = true;
+    DB::listen(static function ($query) use (&$isFirst, $user): void {
+        if ($isFirst && str_starts_with($query->sql, 'select exists(select * from "users" where "cuid"')) {
+            $isFirst = false;
+            app(DeletesAccounts::class)->delete($user->fresh());
+        }
+    });
+    expect(Artisan::call('removals:apply'))->toBe(0)->and($isFirst)->toBeFalse()->and(Artisan::output())->not->toContain('failed')->and($user->fresh())->toBeNull();
 });
 
 test('a line goes when no backup can hold what it is about any more', function () {
@@ -129,6 +221,8 @@ test('the image does each line before the first page, and after the migrations',
     $start = (string) file_get_contents(base_path('docker/production/entrypoint.sh'));
     $at = array_map(static fn (string $line): int|false => strpos($start, "\n{$line}"), ['set -eu', 'if [ "${MIGRATE_ON_START', '    php artisan migrate --force', '    php artisan removals:apply', 'exec "$@"']);
     expect($at)->not->toContain(false)->and($at)->toBe(array_values(collect($at)->sort()->all()));
+    // The whole line: a refusal of the command stops the start (set -e)
+    expect($start)->toContain("\n    php artisan migrate --force\n", "\n    php artisan removals:apply\nfi\n");
 });
 
 test('the operator takes out a person who wrote to them, for the events that they name', function () {

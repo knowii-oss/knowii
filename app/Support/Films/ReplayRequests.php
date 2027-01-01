@@ -122,7 +122,7 @@ final class ReplayRequests
             'replay' => $answer === KnowiiReplayAnswer::NotInIt ? (string) self::about($locked->replay) : '',
         ]);
         // After a restore the request is open again, and its day can be over. When the replay is gone, it closes by itself
-        $answer === KnowiiReplayAnswer::Gone ? null : WriteRemoval::dispatch(RemovalLine::request($request->cuid, $answer));
+        $answer === KnowiiReplayAnswer::Gone ? null : WriteRemoval::soon(RemovalLine::request($request->cuid, $answer));
         $locked->openReplayRequests()->doesntExist() ? app(PrunesNotifications::class)->forEventFilm($locked, isAboutRequests: true) : null;
     }
 
