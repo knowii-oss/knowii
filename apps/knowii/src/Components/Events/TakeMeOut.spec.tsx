@@ -203,7 +203,7 @@ describe('after the press', () => {
     const said = await screen.findByText(/You took yourself out on 31 December 2026\./);
     expect(takeOut).toHaveBeenCalledExactlyOnceWith('e1');
     expect(said).toHaveTextContent(
-      'You are out. You took yourself out on 31 December 2026. Your voice, your camera and your screen are being deleted. You do not have to do anything. The members cannot watch the replay now. If it comes back, you are not in it.',
+      'You are out. You took yourself out on 31 December 2026. Your voice, your camera and your screen are being deleted. You do not have to do anything. The members cannot watch a replay now. If one comes, you are not in it.',
     );
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await waitFor(() => expect(said).toHaveFocus());

@@ -742,6 +742,17 @@ describe('the catch-up and the tab title (#1476)', () => {
     ).toBe('cancelled');
   });
 
+  it('the line that a replay is ready keeps the own part that the server says (#1941)', () => {
+    const line = { ...resource, title: 'Weekly review', excerpt: '', event_change: null, in_the_replay: false };
+    const says = 'The replay of Weekly review is ready. You are not in it';
+    expect(notificationSentence(notificationSchema.parse({ ...line, kind: 'event_replay' }))).toBe(says);
+    const parsed = catchUpSchema.parse({
+      lines: [{ ...line, author: null, kind: 'needs_you', notification_kind: 'event_replay', date: '2026-11-15T10:00:00Z' }],
+      has_more: false,
+    });
+    expect(parsed.lines.map((one) => catchUpLineHeadline(one))).toEqual([says]);
+  });
+
   it('adds the bell number and the messages in the tab title, with "9+" above 9 and nothing at zero', () => {
     expect(tabTitle('Home', 0, 0)).toBe('Home');
     expect(tabTitle('Home', 2, 1)).toBe('(3) Home');

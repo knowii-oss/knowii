@@ -4,7 +4,7 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The line "a person took themselves out" (#1941) stands beside the one about the film. WARNING: aligned with the keys of FilmMessages
+ * The line "a person went out" (#1941) stands beside the one about the film. WARNING: aligned with the keys of FilmMessages
  */
 return new class extends Migration
 {

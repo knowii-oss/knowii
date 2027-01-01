@@ -11,8 +11,8 @@ use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\InteractsWithQueue;
 
 /**
- * Somebody went out of a film that the people who run its event could download (#1941): they hear it, or the person whom they took out does. It
- * is queued in the transaction of the act, so there is no act without its message, and a retry is harmless (FilmMessages::tellOut).
+ * Somebody went out of a film that the people who run its event could download (#1941): they hear it, and a person whom one of them took out does too.
+ * It is queued in the transaction of the act, so there is no act without its message, and a retry is harmless (FilmMessages::tellOut).
  */
 class TellThatSomebodyIsOut implements ShouldQueue
 {
@@ -20,7 +20,7 @@ class TellThatSomebodyIsOut implements ShouldQueue
 
     private readonly CarbonImmutable $at;
 
-    public function __construct(public readonly int $eventId, public readonly int $personId, public readonly bool $isByTeam, public readonly bool $isHeard)
+    public function __construct(public readonly int $eventId, public readonly int $personId, public readonly ?int $byId, public readonly bool $isPersonTold, public readonly bool $isHeard)
     {
         // The lines have whole seconds
         $this->at = CarbonImmutable::now()->startOfSecond();
@@ -30,6 +30,6 @@ class TellThatSomebodyIsOut implements ShouldQueue
 
     final public function handle(): void
     {
-        FilmMessages::tellOut($this->eventId, $this->personId, $this->isByTeam, $this->isHeard, $this->at);
+        FilmMessages::tellOut($this->eventId, $this->personId, $this->byId, $this->isPersonTold, $this->isHeard, $this->at);
     }
 }

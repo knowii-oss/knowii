@@ -2,10 +2,12 @@
 
 use App\ApiRoutes;
 use App\Contracts\Events\SavesReplays;
+use App\Contracts\Events\TakesPeopleOut;
 use App\Contracts\Films\FinishesFilms;
 use App\Contracts\Notifications\PrunesNotifications;
 use App\Contracts\Users\DeletesAccounts;
 use App\Contracts\Users\ExportsUsers;
+use App\Enums\KnowiiFilmProblem;
 use App\Enums\KnowiiReplayState;
 use App\Events\Events\ReplayChanged;
 use App\Jobs\TellThatSomebodyIsOut;
@@ -19,8 +21,10 @@ use App\Models\Replay;
 use App\Models\ReplayRequest;
 use App\Models\User;
 use App\Support\Films\FilmMaking;
+use App\Support\Films\FilmsThatGo;
 use App\Support\Rooms\OwnRecordings;
 use App\Support\Rooms\RecordingParts;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
@@ -40,7 +44,7 @@ beforeEach(function () {
     $this->event->update(['starts_at' => now()->subHours(2), 'ends_at' => now()->subHour()]);
 });
 
-const YPF_OUT = 'A person took themselves out of the replay of X. Delete each copy that you downloaded';
+const YPF_OUT = 'A person went out of the replay of X. Delete each copy that you downloaded';
 const YPF_GOES = 'A person went out of the replay of X, so it will be deleted';
 const YPF_TAKEN = 'The people who run this event or this site took you out of the replay of X';
 
@@ -183,7 +187,7 @@ test('whoever reads that the film goes does not read a second line about the sam
     expect($film->refresh()->goes_at)->not->toBeNull()->and(ypfBells())->toEqual(['host' => [YPF_GOES], 'owner' => [YPF_OUT], 'admin' => [YPF_OUT]]);
     // The next one changes nothing about its day, so this is the news for the host
     ypfOut('member');
-    expect(ypfBells())->toEqual(['host' => [YPF_OUT, YPF_GOES], 'owner' => [YPF_OUT], 'admin' => [YPF_OUT]])
+    expect(ypfBells())->toEqual(['host' => [YPF_GOES, YPF_OUT], 'owner' => [YPF_OUT], 'admin' => [YPF_OUT]])
         // The day is on the line about the film alone
         ->and(array_filter(array_column(ypfCall('GET', ApiRoutes::NOTIFICATIONS, 'host')->json('data'), 'goes_at', 'message')))->toHaveCount(1);
 });
@@ -197,7 +201,76 @@ test('an account that goes with "Take me out" is the same news, and it stays whe
     expect(ypfBells())->toEqual(['host' => [YPF_OUT], 'owner' => [YPF_OUT], 'admin' => [YPF_OUT]]);
 });
 
-test('a person whom the team takes out hears it one time, and nobody else does', function () {
+test('everybody else who can publish a replay hears that one of them took a person out, whoever did it', function () {
+    Mail::fake();
+    recordedSession($this->event, 'host');
+    ypfMake();
+    Notification::query()->delete();
+    $of = static fn (string ...$team): array => array_fill_keys($team, [YPF_OUT]);
+    ypfOut('other', by: 'host');
+    expect(ypfBells())->toEqual([...$of('owner', 'admin'), 'other' => [YPF_TAKEN]]);
+    $line = json_encode(ypfCall('GET', ApiRoutes::NOTIFICATIONS, 'owner')->json('data.0'));
+    expect($line)->not->toContain($this->c['other']->cuid)->not->toContain($this->c['other']->name)->not->toContain($this->c['host']->name);
+    // The same line for both acts: it waits, and only whoever did not act before hears of the next one
+    $waits = Notification::query()->whereIn('user_id', [$this->c['owner']->id, $this->c['admin']->id])->pluck('id')->all();
+    $this->travel(5)->seconds();
+    ypfOut('member');
+    expect(ypfBells())->toEqual([...$of('host', 'owner', 'admin'), 'other' => [YPF_TAKEN]])->and(Notification::query()->whereKey($waits)->count())->toBe(2);
+
+    // Somebody of the team is taken out: one line, about themselves. And nobody hears what they did themselves
+    Notification::query()->delete();
+    ypfMake();
+    Notification::query()->delete();
+    NotificationSpaceLevel::query()->create(['user_id' => $this->c['admin']->id, 'space_id' => $this->space->id, 'level' => 'none']);
+    ypfOut('host', by: 'owner');
+    expect(ypfBells())->toEqual(['host' => [YPF_TAKEN]]);
+    Notification::query()->delete();
+    $this->event->update(['host_id' => $this->c['moderator']->id]);
+    ypfOut('moderator', by: 'moderator');
+    expect(ypfBells())->toEqual($of('owner'));
+    Mail::assertNothingQueued();
+});
+
+test('everybody who can publish a replay hears that the operator took a person out', function () {
+    ypfMake();
+    Notification::query()->delete();
+    app(TakesPeopleOut::class)->takeOutFor($this->c['other']->fresh(), $this->event->fresh());
+    expect(ypfBells())->toEqual(['host' => [YPF_OUT], 'owner' => [YPF_OUT], 'admin' => [YPF_OUT], 'other' => [YPF_TAKEN]]);
+});
+
+test('after a restore everybody hears again what the older database does not know any more', function () {
+    ypfMake();
+    Notification::query()->delete();
+    // The list of removals does not say who of the team did it
+    $at = CarbonImmutable::now()->addMinute();
+    $again = fn (string $person, bool $isByTeam) => app(TakesPeopleOut::class)->takeOutAgain($this->c[$person]->fresh(), $this->event->fresh(), $at, $isByTeam);
+    $again('other', true);
+    $all = ['host' => [YPF_OUT], 'owner' => [YPF_OUT], 'admin' => [YPF_OUT], 'other' => [YPF_TAKEN]];
+    expect(ypfBells())->toEqual($all);
+    Notification::query()->update(['read_at' => now()]);
+    $this->travel(5)->seconds();
+    $again('other', true);
+    expect(Notification::query()->whereNull('read_at')->exists())->toBeFalse();
+    $again('member', false);
+    expect(Notification::query()->whereNull('read_at')->pluck('user_id')->all())->toEqualCanonicalizing([$this->c['host']->id, $this->c['owner']->id, $this->c['admin']->id]);
+});
+
+test('a line that nobody opened before the list folded it away hides no later act', function (string $line) {
+    ypfMake();
+    Notification::query()->delete();
+    $line === 'of the team' ? ypfOut('other') : ypfOut('other', by: 'host');
+    $reader = $line === 'of the team' ? 'owner' : 'other';
+    $first = Notification::query()->where('user_id', $this->c[$reader]->id)->sole()->id;
+    foreach ([13 => true, 2 => false] as $days => $isSame) {
+        $this->travel($days)->days();
+        // Another person, or the same one who was in a later part too
+        $line === 'of the team' ? ypfOut($days === 13 ? 'member' : 'moderator') : null;
+        $line === 'of the team' || TellThatSomebodyIsOut::dispatchSync($this->event->id, $this->c['other']->id, $this->c['owner']->id, true, false);
+        expect(Notification::query()->where('user_id', $this->c[$reader]->id)->where('dedupe_key', 'like', $line === 'of the team' ? '%:out:%' : 'replay_out%')->sole()->id === $first)->toBe($isSame);
+    }
+})->with(['of the team', 'of the person']);
+
+test('a person whom the team takes out hears it one time', function () {
     Mail::fake();
     ypfMake();
     Notification::query()->delete();
@@ -205,7 +278,7 @@ test('a person whom the team takes out hears it one time, and nobody else does',
     NotificationSpaceLevel::query()->create(['user_id' => $this->c['other']->id, 'space_id' => $this->space->id, 'level' => 'none']);
     ypfOut('other', by: 'host');
     ypfOut('other', by: 'owner');
-    expect(ypfBells())->toEqual(['other' => [YPF_TAKEN]]);
+    expect(ypfBells('replay_out'))->toEqual(['other' => [YPF_TAKEN]]);
     $line = ypfCall('GET', ApiRoutes::NOTIFICATIONS, 'other')->json('data.0');
     expect($line)->toMatchArray(['kind' => 'replay_out', 'level' => 0, 'reason' => 'went_out', 'excerpt' => '', 'event_ends_at' => null])
         ->and($line['space']['cuid'])->toBe($this->space->cuid)->and($line['target']['event_slug'])->toBe($this->event->slug);
@@ -220,6 +293,7 @@ test('a person whom the team takes out hears it one time, and nobody else does',
     // Without access to the event, before the act or after it, the line stays and leads to their list of recordings
     $this->c['community']->users()->detach($this->c['member']);
     ypfOut('member', by: 'host');
+    expect(Notification::query()->where('user_id', $this->c['member']->id)->sole()->space_id)->toBeNull();
     $this->c['community']->users()->detach($this->c['other']);
     foreach (['member', 'other'] as $away) {
         expect(ypfBells()[$away])->toBe([YPF_TAKEN])->and(ypfCall('GET', ApiRoutes::NOTIFICATIONS, $away)->json('data.0.space'))->toBeNull();
@@ -235,7 +309,7 @@ test('a person whom the team takes out hears it one time, and nobody else does',
     expect(Notification::query()->where('kind', 'replay_out')->pluck('user_id')->all())->toBe([$this->c['other']->id]);
 });
 
-test('whoever told the host and is taken out has the answer, and no second line', function (string $person) {
+test('whoever told the host and is taken out has the answer, and the rest of the team hears of the act', function (string $person) {
     $film = ypfMake();
     ypfJoins('guest');
     ypfCall('POST', ApiRoutes::USER_RECORDING_REQUESTS, 'guest')->assertOk();
@@ -244,7 +318,7 @@ test('whoever told the host and is taken out has the answer, and no second line'
     $film->people()->create(['user_id' => $this->c['guest']->id]);
     Notification::query()->delete();
     ypfCall('PATCH', ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY_REQUEST, 'host', [ApiRoutes::PARAM_REPLAY_REQUEST => ReplayRequest::query()->sole()->cuid], ['answer' => 'taken_out', 'person' => $this->c[$person]->cuid])->assertOk();
-    expect(ypfBells())->toEqual($person === 'guest' ? [] : [$person => [YPF_TAKEN]])->and(ypfMine('guest')['request']['answer'])->toBe('taken_out');
+    expect(ypfBells())->toEqual(['owner' => [YPF_OUT], 'admin' => [YPF_OUT], ...$person === 'guest' ? [] : [$person => [YPF_TAKEN]]])->and(ypfMine('guest')['request']['answer'])->toBe('taken_out');
 })->with(['the one who asked' => 'guest', 'somebody else whose camera had them' => 'other']);
 
 test('the message is written with the act, and a job that runs again writes no second one', function () {
@@ -260,7 +334,7 @@ test('the message is written with the act, and a job that runs again writes no s
     Notification::query()->update(['read_at' => now()]);
     $this->travel(3)->seconds();
     $job->handle();
-    expect(Notification::query()->sole()->read_at)->not->toBeNull();
+    expect(Notification::query()->count())->toBe(3)->and(Notification::query()->whereNull('read_at')->exists())->toBeFalse();
 });
 
 // The own part
@@ -334,6 +408,12 @@ test('while a replay is made again, whoever stays in it reads that they are in t
     foreach ([ypfMine(...), ypfRow(...)] as $read) {
         expect($read('member'))->toMatchArray(['stays_in_it' => true, 'is_alone' => false, 'left_out' => false])->and($read('other')['stays_in_it'])->toBeFalse();
     }
+    // Whoever went out and says yes in a later session: that one is not in the film that is made again
+    $this->travel(5)->seconds();
+    recordedSession($this->event, 'other');
+    foreach ([ypfMine('other'), ypfRow('other')] as $own) {
+        expect($own)->toMatchArray(['stays_in_it' => false, 'in_the_replay' => false, 'left_out' => false, 'taken_out_at' => null]);
+    }
     ypfOut('moderator');
     // Nobody else is in the new one: after them, there is none
     expect(ypfMine('member'))->toMatchArray(['stays_in_it' => true, 'is_alone' => true]);
@@ -368,6 +448,41 @@ test('a replay that is deleted is deleted for each person who was in it, and the
     expect(ypfMine('other'))->toMatchArray(['replay' => $says, 'kept_by_team' => false])->and(ypfRow('member'))->toMatchArray(['replay' => $says, 'files_deleted' => true])
         ->and(ypfMine('member')['replay'] ?? null)->toBe($isPublished ? 'deleted' : null);
 })->with(['published before' => [true, true], 'never published' => [false, true], 'made again, and not published' => [false, false]]);
+
+test('the open page of whoever went out hears nothing of a newer replay while the team keeps the one of before', function () {
+    Mail::fake();
+    ypfMake();
+    RecordingParts::deleteFolder($this->recording->cuid);
+    ypfOut('other');
+    $this->recording->update(['size_bytes' => 0, 'parts_checked_at' => now(), 'parts_deleted_at' => now()]);
+    expect(ypfMine('other'))->toMatchArray(['kept_by_team' => true]);
+    $this->travel(5)->minutes();
+    recordedSession($this->event, 'member');
+    Event::fake([ReplayChanged::class]);
+    ypfCall('POST', ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY_NEXT, 'host')->assertSuccessful();
+    Event::assertDispatched(ReplayChanged::class, fn (ReplayChanged $event): bool => in_array($this->c['host']->cuid, $event->userCuids, true));
+    Event::assertNotDispatched(ReplayChanged::class, fn (ReplayChanged $event): bool => in_array($this->c['other']->cuid, $event->userCuids, true));
+});
+
+test('a film that nobody published and that is deleted is no replay for anybody', function (bool $isPublished) {
+    Mail::fake();
+    // Nothing of these two is in the film: what one of them sent was no use, and the other went out before it was made
+    ypfJoins('broken');
+    ypfOut('moderator');
+    $film = ypfMake($isPublished);
+    ypfYes('broken', $this->recording);
+    expect($film->people()->pluck('user_id')->all())->toEqualCanonicalizing([$this->c['member']->id, $this->c['other']->id]);
+    $this->recording->update(['parts_deleted_at' => now(), 'size_bytes' => 0]);
+    $reads = static fn (): array => array_map(static fn (string $name): array => [ypfRow($name)['replay'], ypfMine($name)['replay'] ?? null], ['broken' => 'broken', 'moderator' => 'moderator', 'member' => 'member']);
+    ypfOut('other');
+    $this->travel(FilmsThatGo::DAYS)->days();
+    FilmsThatGo::prune(false);
+    expect($film->refresh()->failed_reason)->toBe(KnowiiFilmProblem::TakenOut)
+        ->and($reads())->toBe($isPublished ? array_fill_keys(['broken', 'moderator', 'member'], ['deleted', 'deleted'])
+            : ['broken' => ['none', null], 'moderator' => ['none', 'none'], 'member' => ['none', null]])
+        // Whoever went out of it hears it in their own line, and never that another one was there
+        ->and(ypfBells('replay_gone'))->toEqual(['other' => ['The replay of X that you were in is deleted']]);
+})->with(['published before' => true, 'never published' => false]);
 
 test('recordings that go on their day, without a replay, are no replay that was deleted', function () {
     ypfOut('other');

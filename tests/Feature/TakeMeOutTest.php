@@ -449,6 +449,7 @@ test('two people at once leave nobody: there is no film, and the team hears it',
 
 test('after the last person there is no replay, and nobody reads that one comes', function () {
     $film = ($this->stored)();
+    $this->event->update(['replay_notified_at' => now()]);
     $film->people()->where('user_id', '!=', $this->c['other']->id)->delete();
     tmoSelf('other')->assertOk()->assertJsonPath('data.replay', 'deleted')->assertJsonPath('data.in_the_replay', false);
 
@@ -1307,13 +1308,14 @@ function tmoMails(): array
  */
 function tmoLines(string $reader): array
 {
-    $lines = array_filter(tmoCall('GET', ApiRoutes::path(ApiRoutes::NOTIFICATIONS), $reader)->assertOk()->json('data'), static fn (array $line): bool => in_array($line['kind'], ['event_recording', 'replay_gone'], true) && ! str_starts_with($line['message'], 'A person took themselves out'));
+    $lines = array_filter(tmoCall('GET', ApiRoutes::path(ApiRoutes::NOTIFICATIONS), $reader)->assertOk()->json('data'), static fn (array $line): bool => in_array($line['kind'], ['event_recording', 'replay_gone'], true) && preg_match('/^A person went out of the replay of .+\. Delete each copy/u', $line['message']) !== 1);
 
     return array_values(array_map(static fn (array $line): array => ['kind' => $line['kind'], 'message' => str_replace(test()->event->title, 'X', strtr($line['message'], ["\u{2068}" => '', "\u{2069}" => ''])), 'goes_at' => $line['goes_at']], $lines));
 }
 
 test('a film that cannot be made again goes after seven days, by itself, and everybody reads the same day', function () {
     Mail::fake();
+    $this->event->update(['replay_notified_at' => now()]);
     $film = tmoGoing($this);
     $end = $film->taken_out_at->copy()->addDays(7);
     $team = static fn (): array => tmoCall('GET', tmoEvent(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY), 'host')->json('data.team');

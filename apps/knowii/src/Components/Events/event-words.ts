@@ -283,7 +283,7 @@ export const EVENT_WORDS = {
       ? `${first}, and we tell you then.`
       : `${first}. To be told then, choose ${answer === 'no' || isFull ? '' : '\u201cYes\u201d or '}\u201cReplay only\u201d.`;
   },
-  // [W] Somebody took themselves out, and the replay is made again without them (#1941). It says nothing about who, or why. It is
+  // [W] Somebody went out, and the replay is made again without them (#1941). It says nothing about who, or why. It is
   // published by itself, or a person does it when nobody has watched a session of it: so it promises no moment
   replayAgain: 'We are making this replay again. You can watch it here when it is published.',
   replayIsBack: 'You can watch the replay again.',
@@ -458,7 +458,8 @@ export const EVENT_WORDS = {
     // `day`: "7 January"
     kept: (day: string, isTeam: boolean) =>
       `The members cannot watch this replay. We cannot make it again without you, so it is deleted, at the latest on ${day}. Until then, only the people who run this event can watch it. ${isTeam ? 'You can delete it earlier.' : 'You do not have to do anything.'}`,
-    notWatched: 'The members cannot watch the replay now. If it comes back, you are not in it.',
+    // Also before there was one: whoever went out does not read that a film is there
+    notWatched: 'The members cannot watch a replay now. If one comes, you are not in it.',
     noReplay: 'There is no replay of this event.',
     notInIt: 'You are not in this replay.',
     notInItTeam: 'You are not in this replay. Can you still be heard or seen in it? You can take it back or delete it.',

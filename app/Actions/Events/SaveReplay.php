@@ -50,7 +50,7 @@ class SaveReplay implements SavesReplays
 
     public const string NEVER_A_FILM_MESSAGE = 'This recording cannot become a replay.';
 
-    public const string TAKEN_OUT_MESSAGE = 'A person took themselves out of this replay, and it cannot be made again without them. It cannot be published any more.';
+    public const string TAKEN_OUT_MESSAGE = 'A person went out of this replay, and it cannot be made again without them. It cannot be published any more.';
 
     public const string NOT_RESTORED_MESSAGE = 'This site went back to a backup, and a step about this replay is not done. It cannot get a link or be published until that is done. Write to the people who run this site.';
 
