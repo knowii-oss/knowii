@@ -5,7 +5,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * The keys of the texts that people sent (#1981, App\Support\TextKey): a second try with the same key gives the text of the first one.
+ * The keys of the texts that people sent (ADR 0109, App\Support\TextKey): a second try with the same key gives the text of the first one.
  *
  * - No text: `key` and `text` are codes (HMAC), and `item_cuid` is the cuid of what was saved.
  * - A key counts for 24 hours, and the prune step `sent_texts` (daily) deletes it after that: a line stays 2 days at most.

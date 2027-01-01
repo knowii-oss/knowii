@@ -130,3 +130,4 @@ Do not write an ADR for a bug fix, a refactor that keeps the structure, or a fea
 | [0106](0106-a-small-group-is-a-part-of-a-session.md)                                                         | A small group is a part of a session, and has a room of its own                              | Accepted |
 | [0107](0107-a-page-belongs-to-the-account-that-opened-it.md)                                                 | A page belongs to the account that opened it                                                 | Accepted |
 | [0108](0108-a-cohort-is-one-run-of-a-program-with-its-hosts-and-its-spaces.md)                               | A cohort is one run of a program, with its hosts and its spaces                              | Accepted |
+| [0109](0109-a-text-has-a-key-and-is-saved-once.md)                                                           | A text has a key, and is saved once                                                          | Accepted |

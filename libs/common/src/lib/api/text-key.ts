@@ -4,7 +4,7 @@
 export const TEXT_KEY_HEADER = 'Idempotency-Key';
 
 /**
- * The key of a text that a form sends: a second try has the same key, and the server saves the text once (#1981). It lives as long as the
+ * The key of a text that a form sends: a second try has the same key, and the server saves the text once (ADR 0109). It lives as long as the
  * text, in the same place. Empty: the next try makes it. `apiTextRequest()` does the rest.
  */
 export interface TextKey {

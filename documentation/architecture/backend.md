@@ -392,7 +392,7 @@ Status codes follow the API design guide:
 
 ### A text is saved once
 
-A post, a comment, a chat message, a direct message and a resource can come with a key, in the header `Idempotency-Key` (#1981). `App\Support\TextKey` is the only class that knows it.
+A post, a comment, a chat message, a direct message and a resource can come with a key, in the header `Idempotency-Key` ([ADR 0109](../adr/0109-a-text-has-a-key-and-is-saved-once.md), #1981). `App\Support\TextKey` is the only class that knows it.
 
 1. The controller takes a `TextKey` as a parameter. That gives the key of the request, and it puts the header and the 409 in the OpenAPI document. `TextKeyTest` has the list of the routes: a new route that saves a text of a person is added there.
 2. The action calls `first()` in the transaction that saves the text, before its first write. Null: this is the first try, and the item takes `$key->cuid`. Else the answer is the item of the first try, as it is now, with the status 201.

@@ -15,7 +15,7 @@ use ReflectionParameter;
 use Visus\Cuid2\Cuid2;
 
 /**
- * The key of a text that a person sends (#1981): a second try has the same key, and the text is saved once.
+ * The key of a text that a person sends (ADR 0109, #1981): a second try has the same key, and the text is saved once.
  *
  * A controller that saves a new text takes a `TextKey` as a parameter, which also puts the header in the OpenAPI document, and gives it
  * to its action. The action asks `first()` in the transaction that saves the text, before its first write. The line of the key is stored
