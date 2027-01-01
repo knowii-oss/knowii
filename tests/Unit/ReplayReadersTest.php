@@ -68,6 +68,7 @@ test('only these classes see the row of a replay', function () {
         // What a person says about the replays that show them, before their account goes (#1941): the word is the one of the table
         'app/Actions/DeleteUser.php',
         // The writers
+        'app/Actions/Events/AskAboutReplay.php',
         'app/Actions/Events/RemoveReplay.php',
         'app/Actions/Events/ReplayChange.php',
         'app/Actions/Events/SaveReplay.php',
@@ -89,12 +90,12 @@ test('only these classes see the row of a replay', function () {
         'app/Http/Controllers/API/EventReplayApiController.php',
         // The same answer about the replays of an account, from the API, the page and the provider
         'app/Http/Controllers/API/UserApiController.php',
+        // The word in the text about "I did not agree" (#1941)
+        'app/Http/Controllers/API/UserRecordingApiController.php',
         'app/Http/Controllers/Inertia/DeleteAccountController.php',
         'app/Http/Controllers/Inertia/OpenIdConnectController.php',
         // What the people who run the event get beside the answer for the members
         'app/Http/Resources/EventReplayResource.php',
-        // The last day of a film, for the people who run the event
-        'app/Http/Resources/NotificationResource.php',
         // What a person reads about the recordings that they said yes to (#1941), with OwnRecordings
         'app/Http/Resources/UserRecordingResource.php',
         // The same day, in an email
@@ -129,6 +130,8 @@ test('only these classes see the row of a replay', function () {
         // The films that somebody went out of, and their last day (#1941)
         'app/Support/Films/FilmsThatGo.php',
         'app/Support/Films/MediaDisk.php',
+        // Whoever did not agree to be in a replay (#1941)
+        'app/Support/Films/ReplayRequests.php',
         'app/Support/LargestFiles.php',
         // When the files that a film is made from go (#1939)
         'app/Support/Rooms/OwnRecordings.php',
@@ -145,6 +148,9 @@ test('a class that loads the replay with its events is a list of events, a path 
         'app/Actions/Users/ExportUser.php',
         // The message about a film (#1940)
         'app/Support/Films/FilmMessages.php',
+        // Whoever did not agree to be in the replay of an event (#1941)
+        'app/Support/Films/FilmsThatGo.php',
+        'app/Support/Films/ReplayRequests.php',
         'app/Support/MyEvents.php',
         'app/Support/ProgramPaths.php',
         'app/Support/ProgramTargets.php',

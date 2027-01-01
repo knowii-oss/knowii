@@ -286,6 +286,8 @@ export const MAX_EVENT_DURATION_HOURS = 24;
 // After the event (#1516): the replay link and the notes
 export const MAX_LENGTH_EVENT_REPLAY_URL = 2048;
 export const MAX_LENGTH_EVENT_NOTES = 20000;
+// "I did not agree" to a replay (#1941): what the person writes, and the reason of the team. WARNING: aligned with ReplayRequests::MAX_LENGTH
+export const MAX_LENGTH_REPLAY_REQUEST = 300;
 // The limit of places of an event (#1515): it counts the Yes answers
 export const MIN_EVENT_CAPACITY = 1;
 export const MAX_EVENT_CAPACITY = 5000;
@@ -405,6 +407,7 @@ export const USER_EVENTS_API_PATH = `${API_BASE_PATH}/user/events`;
 // The recordings that the member said yes to, by the event, and "Take me out" (#1941). WARNING: aligned with ApiRoutes::USER_RECORDINGS
 export const USER_RECORDINGS_API_PATH = `${API_BASE_PATH}/user/recordings`;
 export const USER_RECORDING_API_PATH = `${USER_RECORDINGS_API_PATH}/{eventCuid}`;
+export const USER_RECORDING_REQUESTS_API_PATH = `${USER_RECORDING_API_PATH}/requests`;
 // "Your programs" of the member, in all their communities (#1868). WARNING: aligned with ApiRoutes::USER_PROGRAMS
 export const USER_PROGRAMS_API_PATH = `${API_BASE_PATH}/user/programs`;
 // The reports that the member sent, in all their communities (#1394, ADR 0081). WARNING: aligned with ApiRoutes::USER_REPORTS
@@ -466,6 +469,8 @@ export const COMMUNITY_SPACE_EVENT_REPLAY_API_PATH = `${COMMUNITY_SPACE_EVENT_AP
 export const COMMUNITY_SPACE_EVENT_REPLAY_FILM_API_PATH = `${COMMUNITY_SPACE_EVENT_REPLAY_API_PATH}/film`;
 // A person who is in that film (#1941): the team takes them out
 export const COMMUNITY_SPACE_EVENT_REPLAY_PERSON_API_PATH = `${COMMUNITY_SPACE_EVENT_REPLAY_API_PATH}/people/{userCuid}`;
+// A person who did not agree to be in it (#1941): the team answers
+export const COMMUNITY_SPACE_EVENT_REPLAY_REQUEST_API_PATH = `${COMMUNITY_SPACE_EVENT_REPLAY_API_PATH}/requests/{replayRequest}`;
 // The live room of an event (#1931, ADR 0092)
 export const COMMUNITY_SPACE_EVENT_ROOM_API_PATH = `${COMMUNITY_SPACE_EVENT_API_PATH}/room`;
 export const COMMUNITY_SPACE_EVENT_ROOM_SESSIONS_API_PATH = `${COMMUNITY_SPACE_EVENT_ROOM_API_PATH}/sessions`;

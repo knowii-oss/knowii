@@ -174,7 +174,7 @@ final class NotificationAccess
     public static function prune(Builder $rows): int
     {
         /** @var Collection<int, Notification> $candidates */
-        $candidates = (clone $rows)->get(['notifications.id', 'notifications.cuid', 'notifications.user_id', 'notifications.community_id', 'notifications.space_id', 'notifications.kind', 'notifications.comment_id', 'notifications.chat_message_id', 'notifications.moderation_case_id', 'notifications.storage_alert_id', 'notifications.member_alert_id', 'notifications.event_id']);
+        $candidates = (clone $rows)->get(['notifications.id', 'notifications.cuid', 'notifications.user_id', 'notifications.community_id', 'notifications.space_id', 'notifications.kind', 'notifications.comment_id', 'notifications.chat_message_id', 'notifications.moderation_case_id', 'notifications.storage_alert_id', 'notifications.member_alert_id', 'notifications.event_id', 'notifications.dedupe_key']);
         if ($candidates->isEmpty()) {
             return 0;
         }

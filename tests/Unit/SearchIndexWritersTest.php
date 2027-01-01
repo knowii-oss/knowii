@@ -124,6 +124,7 @@ test('an event, a resource and a space stay where they were made (#123)', functi
     expect($files)->toBe([
         // The answers to an event
         'app/Actions/Events/AnswerEvent.php',
+        'app/Actions/Events/AskAboutReplay.php', // A person who did not agree to be in a replay
         'app/Actions/Events/CreateEvent.php',
         'app/Actions/Events/DuplicateEvent.php',
         // The replay of an event

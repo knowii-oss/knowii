@@ -97,9 +97,11 @@ test('the page, the API, a program, a report and the messages agree on the repla
         $this->getJson(rraPath(ApiRoutes::COMMUNITY_SPACE_EVENTS).'?scope=past')->assertOk()->json('data.0.replay'),
         $this->getJson(ApiRoutes::path(ApiRoutes::USER_EVENTS).'?scope=past')->assertOk()->json('data.0.replay'),
     ];
-    foreach ($answers as $answer) {
+    foreach ($answers as $index => $answer) {
         $answer = json_decode((string) json_encode($answer), true);
-        expect($answer)->toEqual($answers[1])
+        // A list never says what only this reader can do
+        expect([...$answer, 'mine' => null])->toEqual([...$answers[1], 'mine' => null])
+            ->and($answer['mine']['can_ask'] ?? false)->toBe($index < 3 && ($case === 'a film' || $state === 'again'))
             ->and($answer['state'])->toBe($state)
             ->and($answer['url'])->toBe($case === 'a link' ? RRA_LINK : null)
             ->and($answer['published_at'] !== null)->toBe($hasReplay)

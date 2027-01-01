@@ -81,6 +81,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property-read ?User $creator
  * @property-read ?Upload $cover
  * @property-read ?Replay $replay For the people who run the event. A reader asks `publishedReplay`
+ * @property-read Collection<int, ReplayRequest> $openReplayRequests For the people who run the event
  * @property-read Collection<int, UploadUsage> $uploadUsages
  * @property-read ?int $upload_usages_count
  * @property-read Collection<int, EventAnswer> $answers
@@ -320,6 +321,16 @@ class Event extends Model implements HoldsComments
     final public function replay(): HasOne
     {
         return $this->hasOne(Replay::class);
+    }
+
+    /**
+     * Who says that they are in the replay and did not agree (#1941), and has no answer yet. The first day first
+     *
+     * @return HasMany<ReplayRequest, covariant $this>
+     */
+    final public function openReplayRequests(): HasMany
+    {
+        return $this->hasMany(ReplayRequest::class)->whereNull('answered_at')->orderBy('due_at')->orderBy('id');
     }
 
     /**

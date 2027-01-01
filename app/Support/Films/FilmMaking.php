@@ -140,6 +140,8 @@ final class FilmMaking
     {
         // The last days first: no error of a film that is made holds them back
         FilmsThatGo::prune(false);
+        ReplayRequests::settle();
+        FilmsThatGo::takeOffline(false);
         FilmMessages::remind();
         self::begin();
         self::expire();

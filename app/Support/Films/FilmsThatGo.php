@@ -11,13 +11,16 @@ use App\Models\Replay;
 use App\Support\Files\LooseFiles;
 use App\Support\StorageUse;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The films that show somebody who went out, and that cannot be made again (#1941, ADR 0104, point 4). Each one is offline from that moment
  * on, and it is deleted at `replays.goes_at`. In this time the people who run the event can cut the person out with another tool and add
  * the result, or delete the replay. A second person who goes out moves no date.
  *
- * `prune` is the one place where the time ends: each minute with `rooms:settle`, and each night with `retention:prune`. It can run late,
+ * A replay with somebody who did not agree (ReplayRequests) has a day too: without an answer it goes offline then, and is not deleted.
+ * `prune` and `takeOffline` are the one place where the time ends: each minute with `rooms:settle`, and each night with `retention:prune`. They can run late,
  * twice, and at the same moment as an act of the team: the row of the event puts them in order, and whoever comes second finds another
  * replay there (ReplayChange).
  */
@@ -79,6 +82,34 @@ final class FilmsThatGo
         return $isDryRun ? $over->count() : $over->get()
             // One that fails now does not hold the others: the next minute tries it again
             ->filter(static fn (Replay $film): bool => rescue(static fn (): bool => self::endOne($film), false) === true)->count();
+    }
+
+    /**
+     * The day of a request without an answer. Also for a replay that is made again: it does not come back by itself then
+     */
+    public static function takeOffline(bool $isDryRun): int
+    {
+        $over = Event::query()->whereHas('openReplayRequests', static fn (Builder $asked): Builder => $asked->where('due_at', '<=', now()))
+            ->whereHas('replay', static fn (Builder $replay): Builder => $replay->whereNotNull('published_at'))->orderBy('id');
+
+        return $isDryRun ? $over->count() : $over->get()->filter(static fn (Event $event): bool => rescue(static fn (): bool => self::holdOne($event), false) === true)->count();
+    }
+
+    private static function holdOne(Event $event): bool
+    {
+        $change = DB::transaction(static function () use ($event): ?ReplayChange {
+            $locked = Event::query()->whereKey($event->id)->lockForUpdate()->first();
+            if ($locked?->replay?->published_at === null || ! ReplayRequests::isHeld($locked)) {
+                return null;
+            }
+
+            return ReplayChange::in($locked, static function (Event $locked, ?Replay $replay): void {
+                $replay?->update(['published_at' => null, 'published_by_id' => null]);
+            });
+        }, 3);
+        $change?->tell();
+
+        return $change !== null;
     }
 
     /**

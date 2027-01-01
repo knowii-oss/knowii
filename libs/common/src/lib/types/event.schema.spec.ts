@@ -155,6 +155,8 @@ describe('eventSchema (#1513)', () => {
           can_manage_replay: false,
           goes_at: '2026-11-27T09:00:00.000Z',
           files_deleted: true,
+          can_ask: false,
+          request: null,
         },
         team: {
           state: 'ready',
@@ -178,6 +180,7 @@ describe('eventSchema (#1513)', () => {
           url: player.url,
           video: player,
           film: null,
+          requests: null,
           version: '3f1c9a0b7d52e846',
           members_told: true,
         },

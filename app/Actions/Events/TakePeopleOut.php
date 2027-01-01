@@ -5,6 +5,7 @@ namespace App\Actions\Events;
 use App\Contracts\Events\TakesPeopleOut;
 use App\Contracts\Rooms\MediaServer;
 use App\Enums\KnowiiFilmProblem;
+use App\Enums\KnowiiReplayAnswer;
 use App\Enums\KnowiiReplaySource;
 use App\Enums\KnowiiReplayState;
 use App\Events\Events\ReplayChanged;
@@ -15,10 +16,12 @@ use App\Models\Recording;
 use App\Models\RecordingPerson;
 use App\Models\Replay;
 use App\Models\ReplayPerson;
+use App\Models\ReplayRequest;
 use App\Models\User;
 use App\Support\Files\LooseFiles;
 use App\Support\Films\FilmMaking;
 use App\Support\Films\FilmsThatGo;
+use App\Support\Films\ReplayRequests;
 use App\Support\Rooms\MediaPerson;
 use App\Support\Rooms\OwnRecordings;
 use App\Support\Rooms\RecorderList;
@@ -64,7 +67,7 @@ class TakePeopleOut implements TakesPeopleOut
     final public function takeOutOneself(User $user, string $event): void
     {
         // One question for "no such event" and "no yes of yours": the answer is the same, and nothing else is asked
-        $event = OwnRecordings::query($user)->where('cuid', $event)->firstOrFail();
+        $event = OwnRecordings::query($user)->where('cuid', $event)->whereIn('id', OwnRecordings::recordingsOf($user)->select('event_id'))->firstOrFail();
         $session = RoomSessions::openOf($event);
         if ($session !== null && Recordings::exist() && Recordings::activeOf($session) !== null) {
             $mine = array_values(array_filter(app(MediaServer::class)->people($session->room_name), static fn (MediaPerson $person): bool => $person->identity === $user->cuid));
@@ -74,7 +77,7 @@ class TakePeopleOut implements TakesPeopleOut
         self::now($user, $event, $user, isByTeam: false);
     }
 
-    final public function takeOut(User $user, Event $event, string $personCuid): Event
+    final public function takeOut(User $user, Event $event, string $personCuid, ?ReplayRequest $asked = null): Event
     {
         EventPublication::assertVisible($user, $event);
         Gate::forUser($user)->authorize('manageReplay', $event);
@@ -82,10 +85,10 @@ class TakePeopleOut implements TakesPeopleOut
         $person = User::query()->where('cuid', $personCuid)
             ->whereIn('id', ReplayPerson::query()->whereNotNull('user_id')->whereIn('replay_id', Replay::query()->where('event_id', $event->id)->select('id'))->select('user_id'))->firstOrFail();
 
-        return self::now($person, $event, $user, isByTeam: true);
+        return self::now($person, $event, $user, isByTeam: true, asked: $asked);
     }
 
-    private static function now(User $person, Event $event, User $by, bool $isByTeam): Event
+    private static function now(User $person, Event $event, User $by, bool $isByTeam, ?ReplayRequest $asked = null): Event
     {
         $session = RoomSessions::openOf($event);
         $lastYes = $session === null ? null : Recordings::drop($session, $person->cuid, $isByTeam);
@@ -95,17 +98,20 @@ class TakePeopleOut implements TakesPeopleOut
         $change = null;
         $isOnlyNames = false;
 
-        DB::transaction(static function () use ($person, $event, $isByTeam, $lastYes, $list, $at, &$change, &$isOnlyNames): void {
+        DB::transaction(static function () use ($person, $event, $isByTeam, $lastYes, $list, $at, $asked, &$change, &$isOnlyNames): void {
             // An account that is deleted at this moment comes after this, or was here before: then nobody can say who it was
             User::query()->whereKey($person->id)->lock('for key share')->firstOrFail(['id']);
-            StorageUse::record($event->community, static function () use ($person, $event, $isByTeam, $lastYes, $list, $at, &$change, &$isOnlyNames): ?Replay {
+            StorageUse::record($event->community, static function () use ($person, $event, $isByTeam, $lastYes, $list, $at, $asked, &$change, &$isOnlyNames): ?Replay {
                 $locked = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
+                $asked === null ? null : AskAboutReplay::assertOpen($asked);
                 // Before the marks: after them the files are checked again, and until then their rows say nothing (RecordingParts::isWhole)
                 $canBeMadeAgain = $locked->replay !== null && FilmMaking::canMakeAgain($locked->replay);
                 $isNew = self::mark($person, $event, $isByTeam, $lastYes !== null, $list, $at);
 
-                $change = self::changeOf($locked, static function (?Replay $replay) use ($person, $at, $isNew, $canBeMadeAgain, &$isOnlyNames): void {
-                    $isOnlyNames = self::takeOutOf($replay, $person, $at, $isNew, $canBeMadeAgain);
+                $change = self::changeOf($locked, static function (?Replay $replay) use ($person, $locked, $at, $isNew, $asked, $canBeMadeAgain, &$isOnlyNames): void {
+                    $asked === null ? null : ReplayRequests::close($asked, $locked, KnowiiReplayAnswer::TakenOut);
+                    // A request goes from the list of the team, whatever happens with the film
+                    $isOnlyNames = self::takeOutOf($replay, $person, $at, $isNew, $canBeMadeAgain) || $asked !== null;
                 });
 
                 return $locked->replay;

@@ -214,7 +214,7 @@ test('each item equals the event of GET .../events/{event} for the same reader, 
             ApiRoutes::PARAM_COMMUNITY => $model->community->cuid, ApiRoutes::PARAM_SPACE => $model->space->cuid, ApiRoutes::PARAM_EVENT => $model->cuid,
         ]))->assertOk()->json('data');
         // The large fields: the description, and the notes after the event (#1516). The chat is counted in a read of one event only (#1935)
-        unset($one['chat_count'], $one['body'], $one['body_html'], $item['body'], $item['body_html'], $one['notes'], $one['notes_html'], $item['notes'], $item['notes_html']);
+        unset($one['chat_count'], $one['body'], $one['body_html'], $item['body'], $item['body_html'], $one['notes'], $one['notes_html'], $item['notes'], $item['notes_html'], $one['replay']['team']['requests'], $item['replay']['team']['requests']);
 
         expect($item)->toBe($one);
     }

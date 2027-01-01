@@ -4,6 +4,7 @@ namespace App\Http\Controllers\API;
 
 use App\Actions\Events\EventPublication;
 use App\Actions\Events\ReplayChange;
+use App\Contracts\Events\AsksAboutReplays;
 use App\Contracts\Events\RemovesReplays;
 use App\Contracts\Events\SavesReplays;
 use App\Contracts\Events\TakesPeopleOut;
@@ -55,9 +56,9 @@ class EventReplayApiController extends Controller
      * (#1940): `state` `waiting` or `making` with its `progress`, `failed` with its `reason`, how long the recording stays
      * (`recording_until`), and for a film that is ready the time in which something is missing (`missing_ms`) and who is in it
      * (#1941): `people`, null for a token without `events:read` that changes the replay. `has_unwatched_session` says that a session of the film could not be
-     * read: nobody has watched it, so a person publishes the film that is made again with it. `mine` is about you alone: your
-     * row of `GET /user/recordings` when you went out, while the replay is made again, and when you are in it and it is published or you run the
-     * event. Else null, and with a token without `user:read`.
+     * read: nobody has watched it, so a person publishes the film that is made again with it. `requests` has the people who say that they are in it and did
+     * not agree. `mine` is about you alone: your row of `GET /user/recordings` when you went out, while the replay is made again, when you are in it and it
+     * is published or you run the event, and when you can say that you did not agree or did. Else null, and with a token without `user:read`.
      *
      * @throws AuthenticationException
      */
@@ -174,6 +175,33 @@ class EventReplayApiController extends Controller
         $user = $request->user() ?? throw new AuthenticationException;
         try {
             $event = app(TakesPeopleOut::class)->takeOut($user, $event, $userCuid);
+        } catch (LockTimeoutException) {
+            return self::httpIssue(Response::HTTP_SERVICE_UNAVAILABLE, [], EventRoomApiController::NO_ANSWER_MESSAGE);
+        }
+
+        return self::success(self::MESSAGE, null, self::whole($event));
+    }
+
+    /**
+     * Answer a person who says that they are in the replay and did not agree (#1941), one of `team.requests`: the host, the owner and the admins.
+     * `taken_out` takes a person of `team.people` out who carries their voice or their picture, as `DELETE …/replay/people/{userCuid}`. `not_in_it`
+     * needs a `reason`, which the person reads. To delete the replay answers each request. After `due_at`, publish it again after the answer.
+     *
+     * @throws AuthenticationException
+     */
+    #[BodyParameter('answer', description: 'taken_out or not_in_it', required: true, type: 'string', example: 'not_in_it')]
+    #[BodyParameter('person', description: 'The `cuid` of the person who goes out. Only with `taken_out`', required: false, type: 'string', example: 'cm5x8k2vq0000356mkl2qg7d')]
+    #[BodyParameter('reason', description: 'Why this person is not in it (up to 300 characters). Only with `not_in_it`', required: false, type: 'string', example: 'The voice at 12:40 is the one of Grace')]
+    #[OpenApiResponse(404, 'There is no such request for this event, or the person is not in the replay', type: 'array{message: string}')]
+    #[OpenApiResponse(409, 'The request has an answer already: `data` holds the replay of now', type: 'array{message: string, data: '.EventReplayResource::class.'}')]
+    #[OpenApiResponse(503, 'The live room of this event does not answer. Ask again', type: 'array{message: string}')]
+    final public function answer(Request $request, Community $community, Space $space, Event $event, string $replayRequest): JsonResponse
+    {
+        $user = $request->user() ?? throw new AuthenticationException;
+        try {
+            $event = app(AsksAboutReplays::class)->answer($user, $event, $replayRequest, $request->only(['answer', 'person', 'reason']));
+        } catch (ConflictException $e) {
+            return self::changedMeanwhile($e, $event);
         } catch (LockTimeoutException) {
             return self::httpIssue(Response::HTTP_SERVICE_UNAVAILABLE, [], EventRoomApiController::NO_ANSWER_MESSAGE);
         }

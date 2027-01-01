@@ -9,6 +9,7 @@ use App\Enums\KnowiiReplaySource;
 use App\Enums\KnowiiReplayState;
 use App\Models\Event;
 use App\Models\Replay;
+use App\Models\ReplayRequest;
 use App\Models\User;
 use App\Support\Films\FilmMaking;
 use App\Support\Films\FilmResponse;
@@ -24,8 +25,8 @@ use Illuminate\Support\Facades\Gate;
 /**
  * The replay of an event (#1936, ADR 0096), for a reader who passes EventPolicy::viewReplay. Every field but `team` and `mine` is what
  * the members read, the same for every reader: a replay that is not published is not in them. `team` is for the people who
- * run the event (EventPolicy::manageReplay), null for the others. `mine` is about the reader alone (#1941): whether they are in the replay, and
- * since when they are out. So this answer is made for each reader, and nothing between the server and the browser stores it
+ * run the event (EventPolicy::manageReplay), null for the others. `mine` is about the reader alone (#1941): whether they are in the replay,
+ * since when they are out, and what they asked about it. So this answer is made for each reader, and nothing between the server and the browser stores it
  * (KeepAnswersOutOfTheBrowserCache).
  *
  * `video` is the click-to-load player of a lesson, for a link of its two video hosts (VideoEmbed::parse), else null. `film` is a
@@ -52,6 +53,7 @@ class EventReplayResource extends AbstractKnowiiJsonResource
         $published = $event->publishedReplay();
         $user = $request->user();
         $isTeam = Gate::forUser($user)->check('manageReplay', $event);
+        $readsNames = $isTeam && $user !== null && InvitationGrants::tokenAllows($user, 'events:read');
 
         return [
             // published, again, planned, unavailable or absent
@@ -73,7 +75,7 @@ class EventReplayResource extends AbstractKnowiiJsonResource
                 'state' => $event->replay?->state->value,
                 // recording, file or link. Null: nothing yet, or "there is no replay"
                 'source' => $event->replay?->source?->value,
-                ...$this->making($event->replay, $event->id, $user !== null && InvitationGrants::tokenAllows($user, 'events:read')),
+                ...$this->making($event->replay, $event->id, $readsNames),
                 ...self::media($event->replay),
                 'film' => $event->replay === null || ! self::isFilm($event->replay) ? null : [
                     'url' => self::filmUrl($event, $event->replay),
@@ -82,6 +84,8 @@ class EventReplayResource extends AbstractKnowiiJsonResource
                     'duration_ms' => $event->replay->duration_ms,
                     'size_bytes' => (int) $event->replay->size_bytes,
                 ],
+                // Who says that they are in it and did not agree, and has no answer yet, the first day first. After `due_at` nobody publishes the replay before the answer. Null as `people`
+                'requests' => $this->serializeLargeFields && $readsNames ? self::requestsOf($event) : null,
                 // What this is now. A change names it (`expected_version`)
                 'version' => $event->replayVersion(),
                 // The members who answered are told once
@@ -92,18 +96,30 @@ class EventReplayResource extends AbstractKnowiiJsonResource
 
     /**
      * Whoever is in a replay that is not published reads it in their own list (UserRecordingResource), and here nothing: for the members
-     * there is no such replay. The question to the database is the same with a replay and without one
+     * there is no such replay. Also for each member who can say that they are in it and did not agree
      */
     private function mine(Event $event, ?User $user, bool $isTeam): ?UserRecordingResource
     {
         $own = $this->serializeLargeFields && $user !== null && InvitationGrants::tokenAllows($user, 'user:read') ? OwnRecordings::of($user, $event) : null;
-        if ($event->replay?->source !== KnowiiReplaySource::Recording) {
+        if ($own === null) {
             return null;
         }
         // While it is made again, whoever said yes can still go out: their question stays open when somebody else goes first
-        $isRead = $own?->takenOutAt !== null || $event->replayState() === KnowiiEventReplayState::Again || ($own?->isInReplay === true && ($isTeam || $event->hasPublishedReplay()));
+        $isRead = $own->canAsk || $own->request !== null || ($event->replay?->source === KnowiiReplaySource::Recording && $own->agreedAt !== null
+            && ($own->takenOutAt !== null || $event->replayState() === KnowiiEventReplayState::Again || ($own->isInReplay && ($isTeam || $event->hasPublishedReplay()))));
 
-        return $own !== null && $isRead ? UserRecordingResource::make($own) : null;
+        return $isRead ? UserRecordingResource::make($own) : null;
+    }
+
+    /**
+     * @return list<array{cuid: string, name: string, at_ms: ?int, sentence: ?string, sent_at: \DateTimeInterface, due_at: \DateTimeInterface}>
+     */
+    private static function requestsOf(Event $event): array
+    {
+        return array_values($event->openReplayRequests()->with('user')->get()->map(static fn (ReplayRequest $request): array => [
+            'cuid' => $request->cuid, 'name' => $request->user->name, 'at_ms' => $request->at_ms, 'sentence' => $request->sentence,
+            'sent_at' => $request->created_at, 'due_at' => $request->due_at,
+        ])->all());
     }
 
     /**

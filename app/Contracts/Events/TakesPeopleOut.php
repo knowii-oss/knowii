@@ -5,6 +5,7 @@ namespace App\Contracts\Events;
 use App\Exceptions\ConflictException;
 use App\Exceptions\MediaServerException;
 use App\Models\Event;
+use App\Models\ReplayRequest;
 use App\Models\User;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -26,10 +27,13 @@ interface TakesPeopleOut
     /**
      * The people who run the event take somebody out who asked them. Only a person who is in the replay.
      *
+     * @param  ?ReplayRequest  $asked  The request of somebody else that this answers, in the same transaction
+     *
      * @throws ModelNotFoundException<User> This person is not in the replay
+     * @throws ConflictException The request has an answer already
      * @throws LockTimeoutException
      */
-    public function takeOut(User $user, Event $event, string $personCuid): Event;
+    public function takeOut(User $user, Event $event, string $personCuid, ?ReplayRequest $asked = null): Event;
 
     /**
      * This account is deleted now, with "Take me out" as the answer: the person goes out of each stored film, in the transaction of the

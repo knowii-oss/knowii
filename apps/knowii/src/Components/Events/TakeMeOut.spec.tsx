@@ -25,6 +25,7 @@ vi.mock('@inertiajs/react', async (original) => ({
 }));
 
 const WORDS = EVENT_WORDS.takeMeOut;
+const DISAGREE = EVENT_WORDS.didNotAgree;
 const { recordings } = knowiiApiClient.users;
 const { replay: replays } = knowiiApiClient.communities.events;
 const OUT = { taken_out_at: '2026-12-31T10:00:00Z', in_the_replay: false, can_be_made_again: null, replay: 'not_published' };
@@ -43,16 +44,20 @@ afterEach(() => {
 const mount = (
   changes: Partial<Record<keyof UserRecording, unknown>>,
   look = vi.fn(() => Promise.resolve<UserRecording | null>(null)),
+  isInList = false,
 ) => ({
   look,
   ...render(
     <main>
-      <TakeMeOut own={ownRecordingFixture(changes)} look={look} />
+      <TakeMeOut own={ownRecordingFixture(changes)} look={look} isInList={isInList} />
     </main>,
   ),
 });
 const press = () => screen.queryByRole('button', { name: 'Take me out' });
 const UNSEEN = { replay: 'not_published' } as const;
+const NO_YES = { agreed_at: null, in_the_replay: false, can_be_made_again: null, files_deleted: true, can_ask: true };
+const ASKED = { sent_at: '2026-11-18T10:00:00Z', due_at: '2026-11-25T10:00:00Z', answer: null, reason: null };
+const TOLD = 'You told the host on 18 November 2026 that you are in this replay and did not agree.';
 const NO_REPLAY = { replay: 'none', in_the_replay: false, can_be_made_again: null } as const;
 
 describe('before the press', () => {
@@ -166,7 +171,7 @@ describe('after the press', () => {
     [
       'the new replay is there',
       { replay: 'published', files_deleted: true },
-      /are deleted\. You do not have to do anything\. You are not in this replay any more\. Can you still be heard or seen in it\? Tell the host, or write to us\.$/,
+      /are deleted\. You do not have to do anything\. You are not in this replay any more\. If you are still heard or seen in it and the host cannot help you, write to us\.$/,
     ],
     [
       'the people who run the event added another replay: nobody says that they are not in it',
@@ -235,7 +240,7 @@ describe('after the press', () => {
     unmount();
     page.props.instance.contactEmail = '';
     mount({ ...OUT, replay: 'published', files_deleted: true });
-    expect(screen.getByText(/Tell the host\.$/)).toBeInTheDocument();
+    expect(screen.getByText(/You are not in this replay any more\.$/)).toBeInTheDocument();
     expect(screen.queryByRole('link')).toBeNull();
   });
 });
@@ -421,6 +426,54 @@ describe('under a replay', () => {
     rerender(at(replayFixture({ state: 'planned' })));
     rerender(at(published(null)));
     expect(screen.queryByText('You can watch the replay again.')).toBeNull();
+  });
+
+  it('asks a member who said no yes, takes the place of the player, says before what follows, and then stands there with the day', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-18T12:00:00Z') });
+    const player = stubFilm(3720);
+    const ask = vi.spyOn(recordings, 'ask').mockResolvedValueOnce({ ok: false, status: 409, message: 'You sent 10 requests.', errors: {} });
+    render(at(published(ownRecordingFixture(NO_YES))));
+    expect(press()).toBeNull();
+    player.reach(760.4);
+    await userEvent.click(screen.getByRole('button', { name: 'Tell the host' }));
+    const dialog = await screen.findByRole('dialog', { name: DISAGREE.question });
+    expect(dialog).toHaveTextContent([DISAGREE.what, DISAGREE.online, DISAGREE.reads].join(''));
+    expect((await axe.run(dialog, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
+    await userEvent.type(within(dialog).getByRole('textbox', { name: DISAGREE.sentence }), ' I walk by Ada ');
+    const send = within(dialog).getByRole('button', { name: 'Tell the host' });
+    await userEvent.click(send);
+    expect(await within(dialog).findByText('You sent 10 requests.')).toBeInTheDocument();
+
+    ask.mockResolvedValue(fine(ownRecordingFixture({ ...NO_YES, can_ask: false, request: ASKED })));
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: 'I am in it at 12:40, where the player is now' }));
+    await userEvent.click(send);
+    expect(ask.mock.calls.map(([, input]) => input)).toEqual([
+      { at_ms: 760_000, sentence: 'I walk by Ada' },
+      { sentence: 'I walk by Ada' },
+    ]);
+    await waitFor(() => expect(screen.getByText(`${TOLD} ${DISAGREE.goesOffline('25 November')}`)).toHaveFocus());
+    expect(screen.queryByRole('button', { name: 'Tell the host' })).toBeNull();
+  });
+
+  it.each<[string, Partial<Record<keyof UserRecording, unknown>>, object, string]>([
+    ['while the replay is made again', { replay: 'not_published' }, {}, DISAGREE.staysOffline('25 November')],
+    ['after the day', { replay: 'not_published' }, { due_at: '2026-11-18T12:00:00Z' }, DISAGREE.noAnswer],
+    ['"not in it", with the reason', {}, { answer: 'not_in_it', reason: 'It is Grace' }, DISAGREE.notInIt('It is Grace')],
+    ['the replay is gone', { replay: 'none' }, { answer: 'gone' }, DISAGREE.isGone],
+  ])('says to a member who did not agree what followed: %s', (_case, changes, request, words) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-18T12:00:00Z') });
+    const { container } = mount({ ...NO_YES, can_ask: false, ...changes, request: { ...ASKED, ...request } });
+    // And nothing about a yes that they never said
+    expect(container.textContent).toBe(`${TOLD} ${words}`);
+  });
+
+  it('asks a person who went out whether they are still in it, and no time without a film to watch', async () => {
+    mount({ ...OUT, files_deleted: true, can_ask: true }, undefined, true);
+    expect(screen.getByText(/You took yourself out/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /^Tell the host: ./ }));
+    const dialog = await screen.findByRole('dialog', { name: DISAGREE.questionOut });
+    expect(dialog).toHaveTextContent(DISAGREE.offline);
+    expect(within(dialog).queryByRole('checkbox')).toBeNull();
   });
 });
 

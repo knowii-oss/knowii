@@ -603,6 +603,82 @@ describe('"Take out", for a person who asked for it (#1941)', () => {
   });
 });
 
+describe('the people who did not agree (#1941)', () => {
+  const WORDS = EVENT_WORDS.replayRequests;
+  const TIMES = { sent_at: '2027-01-04T10:00Z', due_at: '2027-01-11T10:00Z', at_ms: null, sentence: null };
+  const request = (name: string, changes: object = {}) => ({ cuid: name, name, ...TIMES, ...changes }) as never;
+  const people = ['Mo', 'Sam'].map((name) => ({ cuid: name, name, is_out: name === 'Sam' }));
+  const asked = (changes: Partial<Team>) => ({ ...ready({ people, can_be_made_again: true, ...changes }), state: 'published' as const });
+  const answered = asked({ requests: [], version: 'v-2' });
+  const answers = (result: object = { ok: true, data: answered }) =>
+    vi.spyOn(knowiiApiClient.communities.events.replay, 'answer').mockResolvedValue({ message: '', ...result } as never);
+  const open = async (name: string) => {
+    await userEvent.click(button(`Answer: ${name}`));
+    return within(await screen.findByRole('dialog', { name: `What do you answer ${name}?` }));
+  };
+  const choose = async (dialog: ReturnType<typeof within>, name: string) => {
+    await userEvent.click(dialog.getByRole('button', { name: /^Whose microphone/ }));
+    // Nobody who is out already
+    expect(screen.getAllByRole('option').map((one) => one.textContent)).toEqual(['Mo', expect.stringMatching(/^Nobody: /)]);
+    await userEvent.click(screen.getByRole('option', { name }));
+  };
+
+  it('says who and until when, plays the film where they are in it, and takes somebody out for them', async () => {
+    const film = stubFilm(3720);
+    const answer = answers();
+    const requests = [request('Kim', { at_ms: 760_000, sentence: 'I walk behind Mo' }), request('Lee', { sent_at: '2027-01-04T11:00Z' })];
+    const { container } = mount(asked({ made_again_at: new Date('2027-01-04T10:30Z'), requests }), answered);
+    expect(container.querySelector('ul')).toHaveTextContent(
+      `Kim ${WORDS.says}Play from 12:40 ${WORDS.isBefore}I walk behind Mo${WORDS.goesOffline('11 January, 11:00')}Answer: KimLee ${WORDS.says} ${WORDS.goesOffline('11 January, 11:00')}Answer: Lee`,
+    );
+    expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
+    await userEvent.click(button('Play from 12:40'));
+    expect(film.seeks).toContain(760);
+    const dialog = await open('Kim');
+    await userEvent.click(dialog.getByRole('button', { name: 'Send the answer' }));
+    expect(dialog.getByText(WORDS.chooseWho)).toBeInTheDocument();
+    await choose(dialog, 'Mo');
+    expect(dialog.queryByText(WORDS.chooseWho)).toBeNull();
+    expect(dialog.getByText(/^The replay goes offline now, for everybody\. .* reads that the people who run this event/)).toBeVisible();
+    await userEvent.click(dialog.getByRole('button', { name: 'Take out' }));
+    expect(answer).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'e1', 'Kim', { answer: 'taken_out', person: 'Mo' });
+    await waitFor(() => expect(title()).toHaveFocus());
+  });
+
+  it('after the time is over it has no "Publish", and "not in it" needs a reason', async () => {
+    const free = { ...answered, state: 'absent' as const };
+    const answer = answers({ ok: true, data: free });
+    mount({ ...asked({ requests: [request('Lee', { due_at: '2027-01-05T12:00Z' })] }), state: 'absent' }, free);
+    expect(screen.getByText(WORDS.isOver)).toBeInTheDocument();
+    expect(buttons()).not.toContain('Publish the replay');
+    const dialog = await open('Lee');
+    await choose(dialog, 'Nobody: Lee is not in this replay');
+    await userEvent.click(dialog.getByRole('button', { name: 'Send the answer' }));
+    expect(dialog.getByText(WORDS.sayWhy)).toBeInTheDocument();
+    await userEvent.type(dialog.getByRole('textbox'), ' It is Grace {Enter}');
+    await userEvent.click(dialog.getByRole('button', { name: 'Send the answer' }));
+    expect(answer).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'e1', 'Lee', { answer: 'not_in_it', reason: 'It is Grace' });
+    expect(await screen.findByRole('button', { name: 'Publish the replay' })).toBeEnabled();
+    expect(showToast).toHaveBeenCalledWith({ severity: 'success', summary: WORDS.done });
+  });
+
+  it('shows the replay of now when somebody else answered, and asks for no person without a film', async () => {
+    answers({ ok: false, status: 409, message: 'Too late.', errors: {}, current: answered });
+    const kept = mount(asked({ taken_out_at: new Date('2027-01-04T10:30Z'), requests: [request('Lee')] }), answered);
+    expect(screen.getByText(WORDS.isKept)).toBeInTheDocument();
+    kept.unmount();
+    mount({ ...asked({ state: 'making', people: null, requests: [request('Lee')] }), state: 'again' }, answered);
+    expect(screen.getByText(WORDS.staysOffline('11 January, 11:00'))).toBeInTheDocument();
+    const dialog = await open('Lee');
+    expect(dialog.getByText(WORDS.whenReady)).toBeInTheDocument();
+    expect(dialog.queryByRole('button', { name: /^Whose/ })).toBeNull();
+    await userEvent.type(dialog.getByRole('textbox'), 'No');
+    await userEvent.click(dialog.getByRole('button', { name: 'Send the answer' }));
+    expect(await screen.findByText('Too late.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(/did not agree/)).toBeNull());
+  });
+});
+
 describe('what is missing in a film that is ready', () => {
   it.each([
     [null, 3_600_000, null],

@@ -19,6 +19,7 @@ use App\Models\Page;
 use App\Models\Post;
 use App\Models\Space;
 use App\Models\User;
+use App\Support\Films\FilmMessages;
 use App\Support\NotificationAccess;
 use App\Support\NotificationEvents;
 use App\Support\NotificationLines;
@@ -163,9 +164,9 @@ final class PruneNotifications implements PrunesNotifications
         return $this->delete(Notification::query()->where('event_id', $event->id)->whereIn('kind', [KnowiiNotificationKind::EventReplay->value, KnowiiNotificationKind::EventReplayYes->value]));
     }
 
-    final public function forEventFilm(Event $event): int
+    final public function forEventFilm(Event $event, bool $isAboutRequests = false): int
     {
-        return $this->delete(Notification::query()->where('event_id', $event->id)->where('kind', KnowiiNotificationKind::EventRecording->value));
+        return $this->delete(Notification::query()->where('event_id', $event->id)->where('kind', KnowiiNotificationKind::EventRecording->value)->where('dedupe_key', $isAboutRequests ? '=' : '!=', FilmMessages::KEY_OF_REQUESTS.$event->id));
     }
 
     final public function forAnswer(User $member, Event $event, ?KnowiiEventAnswer $answer): int

@@ -391,7 +391,8 @@ export const EVENT_WORDS = {
   // [W] "Take me out" (#1941, ADR 0104), for the person themselves: on the page of the event and in their profile
   takeMeOut: {
     title: 'Recordings',
-    description: 'The events where you said yes to a recording. You can take yourself out of each of them, at any time.',
+    description:
+      'The events where you said yes to a recording, or told the host that you did not agree. You can take yourself out of each recording, at any time.',
     list: 'Your recordings',
     isIn: 'You are in this replay.',
     isInUnseen: 'You are in this replay. Members cannot watch it now.',
@@ -400,8 +401,9 @@ export const EVENT_WORDS = {
     comesAgain: 'You said yes to this recording. If you were in the replay before, you are in the new one too.',
     // The people who run the event added a link or a film: nobody knows who is in it
     saidYesOnly: 'You said yes to this recording.',
-    isOther:
-      'The people who run this event added another replay. We do not know if you are in it. If you can be heard or seen in it and do not want that, tell the host',
+    isOther: 'The people who run this event added another replay. We do not know if you are in it.',
+    // Without the button that tells the host
+    isOtherTell: 'If you can be heard or seen in it and do not want that, tell the host',
     isOtherTeam:
       'Another replay was added to this event. We do not know if you are in it. If you can be heard or seen in it and do not want that, you can take it back or remove it.',
     nothingStored: 'You are not in a replay. Nothing that was recorded of you is stored any more.',
@@ -427,9 +429,59 @@ export const EVENT_WORDS = {
       `The members cannot watch this replay. We cannot make it again without you, so it is deleted, at the latest on ${day}. Until then, only the people who run this event can watch it. ${isTeam ? 'You can delete it earlier.' : 'You do not have to do anything.'}`,
     notWatched: 'The members cannot watch the replay now. If it comes back, you are not in it.',
     noReplay: 'There is no replay of this event.',
-    notInIt: 'You are not in this replay any more. Can you still be heard or seen in it? Tell the host',
+    notInIt: 'You are not in this replay any more.',
     notInItTeam: 'You are not in this replay any more. Can you still be heard or seen in it? You can take it back or delete it.',
-    orWrite: 'write to us',
+    // Under a button that tells the host, or under their answer
+    orWrite: 'If you are heard or seen in it and the host cannot help you,',
+    write: 'write to us',
+  },
+  // [W] "I did not agree" (#1941, ADR 0104), for a person who is in the replay without a yes, or still after they went out
+  didNotAgree: {
+    question: 'Are you in this replay and did not agree?',
+    questionOut: 'Can you still be heard or seen in this replay?',
+    tell: 'Tell the host',
+    what: 'The people who run this event have 7 days to answer. They can take somebody out whose microphone, camera or screen has you, delete the replay, or tell you why you are not in it.',
+    online: 'Until then the members can still watch it. Without an answer, it goes offline.',
+    offline: 'The members cannot watch it now. If it comes back while you wait, it goes offline after the 7 days without an answer.',
+    reads: 'They read your name and what you write here, and no other member does. What you write is deleted when they answer.',
+    here: (place: string) => `I am in it at ${place}, where the player is now`,
+    sentence: 'What helps to find you? (optional)',
+    sentenceHint: 'For example what you say or wear, and when. Do not name other people.',
+    gone: 'This event is not there any more.',
+    told: (day: string) => `You told the host on ${day} that you are in this replay and did not agree.`,
+    goesOffline: (day: string) => `The members can still watch it. Without an answer, it goes offline on ${day}.`,
+    staysOffline: (day: string) =>
+      `The members cannot watch it now. If it comes back while you wait, it goes offline on ${day} without an answer.`,
+    noAnswer: 'The answer did not come in time, so the members cannot watch it now.',
+    notInIt: (reason: string) =>
+      `They answered that you are not in it: \u201c${reason}\u201d If you do not agree with this, report the event on its page or write to the people who run this site.`,
+    takenOut: 'They took somebody out of the replay because of it.',
+    isGone: 'That replay is not there any more.',
+  },
+  // [W] The same for the people who run the event
+  replayRequests: {
+    title: (count: number) =>
+      count === 1 ? 'A person did not agree to be in this replay' : `${count} people did not agree to be in this replay`,
+    says: 'says that they are in this replay and did not agree.',
+    play: (place: string) => `Play from ${place}`,
+    isBefore: 'The film was made again since then, so look whether they are still in it.',
+    goesOffline: (day: string) => `Members can still watch it. Without your answer, it goes offline on ${day}. It is not deleted then.`,
+    staysOffline: (day: string) => `Members cannot watch it now. After ${day}, nobody can publish it before you answer.`,
+    isKept: 'Members cannot watch it, whatever you answer.',
+    isOver: 'The time is over, so the replay is offline. Nobody can publish it before you answer.',
+    answer: 'Answer',
+    question: (name: string) => `What do you answer ${isolate(name)}?`,
+    orDelete: 'You can also delete the replay, with the button on the page. That answers everybody.',
+    whenReady: 'You can take somebody out of it once its film is there.',
+    who: (name: string) => `Whose microphone, camera or screen has ${isolate(name)}?`,
+    nobody: (name: string) => `Nobody: ${isolate(name)} is not in this replay`,
+    nothingBack: 'Nothing puts a person back into a replay.',
+    why: (name: string) => `Why is ${isolate(name)} not in it? They read this`,
+    takeOut: 'Take out',
+    send: 'Send the answer',
+    chooseWho: 'Choose a person, or say that they are not in it.',
+    sayWhy: 'Say why, in a few words.',
+    done: 'Your answer is sent.',
   },
   replayDownload: 'Download the film',
   replayDelete: 'Delete the replay',

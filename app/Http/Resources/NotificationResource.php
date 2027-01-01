@@ -69,8 +69,8 @@ class NotificationResource extends AbstractKnowiiJsonResource
             'event_ends_at' => $notification->kind === KnowiiNotificationKind::ReplayGone ? null : $notification->event?->ends_at,
             // What an `event_changed` row says (#1482): moved, details, cancelled, restored. Null for the other kinds
             'event_change' => $notification->event_change,
-            // The last day of the film of a row `event_recording` (#1941): the client writes it after the message, in the zone of the reader. Null otherwise
-            'goes_at' => $notification->kind === KnowiiNotificationKind::EventRecording ? $notification->event?->replay?->goes_at : null,
+            // The day of a row `event_recording` (#1941), else null: the client writes it after the message, in the zone of the reader
+            'goes_at' => FilmMessages::dayOf($notification),
             // The 1-hour reminder of an event with a meeting address or a live room (#1931) says "Join" (#1482, ADR 0080), until the event ends.
             // The row exists only for a Yes, which sees the address (ADR 0053 point 6, `viewLocation`): a new answer deletes
             // it. False otherwise

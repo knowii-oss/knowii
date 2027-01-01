@@ -5,6 +5,21 @@ import { EVENT_WORDS } from './event-words';
 
 type Team = NonNullable<EventReplay['team']>;
 
+// Whether the time of somebody who did not agree is over (#1941)
+export const isDue = (request: { due_at: Date | string }): boolean => toDate(request.due_at).getTime() <= Date.now();
+
+// The film of this page: there is one at most. What stands beside it reads its place, or plays it from a place. FilmPlayer follows its element
+const filmOfPage = () => document.querySelector<HTMLVideoElement>('figure video');
+export const placeOfFilm = (): number => Math.floor(filmOfPage()?.currentTime ?? 0);
+export const playFilmFrom = (seconds: number): void => {
+  const film = filmOfPage();
+  if (film !== null) {
+    film.currentTime = seconds;
+    film.scrollIntoView({ block: 'nearest' });
+    void film.play().catch(() => undefined);
+  }
+};
+
 const WORDS = EVENT_WORDS.replayFilmStates;
 
 /**

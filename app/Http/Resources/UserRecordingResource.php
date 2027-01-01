@@ -6,7 +6,7 @@ use App\Support\Rooms\OwnRecording;
 use Illuminate\Http\Request;
 
 /**
- * An event where the current user said yes to a recording (#1941). Only this person reads it: never put it in an answer for somebody else.
+ * What the current user reads about themselves in the replay of an event (#1941): their yes, and their "I did not agree". Only this person reads it: never put it in an answer for somebody else.
  *
  * WARNING: aligned with userRecordingSchema (user-recording.schema.ts)
  *
@@ -28,9 +28,9 @@ class UserRecordingResource extends AbstractKnowiiJsonResource
             'title' => $own->event->title,
             'starts_at' => $own->event->starts_at,
             'community' => ['cuid' => $own->event->community->cuid, 'name' => $own->event->community->name],
-            // The last yes
+            // The last yes. Null: you said none
             'agreed_at' => $own->agreedAt,
-            // Null: your yes counts
+            // Null: your yes counts, or there is none
             'taken_out_at' => $own->takenOutAt,
             'taken_out_by_team' => $own->isTakenOutByTeam,
             // published, other (a link or a film that the team added: nobody knows who is in it), not_published or none
@@ -48,6 +48,12 @@ class UserRecordingResource extends AbstractKnowiiJsonResource
             'goes_at' => $own->goesAt,
             // Nothing of you is in the raw files of the recordings
             'files_deleted' => $own->areFilesDeleted,
+            // You can say that you are in this replay and did not agree
+            'can_ask' => $own->canAsk,
+            // The last time that you said it. Without an answer the replay goes offline at `due_at`. The answer is taken_out, not_in_it (with the reason) or gone
+            'request' => $own->request === null ? null : [
+                'sent_at' => $own->request->created_at, 'due_at' => $own->request->due_at, 'answer' => $own->request->answer?->value, 'reason' => $own->request->reason,
+            ],
         ];
     }
 }

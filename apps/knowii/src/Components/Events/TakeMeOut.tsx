@@ -1,8 +1,10 @@
+import type { ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from '@inertiajs/react';
 import type { UserRecording } from '@knowii/common';
 import { comingDayInWords, CONTACT_URL, isolate, knowiiApiClient, useTypedPage } from '@knowii/common';
 import { Button, cn, ConfirmDialog, focusTargetClasses, useAccountTimeZone, useFocusAfterRemoval } from '@/Components/ui';
+import { DidNotAgree } from './DidNotAgree';
 import { EVENT_WORDS } from './event-words';
 import { dayInWords } from './replay-film';
 
@@ -38,6 +40,7 @@ export interface TakeMeOutProps {
 /**
  * "Take me out" (#1941, ADR 0104), for the person themselves: whether they are in the replay, the question that is true for this replay, and
  * what is true after it. The words stand where the button was, and take the focus: nobody has to look at another page to know that it is done.
+ * Whoever is in it without a yes, or still after they went out, can tell the host (DidNotAgree).
  */
 export function TakeMeOut({ own: given, look, onOut, onAsking, isMadeAgain = false, isInList = false }: TakeMeOutProps) {
   // The last answer of our server, until the page brings the row again
@@ -83,6 +86,10 @@ export function TakeMeOut({ own: given, look, onOut, onAsking, isMadeAgain = fal
     };
   }, [isBeingDeleted, given]);
 
+  const didNotAgree = <DidNotAgree own={own} onAsked={(now) => setAnswer({ to: given, now })} onAsking={onAsking} isInList={isInList} />;
+  if (own.agreed_at === null) {
+    return didNotAgree;
+  }
   return (
     <div className="flex flex-col items-start gap-2">
       <p ref={says} tabIndex={-1} className={cn('text-sm wrap-anywhere', focusTargetClasses)}>
@@ -120,6 +127,7 @@ export function TakeMeOut({ own: given, look, onOut, onAsking, isMadeAgain = fal
           {isInList && <span className="sr-only">: {isolate(own.title)}</span>}
         </Button>
       )}
+      {didNotAgree}
       <ConfirmDialog
         open={isAsking}
         onClose={() => setIsAsking(false)}
@@ -199,30 +207,46 @@ function WhatIsTrueNow({ own }: { own: UserRecording }) {
  * A link or a film that the people who run the event added: nobody knows who is in it. Whoever runs the event tells nobody, they do it
  */
 function Another({ own }: { own: UserRecording }) {
-  return own.can_manage_replay ? (
-    WORDS.isOtherTeam
-  ) : (
+  const write = useWriteToUs();
+  if (own.can_manage_replay) {
+    return WORDS.isOtherTeam;
+  }
+  // The button that tells the host is under these words, or their answer
+  return own.can_ask || own.request !== null ? (
     <>
       {WORDS.isOther}
       <OrWrite />
+    </>
+  ) : (
+    <>
+      {WORDS.isOther} {WORDS.isOtherTell}
+      {write !== null && <>, or {write}</>}.
     </>
   );
 }
 
 /**
- * The end of "Tell the host": ", or write to us." Without an address, this instance has no page to write to
+ * For a person whom the host does not help: " If you are heard or seen in it and the host cannot help you, write to us."
  */
 function OrWrite() {
-  if ((useTypedPage().props.instance?.contactEmail ?? '') === '') {
-    return '.';
-  }
+  const write = useWriteToUs();
   return (
-    <>
-      , or{' '}
-      <Link href={CONTACT_URL} className="font-bold underline underline-offset-2 hover:no-underline">
-        {WORDS.orWrite}
-      </Link>
-      .
-    </>
+    write !== null && (
+      <>
+        {' '}
+        {WORDS.orWrite} {write}.
+      </>
+    )
+  );
+}
+
+/**
+ * Null: without an address, this instance has no page to write to
+ */
+function useWriteToUs(): ReactNode {
+  return (useTypedPage().props.instance?.contactEmail ?? '') === '' ? null : (
+    <Link href={CONTACT_URL} className="font-bold underline underline-offset-2 hover:no-underline">
+      {WORDS.write}
+    </Link>
   );
 }

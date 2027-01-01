@@ -47,6 +47,7 @@ const NO_FILM = {
   can_be_made_again: null,
   taken_out_at: null,
   goes_at: null,
+  requests: null,
 };
 
 /**
@@ -69,6 +70,8 @@ export function ownRecordingFixture(changes: Partial<Record<keyof UserRecording,
     can_manage_replay: false,
     goes_at: null,
     files_deleted: false,
+    can_ask: false,
+    request: null,
     ...changes,
   } as UserRecording;
 }

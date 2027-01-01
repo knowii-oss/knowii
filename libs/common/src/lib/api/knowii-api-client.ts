@@ -27,6 +27,7 @@ import {
   USER_GETTING_STARTED_API_PATH,
   USER_EVENTS_API_PATH,
   USER_RECORDING_API_PATH,
+  USER_RECORDING_REQUESTS_API_PATH,
   USER_RECORDINGS_API_PATH,
   USER_PROGRAMS_API_PATH,
   USER_PROGRAMS_PER_PAGE,
@@ -165,6 +166,7 @@ import {
   COMMUNITY_SPACE_EVENT_ANSWERS_API_PATH,
   COMMUNITY_SPACE_EVENT_REPLAY_API_PATH,
   COMMUNITY_SPACE_EVENT_REPLAY_PERSON_API_PATH,
+  COMMUNITY_SPACE_EVENT_REPLAY_REQUEST_API_PATH,
   COMMUNITY_SPACE_EVENT_ROOM_ANSWER_API_PATH,
   COMMUNITY_SPACE_EVENT_ROOM_API_PATH,
   COMMUNITY_SPACE_EVENT_ROOM_END_API_PATH,
@@ -277,7 +279,7 @@ import {
   apiRequestWith,
   couldNot,
 } from './api-result';
-import type { EventReplayRequest, EventRequest, EventScope, EventUpdateRequest } from './communities/event-request.schema';
+import type { EventReplayRequest, EventRequest, EventScope, EventUpdateRequest, ReplayAnswer } from './communities/event-request.schema';
 import type { EventReplay, EventState, SpaceEvent } from '../types/event.schema';
 import { eventReplaySchema, eventSchema } from '../types/event.schema';
 import type { UserRecording } from '../types/user-recording.schema';
@@ -1094,6 +1096,17 @@ export const knowiiApiClient = {
             eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_REPLAY_PERSON_API_PATH).replace('{userCuid}', userCuid),
             eventReplaySchema,
             couldNot('take the person out'),
+          ),
+        /**
+         * Answers a person who did not agree to be in the replay (#1941). 409: it has an answer already, and `current` holds the replay of now
+         */
+        answer: (community: string, space: string, event: string, request: string, input: ReplayAnswer) =>
+          apiReplaceRequest(
+            'patch',
+            eventsPath(community, space, event, COMMUNITY_SPACE_EVENT_REPLAY_REQUEST_API_PATH).replace('{replayRequest}', request),
+            eventReplaySchema,
+            couldNot('send the answer'),
+            input,
           ),
       },
       /**
@@ -2847,7 +2860,8 @@ export const knowiiApiClient = {
     },
     /**
      * The events where the current member said yes to a recording (#1941), newest first, also in a community that they left. `takeOut`
-     * takes them out of all recordings and of the replay of one event, and gives what is true then. A second time gives the same
+     * takes them out of all recordings and of the replay of one event, and gives what is true then. A second time gives the same. `ask` tells
+     * the people who run the event that they are in the replay and did not agree
      */
     recordings: {
       list: (offset: number, limit = 20): Promise<ApiResult<Paginated<UserRecording>>> =>
@@ -2862,6 +2876,14 @@ export const knowiiApiClient = {
           apiPath(USER_RECORDING_API_PATH, { [SPACE_API_PARAM_EVENT]: eventCuid }),
           userRecordingSchema,
           couldNot('take you out'),
+        ),
+      ask: (eventCuid: string, input: { at_ms?: number; sentence?: string }): Promise<ApiResult<UserRecording>> =>
+        apiRequest(
+          'post',
+          apiPath(USER_RECORDING_REQUESTS_API_PATH, { [SPACE_API_PARAM_EVENT]: eventCuid }),
+          userRecordingSchema,
+          couldNot('tell the host'),
+          input,
         ),
     },
     /**

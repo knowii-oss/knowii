@@ -62,6 +62,20 @@ export const eventReplaySchema = z.object({
       is_recorded: z.boolean(),
       recording_until: z.coerce.date().nullable(),
       missing_ms: z.number().nullable(),
+      // Who says that they are in it and did not agree (#1941), without an answer yet, the first day first. After it, nobody publishes the
+      // replay before the answer. Null as `people`
+      requests: z
+        .array(
+          z.object({
+            cuid: z.string(),
+            name: z.string(),
+            at_ms: z.number().nullable(),
+            sentence: z.string().nullable(),
+            sent_at: z.coerce.date(),
+            due_at: z.coerce.date(),
+          }),
+        )
+        .nullable(),
       // Who is in the film (#1941), once it is ready: both are null for an account that was deleted. Null in a list, and for a token that
       // cannot read events. `is_out`: they were taken out, and this film still shows them
       people: z.array(z.object({ cuid: z.string().nullable(), name: z.string().nullable(), is_out: z.boolean() })).nullable(),

@@ -70,6 +70,8 @@ final class ApiRoutes
     // A report of the current member (#1394, ADR 0081): its cuid
     public const PARAM_REPORT = 'report';
 
+    public const PARAM_REPLAY_REQUEST = 'replayRequest';
+
     // A moderation case of the queue of the team (#1394): named after Community::moderationCases() for the scoped binding
     public const PARAM_MODERATION_CASE = 'moderationCase';
 
@@ -144,6 +146,9 @@ final class ApiRoutes
     public const USER_RECORDINGS = 'user/recordings';
 
     public const USER_RECORDING = self::USER_RECORDINGS.'/{'.self::PARAM_EVENT.'}';
+
+    // "I am in this replay and did not agree" (#1941)
+    public const USER_RECORDING_REQUESTS = self::USER_RECORDING.'/requests';
 
     // The OpenID Connect provider accounts that the current user connected (#1385, ADR 0045)
     public const USER_IDENTITIES = 'user/identities';
@@ -273,6 +278,9 @@ final class ApiRoutes
 
     // A person who is in the film of the replay (#1941)
     public const COMMUNITY_SPACE_EVENT_REPLAY_PERSON = self::COMMUNITY_SPACE_EVENT_REPLAY.'/people/{'.self::PARAM_USER_CUID.'}';
+
+    // A person who did not agree to be in the replay (#1941)
+    public const COMMUNITY_SPACE_EVENT_REPLAY_REQUEST = self::COMMUNITY_SPACE_EVENT_REPLAY.'/requests/{'.self::PARAM_REPLAY_REQUEST.'}';
 
     // The live room of an event (#1931, ADR 0092 and 0093)
     public const COMMUNITY_SPACE_EVENT_ROOM = self::COMMUNITY_SPACE_EVENT.'/room';
