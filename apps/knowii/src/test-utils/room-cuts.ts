@@ -49,8 +49,8 @@ const COMES_ON_WITHIN_MS = 25_000;
 function knows({ session, looks, said }: PersonPage): string {
   const { step, isAway, connection, refusal } = session.getState();
   const people = connection?.getState().people.map((one) => `${one.cuid} ${one.microphone ? 'm' : '-'}${one.camera ? 'c' : '-'}`);
-  const last = looks.slice(-5).map((one) => `${one.soundOut.toExponential(0)}/${one.picturesOut}/${one.soundIn}/${one.picturesIn}`);
-  return `${step}${isAway ? ' away' : ''}, ${refusal?.text ?? 'no refusal'}, sees ${people?.join(' ') ?? 'nobody'}, looks ${last.join(' ')}, said ${said.length}`;
+  const last = looks.slice(-5).map((one) => `${one.soundOut.toExponential(0)} ${one.picturesOut} ${one.soundIn} ${one.picturesIn}`);
+  return `${step}${isAway ? ' away' : ''}, ${refusal?.text ?? 'no refusal'}, sees ${people?.join(' ') ?? 'nobody'}, looks (sound out, pictures out, sound in, pictures in) ${last.join(' | ')}, said ${said.length}`;
 }
 
 async function within(ms: number, what: string, isTrue: () => boolean, pages: readonly PersonPage[] = []): Promise<void> {
@@ -79,11 +79,10 @@ async function measures(world: CutWorld, [how, ms]: Cut, isSharing: boolean): Pr
   await host.page.goesIn([]);
   const ada = await world.person(room, 'ada');
   await ada.page.goesIn(isSharing ? ['microphone', 'camera', 'screen'] : ['microphone', 'camera']);
-  const arrives = (since: number) => {
-    const looks = host.page.looks.filter(({ at }) => at > since);
-    return looks.some(({ soundIn }) => soundIn > 0) && looks.some(({ picturesIn }) => picturesIn > 0);
-  };
-  await within(15_000, `${cut}: the host hears and sees Ada before the cut`, () => arrives(0), [host.page, ada.page]);
+  const arrives = (what: string, key: 'soundIn' | 'picturesIn') =>
+    within(15_000, `${cut}: the host ${what} Ada before the cut`, () => host.page.looks.some((one) => one[key] > 0), [host.page, ada.page]);
+  await arrives('hears', 'soundIn');
+  await arrives('sees', 'picturesIn');
   await wait(1500);
 
   const start = Date.now();

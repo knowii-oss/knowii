@@ -1,5 +1,6 @@
 import type { ApiMetadataResult, ApiResult, EventRoom, RoomPlace } from '@knowii/common';
 import { knowiiApiClient } from '@knowii/common';
+import type { RoomConnection } from '@/Components/Rooms/connection';
 import { LiveKitConnection } from '@/Components/Rooms/livekit-connection';
 import type { RoomDeviceKind } from '@/Components/Rooms/room-devices';
 import { RoomSession } from '@/Components/Rooms/room-session';
@@ -193,6 +194,38 @@ function makesDevices(): void {
   navigator.mediaDevices.getDisplayMedia = async () => new MediaStream([...picture(), ...tone()]);
 }
 
+/**
+ * As the page of a room: a picture comes only while an element shows it. Without this, the page refuses each one after a second
+ */
+function showsPictures(): (connection: RoomConnection | null) => void {
+  const begun = new WeakSet<RoomConnection>();
+  return (connection) => {
+    if (connection === null || begun.has(connection)) {
+      return;
+    }
+    begun.add(connection);
+    const seen = new Set<string>();
+    const shows = () => {
+      connection.getState().people.forEach(({ cuid, isMe }) => {
+        if (isMe || seen.has(cuid)) {
+          return;
+        }
+        seen.add(cuid);
+        (['camera', 'screen'] as const).forEach((source) => {
+          const element = document.createElement('video');
+          Object.assign(element, { muted: true, width: 120, height: 68 });
+          // All at one place: one that is out of sight brings no picture
+          element.style.cssText = 'position: fixed; top: 0; left: 0';
+          document.body.append(element);
+          connection.show(cuid, source, element);
+        });
+      });
+    };
+    connection.subscribe(shows);
+    shows();
+  };
+}
+
 type Counts = Pick<PersonLook, 'soundOut' | 'picturesOut' | 'soundIn' | 'picturesIn'>;
 
 /**
@@ -311,6 +344,9 @@ export function beginsPerson({ ours, ports, from }: PersonStart): PersonPage {
       page.said.push({ at: Date.now(), ...next });
     }
   });
+
+  const shows = showsPictures();
+  session.subscribe(() => shows(session.getState().connection));
 
   const counts = counterOf(connections);
   let lastLook = Date.now();
