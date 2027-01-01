@@ -112,7 +112,7 @@ class EventReplayResource extends AbstractKnowiiJsonResource
         // While it is made again, whoever said yes can still go out: their question stays open when somebody else goes first
         $isRead = $own->canAsk || $own->request !== null || $own->isLeftOut
             // Whoever went out reads what became of the film. The others read it of a replay that the members had
-            || ($event->replay === null && $own->takenOutAt !== null && $own->areRecordingsGone) || ($own->replay === 'deleted' && ($own->takenOutAt !== null || $event->replay_notified_at !== null))
+            || ($event->replay === null && $own->takenOutAt !== null && $own->areRecordingsGone) || $own->replay === 'deleted'
             || ($event->replay?->source === KnowiiReplaySource::Recording && $own->agreedAt !== null
             && ($own->takenOutAt !== null || $event->replayState() === KnowiiEventReplayState::Again || $own->isInNewer || (($own->isInReplay || $own->isStaying) && ($isTeam || $event->hasPublishedReplay()))));
 

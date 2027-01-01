@@ -253,6 +253,13 @@ describe('EventAfter, the section after the event (#1516, design 2.4 and 6.2 poi
       expect(says.textContent?.includes('From 25 November on')).toBe(isPlanned && state === 'published');
     });
 
+    it('before the end, a member reads nothing of a recording that became no replay, and the host reads that', () => {
+      const replay = { ...filmOf('failed', { reason: 'broken', can_try_again: true }), state: 'unavailable' as const };
+      renderAfter(past({ replay }), { canUpdate: true, now: BEFORE });
+
+      expect(screen.getByText(/Members read/)).toHaveTextContent(EVENT_WORDS.replayMembersReadNothing);
+    });
+
     it('a session that was recorded and then cancelled keeps what the host can do', () => {
       const { unmount } = renderAfter(past({ state: 'cancelled', replay: filmOf('failed', { reason: 'broken', can_try_again: true }) }), {
         now: BEFORE,

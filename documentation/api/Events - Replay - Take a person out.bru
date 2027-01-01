@@ -15,5 +15,5 @@ headers {
 }
 
 docs {
-  Takes a person out of the replay who asked you to (#1941): the host, the owner and the admins. The replay goes offline at once and is made again without them. A replay that was published is published again by itself, or waits for you when it has a session that nobody has watched. When it cannot be made again, it stays offline and is deleted at team.goes_at, and team.taken_out_at says since when. The person gets replay_out (notifications). The answer is the replay of now. 404 for a person who is not in team.people. Ability events:write.
+  Takes a person out of the replay who asked you to (#1941): the host, the owner and the admins. The replay goes offline at once and is made again without them. A replay that was published is published again by itself, or waits for you when it has a session that nobody has watched. When it cannot be made again, it stays offline and is deleted at team.goes_at, and team.taken_out_at says since when. The person gets replay_out, and each other person who can publish the replay gets event_recording, without the name (notifications). The answer is the replay of now. 404 for a person who is not in team.people. Ability events:write.
 }

@@ -55,7 +55,7 @@ class NotificationApiController extends Controller
      * recorded its session get `event_recording` when the film is ready or when there is none (#1940): level 1, `message` is its whole
      * text, and it goes when somebody publishes, removes or tries it again. It comes at once and again two days before the end for a film
      * that a person went out of and that is deleted at `goes_at` (#1941), null for the other kinds. Each person who can
-     * publish the replay gets one more when somebody took themselves out of a film that the team could download. That person gets `replay_gone` when the
+     * publish the replay gets one more when a person went out of a film that the team could download, and somebody else did it. That person gets `replay_gone` when the
      * film is deleted, and a person whom the team took out gets `replay_out` at once: level 0, `message` is its whole text, also after they left the community. `in_the_replay`
      * says whether you are in the replay that an `event_replay` or an `event_replay_yes` is about, null when the server does not know it. A member whose access to a group ends gets `access_ends_soon` some
      * days before, and `access_ended` when the end came (#1452): `access` holds the group and `ends_at`, null for the other

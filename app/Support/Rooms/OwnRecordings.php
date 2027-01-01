@@ -214,19 +214,18 @@ final class OwnRecordings
     }
 
     /**
-     * Whether there was a replay of the recordings of this person, and it is deleted. Of one that the team removed, only the day when the members were told
-     * about it is left: without it, nobody can say whether there was a film at all
+     * Whether the members had a replay of the recordings of this person, and it is deleted. Of a film that nobody published, a yes does not say whether the
+     * person was in it: so nobody reads that there was one, and whoever went out of it has a message (FilmMessages::tellGone)
      *
      * @param  Collection<int, RecordingPerson>  $mine
      */
     private static function isDeleted(Event $event, Collection $mine): bool
     {
         $replay = $event->replay;
-        if ($mine->isEmpty() || $replay !== null) {
-            return $mine->isNotEmpty() && $replay?->isMadeAgain() === true && in_array($replay->failed_reason, [KnowiiFilmProblem::Empty, KnowiiFilmProblem::TakenOut], true);
-        }
 
-        return $event->replay_notified_at !== null && $mine->every(static fn (RecordingPerson $yes): bool => $yes->recording->parts_deleted_at !== null);
+        return $event->replay_notified_at !== null && $mine->isNotEmpty() && ($replay === null
+            ? $mine->every(static fn (RecordingPerson $yes): bool => $yes->recording->parts_deleted_at !== null)
+            : $replay->isMadeAgain() && in_array($replay->failed_reason, [KnowiiFilmProblem::Empty, KnowiiFilmProblem::TakenOut], true));
     }
 
     /**
