@@ -76,14 +76,16 @@ final class ApplyRemovals
      */
     public static function problem(): ?string
     {
-        $broken = RemovalList::read()[1];
-        $open = self::open();
-        $communities = self::shared(Community::query()->whereRelation('owner', 'email', 'like', '%'.self::NOBODY)->orderBy('id'))->get(['cuid'])->map(static fn (Community $community): string => $community->cuid)->all();
+        [$lines, $broken] = RemovalList::read();
+        $open = array_values(array_filter($lines, self::isOpen(...)));
+        $back = self::communitiesThatCameBack($lines);
+        $communities = self::shared(Community::query()->whereRelation('owner', 'email', 'like', '%'.self::NOBODY)->whereNotIn('cuid', $back)->orderBy('id'))->get(['cuid'])->map(static fn (Community $community): string => $community->cuid)->all();
         $problems = array_filter([
             RemovalList::problem(),
-            $broken === [] ? null : 'Files of the list of removals that cannot be read: '.count($broken).", for example {$broken[0]}. Take the folder \"removals\" of the newest backup again. When you delete such a file, what it is about can come back with a restore.",
+            $broken === [] ? null : 'Files of the list of removals that cannot be read: '.count($broken).", for example {$broken[0]}. What to do is in SELF_HOSTING.md, \"What stays deleted after a restore\". When you only delete such a file, what it is about can come back with a restore.",
             $open === [] ? null : 'Lines of the list of removals that are not done: '.count($open).", for example {$open[0]->name()}. Run: php artisan removals:apply",
             $communities === [] ? null : 'The owner of these communities deleted their account, and had given them to somebody or deleted them before: '.implode(', ', $communities).'. Say whose they are (SELF_HOSTING.md, "What stays deleted after a restore").',
+            $back === [] ? null : 'These communities were deleted with the account of their last owner, and they are there again with an owner of before: '.implode(', ', $back).'. Delete them, or keep them (SELF_HOSTING.md, "What stays deleted after a restore").',
         ]);
 
         return $problems === [] ? null : implode(' ', $problems);
@@ -154,6 +156,27 @@ final class ApplyRemovals
             }
             app(DeletesAccounts::class)->delete($user, ['delete_content' => $line->isWithContent, 'replays' => ($line->replays ?? KnowiiReplaysOfAccount::TakeOut)->value]);
         });
+    }
+
+    /**
+     * The communities that went with an account whose line is done, and that are there: the older database has them with somebody who owned them
+     * before that account. The list deletes nothing of another owner, so the operator does it, or keeps them (`RemovalList::keepsCommunity`)
+     *
+     * @param  list<RemovalLine>  $lines
+     * @return list<string>
+     */
+    private static function communitiesThatCameBack(array $lines): array
+    {
+        $owners = [];
+        foreach ($lines as $line) {
+            foreach ($line->communities as $community) {
+                $owners[$community] = $line->id;
+            }
+        }
+        $accounts = User::query()->whereIn('cuid', array_unique(array_values($owners)))->get(['cuid'])->map(static fn (User $user): string => $user->cuid)->all();
+        $there = Community::query()->whereIn('cuid', array_keys(array_diff($owners, $accounts)))->orderBy('id')->get(['cuid'])->map(static fn (Community $community): string => $community->cuid)->all();
+
+        return array_values(array_filter($there, static fn (string $community): bool => ! RemovalList::keepsCommunity($community)));
     }
 
     private static function removeReplay(RemovalLine $line): void

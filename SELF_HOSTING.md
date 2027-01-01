@@ -1080,7 +1080,7 @@ Every service of `compose.production.yaml` writes its log with the `local` drive
 
 ### Health checks
 
-`/up` answers without touching the database: Docker and the proxy use it. `php artisan app:health` is the deep check: it tests the database, the migrations, the cache, the queue connection, the mail worker (`mail-queue`, with the `database` queue only: it fails when a job of the mail queue waits for more than 10 minutes and the worker ended no job of that queue in the same time, so a long backlog behind the rate limit is not a failure) and Reverb, prints one line per check and exits with 1 when one fails. With [live rooms](#live-rooms), it also tests the media server: a problem there is a line `WARN` and leaves the exit code alone, because the application works without it (`--only=rooms` exits with 1). Without live rooms there is no such line, and `--only=rooms` says that they are not set. The line `storage` warns in the same way about [another disk](#another-disk-for-the-files) that is away, wrong or nearly full, about deleted files that do not go, and about folders of `storage/app/public` that are not of Knowii. An instance with nothing to say about them has no such line. The line `backups` warns when the last run of [`knowii-backup`](#backup) failed, or when its newest snapshot is older than 26 hours. The line `media` warns in the same way, about what your instance has: the disk of the [films](#films-of-replays), when it stores one, and the [recorder](#recordings-of-live-rooms), when it is set. An instance with neither has no such line. With [plans](#plans), the line `plans` warns when the file has no plan that a community needs, or when `plans:settle` did not end for 26 hours. The line `removals` warns when something that was deleted came back with a backup, and says what you have to do ([What stays deleted after a restore](#what-stays-deleted-after-a-restore)). `--json` prints one JSON object with the same results. It runs only on the command line, so it shows no detail to the internet.
+`/up` answers without touching the database: Docker and the proxy use it. `php artisan app:health` is the deep check: it tests the database, the migrations, the cache, the queue connection, the mail worker (`mail-queue`, with the `database` queue only: it fails when a job of the mail queue waits for more than 10 minutes and the worker ended no job of that queue in the same time, so a long backlog behind the rate limit is not a failure) and Reverb, prints one line per check and exits with 1 when one fails. With [live rooms](#live-rooms), it also tests the media server: a problem there is a line `WARN` and leaves the exit code alone, because the application works without it (`--only=rooms` exits with 1). Without live rooms there is no such line, and `--only=rooms` says that they are not set. The line `storage` warns in the same way about [another disk](#another-disk-for-the-files) that is away, wrong or nearly full, about deleted files that do not go, and about folders of `storage/app/public` that are not of Knowii. An instance with nothing to say about them has no such line. The line `backups` warns when the last run of [`knowii-backup`](#backup) failed, or when its newest snapshot is older than 26 hours. The line `media` warns in the same way, about what your instance has: the disk of the [films](#films-of-replays), when it stores one, and the [recorder](#recordings-of-live-rooms), when it is set. An instance with neither has no such line. With [plans](#plans), the line `plans` warns when the file has no plan that a community needs, or when `plans:settle` did not end for 26 hours. The line `removals` warns when something that was deleted came back with a backup, or when the list of what was deleted cannot be written, and says what you have to do ([What stays deleted after a restore](#what-stays-deleted-after-a-restore)). `--json` prints one JSON object with the same results. It runs only on the command line, so it shows no detail to the internet.
 
 ### Live rooms
 
@@ -1620,54 +1620,16 @@ With [another disk](#another-disk-for-the-files), mount it first. When a server 
 6. It ends the questions to a new owner that were open that day: the owner can ask again. And it deletes the emails that waited in the queue `mail` or were planned at the moment of the snapshot, and says how many: they went out since, and the notifications themselves stay in the application. The other queues go on.
 7. **On a new server, the backups do not run yet.** Point the name of your site at this server, and set up [the proxy](#the-proxy). Install the four units as in step 2 of ["Set it up"](#set-it-up), start both timers as in step 5, and run `knowii-backup run <name>`.
 8. With [another disk](#another-disk-for-the-files), look at the table ["After a restore"](#the-backup-of-the-disk). The proxy, its certificate and the `.env` of the media server are not in a snapshot.
-9. **Delete the accounts again that people deleted after the snapshot:** see below.
+9. Look at [what stays deleted](#what-stays-deleted-after-a-restore): `app:health` has a line `removals` when something is left for you.
 
 **Never use `docker compose down -v`:** it deletes the volumes of the database and of the files.
-
-#### Accounts that people deleted after the snapshot
-
-They are back after a restore, with their communities and their posts. Delete them again on the same day, before you delete the database of before.
-
-1. **Find them.** `<database of before>` is the name that `restore` shows. The list has the identifier of each account that is in the database of now and not in that one, so it is short or empty:
-
-   ```bash
-   accounts() { docker compose -f compose.production.yaml exec -T postgres sh -c "psql -X -At -U \"\$POSTGRES_USER\" -d '$1' -c 'SELECT cuid FROM users'"; }
-   before="$(accounts '<database of before>')" && now="$(accounts '<database of now>')" && grep -vxF "$before" <<<"$now"
-   ```
-
-   On a new server there is no database of before. When the old server or a copy of its log is left, each deletion is a line `User deleted` with the identifier. Without both, tell your members the day of the snapshot, and ask them to delete such an account again.
-
-2. **Delete each one:**
-
-   ```bash
-   docker compose -f compose.production.yaml exec app php artisan tinker --execute='app(App\Contracts\Users\DeletesAccounts::class)->delete(App\Models\User::where("cuid", "<identifier>")->firstOrFail(), ["communities" => []]);'
-   ```
-
-   When the answer is "You own another community now", look for the communities of this account in the database of before. The ones that are gone there go with the account: write their identifiers (`cuid`) between `[` and `]`, each in quotes. One that is still there has a new owner since: make that person its owner again before you delete the account (`communities.owner_id`, and without a row in `community_members`).
-
-3. When the log also has the line `Content of the user deleted` with this identifier, the person deleted their posts in the communities of others too: add `, "delete_content" => true` after the list.
-
-Everything else that people deleted after the snapshot is back too. So tell your members the day of the snapshot.
-
-#### Test it each quarter
-
-`knowii-backup test-restore <name>` restores the newest snapshot in a project of its own (`<name>-restore-test`: give no instance this name), compares every row, runs the migrations and counts the missing files, and removes the project. Your instance runs on. The timer does it at the start of each quarter, and a failure tells you as a failed backup does. It needs free space for the whole snapshot: with too little, run it on another computer. It refuses a Compose file that could reach your instance: a volume, a network or a container with a fixed name, a volume that is a folder of the server, or a folder of the server without `:ro`.
-
-Do it once by hand too, on another computer, with the file of your password manager and not with the one of the server: this alone shows that you can restore when the server is gone. Do it when you set up the backups, and after each new major version of PostgreSQL.
-
-**How long it takes.** Measured on 2026-12-31 on a busy computer, with the storage on the same computer. So your line to the storage is not in these numbers: 20 GB need about 30 minutes at 100 Mbit/s, for the first run and for a restore. Each later night sends only what is new. Images and films do not get smaller, so the storage holds about as much as your files.
-
-| Snapshot                                | First run  | A night with nothing new | A night with 1% new files | Before an update | Restore    |
-| --------------------------------------- | ---------- | ------------------------ | ------------------------- | ---------------- | ---------- |
-| 1.9 GB: 2,650 files, and 2 million rows | 85 seconds | 14 seconds               | 16 seconds                | 13 seconds       | 73 seconds |
-| 21 GB: 11,600 files, and the same rows  | 43 minutes | 32 seconds               | 76 seconds                | 33 seconds       | 23 minutes |
 
 #### What stays deleted after a restore
 
 An older database brings back what people deleted since. For some of it Knowii keeps a list outside the database, in `storage/app/removals`: one small file for each, with identifiers, times and choices, and no name or address. It has the accounts that were deleted, the replays that were deleted while their event stayed, the people who went out of a replay, and the answers to people who did not agree to be in one. Each start of the image does the ones again that came back, before the first page answers, in the same way as on that day. A new account with the same address stays.
 
-1. **It needs your newest list,** and not the one of the day of the database. On the same server it is there. On a new server, take the folder out of your newest archive, as above. A person who deleted their account or went out of a replay after that archive is not in the list: tell your members the day of it, and ask them to do it again. The list begins with the version that brought it, and an older image does nothing with it. So start the newest image after a restore. **Take the list of this instance only:** a copy of your instance, for example for tests, has the same identifiers, so its list would delete here what somebody deleted there.
-2. **Without Docker:** unpack `storage/app/removals` of your newest archive. Then run these as the user of PHP-FPM, before you start nginx: `php artisan migrate --force`, `php artisan removals:apply`. To look first: `php artisan removals:apply --dry-run` shows what would be deleted or taken out again, and changes nothing.
+1. **It needs your newest list,** and not the one of the day of the database. `knowii-backup restore` takes it from your newest snapshot by itself, and the newer files of the list that are on the server stay. When the server is lost, what people deleted after the newest snapshot is not in the list: tell your members the day of it, and ask them to do it again. A restore starts the version of its snapshot, and one that does not know the list does nothing with it. So update after the restore, and the start of the new version does it. **Take the list of this instance only:** a copy of your instance, for example for tests, has the same identifiers, so its list would delete here what somebody deleted there.
+2. **Without Docker:** unpack `storage/app/removals` of your newest archive, whatever day the database is from. An archive without this folder is older than the list, and then there is nothing to unpack. Then run these as the user of PHP-FPM, before you start nginx: `php artisan migrate --force`, `php artisan removals:apply`. To look first: `php artisan removals:apply --dry-run` shows what would be deleted or taken out again, and changes nothing.
 3. **Look at it** with `docker compose -f compose.production.yaml exec app php artisan app:health --only=removals`. `OK` says that nothing is left. Else the line says what is left and what you do. When a line that is not done takes a person or a replay out, the replay is offline, and nobody can publish it before the line is done.
 4. **A community without an owner.** When a deleted account owns a community again that it did not own on its last day, the list cannot say who got it, or whether it was deleted. The account goes, and the community waits for you with the owner "Deleted member", who cannot sign in. The line `removals` has its identifier. Give it to its owner, who is a member of it:
 
@@ -1681,17 +1643,23 @@ An older database brings back what people deleted since. For some of it Knowii k
    docker compose -f compose.production.yaml exec app php artisan tinker --execute='$c = App\Models\Community::where("cuid", "<identifier>")->firstOrFail(); app(App\Contracts\Communities\DeletesCommunities::class)->delete($c->owner, $c);'
    ```
 
-   "Deleted member" goes at the next start, or with `php artisan removals:apply`.
+   "Deleted member" goes at the next start, or with `docker compose -f compose.production.yaml exec app php artisan removals:apply`.
 
-5. **A replay that was made again without a person** is the one of before after a restore. It can be made again only when the raw files of the recording are still there. No backup has them, and they go after 30 days. Without them the replay goes offline, and it is deleted 7 days after the day when the person went out. When that day is over, the start deletes it at once.
-6. **Something must come back,** for example because somebody deleted an account by mistake, and you restore for this reason. The start would delete it again, with its communities. So do this before the restore: find the file of this account, and put an empty file with the ending `.keep` beside it. On a new server, restore once, do this, and restore again.
+5. **A community with an owner of before.** Somebody got a community after the snapshot, and deleted their account with it. The older database has it with the owner of before that, and the list deletes nothing that somebody else owns. The line `removals` has its identifier. Delete it with the second command of point 4, or keep it with an empty file:
+
+   ```bash
+   docker compose -f compose.production.yaml exec app touch storage/app/removals/community-<identifier>.keep
+   ```
+
+6. **A replay that was made again without a person** is the one of before after a restore. It can be made again only when the raw files of the recording are still there. No snapshot has them, and they go after 30 days. Without them the replay goes offline, and it is deleted 7 days after the day when the person went out. When that day is over, the start deletes it at once.
+7. **Something must come back,** for example because somebody deleted an account by mistake, and you restore for this reason. The start would delete it again, with its communities. So do this before the restore: find the file of this account, and put an empty file with the ending `.keep` beside it. On a new server, restore once, do this, and restore again.
 
    ```bash
    docker compose -f compose.production.yaml exec app sh -c 'cd storage/app/removals && ls -lt && grep -l "<identifier of the account, or of one of its communities>" *.json'
    docker compose -f compose.production.yaml exec app touch storage/app/removals/account-<identifier>.keep
    ```
 
-7. **The start stops with "the site must not open".** The application cannot read the list, so it does not know what has to stay offline. This happens when somebody copied the files as root. Give them to the user of the application, then start again:
+8. **The start stops with "the site must not open".** The application cannot read the list, so it does not know what has to stay offline. This happens when somebody copied the files as root. Give them to the user of the application, then start again:
 
    ```bash
    docker run --rm -v <project>_storage:/data alpine sh -c 'chown -R "$(stat -c %u:%g /data)" /data/removals'
@@ -1700,15 +1668,28 @@ An older database brings back what people deleted since. For some of it Knowii k
 
    Without Docker: `sudo chown -R www-data:www-data storage/app/removals`. When the files are right and the message stays, the log of the start has the reason.
 
-8. **A file of the list that cannot be read** holds nothing back, and `app:health` has its name. The name says what it is about: for `account-<identifier>.json`, delete this account again when it is there, and the application writes the file again. When it is not there, delete the file.
+9. **A file of the list that cannot be read** holds nothing back, and `app:health` has its name. The name says what it is about: for `account-<identifier>.json`, delete this account again when it is there, and the application writes the file again. The communities that it owns go with it: when one had another owner since, give it to that person first (point 4). When the account is not there, delete the file. The other names are about a replay. For `person-<account>-<event>-<time>.json`, take this person out again with `replays:take-out`. For `replay-…` and `request-…`, the people who run the event look at its replay. Then delete the file.
 
    ```bash
    docker compose -f compose.production.yaml exec app php artisan tinker --execute='app(App\Contracts\Users\DeletesAccounts::class)->delete(App\Models\User::where("cuid", "<identifier>")->firstOrFail(), ["replays" => "take_out"]);'
    ```
 
-9. Everything else that people deleted after the backup is back: a post, a message, an event, a community. So tell your members the day of the backup.
+10. Everything else that people deleted after the snapshot is back: a post, a message, an event, a community. So tell your members the day of the snapshot.
 
 The files of the list go when no backup can hold what they are about (`RETENTION_BACKUPS_MONTHLY`, 12 months).
+
+#### Test it each quarter
+
+`knowii-backup test-restore <name>` restores the newest snapshot in a project of its own (`<name>-restore-test`: give no instance this name), compares every row, runs the migrations and counts the missing files, and removes the project. Your instance runs on. The timer does it at the start of each quarter, and a failure tells you as a failed backup does. It needs free space for the whole snapshot: with too little, run it on another computer. It refuses a Compose file that could reach your instance: a volume, a network or a container with a fixed name, a volume that is a folder of the server, or a folder of the server without `:ro`.
+
+Do it once by hand too, on another computer, with the file of your password manager and not with the one of the server: this alone shows that you can restore when the server is gone. Do it when you set up the backups, and after each new major version of PostgreSQL.
+
+**How long it takes.** Measured on 2026-12-31 on a busy computer, with the storage on the same computer. So your line to the storage is not in these numbers: 20 GB need about 30 minutes at 100 Mbit/s, for the first run and for a restore. Each later night sends only what is new. Images and films do not get smaller, so the storage holds about as much as your files.
+
+| Snapshot                                | First run  | A night with nothing new | A night with 1% new files | Before an update | Restore    |
+| --------------------------------------- | ---------- | ------------------------ | ------------------------- | ---------------- | ---------- |
+| 1.9 GB: 2,650 files, and 2 million rows | 85 seconds | 14 seconds               | 16 seconds                | 13 seconds       | 73 seconds |
+| 21 GB: 11,600 files, and the same rows  | 43 minutes | 32 seconds               | 76 seconds                | 33 seconds       | 23 minutes |
 
 ### What the image changes compared to the host-based guide
 

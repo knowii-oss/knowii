@@ -17,6 +17,7 @@ use App\Support\SchedulerActivity;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -48,7 +49,8 @@ use Throwable;
  * `backups` (#1182, ADR 0030) is a warning too: the last run of the backup script failed, or the newest snapshot is too old. An instance
  * without the script has no line.
  *
- * `removals` (#1941, ADR 0104) is a warning too: a removal that is not done again after a restore, or a list that cannot be written.
+ * `removals` (#1941, ADR 0104) is a warning too: a removal that is not done again after a restore, or a list that cannot be written, or whose
+ * lines wait because the disk refuses them.
  *
  * `--json` prints `{"healthy": bool, "checks": [{"name", "status": "ok" | "warn" | "fail", "problem"}]}`. `healthy` says the same as the
  * exit code, so a warning shows in `checks` only.
@@ -142,7 +144,7 @@ class HealthCheckCommand extends Command
                     'rooms' => app(MediaServerCheck::class)->problem(),
                     'media' => MediaCheck::problem(),
                     'storage' => StorageCheck::problem(),
-                    'removals' => ApplyRemovals::problem(),
+                    'removals' => $this->checkRemovals(),
                     'plans' => PlansCheck::problem(),
                     'backups' => BackupsCheck::problem(),
                     default => $this->checkScheduler(),
@@ -238,21 +240,11 @@ class HealthCheckCommand extends Command
      */
     private function checkMailQueue(): ?string
     {
-        $connection = config()->string('queue.default');
-        if (config('queue.connections.'.$connection.'.driver') !== 'database') {
-            return null;
-        }
-
-        $table = config('queue.connections.'.$connection.'.table');
-        $database = config('queue.connections.'.$connection.'.connection');
         $queue = MailSettings::queue();
-
-        $waiting = DB::connection(is_string($database) && $database !== '' ? $database : null)
-            ->table(is_string($table) && $table !== '' ? $table : 'jobs')
-            ->where('queue', $queue)
+        $waiting = self::jobs()?->where('queue', $queue)
             ->whereNull('reserved_at')
             ->where('available_at', '<', now()->subMinutes(Constants::MAIL_QUEUE_STALE_MINUTES)->getTimestamp())
-            ->count();
+            ->count() ?? 0;
 
         if ($waiting === 0) {
             return null;
@@ -264,6 +256,36 @@ class HealthCheckCommand extends Command
         }
 
         return $waiting.' job(s) of the queue '.$queue.' wait for more than '.Constants::MAIL_QUEUE_STALE_MINUTES.' minutes: is the mail worker running?';
+    }
+
+    /**
+     * A line that was tried twice waits for the disk. Another driver of the queue passes: it is not checked
+     */
+    private function checkRemovals(): ?string
+    {
+        $waiting = self::jobs()?->where('payload', 'like', '%WriteRemoval%')->where('attempts', '>', 1)->count() ?? 0;
+        $problems = array_filter([
+            ApplyRemovals::problem(),
+            $waiting === 0 ? null : "{$waiting} line(s) of the list of removals wait to be written, so what people delete now can come back with a restore. The log has the reason. Look at the free space of the disk.",
+        ]);
+
+        return $problems === [] ? null : implode(' ', $problems);
+    }
+
+    /**
+     * The jobs that wait or run. Null: the queue is not in the database
+     */
+    private static function jobs(): ?Builder
+    {
+        $connection = config()->string('queue.default');
+        if (config('queue.connections.'.$connection.'.driver') !== 'database') {
+            return null;
+        }
+
+        $table = config('queue.connections.'.$connection.'.table');
+        $database = config('queue.connections.'.$connection.'.connection');
+
+        return DB::connection(is_string($database) && $database !== '' ? $database : null)->table(is_string($table) && $table !== '' ? $table : 'jobs');
     }
 
     private function checkReverb(): ?string

@@ -31,7 +31,7 @@ A restore is needed when the application is broken or the server is gone. So not
 1. Whoever loses the password loses every snapshot. The guide says it at the step that makes it.
 2. The script deletes the old snapshots, so its key can delete each one. `SELF_HOSTING.md` has the way to a second copy: another computer fetches it with a key that only reads.
 3. Up to one day of work is lost with the server.
-4. A restore brings back what people deleted after the snapshot. The files of the folder `removals` come from the newest snapshot, whatever the day of the database is. Until a list has the deleted accounts too, the operator deletes them again (`SELF_HOSTING.md`, "Accounts that people deleted after the snapshot").
+4. A restore brings back what people deleted after the snapshot. The files of the folder `removals` come from the newest snapshot, whatever the day of the database is. Each start of the application does what they say once more, also for a deleted account ([ADR 0104](0104-a-person-can-take-themselves-out-of-a-replay.md), point 14, `SELF_HOSTING.md`, "What stays deleted after a restore").
 5. A place of the files with S3 is not in a snapshot in this version: the run fails with its name.
 
 ## Alternatives considered
