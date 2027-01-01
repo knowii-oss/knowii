@@ -155,6 +155,22 @@ describe('the replays that show the person (#1941)', () => {
     expect(answer('Take me out')).toHaveAccessibleDescription(`${words} A copy that somebody downloaded before stays with them.`);
   });
 
+  it('asks again when another replay came after the answer, and keeps the answer when one went', async () => {
+    const { rerender } = render(<DeleteUserForm replays={films(AGAIN, AGAIN)} deletion={deletionState()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Delete my account' }));
+    await userEvent.click(answer('Take me out'));
+    rerender(<DeleteUserForm replays={films(AGAIN)} deletion={deletionState()} />);
+    expect(answer('Take me out')).toBeChecked();
+
+    rerender(<DeleteUserForm replays={films(AGAIN, AGAIN, KEPT)} deletion={deletionState()} />);
+    expect(answer('Take me out')).not.toBeChecked();
+    // The way to the provider does not carry the older answer either
+    await userEvent.click(dialog().getByRole('button', { name: 'Confirm with Example account' }));
+    expect(post).toHaveBeenLastCalledWith('/oidc.confirm-deletion', { delete_content: false }, expect.anything());
+    await userEvent.click(answer('Leave me in them'));
+    expect(answer('Leave me in them')).toBeChecked();
+  });
+
   it('stays short with many replays, and is not there for a person who is in none', async () => {
     await open(films(...Array.from({ length: 60 }, () => AGAIN)));
     expect(
@@ -172,7 +188,11 @@ describe('the replays that show the person (#1941)', () => {
     expect(screen.getByRole('link', { name: 'Look at it' })).toBeInTheDocument();
     await userEvent.click(answer('Leave me in it'));
     await userEvent.click(dialog().getByRole('button', { name: 'Confirm with Example account' }));
-    expect(post).toHaveBeenLastCalledWith('/oidc.confirm-deletion', { delete_content: false, replays: 'leave' }, expect.anything());
+    expect(post).toHaveBeenLastCalledWith(
+      '/oidc.confirm-deletion',
+      { delete_content: false, replays: 'leave', replay_events: ['e0'] },
+      expect.anything(),
+    );
     cleanup();
     await open(films(AGAIN), deletionState({ confirmed_until: UNTIL, status: UNTIL, replays: 'leave' }));
     expect(answer('Leave me in it')).toBeChecked();
@@ -180,6 +200,18 @@ describe('the replays that show the person (#1941)', () => {
     formErrors.now = { replays: 'You are in a replay. Choose first.' };
     await open([]);
     expect(dialog().getByRole('alert')).toHaveTextContent('You are in a replay. Choose first.');
+  });
+
+  it('says a refusal with the question itself: a screen reader reads why it is asked again', async () => {
+    formErrors.now = { replays: 'You are in another replay now. Read the list again and choose.' };
+    await open(films(AGAIN, KEPT));
+    const question = dialog().getByRole('radiogroup');
+    expect(question).toHaveAttribute('aria-invalid', 'true');
+    expect(question).toHaveAccessibleDescription(/^Later, nobody can take you out.* You are in another replay now\. Read the list again/s);
+    cleanup();
+    formErrors.now = {};
+    await open(films(AGAIN));
+    expect(dialog().getByRole('radiogroup')).not.toHaveAttribute('aria-invalid');
   });
 });
 

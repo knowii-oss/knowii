@@ -5,6 +5,7 @@ namespace App\Support\Films;
 use App\Actions\Events\ReplayChange;
 use App\Enums\KnowiiFilmProblem;
 use App\Enums\KnowiiReplayState;
+use App\Jobs\TellAboutFilms;
 use App\Models\Event;
 use App\Models\Replay;
 use App\Support\Files\LooseFiles;
@@ -63,6 +64,14 @@ final class FilmsThatGo
         $film->people()->delete();
     }
 
+    /**
+     * From its last day on nobody gets the film, also when what deletes it did not run yet
+     */
+    public static function isOver(Replay $film): bool
+    {
+        return $film->goes_at !== null && $film->goes_at->lte(now());
+    }
+
     public static function prune(bool $isDryRun): int
     {
         $over = Replay::query()->where('goes_at', '<=', now())->with('event.community')->orderBy('goes_at')->orderBy('id');
@@ -83,7 +92,12 @@ final class FilmsThatGo
             if ($event?->replay()->whereKey($film->id)->where('goes_at', '<=', now())->exists() !== true) {
                 return null;
             }
+            $isTold = $event->replay?->goes_told !== 0;
             $change = ReplayChange::in($event, static fn (Event $event, ?Replay $replay) => $replay === null ? null : self::end($replay));
+            if (! $isTold) {
+                // The server was away for the whole time, and the team never heard the day: it hears why there is no film
+                TellAboutFilms::dispatch($film->id);
+            }
 
             return $event->replay;
         });

@@ -528,8 +528,14 @@ describe('"Take out", for a person who asked for it (#1941)', () => {
 
   it('has nothing to keep of a film where everybody is out', () => {
     stubFilm(3720);
-    mount(ready({ taken_out_at: new Date('2026-12-31T10:00:00Z'), people: [{ ...BOB, is_out: true }] }));
-    expect(screen.getByText(/^Bob was taken out of this replay/)).toHaveTextContent(OUT.keptNobody);
+    mount(
+      ready({
+        taken_out_at: new Date('2026-12-31T10:00:00Z'),
+        goes_at: new Date('2027-01-07T10:00:00Z'),
+        people: [{ ...BOB, is_out: true }],
+      }),
+    );
+    expect(screen.getByText(/^Bob was taken out of this replay/)).toHaveTextContent(OUT.keptNobody('7 January, 11:00'));
     expect(screen.queryByText(/You can keep the talk/)).toBeNull();
   });
 
@@ -542,6 +548,15 @@ describe('"Take out", for a person who asked for it (#1941)', () => {
     await waitFor(() => expect(title()).toHaveAccessibleName('Replay: Cannot be published'));
     // Never "Bob is out of the replay": the film that this team keeps shows him
     expect(showToast).toHaveBeenCalledExactlyOnceWith({ severity: 'success', summary: OUT.doneKept });
+  });
+
+  it('asks about what is left of the recording once the film is deleted: a link can take its place after it', async () => {
+    mount(on({ state: 'failed', reason: 'taken_out', recording_until: null }));
+    await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Remove this replay?' });
+    expect(dialog).toHaveTextContent(
+      'What is left of the recording goes too, and it cannot come back. Then you can add a link in its place.',
+    );
   });
 
   it('says once that somebody was taken out, and that the replay is back, and never "in another place"', () => {

@@ -108,9 +108,9 @@ function freshTurnOnTwoFactor(User $member): string
  *
  * @return array<string, string>
  */
-function freshStartProof(bool $deleteContent = false, ?string $replays = null): array
+function freshStartProof(bool $deleteContent = false, string|array|null $replays = null, string|array|null $events = null): array
 {
-    $response = test()->post('/auth/oidc/confirm-deletion', ['delete_content' => $deleteContent, 'replays' => $replays]);
+    $response = test()->post('/auth/oidc/confirm-deletion', ['delete_content' => $deleteContent, 'replays' => $replays, 'replay_events' => $events]);
     $response->assertRedirect();
     $location = (string) $response->headers->get('Location');
     parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
@@ -346,6 +346,29 @@ test('the answer about the replays goes to the provider and comes back, and with
     $this->delete('/user', ['replays' => 'leave'])->assertSessionHasNoErrors();
     expect(freshAccountExists($this->member))->toBeFalse()->and($film->refresh()->path)->not->toBeNull();
 })->with([['take_out', 'take_out'], ['something else', null], [null, null]]);
+
+test('a replay that came during the trip to the provider is a new question, also after a refusal there (#1941)', function (array $claims, bool $isOther, ?string $kept) {
+    $in = function (): Replay {
+        $film = Replay::factory()->film()->create();
+        $film->people()->create(['user_id' => $this->member->id]);
+
+        return $film;
+    };
+    $read = [$in()->event->cuid, $in()->event->cuid];
+    $this->actingAs($this->member);
+    $start = freshStartProof(replays: 'take_out', events: $read);
+    // One that goes meanwhile is no question
+    Replay::query()->first()->delete();
+    $isOther ? $in() : null;
+    freshCallback($start, $claims);
+    $this->get('/user/profile')->assertInertia(fn ($page) => $page->where('accountDeletion.replays', $kept)->where('accountDeletion.error', fn (?string $error): bool => ($error === null) === ($claims === [])));
+})->with(['confirmed' => [[]], 'refused' => [['sub' => 'somebody-else']]])->with(['the same ones' => [false, 'take_out'], 'another one' => [true, null]]);
+
+test('an answer about the replays that is no text is no answer (#1941)', function (array $answer) {
+    $this->actingAs($this->member);
+    freshCallback(freshStartProof(...$answer));
+    $this->get('/user/profile')->assertOk()->assertInertia(fn ($page) => $page->where('accountDeletion.error', null));
+})->with([[['replays' => ['leave']]], [['replays' => 'leave', 'events' => [['a'], 'b']]], [['replays' => 'leave', 'events' => 'a']]]);
 
 test('without the box the posts of the member stay, without an author', function () {
     $post = freshPostOf($this->member);

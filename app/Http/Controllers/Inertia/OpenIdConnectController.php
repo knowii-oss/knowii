@@ -137,7 +137,9 @@ class OpenIdConnectController extends Controller
         $member = $request->user();
         abort_unless($member instanceof User, 401);
 
-        $choices = self::choicesOf(['delete_content' => $request->boolean('delete_content'), 'replays' => $request->string('replays')->toString()]);
+        /** @var array<array-key, scalar|array<array-key, scalar|null>|null> $input */
+        $input = $request->only(['delete_content', 'replays', 'replay_events']);
+        $choices = self::choicesOf($input);
         $proof = AccountDeletion::proofOf($member);
         if ($proof !== KnowiiAccountDeletionProof::SignIn) {
             $e = $proof === KnowiiAccountDeletionProof::Password
@@ -155,7 +157,7 @@ class OpenIdConnectController extends Controller
      * proves the intent to delete the account, or for the member who proves a sensitive action. A new flow replaces the one
      * that the session held.
      *
-     * @param  array{delete_content?: bool, replays?: ?string}  $choices
+     * @param  array{delete_content?: bool, replays?: ?string, replay_events?: ?string}  $choices
      */
     private function start(Request $request, ReadsOpenIdConnectIdentities $client, ?User $member, string $purpose, array $choices = [], ?string $returnRoute = null): RedirectResponse
     {
@@ -245,7 +247,7 @@ class OpenIdConnectController extends Controller
      * anything. The member goes back to the deletion section, which says the result.
      *
      * @param  array<array-key, scalar|null>|null  $stored
-     * @param  array{delete_content: bool, replays: ?string}  $choices
+     * @param  array{delete_content: bool, replays: ?string, replay_events: ?string}  $choices
      */
     private function confirmDeletionCallback(Request $request, ?User $member, ?array $stored, array $choices, ReadsOpenIdConnectIdentities $client, ConfirmsAccountDeletions $confirmsDeletions): RedirectResponse
     {
@@ -264,20 +266,37 @@ class OpenIdConnectController extends Controller
         return redirect()->to(AccountDeletion::pageUrl())
             ->with(self::FLASH_DELETION_STATUS, $until->toIso8601String())
             ->with(self::FLASH_DELETE_CONTENT, $choices['delete_content'])
-            ->with(self::FLASH_REPLAYS, $choices['replays']);
+            ->with(self::FLASH_REPLAYS, self::answerOfNow($member, $choices));
     }
 
     /**
-     * What the person chose before they went to the provider: it comes back with them, so nobody is asked twice
+     * What the person chose before they went to the provider: it comes back with them, so nobody is asked twice. `replay_events` says which
+     * replays the answer is about, as one text for the session
      *
-     * @param  array<array-key, scalar|null>  $input
-     * @return array{delete_content: bool, replays: ?string}
+     * @param  array<array-key, scalar|array<array-key, scalar|null>|null>  $input
+     * @return array{delete_content: bool, replays: ?string, replay_events: ?string}
      */
     private static function choicesOf(array $input): array
     {
-        $replays = $input['replays'] ?? null;
+        [$replays, $events] = [$input['replays'] ?? null, $input['replay_events'] ?? null];
 
-        return ['delete_content' => filter_var($input['delete_content'] ?? false, FILTER_VALIDATE_BOOLEAN), 'replays' => is_string($replays) ? KnowiiReplaysOfAccount::tryFrom($replays)?->value : null];
+        return [
+            'delete_content' => filter_var($input['delete_content'] ?? false, FILTER_VALIDATE_BOOLEAN),
+            'replays' => is_string($replays) ? KnowiiReplaysOfAccount::tryFrom($replays)?->value : null,
+            'replay_events' => is_array($events) ? implode(',', array_slice(array_filter($events, is_string(...)), 0, AccountDeletion::MAX_REPLAYS)) : (is_string($events) ? $events : null),
+        ];
+    }
+
+    /**
+     * The answer about the replays, unless the person is in another one since they gave it: that is a new question (AccountDeletion::checkReplays)
+     *
+     * @param  array{delete_content?: bool, replays?: ?string, replay_events?: ?string}  $choices
+     */
+    private static function answerOfNow(User $member, array $choices): ?string
+    {
+        $events = $choices['replay_events'] ?? null;
+
+        return $events !== null && AccountDeletion::isInOtherReplays($member, explode(',', $events)) ? null : ($choices['replays'] ?? null);
     }
 
     /**
@@ -404,7 +423,7 @@ class OpenIdConnectController extends Controller
      * (with what the person chose). The log holds the reason, the issuer and the account, never a token, a code, a
      * subject or an address.
      *
-     * @param  array{delete_content?: bool, replays?: ?string}  $choices
+     * @param  array{delete_content?: bool, replays?: ?string, replay_events?: ?string}  $choices
      */
     private function fail(Request $request, ?User $member, OpenIdConnectException $e, string $purpose, array $choices = []): RedirectResponse
     {
@@ -422,7 +441,7 @@ class OpenIdConnectController extends Controller
             return redirect()->to(AccountDeletion::pageUrl())
                 ->with(self::FLASH_DELETION_ERROR, $e->getMessage())
                 ->with(self::FLASH_DELETE_CONTENT, $choices['delete_content'] ?? false)
-                ->with(self::FLASH_REPLAYS, $choices['replays'] ?? null);
+                ->with(self::FLASH_REPLAYS, self::answerOfNow($member, $choices));
         }
 
         return redirect()->route('profile.show')->with('oidc_error', $e->getMessage());

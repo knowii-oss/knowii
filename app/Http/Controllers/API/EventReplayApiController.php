@@ -15,6 +15,7 @@ use App\Models\Community;
 use App\Models\Event;
 use App\Models\Space;
 use App\Support\Films\FilmResponse;
+use App\Support\Films\FilmsThatGo;
 use App\Traits\ApiResponses;
 use Dedoc\Scramble\Attributes\BodyParameter;
 use Dedoc\Scramble\Attributes\QueryParameter;
@@ -98,7 +99,7 @@ class EventReplayApiController extends Controller
 
         $film = $isTeam ? $event->replay : $event->publishedReplay();
         $version = $request->query('film');
-        if ($film === null || $film->state !== KnowiiReplayState::Ready || $film->path === null || ($version !== null && ! (is_string($version) && FilmResponse::isVersion($film, $version)))) {
+        if ($film === null || $film->state !== KnowiiReplayState::Ready || $film->path === null || FilmsThatGo::isOver($film) || ($version !== null && ! (is_string($version) && FilmResponse::isVersion($film, $version)))) {
             abort(404);
         }
 

@@ -2,6 +2,7 @@
 
 namespace App\Mail;
 
+use App\Enums\KnowiiEventState;
 use App\Models\Event;
 use App\Models\User;
 use App\Support\ModerationNotices;
@@ -61,8 +62,10 @@ final class ReplayNotice extends AccountNotice
             subject: ($isSoon ? 'Reminder: the' : 'The')." replay of {$title} will be deleted on {$day}",
             sentences: [
                 "The replay of {$title} will be deleted on {$day}".($end === null ? '' : ' at '.self::inZoneOf($this->reader, $end)->format('H:i (e)')).'.',
-                __('A person went out of it, and we cannot make it again without them. The members cannot watch it any more.'),
-                __('You can keep the talk: download the film, cut the person out with another tool, and add your new film as a link. Then delete each copy that shows the person.'),
+                __('A person went out of it, and we cannot make it again without them. The members cannot watch it.'),
+                $this->event->state === KnowiiEventState::Published && $this->event->isPast()
+                    ? __('You can keep the talk: download the film, cut the person out with another tool, and add your new film as a link. Then delete each copy that shows the person.')
+                    : __('You can keep the talk: download the film, and cut the person out with another tool. Then delete each copy that shows the person.'),
                 __('If you do nothing, we delete the film on that day. It goes earlier when another person in it deletes their account, so download it now.'),
             ],
             button: __('Open the event'),

@@ -28,6 +28,7 @@ use App\Support\Rooms\RoomSessions;
 use App\Support\StorageUse;
 use Carbon\CarbonImmutable;
 use Closure;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -124,21 +125,31 @@ class TakePeopleOut implements TakesPeopleOut
         $list = RecorderList::nextNumber();
         // In one order for everybody: two people of the same films can go at the same moment
         foreach (OwnRecordings::filmsWith($user)->sortBy(['community_id', 'event_id']) as $film) {
-            StorageUse::record($film->event->community, static function () use ($user, $film, $list): ?Replay {
-                $event = Event::query()->whereKey($film->event_id)->lockForUpdate()->firstOrFail();
-                // Before the mark, as in `now`
-                $canBeMadeAgain = $event->replay !== null && FilmMaking::canMakeAgain($event->replay);
-                // The mark is a part of the change: nobody tells an account that goes that its film is gone
-                $change = self::changeOf($event, static function (?Replay $replay) use ($user, $event, $list, $canBeMadeAgain): void {
-                    $isNew = self::mark($user, $event, isByTeam: false, endedYes: false, list: $list, at: CarbonImmutable::now());
-                    self::takeOutOf($replay, $user, CarbonImmutable::now(), $isNew, $canBeMadeAgain, isForGood: true);
-                });
-                // The account is gone then: an open page that hears nothing is no error of the deletion
-                DB::afterCommit(static fn () => rescue(static fn () => $change->tell()));
-
-                return $event->replay;
-            });
+            try {
+                self::takeOutOfFilm($user, $film, $list);
+            } catch (ModelNotFoundException $e) {
+                // Its event was deleted meanwhile, and the film with it: nobody is in it any more
+                throw_if(Event::query()->whereKey($film->event_id)->exists(), $e);
+            }
         }
+    }
+
+    private static function takeOutOfFilm(User $user, Replay $film, int $list): void
+    {
+        StorageUse::record($film->event->community, static function () use ($user, $film, $list): ?Replay {
+            $event = Event::query()->whereKey($film->event_id)->lockForUpdate()->firstOrFail();
+            // Before the mark, as in `now`
+            $canBeMadeAgain = $event->replay !== null && FilmMaking::canMakeAgain($event->replay);
+            // The mark is a part of the change: nobody tells an account that goes that its film is gone
+            $change = self::changeOf($event, static function (?Replay $replay) use ($user, $event, $list, $canBeMadeAgain): void {
+                $isNew = self::mark($user, $event, isByTeam: false, endedYes: false, list: $list, at: CarbonImmutable::now());
+                self::takeOutOf($replay, $user, CarbonImmutable::now(), $isNew, $canBeMadeAgain, isForGood: true);
+            });
+            // The account is gone then: an open page that hears nothing is no error of the deletion
+            DB::afterCommit(static fn () => rescue(static fn () => $change->tell()));
+
+            return $event->replay;
+        });
     }
 
     /**
