@@ -103,7 +103,7 @@ final class RoomSessions
      */
     public static function preload(Collection $events): void
     {
-        $events->filter(self::isInRoom(...))->loadMissing(['roomSessions', ...Recordings::exist() ? ['recordingsForAFilm'] : []]);
+        $events->filter(self::isInRoom(...))->loadMissing(['roomSessions', ...Recordings::exist() ? ['recordingsWithSomething'] : []]);
     }
 
     /**

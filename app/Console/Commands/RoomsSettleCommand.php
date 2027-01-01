@@ -48,6 +48,7 @@ class RoomsSettleCommand extends Command
             rescue(RecordingParts::tidy(...));
             // A recorder that nobody asks stops after four minutes, so each one is asked before the media server has to answer
             rescue(Recordings::askActive(...));
+            rescue(Recordings::askBefore(...));
             rescue(FilmMaking::settle(...));
         }
         $sessions = RoomSession::query()->open()->orderBy('id')->get();

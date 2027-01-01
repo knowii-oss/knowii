@@ -1,8 +1,9 @@
 import type * as Inertia from '@inertiajs/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import axe from 'axe-core';
 import type { EventRoom, RoomRecording } from '@knowii/common';
+import { knowiiApiClient } from '@knowii/common';
 import { refused } from '@/test-utils/false-room-api';
 import { CHAT_IDS, roomEvent, endRoomWorld, passes, show, startRoomWorld } from '@/test-utils/room-page';
 import type { RoomWorld } from '@/test-utils/room-page';
@@ -79,6 +80,11 @@ async function goIn({ host = 'u2', others = ['u2'] }: { host?: string; others?: 
   );
   await passes(500);
 }
+const leaves = async () => {
+  await world.session.leave();
+  await passes(1000);
+  cleanup();
+};
 const asHost = async (more: Parameters<typeof goIn>[0] = {}) => {
   world.api.room = { ...world.api.room, can_run: true };
   await goIn({ host: 'u1', ...more });
@@ -106,6 +112,8 @@ describe('what everybody reads while nothing is recorded', () => {
     expect(marks()).toEqual([noMark.yet]);
     expect(screen.getByRole('button', { name: `${noMark.yet}. ${openOwnRecording}` })).toBeVisible();
     expect(records()).toHaveLength(0);
+    // The place of the words is on the page before them
+    expect(heard).toEqual([]);
     await passes(1000);
     world.api.recordingIs('starting');
     await passes(500);
@@ -127,6 +135,13 @@ describe('what everybody reads while nothing is recorded', () => {
     await press(ROOM_WORDS.beIn, 500);
     expect(world.api.answers).toMatchObject([{ recorded: true }]);
     expect(screen.getByText(ROOM_WORDS.saidYes)).toBeVisible();
+  });
+
+  it('the door asks nothing after "Not this time"', async () => {
+    world.api.records({ is_skipped: true });
+    await goIn();
+    expect(vi.mocked(knowiiApiClient.communities.events.room.join).mock.lastCall?.[3]).toEqual({ device: expect.any(String) });
+    expect(marks()).toEqual([noMark.not]);
   });
 
   it('nothing of this is there without a recorder', async () => {
@@ -173,6 +188,14 @@ describe('"Record" beside the mark', () => {
     expect(records()).toHaveLength(1);
   });
 
+  it('gives the focus to the title when somebody else records', async () => {
+    await asHost();
+    records()[0]?.focus();
+    world.api.recordingIs('starting');
+    await passes(500);
+    expect(document.getElementById('room-title')).toHaveFocus();
+  });
+
   it('stays in the bar when no replay is planned', async () => {
     world.api.records({ is_planned: false });
     await asHost();
@@ -182,7 +205,15 @@ describe('"Record" beside the mark', () => {
 
   it('is not there when nobody can record: the team reads why, and the others never read "yet"', async () => {
     const why = 'The server has too little space to record now.';
-    world.api.records({ can_start: false, cannot_start: { message: why } });
+    world.api.records({ can_start: false, cannot_start: { message: why }, began: true });
+    await asHost();
+    expect([marks(), screen.queryAllByText(why).length, screen.queryAllByRole('button', { name: notThisTime }).length]).toEqual([
+      [noMark.now],
+      1,
+      0,
+    ]);
+    await leaves();
+    world.api.records({ began: false });
     await asHost();
     expect(marks()).toEqual([noMark.not]);
     expect(screen.getByText(why)).toBeVisible();
@@ -238,12 +269,15 @@ describe('the reminder', () => {
     expect(screen.getByText(nothingYet)).toBeVisible();
   });
 
-  it('waits for the end of another question, and goes with the recording', async () => {
+  it('waits for the end of another question, is there again for a person who comes back, and goes with the recording', async () => {
     await asHost();
     await press(ROOM_WORDS.leave);
     await passes(2 * MINUTE);
     expect(screen.queryByText(nothingYet)).toBeNull();
     await press(ROOM_WORDS.stay, 1000);
+    expect(screen.getByText(nothingYet)).toBeVisible();
+    await leaves();
+    await asHost({ others: [] });
     expect(screen.getByText(nothingYet)).toBeVisible();
     world.api.recordingIs('starting');
     await passes(500);
@@ -251,14 +285,36 @@ describe('the reminder', () => {
     world.api.recordingIs(null);
     await passes(2 * MINUTE);
     expect(screen.queryByText(nothingYet)).toBeNull();
+
+    // Another session has its own minute
+    world.api.records({ began: false });
+    await leaves();
+    world.api.room = { ...world.api.room, session: 'cksecond' };
+    await asHost({ others: [] });
+    expect(screen.queryByText(nothingYet)).toBeNull();
+    await passes(MINUTE + 1000);
+    expect(screen.getByText(nothingYet)).toBeVisible();
   });
 
   it('a recording that did not begin asks the same once: "Go on without it" is "Not this time"', async () => {
-    world.api.records({ last_ended_because: 'not_started' });
     await asHost();
-    await passes(2 * MINUTE);
+    await passes(MINUTE + 1000);
+    expect(screen.getByText(nothingYet)).toBeVisible();
+    world.api.records({ last_ended_because: 'not_started' });
+    await world.session.look();
+    await passes(500);
     expect(screen.queryByText(nothingYet)).toBeNull();
+    world.api.next.skipRecording = [refused(500, 'We could not say it.')];
     await press(ROOM_WORDS.goOnWithout, 500);
+    expect(screen.getByText('We could not say it.')).toBeVisible();
+  });
+
+  it('comes after a countdown that somebody took back', async () => {
+    world.api.records({ last_ended_because: 'asked' });
+    await asHost();
+    await passes(MINUTE + 1000);
+    expect(screen.getByText(nothingYet)).toBeVisible();
+    await press(notThisTime, 500);
     expect(world.api.room.recording?.is_skipped).toBe(true);
   });
 

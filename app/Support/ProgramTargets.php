@@ -15,6 +15,7 @@ use App\Models\ResourceCapture;
 use App\Models\Space;
 use App\Models\User;
 use App\Support\MarkdownVideos\VideoEmbedRenderer;
+use App\Support\Rooms\RoomSessions;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -203,7 +204,7 @@ final class ProgramTargets
         return [
             'courses' => $courses->values(),
             'pages' => self::measured($pages, $spaces),
-            'events' => self::inSpaces($events->get(), $spaces),
+            'events' => self::inSpaces(self::found($events, $community), $spaces),
             'resources' => self::inSpaces($resources->get(), $spaces),
             'spaces' => self::withName(self::of($user, KnowiiProgramStepType::Space, $spaces, self::wholeSpaces()), $search)->take(Constants::MAX_PROGRAM_TARGETS_OF_A_KIND)->values(),
         ];
@@ -231,6 +232,20 @@ final class ProgramTargets
     private static function eventsOf(User $user, Community $community, Collection $spaces): Builder
     {
         return Event::query()->with('replay')->whereIn('space_id', self::of($user, KnowiiProgramStepType::Event, $spaces, [KnowiiSpaceType::Events])->modelKeys())->visibleTo($user, $community);
+    }
+
+    /**
+     * These events, with what says whether a replay comes
+     *
+     * @param  Builder<Event>  $events
+     * @return Collection<int, Event>
+     */
+    private static function found(Builder $events, Community $community): Collection
+    {
+        $found = $events->get()->each(static fn (Event $event): Event => $event->setRelation('community', $community));
+        RoomSessions::preload($found);
+
+        return $found;
     }
 
     /**
@@ -323,7 +338,7 @@ final class ProgramTargets
         if ($item['page'] !== null) {
             $found['pages'] = self::measured(Page::query()->where('kind', KnowiiPageKind::Page)->whereIn('space_id', self::of($user, KnowiiProgramStepType::Page, $in, self::withPages())->modelKeys())->where('slug', $item['page']), $spaces);
         } elseif ($item['event'] !== null) {
-            $found['events'] = self::inSpaces(self::eventsOf($user, $community, $in)->where('slug', $item['event'])->get(), $spaces);
+            $found['events'] = self::inSpaces(self::found(self::eventsOf($user, $community, $in)->where('slug', $item['event']), $community), $spaces);
         } elseif ($item['resource'] !== null) {
             $found['resources'] = self::inSpaces(self::resourcesOf($user, $in)->where('slug', $item['resource'])->get(), $spaces);
         } else {

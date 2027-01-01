@@ -167,7 +167,7 @@ class EventReplayResource extends AbstractKnowiiJsonResource
             // session went by without a recording
             'reason' => match (true) {
                 $replay === null && $this->serializeLargeFields && FilmMaking::isEmptyFor($event->id) => KnowiiFilmProblem::Empty->value,
-                $event->isWithoutRecording() => 'not_recorded',
+                $replay === null && $event->isWithoutRecording() => 'not_recorded',
                 $film === null => null,
                 // Nobody works on it: the recordings are off, or the film maker is not set any more
                 $isOnItsWay && ! FilmMaking::isOn() => KnowiiFilmProblem::NoAnswer->value,

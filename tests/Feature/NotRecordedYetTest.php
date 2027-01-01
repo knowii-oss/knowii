@@ -8,6 +8,7 @@ use App\Models\Replay;
 use App\Models\RoomSession;
 use App\Support\Rooms\RecorderCheck;
 use App\Support\Rooms\RecordingNotice;
+use App\Support\Rooms\RecordingParts;
 use App\Support\Rooms\Recordings;
 use App\Support\Rooms\RoomSessions;
 use Illuminate\Support\Facades\DB;
@@ -70,6 +71,21 @@ test('everybody in the room reads whether a recording began, and the door says w
     $this->recorder->before('start', fn () => $this->recorder->fail(1));
     roomCall('POST', '/recording', 'host')->assertStatus(503);
     expect($reads())->toBe([null, true, true, $plans, $version]);
+
+    // The team says "Not this time": nobody plans a recording any more
+    roomCall('POST', '/recording/skip', 'host')->assertOk();
+    expect($reads())->toBe([null, true, true, 'A recording of this session holds:', $version]);
+});
+
+test('a later session of a recorded event reads that there is a recording, as long as its files are there', function () {
+    $recording = recordingRuns();
+    roomCall('POST', '/end', 'host')->assertSuccessful();
+    Recordings::finishEnded();
+    roomOpen();
+    $recording->update(['size_bytes' => 100]);
+    expect(readsRecording())->toMatchArray(['state' => null, 'began' => true]);
+    $recording->update(['size_bytes' => 0, 'parts_checked_at' => now(), 'parts_deleted_at' => now()]);
+    expect(readsRecording()['began'])->toBeFalse();
 });
 
 test('the people who run the room say "Not this time", and nobody else', function (?string $reader, int $status) {
@@ -107,7 +123,7 @@ test('"Not this time" is for everybody until somebody records all the same', fun
 test('before the press, the team reads why nobody can record, and the others only that nobody can', function (Closure $break, string $why) {
     $settle = function (): void {
         $this->travel(1)->minutes();
-        RoomSessions::settle($this->session->refresh());
+        $this->artisan('rooms:settle')->assertSuccessful();
     };
     $settle();
     expect(readsRecording()['can_start'])->toBeTrue();
@@ -164,7 +180,19 @@ test('after the session, a replay is planned only when it can come', function (C
     'a link that is not published' => [function () {
         RoomSessions::endOf($this->event, KnowiiRoomEndReason::Host);
         Replay::factory()->of($this->event)->unpublished()->create();
+    }, 'absent', null],
+    'the team deleted the film' => [function () {
+        $recording = recordedSession($this->event, 'host');
+        RoomSessions::endOf($this->event, KnowiiRoomEndReason::Host);
+        expect($recording->people()->count())->toBe(1);
+        RecordingParts::removeWithReplay($this->event);
     }, 'planned', null],
+    '"Not this time", and the room opens again' => [function () {
+        roomCall('POST', '/recording/skip', 'host')->assertOk();
+        RoomSessions::endOf($this->event, KnowiiRoomEndReason::Host);
+        roomOpen();
+        RoomSessions::endOf($this->event, KnowiiRoomEndReason::Host);
+    }, 'unavailable', 'not_recorded'],
     'the event is at another address' => [function () {
         RoomSessions::endOf($this->event, KnowiiRoomEndReason::Host);
         $this->event->update(['has_room' => false]);
@@ -202,4 +230,8 @@ test('a list asks once for what was recorded of all its events', function () {
     $more();
     $more();
     expect($queries())->toBe([$before, ['absent' => 4]]);
+
+    // The picker of a program reads them too
+    $found = $this->actingAs($this->c['owner']->fresh())->getJson('/'.ApiRoutes::path(ApiRoutes::COMMUNITY_PROGRAM_TARGETS, [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid]))->assertOk()->json('data.events');
+    expect(array_count_values(array_column(array_column($found, 'event'), 'replay')))->toBe(['absent' => 4]);
 });
