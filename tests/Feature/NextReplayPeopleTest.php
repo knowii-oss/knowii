@@ -256,9 +256,12 @@ test('a publication names each deleted account that only the replay of now has, 
     nrpDelete('member', 'leave');
     $marks = static fn (bool $isNext): array => nrpFilm($isNext)->people()->whereNull('user_id')->pluck('gone')->sort()->values()->all();
     expect($deleted())->toBe(1)->and(array_intersect($marks(false), $marks(true)))->toHaveCount(1)
-        ->and(array_unique([...$marks(false), ...$marks(true)]))->toHaveCount(3)->each->toMatch('/^[0-9a-f]{32}$/')
-        // Nobody reads the mark
-        ->and(nrpCall('GET', 'host', ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY)->content())->not->toContain(...array_filter($marks(true)));
+        ->and(array_unique([...$marks(false), ...$marks(true)]))->toHaveCount(3)->each->toMatch('/^[0-9a-f]{32}$/');
+    // Nobody reads the mark
+    $read = nrpCall('GET', 'host', ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY)->assertOk()->content();
+    foreach ([...$marks(false), ...$marks(true)] as $mark) {
+        expect($read)->not->toContain($mark);
+    }
 });
 
 // After a restore

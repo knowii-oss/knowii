@@ -99,7 +99,7 @@ test('the host, the owner and the admins add, publish, take back and remove the 
         ->assertJsonPath('data.source', 'link')
         ->assertJsonPath('data.url', RPL_LINK)
         ->assertJsonPath('data.published_at', '2026-11-10T09:00:00.000000Z')
-        ->assertJsonPath('data.team', ['state' => 'ready', 'source' => 'link', 'progress' => null, 'reason' => null, 'is_recorded' => false, 'can_try_again' => false, 'recording_until' => null, 'missing_ms' => null, 'is_made_again' => false, 'made_again_at' => null, 'has_unwatched_session' => false, 'taken_out_at' => null, 'goes_at' => null, 'can_be_made_again' => null, 'people' => null, 'url' => RPL_LINK, 'video' => null, 'film' => null, 'requests' => [], 'next' => null, 'version' => $this->event->fresh()->replayVersion(), 'members_told' => true]);
+        ->assertJsonPath('data.team', ['state' => 'ready', 'source' => 'link', 'progress' => null, 'reason' => null, 'is_recorded' => false, 'can_try_again' => false, 'recording_until' => null, 'missing_ms' => null, 'is_made_again' => false, 'made_again_at' => null, 'has_unwatched_session' => false, 'taken_out_at' => null, 'goes_at' => null, 'can_be_made_again' => null, 'people' => null, 'url' => RPL_LINK, 'video' => null, 'film' => null, 'requests' => [], 'is_full' => false, 'next' => null, 'version' => $this->event->fresh()->replayVersion(), 'members_told' => true]);
     expect(Replay::query()->sole()->published_by_id)->toBe($this->c[$reader]->id);
 
     rplCall('PATCH', $reader, ['published' => false])->assertOk()
