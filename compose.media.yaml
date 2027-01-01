@@ -33,7 +33,22 @@ services:
     mem_limit: 1g
     memswap_limit: 1g
     pids_limit: 512
+    # A wrong list of addresses for the relay stops the start, with its reason in the log. The media server itself refuses what is no address
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        for range in $$(echo "$$ROOMS_RELAY_DENY" | tr ',' ' '); do
+          case "$$range" in
+            "$$ROOMS_NODE_IP"/*) echo "ROOMS_RELAY_DENY has $$range, the address of ROOMS_NODE_IP. The relay needs it: take it out" >&2; exit 1 ;;
+            */32 | */128) ;;
+            *) echo "ROOMS_RELAY_DENY has $$range. Write each address with /32 (IPv6: /128), with a comma between two" >&2; exit 1 ;;
+          esac
+        done
+        exec /livekit-server
     environment:
+      ROOMS_NODE_IP: ${ROOMS_NODE_IP}
+      ROOMS_RELAY_DENY: ${ROOMS_RELAY_DENY:-}
       LIVEKIT_KEYS: '${ROOMS_API_KEY:?Set ROOMS_API_KEY, the same value as in the .env of the application}: ${ROOMS_API_SECRET:?Set ROOMS_API_SECRET, the same value as in the .env of the application}'
       LIVEKIT_CONFIG: |
         port: 7880

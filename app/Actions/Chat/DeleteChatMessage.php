@@ -8,6 +8,7 @@ use App\Contracts\Chat\DeletesChatMessages;
 use App\Contracts\Notifications\PrunesNotifications;
 use App\Enums\KnowiiModerationContentAction;
 use App\Enums\KnowiiReportItemKind;
+use App\Exceptions\BusinessException;
 use App\Models\ChatMessage;
 use App\Models\ModerationCase;
 use App\Models\User;
@@ -66,7 +67,9 @@ class DeleteChatMessage implements DeletesChatMessages
     {
         DB::transaction(static function () use ($message): void {
             // The row of this attempt, held before the lines of the notifications (NotificationLines)
-            $locked = ChatMessage::query()->whereKey($message->id)->lockForUpdate()->firstOrFail();
+            $locked = ChatMessage::query()->whereKey($message->id)->lockForUpdate()->first()
+                // Its space ended at the same moment, and took the message with it
+                ?? throw new BusinessException(ChatWrites::GONE_MESSAGE);
             $locked->update(['body' => '', 'body_html' => '', 'deleted_at' => now()]);
             $locked->mentions()->delete();
             $locked->reactions()->delete();

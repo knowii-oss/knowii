@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\AnswerOnlyForOwnHostNames;
+use Symfony\Component\Process\Process;
 
 /*
  * The Compose file of the media services (#1930, ADR 0092) keeps the rules of the design: a project of its own, a weight, a log
@@ -134,6 +135,26 @@ test('the relay sends to no private address and to no other address of the serve
     expect(mediaServices()['livekit'])->toContain("          udp_port: \${ROOMS_UDP_PORT:-7882}\n", '          node_ip: ${ROOMS_NODE_IP:?', "          deny_peer_cidrs: [\${ROOMS_RELAY_DENY:-}]\n")
         ->not->toContain('allow_restricted_peer_cidrs')->not->toContain('port_range_start');
 });
+
+test('the media server starts only with a list of addresses that the relay can go without', function (string $deny, ?string $reason) {
+    preg_match('~entrypoint:\n      - /bin/sh\n      - -c\n      - \|\n(.+?)\n    \w~s', mediaServices()['livekit'], $check);
+    $script = str_replace(['$$', 'exec /livekit-server'], ['$', 'echo started'], $check[1]);
+    $ran = new Process(['/bin/sh', '-c', $script], null, ['ROOMS_NODE_IP' => '203.0.113.5', 'ROOMS_RELAY_DENY' => $deny]);
+    $ran->run();
+
+    expect($check[1])->toEndWith('exec /livekit-server')
+        ->and($ran->getExitCode())->toBe($reason === null ? 0 : 1)
+        ->and(trim($ran->getOutput()))->toBe($reason === null ? 'started' : '')
+        ->and($ran->getErrorOutput())->toContain($reason ?? '');
+})->with([
+    'none' => ['', null],
+    'one' => ['203.0.113.6/32', null],
+    'two, with a space' => ['203.0.113.6/32, 2001:db8::1/128', null],
+    'an address that starts as the one of the server' => ['203.0.113.50/32', null],
+    'the address of the server' => ['203.0.113.6/32,203.0.113.5/32', 'The relay needs it: take it out'],
+    'a network' => ['203.0.113.0/24', 'Write each address with /32'],
+    'an address without its range' => ['203.0.113.6', 'Write each address with /32'],
+]);
 
 test('the media server tells the application about a room, by its name in the network of the application (#1931)', function () {
     preg_match("~urls: \\['http://([a-z]+):(\d+)(/[a-z/]+)'\\]~", mediaServices()['livekit'], $address);
