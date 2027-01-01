@@ -315,7 +315,10 @@ test('a new owner has a line about it, and nobody else has one', function () {
     $this->actingAs($this->c['member']->fresh());
     $list = fn (): array => $this->getJson(ApiRoutes::path(ApiRoutes::NOTIFICATIONS))->assertOk()->json('data');
     expect($list()[0])->toMatchArray(['kind' => 'ownership_received', 'level' => 1, 'reason' => 'manages_community', 'read_at' => null])
-        ->and($list()[0]['message'])->toBe("You are the owner of \u{2068}Writers Club\u{2069} now. \u{2068}{$this->c['owner']->name}\u{2069} gave it to you.");
+        ->and($list()[0]['message'])->toBe("You are the owner of \u{2068}Writers Club\u{2069} now. \u{2068}{$this->c['owner']->name}\u{2069} gave it to you.")
+        // The card "Catch up" leads to the settings too, and not to the question that it asks somebody
+        ->and($this->getJson("/api/v1/communities/{$this->community->cuid}/catch-up?since=".now()->subDay()->toDateString())->assertOk()->json('data.lines.0'))
+        ->toMatchArray(['notification_kind' => 'ownership_received', 'message' => $list()[0]['message'], 'event_change' => null, 'access' => null]);
 
     // It stays with the days and the jobs, and the owner before reads nothing about a question without an answer
     expect(OwnershipOffer::query()->sole()->told_at)->not->toBeNull();

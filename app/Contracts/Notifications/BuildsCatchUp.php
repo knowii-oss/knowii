@@ -19,7 +19,8 @@ use Illuminate\Validation\ValidationException;
  *
  * A `needs_you` line about an event that the member answered (#1482) also gives `notification_kind`, `event_change`,
  * `event_starts_at` and `event_ends_at`, so that the card writes what happened ("Cancelled: <title>"); they are null for
- * every other line. A `needs_you` line about a report or a decision on a report (#1480), a full storage (#1909) or
+ * every other line, but for the `notification_kind` of a new owner (#1910) and of a replay that is gone (#1941), which says
+ * where the line leads to. A `needs_you` line about a report or a decision on a report (#1480), a full storage (#1909) or
  * a full community (#1910) gives its whole text in `message`, null for every other line.
  *
  * `has_more` is true when a source holds more than what is shown. The answer never holds a count of missed things. Every

@@ -561,8 +561,8 @@ export const catchUpLineSchema = z.object({
   author: authorSchema.nullable(),
   date: z.coerce.date(),
   target: notificationTargetSchema,
-  // A line about an event that the member answered (#1482) or about the end of an access (#1452): what happened. Null for the
-  // other lines
+  // A line about an event that the member answered (#1482) or about the end of an access (#1452): what happened. Also for a new
+  // owner (#1910) and a replay that is gone (#1941): where the line leads to. Null for the other lines
   notification_kind: notificationKindSchema.nullable().optional(),
   event_change: eventChangeSchema.nullable().optional(),
   event_starts_at: z.coerce.date().nullable().optional(),

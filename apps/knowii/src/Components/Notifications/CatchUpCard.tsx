@@ -199,7 +199,8 @@ export function CatchUpCard({
           {lines.length > 0 && (
             <ul className="flex flex-col">
               {lines.map((line, index) => {
-                const href = notificationHref({ community, space: line.space, target: line.target }, route);
+                const kind = line.notification_kind;
+                const href = notificationHref({ community, space: line.space, target: line.target, ...(kind ? { kind } : {}) }, route);
                 const detail = catchUpLineDetail(line);
                 const body = (
                   <>

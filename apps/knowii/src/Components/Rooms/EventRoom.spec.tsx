@@ -6,7 +6,7 @@ import type { SpaceEvent } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { startHistoryMoves } from '@/history-moves';
 import { EVENT_START, replayFixture } from '@/test-utils/events';
-import { emitSocketEvent } from '@/test-utils/fake-echo';
+import { emitChannelHeard, emitSocketEvent } from '@/test-utils/fake-echo';
 import { ROOM_IDS, refused, refusedByPlan } from '@/test-utils/false-room-api';
 import type { RoomWorld } from '@/test-utils/room-page';
 import { endRoomWorld, passes, roomEvent, show, startRoomWorld } from '@/test-utils/room-page';
@@ -271,6 +271,23 @@ describe('the live room on the page of an event (#1933)', () => {
     ends();
     unmount();
     await passes(2000);
+    expect(calls.get).not.toHaveBeenCalled();
+  });
+
+  it('asks once when it begins to hear the end of the room, and after each drop: the room can have closed before', async () => {
+    vi.setSystemTime(START + 10 * MINUTE);
+    const channel = `community.${ROOM_IDS[0]}.event.${ROOM_IDS[2]}.room`;
+    world.api.openRoom();
+    await show(block());
+    world.api.closeRoom('host');
+    emitChannelHeard(channel);
+    await passes(1600);
+    expect(region()).toHaveTextContent('This session is over.');
+
+    // Nothing to hear before the next room
+    vi.mocked(calls.get).mockClear();
+    emitChannelHeard(channel);
+    await passes(1600);
     expect(calls.get).not.toHaveBeenCalled();
   });
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { atNextAnswerForPageAccount } from '../api/page-account';
+import { atNextAnswerForPageAccount, onAccountOfNow } from '../api/page-account';
 import { HttpStatus } from '../types/http-status.intf';
 import type { NotificationsChangedPayload } from '../types/notification.schema';
 import type { Identifiable } from '../types/identifiable.schema';
@@ -368,6 +368,8 @@ const subscribeAgain = (): void => {
     .forEach((channel) => pusher.subscribe(channel.name));
 };
 
+const connectAgain = (): void => window.Echo.connector.pusher.connect();
+
 /**
  * Counts one more user of the channel. The first user binds the answers of the server to its subscription (heard, refused)
  * on the channel object of Echo: one binding per channel object, which lives until the channel is left
@@ -446,13 +448,22 @@ export const useSocket = <ChannelType extends Channel, EventType extends Channel
  * access of the account ends or shrinks. The page connects again by itself, and each channel asks its rule again. Nobody
  * else joins this channel, and it tells nobody anything. Echo joins a channel once: the next page of the same account keeps
  * it, and it is never left while the page lives.
+ *
+ * A page that belongs to another account than the one of now (ADR 0107) closes the connection: it hears nothing, and its
+ * account is not there. The connection comes back with the account, as after a drop.
  */
 export const useAccountConnection = (userCuid: string) => {
   useEffect(() => {
     if (userCuid === '') {
-      return;
+      return undefined;
     }
     window.Echo.join(USER_CHANNEL.replace(USER_CHANNEL_PARAM, userCuid));
+    return onAccountOfNow((now) => {
+      if (now !== undefined) {
+        window.Echo.connector.pusher.disconnect();
+        atNextAnswerForPageAccount(connectAgain);
+      }
+    });
   }, [userCuid]);
 };
 

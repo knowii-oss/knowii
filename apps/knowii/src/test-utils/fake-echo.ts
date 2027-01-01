@@ -74,6 +74,8 @@ export const fakeEcho = {
         { name: 'heard', subscribed: true, subscriptionCancelled: false },
         { name: 'left', subscribed: false, subscriptionCancelled: true },
       ],
+      connect: () => emitConnectionState(fakeEcho.connector.pusher.connection.state, 'connected'),
+      disconnect: () => emitConnectionState(fakeEcho.connector.pusher.connection.state, 'disconnected'),
       // As Pusher does: without a connection it asks for nothing
       subscribe(name: string) {
         if (this.connection.state === 'connected') {
