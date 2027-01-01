@@ -53,9 +53,8 @@ final readonly class ReplayChange
 
     /**
      * @param  bool  $isRead  The members read something else than before
-     * @param  bool  $isFirst  The event has a published replay for the first time
      */
-    private function __construct(public Event $event, private bool $isRead, private bool $isChanged, private bool $isFirst) {}
+    private function __construct(public Event $event, private bool $isRead, private bool $isChanged) {}
 
     /**
      * @param  ?string  $expectedVersion  The version that the person saw; null: none was sent
@@ -66,18 +65,18 @@ final readonly class ReplayChange
      */
     public static function of(User $user, Event $event, ?string $expectedVersion, Closure $write, bool $isNext = false): Event
     {
-        $change = DB::transaction(static function () use ($event, $expectedVersion, $write, $isNext): self {
+        $change = DB::transaction(static function () use ($user, $event, $expectedVersion, $write, $isNext): self {
             $locked = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
             if ($expectedVersion !== null && ! hash_equals($isNext ? $locked->nextReplayVersion() : $locked->replayVersion(), $expectedVersion)) {
                 throw new ConflictException($isNext ? self::NEXT_CHANGED_MEANWHILE : self::whatIsThere($locked->replay));
             }
-            $change = self::in($locked, $write);
+            $change = self::in($locked, $write, $user);
             $event->setRawAttributes($locked->getAttributes(), true);
             $event->setRelation('replay', $locked->replay)->setRelation('nextReplay', $locked->nextReplay);
 
             return $change;
         });
-        $change->tell($user);
+        $change->tell();
 
         return $event;
     }
@@ -86,8 +85,9 @@ final readonly class ReplayChange
      * The change itself, in the transaction of a caller that has locked this row of the event. After the commit the caller calls `tell`
      *
      * @param  Closure(Event, ?Replay): void  $write
+     * @param  ?User  $user  Who made the change. Null: a film came by itself
      */
-    public static function in(Event $locked, Closure $write): self
+    public static function in(Event $locked, Closure $write, ?User $user = null): self
     {
         $before = self::whatMembersRead($locked);
         [$versionBefore, $bothBefore, $nextBefore] = [$locked->replayVersion(), $locked->nextReplayVersion(), [$locked->nextReplay?->id, $locked->nextReplay?->path]];
@@ -99,11 +99,12 @@ final readonly class ReplayChange
         if ($out !== [] && $locked->replay?->path !== $filmBefore) {
             TellThatAFilmIsGone::dispatch($locked->id, $out, substr(hash('sha256', (string) $filmBefore), 0, 16));
         }
-        $isFirst = $locked->replay_notified_at === null && $locked->hasPublishedReplay();
-        if ($isFirst) {
+        if ($locked->replay_notified_at === null && $locked->hasPublishedReplay()) {
             // The date of the event stays: nothing of the event itself changed, and its calendar file holds that date
             $locked->timestamps = false;
             $locked->update(['replay_notified_at' => now()]);
+            // Queued with its mark, so there is no mark without its message
+            app(Notifies::class)->notifyAnswers($locked, KnowiiEventNotice::Replay, $user?->id);
         }
         if ($locked->replayVersion() !== $versionBefore) {
             app(PrunesNotifications::class)->forEventFilm($locked);
@@ -112,22 +113,16 @@ final readonly class ReplayChange
             app(PrunesNotifications::class)->forEventFilm($locked, FilmMessages::KEY_OF_NEXT);
         }
 
-        return new self($locked, self::whatMembersRead($locked) !== $before, $locked->nextReplayVersion() !== $bothBefore, $isFirst);
+        return new self($locked, self::whatMembersRead($locked) !== $before, $locked->nextReplayVersion() !== $bothBefore);
     }
 
-    /**
-     * @param  ?User  $user  Who made the change. Null: a film came by itself
-     */
-    public function tell(?User $user = null): void
+    public function tell(): void
     {
         // The space of a draft hears nothing: its replay is a matter of the people who run it
         if ($this->isRead && ! $this->event->isDraft()) {
             event(SpaceContentChanged::forEvent(SpaceContentChanged::EVENT_UPDATED, $this->event));
         } elseif ($this->isChanged) {
             event(ReplayChanged::for($this->event));
-        }
-        if ($this->isFirst) {
-            app(Notifies::class)->notifyAnswers($this->event, KnowiiEventNotice::Replay, $user?->id);
         }
     }
 

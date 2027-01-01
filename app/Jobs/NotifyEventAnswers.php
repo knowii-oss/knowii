@@ -15,7 +15,8 @@ use Illuminate\Queue\SerializesModels;
 
 /**
  * One chunk of the lines of an event for the members who answered it (#1482, ADR 0080): a change, a reminder or the
- * replay. On the queue `notifications`, after the commit of the caller. It reads the event again: a moment that is not
+ * replay. On the queue `notifications`, after the commit of the caller; the replay in the transaction that marks the event, so there is no
+ * mark without its message. It reads the event again: a moment that is not
  * true any more (the event was cancelled, moved again, or the reminder is late) writes nothing. Each chunk queues the
  * next one when it was full. A retry is harmless (see EventAnswerFanOut). A deleted event drops the job.
  */
@@ -38,7 +39,7 @@ class NotifyEventAnswers implements ShouldQueue
         public readonly int $size = Constants::NOTIFICATIONS_FANOUT_CHUNK,
     ) {
         $this->onQueue(Constants::QUEUE_NOTIFICATIONS);
-        $this->afterCommit();
+        $notice === KnowiiEventNotice::Replay ? $this->beforeCommit() : $this->afterCommit();
     }
 
     final public function handle(Notifies $notifies): void

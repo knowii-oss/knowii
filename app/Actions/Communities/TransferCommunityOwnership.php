@@ -43,7 +43,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * The owner gives the community to one of its members (#1339, #1910, ADR 0035): the owner asks, and the member says yes. Nothing changes
- * before the yes, and a community always has one owner. Each act takes the lock of the community first, so of two acts at the same moment
+ * before the yes, and a community always has one owner. The emails of an act are queued in its transaction: all of them with the change, or none. Each act takes the lock of the community first, so of two acts at the same moment
  * the second one finds what the first one left.
  */
 class TransferCommunityOwnership implements TransfersCommunityOwnership
@@ -143,7 +143,7 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
         $code = $input['code'] ?? null;
         SecondFactorTries::validate($user, is_string($code) ? $code : null);
 
-        [$offer, $emails] = DB::transaction(static function () use ($community, $user, $member, $acceptsMemberRole): array {
+        $offer = DB::transaction(static function () use ($community, $user, $member, $acceptsMemberRole): OwnershipOffer {
             $locked = PlanGate::lockToChange($community)->community;
             if ($locked->owner_id !== $user->id) {
                 throw new ConflictException(self::OTHER_OWNER);
@@ -174,14 +174,13 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
                 'ends_at' => $now->addDays(Constants::OWNERSHIP_QUESTION_DAYS)->ceilMinute(),
             ])->setRelation('owner', $user)->setRelation('member', $member);
 
-            // The delivery row of each email is stored with its change. The owner comes first: a queue that refuses one does not lose theirs
-            return [$offer, [(new OwnershipQuestionSent($user, $offer, $member))->recordDelivery($user), (new OwnershipAsked($member, $offer))->recordDelivery($member)]];
+            Mail::queue((new OwnershipQuestionSent($user, $offer, $member))->recordDelivery($user));
+            Mail::queue((new OwnershipAsked($member, $offer))->recordDelivery($member));
+
+            return $offer;
         }, self::ATTEMPTS);
 
         RateLimiter::hit($places, self::DAY_SECONDS);
-        foreach ($emails as $email) {
-            Mail::queue($email);
-        }
         OwnershipOffers::changed($offer, $community);
         Log::info('A member is asked to own the community', ['community' => $community->cuid, 'by' => $user->cuid, 'member' => $member->cuid]);
 
@@ -203,7 +202,7 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
         Gate::forUser($user)->authorize('answerOwnershipOffer', $community);
         $question = self::questionOf($input);
 
-        [$transferred, $former, $formerRole, $toOwner, $toFormer, $offer, $line] = DB::transaction(static function () use ($user, $community, $question): array {
+        [$transferred, $former, $formerRole, $offer, $line] = DB::transaction(static function () use ($user, $community, $question): array {
             // The community before the memberships; `for no key update`, as the change of its owner takes it. Each attempt
             // changes the row that it read under the lock: a model that an undone attempt changed would hide its change
             $gate = PlanGate::lockToChange($community);
@@ -247,20 +246,14 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
             }
             $line = OwnershipOffers::answeredYes($offer, $person);
 
-            return [
-                $locked, $former, $formerRole,
-                (new CommunityOwnershipTransferred($person, $locked, $former, $formerRole))->recordDelivery($person),
-                (new OwnershipAnswered($former, $locked, $person, $formerRole))->recordDelivery($former),
-                $offer,
-                $line,
-            ];
+            Mail::queue((new CommunityOwnershipTransferred($person, $locked, $former, $formerRole))->recordDelivery($person));
+            Mail::queue((new OwnershipAnswered($former, $locked, $person, $formerRole))->recordDelivery($former));
+
+            return [$locked, $former, $formerRole, $offer, $line];
         }, self::ATTEMPTS);
         // The model of the caller tells the new owner, and the role of this request is the one of now
         $community->setRawAttributes($transferred->getAttributes(), true);
         $user->unsetRelation('communities')->unsetRelation('ownedCommunities')->unsetRelation('accessGroups');
-
-        Mail::queue($toOwner);
-        Mail::queue($toFormer);
 
         Log::info('Community ownership transferred', ['community' => $community->cuid, 'from' => $former->cuid, 'to' => $user->cuid, 'former_owner_role' => $formerRole->value]);
         CommunityMembersChanged::dispatch($community->cuid);
@@ -288,7 +281,7 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
         Gate::forUser($user)->authorize('answerOwnershipOffer', $community);
         $question = self::questionOf($input);
 
-        [$offer, $no] = DB::transaction(static function () use ($user, $community, $question): array {
+        [$offer, $isNo] = DB::transaction(static function () use ($user, $community, $question): array {
             $locked = PlanGate::lockToChange($community)->community;
             self::lockOwner($locked);
             $offer = OwnershipOffers::for($user, $locked);
@@ -298,18 +291,16 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
             if ($offer->user_id !== $user->id) {
                 $offer->delete();
 
-                return [$offer, null];
+                return [$offer, false];
             }
             // The settings of the owner say it, also when they open them later
             $offer->update(['ends_at' => now(), 'said_no' => true]);
 
-            return [$offer, (new OwnershipAnswered($offer->owner, $community, $user, null))->recordDelivery($offer->owner)];
+            Mail::queue((new OwnershipAnswered($offer->owner, $community, $user, null))->recordDelivery($offer->owner));
+
+            return [$offer, true];
         }, self::ATTEMPTS);
 
-        $isNo = $no !== null;
-        if ($isNo) {
-            Mail::queue($no);
-        }
         OwnershipOffers::changed($offer, $community);
         Log::info($isNo ? 'A member does not want to own the community' : 'The owner took back the question to a member', ['community' => $community->cuid, 'by' => $user->cuid]);
     }

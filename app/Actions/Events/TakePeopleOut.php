@@ -80,7 +80,7 @@ class TakePeopleOut implements TakesPeopleOut
             throw_if(Recordings::holdsSomebody($session, $mine), new ConflictException(self::RECORDED_NOW_MESSAGE));
         }
 
-        self::now($user, $event, $user, isByTeam: false);
+        self::now($user, $event, isByTeam: false);
     }
 
     final public function takeOut(User $user, Event $event, string $personCuid, ?ReplayRequest $asked = null): Event
@@ -93,33 +93,33 @@ class TakePeopleOut implements TakesPeopleOut
         $person = User::query()->where('cuid', $personCuid)
             ->whereIn('id', ReplayPerson::query()->whereNotNull('user_id')->whereIn('replay_id', $replays->select('id'))->select('user_id'))->firstOrFail();
 
-        return self::now($person, $event, $user, isByTeam: true, asked: $asked);
+        return self::now($person, $event, isByTeam: true, asked: $asked);
     }
 
     final public function takeOutFor(User $person, Event $event): void
     {
-        self::now($person, $event, null, isByTeam: true);
+        self::now($person, $event, isByTeam: true);
     }
 
     final public function takeOutAgain(User $person, Event $event, CarbonImmutable $at, bool $isByTeam): void
     {
-        self::write($person, $event, null, $isByTeam, $at, null);
+        self::write($person, $event, $isByTeam, $at, null);
     }
 
-    private static function now(User $person, Event $event, ?User $by, bool $isByTeam, ?ReplayRequest $asked = null): Event
+    private static function now(User $person, Event $event, bool $isByTeam, ?ReplayRequest $asked = null): Event
     {
         $session = RoomSessions::openOf($event);
         $lastYes = $session === null ? null : Recordings::drop($session, $person->cuid, $isByTeam);
         $list = RecorderList::nextNumber();
 
         // The yes can have the clock of another server
-        return self::write($person, $event, $by, $isByTeam, max(CarbonImmutable::now(), $lastYes), $list, $lastYes !== null, $asked);
+        return self::write($person, $event, $isByTeam, max(CarbonImmutable::now(), $lastYes), $list, $lastYes !== null, $asked);
     }
 
     /**
      * @param  ?int  $list  No yes of this list or of an older one counts any more. Null: no yes of `$at` or before
      */
-    private static function write(User $person, Event $event, ?User $by, bool $isByTeam, CarbonImmutable $at, ?int $list, bool $endedYes = false, ?ReplayRequest $asked = null): Event
+    private static function write(User $person, Event $event, bool $isByTeam, CarbonImmutable $at, ?int $list, bool $endedYes = false, ?ReplayRequest $asked = null): Event
     {
         $change = null;
         $isOnlyNames = false;
@@ -147,7 +147,7 @@ class TakePeopleOut implements TakesPeopleOut
                 return $locked->replay;
             });
         }, self::ATTEMPTS);
-        $change?->tell($by);
+        $change?->tell();
         if ($isOnlyNames) {
             event(ReplayChanged::for($event));
         }

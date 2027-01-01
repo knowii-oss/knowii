@@ -35,6 +35,7 @@ use Illuminate\Console\Scheduling\Event as ScheduledEvent;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Mail\MailManager;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -619,6 +620,35 @@ test('a token reads the question with communities:read, and ends it with communi
     $this->getJson($path)->assertForbidden();
     $this->deleteJson($path, questionOf($this->community))->assertNoContent();
 });
+
+test('the emails of a question, a yes and a no go to the queue with the change: a queue that refuses one keeps the state of before', function (string $act, int $refused) {
+    Mail::swap(new MailManager(app()));
+    config()->set('queue.default', 'database');
+    $member = $this->c['member'];
+    if ($act !== 'ask') {
+        transferAsked($this->c['owner'], $this->community, $member);
+    }
+    DB::table('jobs')->delete();
+    $state = fn (): array => [OwnershipOffer::query()->get(['cuid', 'said_no'])->toArray(), $this->community->fresh()->owner_id, DB::table('mail_deliveries')->count(), DB::table('jobs')->count()];
+    $before = $state();
+    $run = fn () => match ($act) {
+        'ask' => transferAsked($this->c['owner'], $this->community, $member),
+        'yes' => app(TransfersCommunityOwnership::class)->accept($member->fresh(), $this->community->fresh(), questionOf($this->community)),
+        'no' => app(TransfersCommunityOwnership::class)->end($member->fresh(), $this->community->fresh(), questionOf($this->community)),
+    };
+    $queued = 0;
+    $isBroken = true;
+    DB::beforeExecuting(static function (string $query, array $bindings) use (&$queued, &$isBroken, $refused): void {
+        if ($isBroken && str_starts_with($query, 'insert into "jobs"') && str_contains(implode(' ', $bindings), 'SendQueuedMailable') && ++$queued === $refused) {
+            throw new RuntimeException('the queue is away');
+        }
+    });
+
+    expect($run)->toThrow(RuntimeException::class, 'the queue is away')->and($state())->toBe($before);
+    $isBroken = false;
+    $run();
+    expect(DB::table('jobs')->where('payload', 'like', '%SendQueuedMailable%')->count())->toBe($act === 'no' ? 1 : 2);
+})->with(['the first email of a question' => ['ask', 1], 'the second email of a question' => ['ask', 2], 'the first email of a yes' => ['yes', 1], 'the second email of a yes' => ['yes', 2], 'the email of a no' => ['no', 1]]);
 
 test('an account asks five times a day, and a refused question does not count and uses no recovery code', function () {
     $this->c['owner']->forceFill(['two_factor_secret' => encrypt('JBSWY3DPEHPK3PXP'), 'two_factor_recovery_codes' => encrypt(json_encode(['one', 'two', 'three', 'four', 'five', 'six'])), 'two_factor_confirmed_at' => now()])->save();
