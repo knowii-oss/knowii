@@ -31,9 +31,9 @@ return new class extends Migration
         // One open request of a person about an event
         DB::statement('CREATE UNIQUE INDEX replay_requests_open_unique ON replay_requests (event_id, user_id) WHERE answered_at IS NULL');
         DB::statement('CREATE INDEX replay_requests_due_index ON replay_requests (due_at) WHERE answered_at IS NULL');
-        // WARNING: aligned with App\Enums\KnowiiReplayAnswer
+        // WARNING: aligned with App\Enums\KnowiiReplayAnswer. "not_in_it" without a reason: a restore lost the words of the team (ApplyRemovals)
         DB::statement("ALTER TABLE replay_requests ADD CONSTRAINT replay_requests_answer_check CHECK ((answered_at IS NULL AND answer IS NULL AND reason IS NULL)
-            OR (answered_at IS NOT NULL AND answer IS NOT NULL AND answer IN ('taken_out', 'not_in_it', 'gone') AND (reason IS NOT NULL) = (answer = 'not_in_it') AND at_ms IS NULL AND sentence IS NULL))");
+            OR (answered_at IS NOT NULL AND answer IS NOT NULL AND answer IN ('taken_out', 'not_in_it', 'gone') AND (reason IS NULL OR answer = 'not_in_it') AND at_ms IS NULL AND sentence IS NULL))");
         // A person has one line for a kind and an event, whatever its key is. Only the line about the people who did not agree is beside the one
         // about the film. WARNING: aligned with FilmMessages::KEY_OF_REQUESTS
         DB::statement('DROP INDEX notifications_event_unique');

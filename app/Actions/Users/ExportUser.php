@@ -1586,7 +1586,7 @@ final class ExportUser implements ExportsUsers
         $lines[] = '2. Your password hash, your two-factor secret and recovery codes, the value of your API tokens, the data of your sessions and the "remember me" token. They protect your account, and Knowii cannot show them in a readable form.';
         $lines[] = '3. The internal numeric identifiers and the HTML that Knowii derives from the Markdown.';
         // The instance can have no privacy policy (#1653): then the sentence does not point to one
-        $lines[] = '4. Logs and backups. They hold the identifier of your account at most, and they expire'.(LegalPages::exists('privacy-policy') ? ' as the privacy policy says.' : ' after a time.');
+        $lines[] = '4. Logs and backups, and the list that keeps out what was deleted or taken out of a replay when this site goes back to a backup. The logs hold identifiers at most, and the list holds identifiers, times and the choices that were made. All of them expire'.(LegalPages::exists('privacy-policy') ? ' as the privacy policy says.' : ' after a time.');
         $lines[] = '5. Who reported your content or your profile, and what they wrote. A report whose case is still open is left out. So is a report on an item that few members could read: when the members other than you who could read it, at the time of the report or today, are not more than the people who reported it (for example a direct message between two people). A report on an item whose conversation or space is gone is left out too. Telling these would show who reported.';
 
         return implode("\n", $lines)."\n";

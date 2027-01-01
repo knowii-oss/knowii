@@ -13,8 +13,8 @@ import { COUNTDOWN_SECONDS, type RoomRecording } from './room-recording';
 import type { RoomSession } from './room-session';
 import { ROOM_WORDS } from './room-words';
 
-// WARNING: aligned with the title of the point in resources/legal-templates/policy.md. A list has no anchor, its section has one
-const POLICY = '/privacy-policy#the-data-we-collect';
+// WARNING: aligned with the heading in resources/legal-templates/policy.md
+const POLICY = '/privacy-policy#recordings-of-live-sessions';
 
 // For a finger, also on a phone that is turned
 export const TALL = 'max-sm:h-11 [@media(height<30rem)]:h-11';

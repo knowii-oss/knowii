@@ -423,7 +423,7 @@ export const EVENT_WORDS = {
       `What others said or showed of you can stay. ${isTeam ? 'A copy that somebody downloaded before stays too. Everybody who runs this event can see that you went out.' : 'A copy that the host downloaded before stays with them. The host can see that you went out.'} We cannot put you back.`,
     isOut: 'You are out.',
     byYou: (day: string) => `You took yourself out on ${day}.`,
-    byTeam: (day: string) => `The people who run this event took you out on ${day}.`,
+    byTeam: (day: string) => `The people who run this event or this site took you out on ${day}.`,
     beingDeleted: 'Your voice, your camera and your screen are being deleted. You do not have to do anything.',
     deleted: 'Your voice, your camera and your screen are deleted. You do not have to do anything.',
     // `day`: "7 January"
@@ -458,7 +458,8 @@ export const EVENT_WORDS = {
     staysOffline: (day: string) =>
       `The members cannot watch it now. If it comes back while you wait, it goes offline on ${day} without an answer.`,
     noAnswer: 'The answer did not come in time, so the members cannot watch it now.',
-    notInIt: (reason: string) => `They answered that you are not in it: \u201c${reason}\u201d`,
+    // No reason: what they wrote was lost when the site went back to a backup
+    notInIt: (reason: string | null) => `They answered that you are not in it${reason === null ? '.' : `: \u201c${reason}\u201d`}`,
     // Only a person who can open the event can report it, and not every site has an address to write to. "write to us" is a link
     ifNot: 'If you do not agree with this,',
     report: 'you can report the event on its page',

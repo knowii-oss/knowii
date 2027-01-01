@@ -353,7 +353,7 @@ After the restore of an older database, a row can name a place that its file has
 2. It says when communities had their files at another place than their row says: "11 communities had their films at archive. Send the new ones there too?"
 3. It writes the list of the files that no place has. The program of the backup can read that list and bring them back, also the files of a community that was deleted by mistake.
 4. A silent place is named, and the exit code is 1: run it again when the place answers. It can stop at any point and run again.
-5. **The restore, as numbered commands in `SELF_HOSTING.md`:** start the database alone, load the dump, unpack the archive, run the migrations, `storage:check --take` when a place asks for it, and `storage:find`, in a container of their own (`run --rm --no-deps --entrypoint php`). Bring back the files of the list, `replays:apply-removals` (rooms design, 7.6), and only then `up -d`.
+5. **The restore, as numbered commands in `SELF_HOSTING.md`:** start the database alone, load the dump, unpack the archive, run the migrations, `storage:check --take` when a place asks for it, and `storage:find`, in a container of their own (`run --rm --no-deps --entrypoint php`). Bring back the files of the list, `removals:apply` (rooms design, 7.6), and only then `up -d`.
 
 ## 8. Personal data
 

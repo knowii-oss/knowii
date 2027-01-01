@@ -342,7 +342,7 @@ test('the run takes place each night at 00:10 in UTC, on one server', function (
         ->and($events[0]->timezone ?? 'UTC')->toBe('UTC');
     // And at each start of the image, after the migrations and before the service
     $start = (string) file_get_contents(base_path('docker/production/entrypoint.sh'));
-    expect($start)->toMatch('/if \[ "\$\{MIGRATE_ON_START:-false\}" = "true" \]; then\n    php artisan migrate --force\n(    #[^\n]*\n)*    php artisan plans:settle\nfi/');
+    expect($start)->toMatch('/if \[ "\$\{MIGRATE_ON_START:-false\}" = "true" \]; then\n    php artisan migrate --force\n(    #[^\n]*\n)*    php artisan plans:settle\n(    [^\n]*\n)*fi/');
 });
 
 test('without plans the run reads nothing and changes nothing, and the plans count again when the file is back', function () {

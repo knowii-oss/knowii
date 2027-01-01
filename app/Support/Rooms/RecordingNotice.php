@@ -12,7 +12,7 @@ use App\Support\Retention;
  */
 final class RecordingNotice
 {
-    private const int NUMBER = 1;
+    private const int NUMBER = 2;
 
     /**
      * The number of the words, and the days that they promise
@@ -35,8 +35,8 @@ final class RecordingNotice
             'what' => 'the voices, cameras and shared screens of the people who say yes.',
             'texts' => [
                 'Why: so that members who could not come can watch it.',
-                'The members who can open this event can watch the replay. Members who join later can watch it too. The replay stays until the host deletes it. The raw files go after '.($days === 1 ? '1 day' : "{$days} days").' at most.',
-                'You can stop at any time, and you can take yourself out later.',
+                'The members who can open this event can watch the replay. Members who join later can watch it too. The host and the team of the community can also download it. The replay stays until the host deletes it, or until a person takes themselves out and we cannot make it again. The raw files go after '.($days === 1 ? '1 day' : "{$days} days").' at most.',
+                'You can stop at any time. You can take yourself out later, under the replay or in your profile. When we cannot make it again without you, for example because the raw files are gone, the whole replay goes.',
             ],
             'no' => 'If you say no, you can speak and show your camera as always, and the recording leaves you out. When somebody uses loudspeakers, their microphone can pick up your voice.',
         ];

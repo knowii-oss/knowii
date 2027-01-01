@@ -221,7 +221,8 @@ test('each file that writes the role of a member, or who owns a community, asks 
         'app/Actions/InvitationImports/CreateInvitationImport.php',
         'app/Actions/InviteLinks/JoinCommunityThroughInviteLink.php',
         'app/Support/InvitationImports/InvitationImportChecks.php',
-    ])->and($others($that('/\bModels\\\\Community\b|[\'"]communities[\'"]/', 'owner_id')))->toBe(['app/Actions/Communities/TransferCommunityOwnership.php', 'app/Actions/Fortify/CreateNewUser.php'])
+    ])// After a restore, a community can have no owner: nobody of the team pays for the place that the operator gives
+        ->and($others($that('/\bModels\\\\Community\b|[\'"]communities[\'"]/', 'owner_id')))->toBe(['app/Actions/Communities/TransferCommunityOwnership.php', 'app/Actions/Fortify/CreateNewUser.php', 'app/Support/Removals/ApplyRemovals.php'])
         ->and(array_filter(planGateCode(), static fn (string $code): bool => str_contains($code, 'owner()->associate(')))->toBe([]);
 });
 

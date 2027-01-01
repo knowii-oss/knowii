@@ -82,7 +82,7 @@ describe('the door of a session that is recorded (#1939)', () => {
     }
     expect(within(notice).getByRole('link', { name: /^More about recordings/ })).toHaveAttribute(
       'href',
-      '/privacy-policy#the-data-we-collect',
+      '/privacy-policy#recordings-of-live-sessions',
     );
     const [yes, no] = [button(ROOM_WORDS.joinRecorded), button(ROOM_WORDS.joinNotRecorded)];
     expect(yes?.className).toBe(no?.className);
@@ -91,6 +91,8 @@ describe('the door of a session that is recorded (#1939)', () => {
     expect(button(ROOM_WORDS.join)).toBeNull();
     expect(screen.getByText(RECORDING_NOTICE.no)).toBeInTheDocument();
     expect(screen.queryByText(new RegExp(ROOM_WORDS.notRecorded))).toBeNull();
+    // Who says yes is written down
+    expect(screen.getByText(ROOM_WORDS.chatIsKept).textContent?.trim()).toBe(ROOM_WORDS.chatIsKept);
     await press(ROOM_WORDS.joinNotRecorded, 500);
     expect(world.api.joins).toEqual([expect.objectContaining({ recorded: false })]);
   });
@@ -593,6 +595,23 @@ describe('the page of the event (#1939)', () => {
     await show(<EventRoom event={roomEvent()} ids={['c1', 's1', 'e1']} now={new Date()} makes={world.api.makes} />);
     await press(ROOM_WORDS.join, 500);
     expect(button(ROOM_WORDS.joinRecorded)).not.toBeNull();
+  });
+
+  it('says that a no did not arrive, when another device took the place', async () => {
+    world.api.records({ is_planned: true });
+    await show(<EventRoom event={roomEvent()} ids={['c1', 's1', 'e1']} now={new Date()} makes={world.api.makes} />);
+    await press(ROOM_WORDS.join, 500);
+    await press(ROOM_WORDS.joinRecorded, 500);
+    await isRecorded();
+    // A new place that ends at once is tried again
+    await passes(10_000);
+    world.api.answersAfter = new Promise(() => undefined);
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${ROOM_WORDS.recorded}`) }));
+    await passes(300);
+    await press(ROOM_WORDS.stopRecordingMe, 500);
+    world.api.connection.end('elsewhere');
+    await passes(500);
+    expect(screen.getByText(ROOM_WORDS.elsewhereWithoutNo)).toBeInTheDocument();
   });
 });
 

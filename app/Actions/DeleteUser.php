@@ -10,6 +10,7 @@ use App\Contracts\Users\DeletesMemberContent;
 use App\Enums\KnowiiAccountDeletionProof;
 use App\Enums\KnowiiReplaysOfAccount;
 use App\Exceptions\BusinessException;
+use App\Jobs\WriteRemoval;
 use App\Models\Community;
 use App\Models\CommunityInvitation;
 use App\Models\InvitationImportRow;
@@ -21,6 +22,7 @@ use App\Support\Files\FilePlaces;
 use App\Support\Files\LooseFiles;
 use App\Support\LiveConnections;
 use App\Support\OwnershipOffers;
+use App\Support\Removals\RemovalLine;
 use App\Support\Rooms\RecordingParts;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -166,6 +168,10 @@ class DeleteUser implements DeletesAccounts, DeletesUsers
     private function remove(User $user, array $choices): void
     {
         $email = $user->email;
+
+        // It stays so after a restore (#1941, ADR 0104). Which communities go is written too: one that the person gave away stays then
+        WriteRemoval::dispatch(RemovalLine::account($user->cuid, $choices['delete_content'] ?? false, KnowiiReplaysOfAccount::tryFrom($choices['replays'] ?? ''),
+            array_values(Community::query()->where('owner_id', $user->id)->orderBy('id')->get(['cuid'])->map(static fn (Community $community): string => $community->cuid)->all())));
 
         // Remove the user's communities and associated elements
         $this->deleteCommunities($user);

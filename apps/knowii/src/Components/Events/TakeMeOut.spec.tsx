@@ -195,7 +195,7 @@ describe('after the press', () => {
     [
       'the people who run the event did it',
       { taken_out_by_team: true },
-      /^You are out\. The people who run this event took you out on 31 December 2026\./,
+      /^You are out\. The people who run this event or this site took you out on 31 December 2026\./,
     ],
   ])('%s', (_case, changes, words) => {
     const { container } = mount({ ...OUT, ...changes });
@@ -511,6 +511,12 @@ describe('under a replay', () => {
       {},
       { answer: 'not_in_it', reason: 'It is Grace' },
       `${DISAGREE.notInIt('It is Grace')} If you do not agree with this, you can report the event on its page, or write to us.`,
+    ],
+    [
+      '"not in it", after a restore',
+      {},
+      { answer: 'not_in_it', reason: null },
+      'They answered that you are not in it. If you do not agree with this, you can report the event on its page, or write to us.',
     ],
     ['the replay is gone', { replay: 'none' }, { answer: 'gone' }, DISAGREE.isGone],
   ])('says to a member who did not agree what followed: %s', (_case, changes, request, words) => {

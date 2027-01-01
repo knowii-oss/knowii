@@ -63,9 +63,9 @@ export interface RoomSessionState {
   isFresh: boolean;
   refusal: JoinRefusal | null;
   /**
-   * Why this person is back on the page
+   * Why this person is back on the page. `elsewhereWithoutNo`: they took back a yes here, and our server does not know it (#1941)
    */
-  back: ClosedBecause | null;
+  back: ClosedBecause | 'elsewhereWithoutNo' | null;
   /**
    * Why our server keeps this person out, in its words: "The team removed you from this session."
    */
@@ -1154,12 +1154,13 @@ export class RoomSession extends Watched<RoomSessionState> {
     if (this.getState().step !== 'in') {
       return;
     }
+    const isNoLost = back === 'elsewhere' && this.recording.getState().isHeld;
     // Also a connection that is closed: its place in the page goes
     void this.#letGo()?.close();
     const { room } = this.getState();
     this.set({
       step: 'page',
-      back,
+      back: isNoLost ? 'elsewhereWithoutNo' : back,
       connection: null,
       notice: null,
       isAway: false,

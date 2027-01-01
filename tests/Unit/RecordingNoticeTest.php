@@ -16,15 +16,15 @@ test('other words of the notice have another version', function () {
     unset($words['version']);
 
     expect([RecordingNotice::version(), hash('sha256', json_encode($words, JSON_THROW_ON_ERROR))])->toBe([
-        '1-30',
-        'c5bffd06bff8e7b948142a8ece88d62c3e7baa078007260f368338b92069fd5b',
+        '2-30',
+        '41ebf695062b98668fb44d1581a0df8054400e3f00f8ed0093658d7f0d99e114',
     ]);
 });
 
 test('the version says how long the raw files stay, because the notice promises it', function () {
     config()->set('retention.recording_parts_days', 14);
 
-    expect(RecordingNotice::version())->toBe('1-14')
+    expect(RecordingNotice::version())->toBe('2-14')
         ->and(RecordingNotice::words()['texts'][1])->toContain('The raw files go after 14 days at most.');
     config()->set('retention.recording_parts_days', 1);
     expect(RecordingNotice::words()['texts'][1])->toContain('after 1 day at most.');

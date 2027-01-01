@@ -117,6 +117,13 @@ return [
             'throw' => false,
         ],
 
+        // The list of what people deleted or took out (#1941, ADR 0104): a restore takes the newest one, whatever the day of the database is
+        'removals' => [
+            'driver' => 'local',
+            'root' => storage_path('app/removals'),
+            'throw' => false,
+        ],
+
         ...$added->disks(storage_path(PlaceSettings::FOLDER)),
 
     ],

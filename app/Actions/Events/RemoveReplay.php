@@ -4,10 +4,12 @@ namespace App\Actions\Events;
 
 use App\Contracts\Events\RemovesReplays;
 use App\Enums\KnowiiReplaySource;
+use App\Jobs\WriteRemoval;
 use App\Models\Event;
 use App\Models\Replay;
 use App\Models\User;
 use App\Support\ContentFiles;
+use App\Support\Removals\RemovalLine;
 use App\Support\Rooms\RecordingParts;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -30,13 +32,20 @@ class RemoveReplay implements RemovesReplays
         /** @var array{expected_version?: string} $validated */
         $validated = Validator::make($input, [ReplayChange::FIELD_EXPECTED_VERSION => ReplayChange::EXPECTED_VERSION_RULES])->validate();
 
-        return ReplayChange::of($user, $event, $validated['expected_version'] ?? null, static function (Event $locked, ?Replay $replay): void {
-            $files = ContentFiles::ofEvent($locked);
-            if ($replay?->source === KnowiiReplaySource::Recording) {
-                RecordingParts::removeWithReplay($locked);
-            }
-            $replay?->delete();
-            $files->go();
-        });
+        return ReplayChange::of($user, $event, $validated['expected_version'] ?? null, static fn (Event $locked, ?Replay $replay) => $replay === null ? null : self::letGo($locked, $replay));
+    }
+
+    /**
+     * In the transaction of the caller, who has the row of the event locked. After a restore the list of removals does it again
+     */
+    public static function letGo(Event $locked, Replay $replay): void
+    {
+        $files = ContentFiles::ofEvent($locked);
+        if ($replay->source === KnowiiReplaySource::Recording) {
+            RecordingParts::removeWithReplay($locked);
+        }
+        $replay->delete();
+        $files->go();
+        WriteRemoval::dispatch(RemovalLine::replay($replay->cuid));
     }
 }

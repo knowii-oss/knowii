@@ -24,6 +24,7 @@ use App\Models\User;
 use App\Support\ExportFolder;
 use App\Support\Films\FilmsThatGo;
 use App\Support\InvitationMailCaps;
+use App\Support\Removals\RemovalList;
 use App\Support\Retention;
 use App\Support\Rooms\RecordingParts;
 use Illuminate\Database\Query\Builder;
@@ -53,6 +54,7 @@ use Laravel\Sanctum\PersonalAccessToken;
  *   without its copy; a closed case goes with its reports some days after its close. A case that the operator holds stays
  * - the raw files of the recordings of live rooms (#1939), some days after the end of the recording
  * - a question about a new owner of a community that nobody answered, once it is over (#1910)
+ * - the list of what people deleted or took out (#1941), when the oldest backup is younger
  * - community exports (zip files of `php artisan communities:export`, #1353) after their retention period
  * - a new email address that waits for its confirmation (#1706, ADR 0058), some days after the request: the address and
  *   the time of the request are cleared, the account stays
@@ -174,6 +176,8 @@ final class PruneExpiredData implements PrunesExpiredData
             'replays_taken_out' => FilmsThatGo::prune($dryRun),
             // Offline, and not deleted: nobody answered a person who did not agree
             'replays_not_answered' => FilmsThatGo::takeOffline($dryRun),
+            // No backup can hold what these lines are about any more
+            'removals' => RemovalList::prune($dryRun),
             'exports' => $this->pruneExports($dryRun),
             'pending_emails' => $this->prunePendingEmails($dryRun),
             'email_pauses' => $this->pruneEmailPauses($dryRun),
