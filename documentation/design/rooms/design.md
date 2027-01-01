@@ -236,12 +236,12 @@ A clickable prototype of the door and the room comes before the build of slice R
 
 - **The sound is whole down to 250 kbit/s for 6 people, and to 500 for 12.** On 100 kbit/s people understand each other, with holes. The first seconds are the worst: the line is full of pictures until the page stopped them.
 - **What the others hear** of this person: 0.6 % invented at most after the first 10 seconds, on each of these lines, and 1.6 % with 15 % lost.
-- **Before this change**, with 6 people on 250 kbit/s: 8.9 % and 4.4 %, and all five pictures of the others stood still. On 500 and 1,000 kbit/s the voice was as whole as now.
+- **Before this change**, with 6 people: on 250 kbit/s the voice was invented by 8.9 % and then 4.4 %, and all five pictures of the others stood still. On 100 kbit/s by 24.8 % and 5.3 %, the others heard this person worse (3.5 % in place of 0.6 %), and the connection broke off after 26 seconds. On the other five lines the voice was as whole as now.
 - **A shared screen** with 6 people stood all the time on 1,000 and 500 kbit/s, and half of the time on 250. The computer was busy in these three runs, so their sound says little.
 - **Up and down**, 250 kbit/s three times for about 17 seconds within 2 minutes: the words came once.
-- **When much is lost, fewer pictures do not help.** The page cannot tell this from a slow line, and stops them too.
+- **When much is lost, fewer pictures do not help.** With 15 % lost the voice was as good before, and the pictures moved on. A voice breaks there by about 3 % in most seconds and by 7 or 8 % in some. That is close to the limit of 5 %, so the page sometimes stops pictures for nothing. A higher limit would not notice a line of 250 kbit/s, which stays between 5 and 9 %. To look at again with a real phone.
 
-**A camera of 1280 by 720 for up to 4 people: no.** Measured on 2026-12-29 with films of people in a call. With 2 people, one sends 2.4 Mbit/s in place of 0.7, the computer works 15 ms for each picture in place of 7 (the limit that we set before was 12, because a small laptop is about three times slower), and the media server takes 0.12 processor in place of 0.05. With 4 people in a window of 1920 px, each one gets 4.4 Mbit/s in place of 1.5. In a window of 1280 px the four pictures are too small for it, and the larger one is not even sent. It looks a little sharper, and a weak connection begins much earlier.
+**A camera of 1280 by 720 for up to 4 people: no.** Measured on 2026-12-29 with films of people in a call. With 2 people, one sends 2.4 Mbit/s in place of 0.7, the computer works 15 ms for each picture in place of 7 (the limit that we set before was 12, because a small laptop is about three times slower), and the media server takes 0.12 processor in place of 0.05. With 4 people in a window of 1920 px, each one gets 4.4 Mbit/s in place of 1.5. In a window of 1280 px the four pictures are too small for it, and the larger one is not even sent: we measured that again with 4 people, 0.7 Mbit/s up and 1.5 down for both. It looks a little sharper, and a weak connection begins much earlier.
 
 ## 7. The recording
 
