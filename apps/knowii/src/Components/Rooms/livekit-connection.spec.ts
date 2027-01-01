@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { falseTrack } from '@/test-utils/false-devices';
+import { GOOD_LINE } from './connection';
 
 // The rest of the real connection is held by the contract, with a real media server (tools/test/rooms.sh). Here is what no other person in
 // a room can see: how a picture goes out, and what the client is not left to do by itself
@@ -351,7 +352,15 @@ describe('the real connection (#1934)', () => {
        */
       const world = async (...cuids: string[]) => {
         const { connection, room } = await connected();
-        const way = { type: 'candidate-pair', id: 'p', nominated: true, bytesReceived: 0, currentRoundTripTime: 0.03 };
+        const way = {
+          type: 'candidate-pair',
+          id: 'p',
+          nominated: true,
+          bytesReceived: 0,
+          responsesReceived: 0,
+          currentRoundTripTime: 0.03,
+        };
+        let last = GOOD_LINE;
         const people = cuids.map((cuid) => {
           const voice = {
             type: 'inbound-rtp',
@@ -386,7 +395,7 @@ describe('the real connection (#1934)', () => {
           });
           return { voice, picture, voiceReport };
         });
-        const second = (each: Partial<Heard>[], takes: number | null = 0.03, brings = 10_000) => {
+        const second = async (each: Partial<Heard>[], takes: number | null = 0.03, brings = 10_000) => {
           Object.assign(way, takes === null ? { currentRoundTripTime: undefined } : { currentRoundTripTime: takes });
           way.bytesReceived += brings;
           people.forEach(({ voice, picture }, at) => {
@@ -396,11 +405,14 @@ describe('the real connection (#1934)', () => {
             picture.packetsReceived += packets;
             picture.packetsLost += lost;
           });
-          return connection.invented();
+          last = await connection.measures();
+          return last.invented;
         };
         // What was before says nothing about now
         expect(await second([])).toBe(0);
-        return { people, second, connection };
+        // The rest of the last answer
+        const line = () => (['isFull', 'isSilent', 'isUnheard', 'isBusy'] as const).filter((one) => last[one]);
+        return { people, second, connection, room, line, way };
       };
 
       it('on a line that loses packets of most people, without the silence', async () => {
@@ -448,25 +460,68 @@ describe('the real connection (#1934)', () => {
           getRTCStatsReport: () => Promise.resolve(new Map([['p', { ...way, bytesReceived: (way.bytesReceived += 9) }]])),
         };
         room.remoteParticipants.set('b', { identity: 'b', trackPublications: new Map([['microphone', { track }]]) });
-        expect([await connection.invented(), await connection.invented()]).toEqual([0, 0]);
+        expect([await connection.measures(), await connection.measures()]).toEqual([GOOD_LINE, GOOD_LINE]);
       });
 
       it('and a line that brings nothing at all is not good', async () => {
-        const { second } = await world('b', 'c');
+        const { second, line, way } = await world('b', 'c');
         const nothing = () => second([{ packets: 0 }, { packets: 0 }], 0.03, 0);
         // A quiet room hears nothing for some seconds too
         expect(await nothing()).toBe(0);
-        const clock = vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 4000);
-        expect(await nothing()).toBeNull();
-        expect(await second([])).toBe(0);
+        const clock = vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 3000);
+        // The media server answers the browser
+        way.responsesReceived += 1;
+        expect(await nothing()).toBe(0);
+        clock.mockReturnValue(performance.now() + 3000);
+        expect([await nothing(), line()]).toEqual([0, []]);
+        clock.mockReturnValue(performance.now() + 1100);
+        expect([await nothing(), line()]).toEqual([null, ['isFull', 'isSilent']]);
+        expect([await second([]), line()]).toEqual([0, []]);
         clock.mockRestore();
       });
 
       it('and nothing for the voice of a person whose own line is weak', async () => {
-        const { second } = await world('b', 'c', 'd');
+        const { second, line } = await world('b', 'c', 'd');
         expect(await second([{ voice: 0.6, lost: 20 }])).toBe(0);
         // Also when nobody else sends much
         expect(await second([{ voice: 0.6, lost: 20 }, { packets: 2 }])).toBe(0);
+        expect(line()).toEqual([]);
+      });
+
+      it('and a voice that breaks while each packet of it came is a computer with too much to do', async () => {
+        const { second, line } = await world('b', 'c');
+        expect([await second([{ voice: 0.4 }]), line()]).toEqual([0, ['isBusy']]);
+        expect([await second([]), line()]).toEqual([0, []]);
+        // The line is full: it is the line
+        expect([await second([{ voice: 0.4 }], 0.5), line()]).toEqual([0.4, ['isFull']]);
+        // Nobody else is there to compare with, and each packet of this voice came
+        const two = await world('b');
+        expect([await two.second([{ voice: 0.4 }]), two.line()]).toEqual([null, ['isBusy']]);
+      });
+
+      it('unless the line of the person who speaks is weak: what they sent came late to the media server', async () => {
+        const { second, line, room } = await world('b', 'c');
+        Object.assign(room.remoteParticipants.get('b') ?? {}, { connectionQuality: 'poor' });
+        room.emit('connectionQualityChanged');
+        expect([await second([{ voice: 0.4 }]), line()]).toEqual([0, []]);
+      });
+
+      it.each([
+        [0.06, false, ['isUnheard']],
+        [0.04, false, []],
+        [0.06, true, []],
+      ])('and %f of the own voice that does not arrive, muted: %s', async (fractionLost, isMuted, says) => {
+        const { second, line, room } = await world('b');
+        const report = new Map<string, object>([
+          ['o', { type: 'outbound-rtp' }],
+          ['r', { type: 'remote-inbound-rtp', fractionLost }],
+        ]);
+        Object.assign(room.localParticipant, {
+          getTrackPublication: (source: string) =>
+            source === 'microphone' ? { isMuted, track: { getRTCStatsReport: () => Promise.resolve(report) } } : undefined,
+        });
+        await second([]);
+        expect(line()).toEqual(says);
       });
 
       it('and does not guess while only one person is there', async () => {

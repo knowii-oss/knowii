@@ -5,12 +5,14 @@ import { falseTrack } from '@/test-utils/false-devices';
 import type { RoomWorld } from '@/test-utils/room-page';
 import { CHAT_IDS, ROOM_TIMES, endRoomWorld, passes, show, startRoomWorld } from '@/test-utils/room-page';
 import type { ConnectedPerson, Stops } from './connection';
+import { GOOD_LINE } from './connection';
 import { Motion, WeakLine } from './room-line';
 import { RoomFrame } from './RoomFrame';
 
 vi.mock('@inertiajs/react', () => ({ router: { on: vi.fn() } }));
 
 const WEAK = 'Your connection is weak. We stopped the pictures to keep the sound.';
+const SOME = 'Your connection is weak. We stopped some pictures to keep the sound.';
 const GOOD = 'Your connection is good again. The pictures are back.';
 const WHOLE = 0;
 const BROKEN = 0.4;
@@ -249,11 +251,12 @@ describe('a weak line in the room (#1934)', () => {
       seen.push(isSeen('Cem Aksoy'));
     }
     expect(seen).toEqual([false, true, false, true]);
-    expect(screen.getByText(WEAK)).toBeVisible();
+    expect(screen.getByText(SOME)).toBeVisible();
     await passes(20_000);
     watch.disconnect();
-    expect(screen.queryByText(WEAK)).not.toBeInTheDocument();
-    expect(said.filter((words) => words.includes(WEAK))).toHaveLength(1);
+    expect(screen.queryByText(SOME)).not.toBeInTheDocument();
+    expect(said.filter((words) => words.includes(SOME))).toHaveLength(1);
+    expect(said.filter((words) => words.includes(WEAK))).toEqual([]);
     expect(said.filter((words) => words.includes(GOOD))).toHaveLength(1);
   });
 
@@ -268,6 +271,153 @@ describe('a weak line in the room (#1934)', () => {
     // The same element: a screen reader does not say it again
     expect(screen.getByText(WEAK)).toBe(words);
     expect(isSeen('Ben Host')).toBe(false);
+  });
+
+  it('says that some pictures stopped while the large one still comes, and then that all did', async () => {
+    world.api.connection.misses = BROKEN;
+    await passes(3000);
+    expect([isSeen('Ben Host'), isSeen('Cem Aksoy')].filter(Boolean)).toHaveLength(1);
+    const words = screen.getByText(SOME);
+    await passes(5000);
+    expect([isSeen('Ben Host'), isSeen('Cem Aksoy')]).toEqual([false, false]);
+    // The same message, which says more now
+    expect(words).toHaveTextContent(WEAK);
+    world.api.connection.misses = WHOLE;
+    await passes(14_000);
+    expect([isSeen('Ben Host'), isSeen('Cem Aksoy')].filter(Boolean)).toHaveLength(1);
+    expect(screen.getByText(WEAK)).toBeVisible();
+  });
+
+  const SILENT = 'Nothing comes through at the moment. We keep trying.';
+  const FEWER = 'Your connection is weak. Some pictures do not come.';
+  const UNHEARD = 'The others may not hear you well.';
+  const BUSY = 'This device is very busy. To help it, stop the pictures or close other programs.';
+  const messages = () => [WEAK, SOME, SILENT, FEWER, UNHEARD, BUSY].filter((words) => screen.queryByText(words) !== null);
+
+  it('says at once that nothing comes, and leaves it to "Connecting again" when the connection is gone', async () => {
+    world.api.connection.line = { isSilent: true };
+    await passes(1200);
+    expect(messages()).toEqual([SILENT]);
+    expect(screen.getByText(SILENT).closest('[role="status"]')).not.toBeNull();
+    world.api.isOffline = true;
+    const ended = world.api.connection;
+    ended.end('lost');
+    await passes(100);
+    expect(screen.getByText('Connecting again')).toBeVisible();
+    expect(messages()).toEqual([]);
+    // A connection that is over says nothing about the line any more
+    ended.misses = BROKEN;
+    await passes(5000);
+    expect(world.session.line.getState().stops).toBe('nothing');
+    world.api.isOffline = false;
+    const seen = new Set<string>();
+    for (let looks = 0; looks < 200; looks += 1) {
+      await passes(50);
+      messages().forEach((words) => seen.add(words));
+    }
+    expect(screen.queryByText('Connecting again')).not.toBeInTheDocument();
+    // Not for a moment either
+    expect([...seen]).toEqual([]);
+  });
+
+  it('says that pictures do not come over a full line, and nothing about one that stands still for another reason', async () => {
+    world.api.connection.line = { isFull: true };
+    await passes(8000);
+    expect(messages()).toEqual([]);
+    other('u2').is({ stopped: true, weak: true });
+    await passes(8000);
+    expect(messages()).toEqual([]);
+    other('u2').is({ stopped: true, weak: false });
+    await passes(4000);
+    expect(messages()).toEqual([]);
+    await passes(3000);
+    expect(messages()).toEqual([FEWER]);
+    // A computer that is too busy answers late, and measures each line as full
+    const measures = vi.spyOn(world.api.connection, 'measures').mockImplementation(async () => {
+      await new Promise((done) => setTimeout(done, 1500));
+      return { ...GOOD_LINE, isFull: true };
+    });
+    await passes(10_000);
+    expect(messages()).toEqual([]);
+    measures.mockRestore();
+    // Now the page stops them itself, and says so in place of it
+    world.api.connection.misses = BROKEN;
+    await passes(3000);
+    expect(messages()).toEqual([SOME]);
+  });
+
+  it('does not say that pictures do not come when it stopped them itself and said so a moment before', async () => {
+    world.api.connection.misses = BROKEN;
+    await passes(3000);
+    expect(messages()).toEqual([SOME]);
+    world.api.connection.line = { isFull: true, isSilent: true };
+    await passes(2000);
+    expect(messages()).toEqual([SILENT]);
+    world.api.connection.line = { isFull: true };
+    await passes(10_000);
+    expect(messages()).toEqual([]);
+  });
+
+  it('says "good again" only to somebody who read that it was weak', async () => {
+    const turn = async () => {
+      world.api.connection.misses = BROKEN;
+      await passes(3000);
+      const words = messages();
+      world.api.connection.misses = WHOLE;
+      let isGood = false;
+      for (let second = 0; second < 50; second += 1) {
+        await passes(1000);
+        isGood ||= screen.queryByText(GOOD) !== null;
+      }
+      return [words, isGood];
+    };
+    expect(await turn()).toEqual([[SOME], true]);
+    // The same again within two minutes: neither of them
+    expect(await turn()).toEqual([[], false]);
+  });
+
+  it('says after ten seconds that the others may not hear this person, and after ten good ones no more', async () => {
+    world.api.connection.line = { isUnheard: true };
+    await passes(9000);
+    expect(messages()).toEqual([]);
+    await passes(3000);
+    expect(messages()).toEqual([UNHEARD]);
+    world.api.connection.line = {};
+    await passes(8000);
+    expect(messages()).toEqual([UNHEARD]);
+    await passes(3000);
+    expect(messages()).toEqual([]);
+  });
+
+  it('says it also to somebody who stopped the pictures', async () => {
+    world.session.stopPictures(true);
+    world.api.connection.line = { isUnheard: true };
+    await passes(12_000);
+    expect(messages()).toEqual([UNHEARD]);
+  });
+
+  it('says that the device is busy, with the button that stops the pictures', async () => {
+    world.api.connection.line = { isBusy: true };
+    await passes(12_000);
+    expect(messages()).toEqual([BUSY]);
+    const button = screen.getByRole('button', { name: 'Stop the pictures' });
+    button.focus();
+    fireEvent.click(button);
+    await passes(100);
+    expect(world.session.line.getState()).toMatchObject({ isOff: true, stops: 'own' });
+    expect(screen.getByRole('heading', { name: 'Review of the week' })).toHaveFocus();
+    expect(screen.queryByRole('button', { name: 'Stop the pictures' })).not.toBeInTheDocument();
+    expect(screen.getByText('This device is very busy. To help it, close other programs.')).toBeVisible();
+    expect(messages()).toEqual([]);
+  });
+
+  it('offers no such button where nobody has a picture', async () => {
+    await press('Camera on');
+    await Promise.all(['u2', 'u3'].map((cuid) => other(cuid).send('camera', null)));
+    world.api.connection.line = { isBusy: true };
+    await passes(12_000);
+    expect(screen.getByText('This device is very busy. To help it, close other programs.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Stop the pictures' })).not.toBeInTheDocument();
   });
 
   it('shows no picture that stands still, and says nothing about the line of this person', async () => {
@@ -360,7 +510,7 @@ describe('a weak line in the room (#1934)', () => {
     await passes(100);
     await press('Join');
     await passes(1000);
-    expect(world.session.line.getState()).toEqual({ stops: 'nothing', isWeak: false, isOff: false });
+    expect(world.session.line.getState()).toEqual({ stops: 'nothing', says: null, isOff: false });
     expect([isSeen('Ben Host'), isSeen('Cem Aksoy')]).toEqual([true, true]);
   });
 
@@ -395,5 +545,6 @@ describe('a weak line in the room (#1934)', () => {
     await closes();
     expect([isSeen('Ben Host'), isSeen('Cem Aksoy')]).toEqual([true, true]);
     expect(screen.queryByText(WEAK)).not.toBeInTheDocument();
-  });
+    // Minutes of a room: a busy computer needs more than the usual five seconds for them
+  }, 20_000);
 });
