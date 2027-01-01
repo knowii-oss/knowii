@@ -5,6 +5,7 @@ namespace App\Contracts\Conversations;
 use App\Models\Community;
 use App\Models\Conversation;
 use App\Models\User;
+use App\Support\TextKey;
 
 interface StartsConversations
 {
@@ -14,5 +15,5 @@ interface StartsConversations
      *
      * @param  array<mixed>  $input
      */
-    public function start(User $user, Community $community, array $input): Conversation;
+    public function start(User $user, Community $community, array $input, ?TextKey $key = null): Conversation;
 }

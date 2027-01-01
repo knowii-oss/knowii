@@ -35,6 +35,7 @@ The sign-in provider of this site: {{sign_in_provider}}.
 13. Email delivery: the record of each email, {{retention.mail_deliveries}}. The reports of our mail provider, {{retention.mail_webhook_events}}. A count of temporary failures: {{retention.email_soft_bounces}} after the last failure.
 14. Reports and decisions: {{retention.reports}} after the decision.
 15. Why you have an access group: {{retention.ended_grants}} after the reason ends.
+16. A code of each text that you send: {{retention.sent_texts}}.
 
 ## 4. Cookies
 

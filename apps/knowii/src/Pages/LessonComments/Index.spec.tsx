@@ -187,7 +187,11 @@ describe('the list of the lesson comments for the team (#1440)', () => {
     await userEvent.click(within(card('Ada')).getByRole('button', { name: 'Reply' }));
 
     await waitFor(() => expect(row('q1')).toHaveTextContent('You answered. Comment by Ada.'));
-    expect(create).toHaveBeenCalledWith({ communityCuid: 'c1', spaceCuid: 's1', pageCuid: 'p-q1' }, { body: 'Yes', parent_cuid: 'q1' });
+    expect(create).toHaveBeenCalledWith(
+      { communityCuid: 'c1', spaceCuid: 's1', pageCuid: 'p-q1' },
+      { body: 'Yes', parent_cuid: 'q1' },
+      expect.anything(),
+    );
     expect(row('q1').querySelector('[data-end]')).toHaveFocus();
     // In its place
     expect(lessons()).toEqual(['Lesson q1', 'Lesson q2']);
@@ -326,7 +330,11 @@ describe('the list of the lesson comments for the team (#1440)', () => {
         await userEvent.type(screen.getByRole('textbox'), '{Control>}{Enter}{/Control}');
       }
 
-      expect(create).toHaveBeenLastCalledWith(expect.objectContaining({ pageCuid: 'p-q1' }), { body: 'You can', parent_cuid: null });
+      expect(create).toHaveBeenLastCalledWith(
+        expect.objectContaining({ pageCuid: 'p-q1' }),
+        { body: 'You can', parent_cuid: null },
+        expect.anything(),
+      );
       expect(create).toHaveBeenCalledTimes(2);
       await screen.findByText('Comment posted');
       await waitFor(() => expect(within(row('q1')).getByText('Not in this list any more.').closest('[data-end]')).toHaveFocus());

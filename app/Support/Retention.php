@@ -74,6 +74,14 @@ final class Retention
         return intdiv(InvitationMailCaps::WINDOW_HOURS, 24) + 1;
     }
 
+    /**
+     * A line of `sent_texts` counts for TextKey::HOURS, and the daily prune step deletes it after that (#1981)
+     */
+    public static function sentTextsDays(): int
+    {
+        return intdiv(TextKey::HOURS, 24) + 1;
+    }
+
     public static function apiTokenDefaultDays(): int
     {
         return (int) Constants::API_TOKEN_DEFAULT_EXPIRY;
@@ -236,6 +244,7 @@ final class Retention
             'invitation_import_previews' => self::count(self::invitationImportPreviewHours(), 'hour'),
             'invitation_imports' => self::count(self::invitationImportsDays(), 'day'),
             'invitation_mails' => self::count(self::invitationMailsDays(), 'day').' at most',
+            'sent_texts' => self::count(self::sentTextsDays(), 'day').' at most',
             'api_token_default' => self::count(self::apiTokenDefaultDays(), 'day'),
             'expired_api_tokens' => self::count(self::expiredApiTokensDays(), 'day'),
             'failed_jobs' => self::count(self::failedJobsDays(), 'day'),

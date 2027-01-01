@@ -117,6 +117,7 @@ describe('open comments', () => {
       expect(create).toHaveBeenCalledWith(
         { communityCuid: 'c1', spaceCuid: 's1', pageCuid: 'p1' },
         expect.objectContaining({ body: 'Mine' }),
+        expect.anything(),
       ),
     );
     expect(await violations()).toEqual([]);

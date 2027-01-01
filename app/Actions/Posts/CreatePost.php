@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Rules\MaxMarkdownImages;
 use App\Support\PlainText;
 use App\Support\Search\SearchIndex;
+use App\Support\TextKey;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -27,7 +28,7 @@ class CreatePost implements CreatesPosts
     /**
      * Write a post in a discussion space. The space's posting policy decides who can write.
      */
-    final public function create(User $user, Space $space, array $input): Post
+    final public function create(User $user, Space $space, array $input, ?TextKey $key = null): Post
     {
         Log::info('Processing request to create a post', ['space' => $space->cuid]);
 
@@ -47,8 +48,13 @@ class CreatePost implements CreatesPosts
             Gate::forUser($user)->authorize('moderate', $space);
         }
 
-        $post = DB::transaction(function () use ($space, $user, $validated) {
+        $post = DB::transaction(function () use ($space, $user, $validated, $key) {
+            $first = $key?->first($user, $space, $space->posts(), $validated);
+            if ($first !== null) {
+                return $first;
+            }
             $post = Post::create([
+                'cuid' => $key?->cuid,
                 'community_id' => $space->community_id,
                 'space_id' => $space->id,
                 'author_id' => $user->id,
@@ -64,6 +70,11 @@ class CreatePost implements CreatesPosts
 
             return $post;
         });
+
+        // A second try: everything below happened at the first one
+        if (! $post->wasRecentlyCreated) {
+            return $post;
+        }
 
         Log::info('Post created', ['post' => $post->cuid]);
         // The space has new content (#1476): the dot of the navigation

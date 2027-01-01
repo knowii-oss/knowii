@@ -36,7 +36,7 @@ describe('the address of the comments', () => {
   ])('of %s', async (_kind, subject, item) => {
     const base = `/api/v1/communities/c1/spaces/s1/${item}/comments`;
 
-    expect(await called(() => comments.create(subject, { body: 'Hello' }), comment)).toBe(`POST ${base}`);
+    expect(await called(() => comments.create(subject, { body: 'Hello' }, { value: '' }), comment)).toBe(`POST ${base}`);
     expect(await called(() => comments.update(subject, 'k1', { body: 'Hello' }), comment)).toBe(`PATCH ${base}/k1`);
     expect(await called(() => comments.delete(subject, 'k1'), null)).toBe(`DELETE ${base}/k1`);
     expect(await called(() => knowiiApiClient.communities.reactions.toggle({ ...subject, commentCuid: 'k1' }, '👍'), {})).toBe(

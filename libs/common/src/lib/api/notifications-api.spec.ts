@@ -218,7 +218,7 @@ describe('"Following", thread follows and levels of the API client (#1497)', () 
     expect(space.mock.calls[0]?.[1]).toMatchObject({ method: 'PATCH', body: JSON.stringify({ default_notification_level: 'all' }) });
 
     const post = answer({ data: {} });
-    await knowiiApiClient.communities.posts.create('c1', 's1', { title: 'Hello', body: 'World', notify_now: true });
+    await knowiiApiClient.communities.posts.create('c1', 's1', { title: 'Hello', body: 'World', notify_now: true }, { value: '' });
     expect(post.mock.calls[0]?.[1]).toMatchObject({ body: JSON.stringify({ title: 'Hello', body: 'World', notify_now: true }) });
   });
 });

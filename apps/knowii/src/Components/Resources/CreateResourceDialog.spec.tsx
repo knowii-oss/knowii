@@ -77,7 +77,7 @@ describe('CreateResourceDialog', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Add' }));
 
     await waitFor(() => expect(onResourceCreated).toHaveBeenCalledWith(created));
-    expect(create).toHaveBeenCalledWith('c1', 's1', {
+    expect(create.mock.lastCall?.[2]).toEqual({
       url: 'https://example.com/article',
       name: 'Some article',
       description: '',
@@ -98,7 +98,7 @@ describe('CreateResourceDialog', () => {
     expect(screen.getByRole('dialog')).toHaveTextContent('Knowii does not open the page.');
     await userEvent.click(screen.getByRole('button', { name: 'Add' }));
 
-    await waitFor(() => expect(create).toHaveBeenCalledWith('c1', 's1', expect.objectContaining({ capture: false })));
+    await waitFor(() => expect(create).toHaveBeenCalledWith('c1', 's1', expect.objectContaining({ capture: false }), expect.anything()));
   });
 
   it('shows the server errors next to their field and stays open', async () => {
@@ -156,6 +156,6 @@ describe('CreateResourceDialog', () => {
     await fill('https://example.com/article', '');
     await userEvent.click(screen.getByRole('button', { name: 'Add' }));
 
-    await waitFor(() => expect(create).toHaveBeenCalledWith('c1', 's1', expect.objectContaining({ name: '' })));
+    await waitFor(() => expect(create).toHaveBeenCalledWith('c1', 's1', expect.objectContaining({ name: '' }), expect.anything()));
   });
 });

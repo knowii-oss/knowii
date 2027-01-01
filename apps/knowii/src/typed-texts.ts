@@ -1,3 +1,5 @@
+import type { TextKey } from '@knowii/common';
+
 /**
  * A text that a member types: a message, a comment, a reply or an edit. It lives outside the field, so it stays when the field goes
  * away and comes back in another place (#1582)
@@ -14,6 +16,10 @@ export interface TypedText {
    * Back to the text that it started with
    */
   reset: () => void;
+  /**
+   * For each try to send it as a new message or comment (#1981)
+   */
+  key: TextKey;
 }
 
 export function typedText(start = ''): TypedText {
@@ -34,6 +40,7 @@ export function typedText(start = ''): TypedText {
     },
     changed: () => text !== start,
     reset: () => set(start),
+    key: { value: '' },
   };
 }
 

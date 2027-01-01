@@ -15,6 +15,7 @@ use App\Support\ModerationCases;
 use App\Support\NotificationFollowStates;
 use App\Support\Pagination;
 use App\Support\PublicCommunity;
+use App\Support\TextKey;
 use App\Traits\ApiResponses;
 use Dedoc\Scramble\Attributes\BodyParameter;
 use Dedoc\Scramble\Attributes\QueryParameter;
@@ -83,9 +84,9 @@ class PostApiController extends Controller
     #[BodyParameter('title', description: 'Title (3 to 200 characters). In a public space, anyone on the internet can read it, with the name and picture of the author', required: true, type: 'string', example: 'Welcome to the community')]
     #[BodyParameter('body', description: 'Body in Markdown (up to 50,000 characters). Raw HTML is escaped. In a public space, anyone on the internet can read it, with the name and picture of the author', required: true, type: 'string', example: 'Hello **everyone**!')]
     #[BodyParameter('notify_now', description: 'true: tell the members at Everything now, without the 5 minutes of waiting in which a deletion tells nobody. For the people who can moderate the space only (403 for the others). Default false', required: false, type: 'bool', example: false)]
-    final public function store(Request $request, Community $community, Space $space): JsonResponse
+    final public function store(Request $request, TextKey $key, Community $community, Space $space): JsonResponse
     {
-        $post = app(CreatesPosts::class)->create($request->user() ?? throw new AuthenticationException, $space, $request->only(['title', 'body', 'notify_now']));
+        $post = app(CreatesPosts::class)->create($request->user() ?? throw new AuthenticationException, $space, $request->only(['title', 'body', 'notify_now']), $key);
 
         NotificationFollowStates::attach($request->user(), [$post]);
 

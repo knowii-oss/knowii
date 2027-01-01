@@ -313,7 +313,7 @@ describe('the post composer keeps the text that was not sent (#1622)', () => {
 
     await userEvent.type(within(dialog).getByLabelText('Title'), 'Hello');
     await userEvent.type(within(dialog).getByRole('textbox', { name: 'Post' }), 'A long text');
-    await waitFor(() => expect(readKeptText(adaInSpace)?.fields).toEqual({ title: 'Hello', body: 'A long text', notify_now: false }));
+    await waitFor(() => expect(readKeptText(adaInSpace)?.fields).toMatchObject({ title: 'Hello', body: 'A long text', notify_now: false }));
 
     // 16 letters. On a busy machine they take longer than one interval
     const writes = setItem.mock.calls.filter(([key]) => key.startsWith(KEPT_TEXT_KEY_PREFIX));

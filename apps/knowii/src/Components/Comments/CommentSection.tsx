@@ -755,16 +755,23 @@ export function CommentSection(props: CommentSectionProps) {
   /**
    * `ends` closes the form of the words, when it is not the field of a new comment, and says whether it was still open
    */
-  const create = async (body: string, parentCuid: string | null, ends?: () => boolean): Promise<string | null> => {
+  const create = async (body: string, parentCuid: string | null, typed: TypedText | null, ends?: () => boolean): Promise<string | null> => {
     // Empty during the request: the same words again are then a change, which a screen reader says
     setPostedText('');
-    const result = await knowiiApiClient.communities.comments.create(subject, { body, parent_cuid: parentCuid });
+    const result = await knowiiApiClient.communities.comments.create(
+      subject,
+      { body, parent_cuid: parentCuid },
+      typed?.key ?? { value: '' },
+    );
     if (!result.ok) {
       if (!mounted.current) {
         texts.answeredAway();
       } else if (result.errors['parent_cuid'] || (ends && parentCuid === null)) {
         // The comment is gone, also when no live update said so. Its words need a place when another form is open by now
         void bringWordsBack();
+      } else if (result.savedCuid !== undefined) {
+        // The first words are saved: the person sees them beside the ones that stay in the field (#1981)
+        void reload();
       }
       return notSaved(result);
     }
@@ -986,7 +993,9 @@ export function CommentSection(props: CommentSectionProps) {
               readers={readersOfAnswer}
               text={texts.edit(comment.cuid) ?? undefined}
               autoFocus={!editing.isBack}
-              onSubmit={(values) => (isDeleted ? create(values.body, null, () => endEdit(comment)) : save(comment, values.body))}
+              onSubmit={(values) =>
+                isDeleted ? create(values.body, null, texts.edit(comment.cuid), () => endEdit(comment)) : save(comment, values.body)
+              }
               onCancel={() => cancelEdit(comment)}
               onDraft={(has) => sayDraft(comment.cuid, has)}
               {...(isDeleted && lostPlace(GONE_WORDS.edited))}
@@ -1142,7 +1151,9 @@ export function CommentSection(props: CommentSectionProps) {
                                 text={texts.reply(replying.target.cuid) ?? undefined}
                                 autoFocus={!replying.isBack}
                                 onSubmit={(values) =>
-                                  create(values.body, isThreadGone ? null : replying.thread, () => endReply(replying.target))
+                                  create(values.body, isThreadGone ? null : replying.thread, texts.reply(replying.target.cuid), () =>
+                                    endReply(replying.target),
+                                  )
                                 }
                                 onCancel={() => cancelReply(replying.target)}
                                 onDraft={(has) => sayDraft('reply', has)}
@@ -1194,7 +1205,7 @@ export function CommentSection(props: CommentSectionProps) {
             submitLabel="Comment"
             readers={props.readers}
             text={texts.field(null)}
-            onSubmit={(values) => create(values.body, null)}
+            onSubmit={(values) => create(values.body, null, texts.field(null))}
             onDraft={onDraft}
           />
           {/* In the page before its words, else a screen reader does not say them */}

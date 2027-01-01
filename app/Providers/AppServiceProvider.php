@@ -415,11 +415,15 @@ use App\Support\Rooms\HttpRecorder;
 use App\Support\Rooms\LiveKitMediaServer;
 use App\Support\Sessions\SharedSessions;
 use App\Support\SpaceAccess;
+use App\Support\TextKey;
 use Barryvdh\LaravelIdeHelper\IdeHelperServiceProvider;
 use Closure;
 use Dedoc\Scramble\Scramble;
 use Dedoc\Scramble\Support\Generator\Operation;
+use Dedoc\Scramble\Support\Generator\Parameter;
 use Dedoc\Scramble\Support\Generator\Response as OpenApiResponse;
+use Dedoc\Scramble\Support\Generator\Schema;
+use Dedoc\Scramble\Support\Generator\Types\StringType;
 use Dedoc\Scramble\Support\RouteInfo;
 use Illuminate\Broadcasting\BroadcastManager;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -452,6 +456,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        // The key of a text that a request sends (#1981): a controller that saves a new text takes it as a parameter
+        $this->app->bind(TextKey::class, static fn (Application $app): TextKey => TextKey::of($app->make(Request::class)));
+
         if ($this->app->isLocal()) {
             $this->app->register(IdeHelperServiceProvider::class);
         }
@@ -1072,6 +1079,13 @@ class AppServiceProvider extends ServiceProvider
                 if (! in_array(404, $codes, true)) {
                     $operation->addResponse(OpenApiResponse::make(404)->setDescription('The instance has this feature off'));
                 }
+            }
+            // A route that saves a new text takes the key of the text (#1981)
+            if (TextKey::isAmong($routeInfo->reflectionAction()?->getParameters() ?? [])) {
+                /** @var Schema $string */
+                $string = Schema::fromType(new StringType);
+                $operation->addParameters([Parameter::make(TextKey::HEADER, 'header')->setSchema($string)->description('A key that you make for each text (1 to '.TextKey::MAX_LENGTH.' letters, digits or signs, without a space; a UUID for example). When the answer gets lost, send the same text with the same key again: the answer is the item of the first try, as it is now, and nothing is saved again. A try that failed does not use the key. A key counts for '.TextKey::HOURS.' hours and for your account. Without it, each request saves a new item')]);
+                $operation->addResponse(OpenApiResponse::make(409)->setDescription('The key was used for another text, or its item is gone. Nothing was saved. `metadata.saved_cuid` is the item of the first try, when it is there. Use a new key to save this text too'));
             }
             $method = strtoupper($operation->method);
             $request = Request::create('/'.$routeInfo->route->uri(), $method);

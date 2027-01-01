@@ -690,7 +690,7 @@ describe('the calls of the comments of an event (#1516)', () => {
     await run({ data: [comment] }, () => knowiiApiClient.communities.comments.list(subject));
     await run(
       { data: comment },
-      () => knowiiApiClient.communities.comments.create(subject, { body: 'See you there', parent_cuid: null }),
+      () => knowiiApiClient.communities.comments.create(subject, { body: 'See you there', parent_cuid: null }, { value: '' }),
       201,
     );
     await run({ data: comment }, () => knowiiApiClient.communities.comments.update(subject, 'k1', { body: 'Changed' }));

@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Support\AuthorLinks;
 use App\Support\ItemDeleteRights;
 use App\Support\SessionChat;
+use App\Support\TextKey;
 use App\Traits\ApiResponses;
 use Dedoc\Scramble\Attributes\BodyParameter;
 use Dedoc\Scramble\Attributes\QueryParameter;
@@ -131,11 +132,11 @@ class EventMessageApiController extends Controller
     #[BodyParameter('body', description: 'Text of the message in Markdown (up to 10 000 characters)', required: true, type: 'string', example: 'Hello everyone!')]
     #[BodyParameter('parent_cuid', description: 'The first message of a thread of the open session: the new message is a reply in it', required: false, type: 'string')]
     #[OpenApiResponse(422, 'No session is open: "The room is not open yet." or "The session is over.". The person is not in the room: "Join the session to write in its chat."', type: 'array{message: string}')]
-    final public function store(Request $request, Community $community, Space $space, Event $event): JsonResponse
+    final public function store(Request $request, TextKey $key, Community $community, Space $space, Event $event): JsonResponse
     {
         self::in($community, $space, $event);
         $author = $request->user() ?? throw new AuthenticationException;
-        $message = app(CreatesChatMessages::class)->create($author, $event, $request->only(['body', 'parent_cuid']));
+        $message = app(CreatesChatMessages::class)->create($author, $event, $request->only(['body', 'parent_cuid']), $key);
         self::attach($author, $event, [$message]);
 
         return self::created($message->load(['author', 'reactions', 'parent'])->toResource(), 'Message sent');

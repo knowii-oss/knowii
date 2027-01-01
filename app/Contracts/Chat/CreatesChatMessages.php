@@ -6,6 +6,7 @@ use App\Models\ChatMessage;
 use App\Models\Event;
 use App\Models\Space;
 use App\Models\User;
+use App\Support\TextKey;
 
 interface CreatesChatMessages
 {
@@ -14,5 +15,5 @@ interface CreatesChatMessages
      *
      * @param  array<mixed>  $input
      */
-    public function create(User $user, Space|Event $place, array $input): ChatMessage;
+    public function create(User $user, Space|Event $place, array $input, ?TextKey $key = null): ChatMessage;
 }

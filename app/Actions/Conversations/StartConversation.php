@@ -5,10 +5,12 @@ namespace App\Actions\Conversations;
 use App\Actions\Chat\CreateChatMessage;
 use App\Contracts\Conversations\StartsConversations;
 use App\Exceptions\BusinessException;
+use App\Models\ChatMessage;
 use App\Models\Community;
 use App\Models\Conversation;
 use App\Models\User;
 use App\Support\ChatWrites;
+use App\Support\TextKey;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -24,7 +26,7 @@ class StartConversation implements StartsConversations
 {
     public const string REFUSED_MESSAGE = 'You cannot write to one of these members';
 
-    final public function start(User $user, Community $community, array $input): Conversation
+    final public function start(User $user, Community $community, array $input, ?TextKey $key = null): Conversation
     {
         if (! $user->belongsToCommunity($community)) {
             throw new AuthorizationException('Only the members of the community write direct messages');
@@ -52,9 +54,15 @@ class StartConversation implements StartsConversations
         $direct = count($others) === 1 ? $others[0] : null;
         $otherIds = array_map(static fn (User $other): int => $other->id, $others);
 
-        $conversation = DB::transaction(function () use ($user, $community, $others, $otherIds, $direct, $validated) {
+        $conversation = DB::transaction(function () use ($user, $community, $others, $otherIds, $direct, $validated, $key) {
             ChatWrites::hold($user, $community->id, null, $otherIds);
             self::stillMembers($user, $community, $others);
+            // The conversation of the first message of an earlier try, while the person is in it
+            $first = $key?->first($user, $community, ChatMessage::query()->with('conversation')
+                ->whereIn('conversation_id', $user->conversations()->where('conversations.community_id', $community->id)->select('conversations.id')), $validated);
+            if ($first?->conversation !== null) {
+                return $first->conversation;
+            }
 
             $conversation = $direct !== null
                 ? $community->conversations()->where('direct_key', Conversation::directKey($user, $direct))->first()
@@ -69,7 +77,7 @@ class StartConversation implements StartsConversations
                 $conversation->participants()->attach([$user->id, ...$otherIds]);
             }
 
-            SendDirectMessage::write($user, $conversation, $validated['body'], $otherIds);
+            SendDirectMessage::write($user, $conversation, $validated['body'], $otherIds, $key?->cuid);
 
             return $conversation;
         }, ChatWrites::ATTEMPTS);

@@ -17,6 +17,7 @@ use App\Rules\MaxMarkdownImages;
 use App\Support\ChatMessageEvents;
 use App\Support\ChatWrites;
 use App\Support\SessionChat;
+use App\Support\TextKey;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -29,7 +30,7 @@ use Illuminate\Support\Facades\Validator;
  */
 class CreateChatMessage implements CreatesChatMessages
 {
-    final public function create(User $user, Space|Event $place, array $input): ChatMessage
+    final public function create(User $user, Space|Event $place, array $input, ?TextKey $key = null): ChatMessage
     {
         ChatWrites::assertThere($place);
         $session = $place instanceof Event ? SessionChat::assertWrites($user, $place) : null;
@@ -62,13 +63,18 @@ class CreateChatMessage implements CreatesChatMessages
             }
         }
 
-        $message = DB::transaction(static function () use ($place, $session, $user, $validated, $parent) {
+        $message = DB::transaction(static function () use ($place, $session, $user, $validated, $parent, $key) {
             ChatWrites::hold($user, $place->community_id, $place instanceof Event ? $place->space_id : $place->id, array_filter([$parent?->author_id]));
             if ($session !== null) {
                 SessionChat::assertStillOpen($session);
             }
+            $saved = $key?->first($user, $place, $place instanceof Event ? $place->messages() : $place->chatMessages(), $validated);
+            if ($saved !== null) {
+                return $saved;
+            }
             $first = $parent === null ? null : ChatWrites::message($parent);
             $message = ChatMessage::create([
+                'cuid' => $key?->cuid,
                 'community_id' => $place->community_id,
                 $place instanceof Event ? 'event_id' : 'space_id' => $place->id,
                 'author_id' => $user->id,
@@ -99,6 +105,11 @@ class CreateChatMessage implements CreatesChatMessages
 
             return $message;
         }, ChatWrites::ATTEMPTS);
+
+        // A second try: everything below happened at the first one
+        if (! $message->wasRecentlyCreated) {
+            return $message;
+        }
 
         Log::info('Chat message created', ['message' => $message->cuid, 'thread' => $parent?->cuid]);
         // The members mentioned in the message are told (#1474), and the ones who follow the thread or chose "Everything"

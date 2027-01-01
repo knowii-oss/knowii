@@ -17,6 +17,7 @@ use App\Models\Space;
 use App\Models\User;
 use App\Support\PlainText;
 use App\Support\SafeUrl;
+use App\Support\TextKey;
 use App\Traits\UrlCleanup;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -41,7 +42,7 @@ class CreateCommunityResource implements CreatesCommunityResources
     /**
      * @param  array<mixed>  $input
      */
-    final public function create(User $user, Space $space, array $input): CommunityResource
+    final public function create(User $user, Space $space, array $input, ?TextKey $key = null): CommunityResource
     {
         Log::info('Processing request to add a resource', ['space' => $space->cuid]);
 
@@ -72,15 +73,20 @@ class CreateCommunityResource implements CreatesCommunityResources
             SafeUrl::assertPublic($url);
         }
 
-        if ($space->containsResourceWithUrl($url)) {
-            throw new BusinessException('This resource is already in this space');
-        }
-
         $memberName = blank($input['name'] ?? null) ? null : trim((string) $input['name']);
         $urlTitle = self::titleFromUrl($url);
         $name = $memberName ?? self::nameFromUrl($url);
 
-        $communityResource = DB::transaction(static function () use ($user, $space, $url, $urlTitle, $name, $input, $capture) {
+        $communityResource = DB::transaction(static function () use ($user, $space, $url, $urlTitle, $name, $input, $capture, $key) {
+            // Before the search for the same address: a second try finds its own resource
+            $first = $key?->first($user, $space, $space->resources(), $input);
+            if ($first !== null) {
+                return $first;
+            }
+            if ($space->containsResourceWithUrl($url)) {
+                throw new BusinessException('This resource is already in this space');
+            }
+
             // One resource per URL, shared by the communities: its metadata comes from the capture
             // A page that goes at this moment, because nobody shared it any more, is not found: this one waits for that delete
             $resource = Resource::query()->where('url', $url)->lock('for key share')->first() ?? Resource::create([
@@ -93,6 +99,7 @@ class CreateCommunityResource implements CreatesCommunityResources
             $chosenType = blank($input['type'] ?? null) ? null : KnowiiResourceType::from((string) $input['type']);
 
             return CommunityResource::create([
+                'cuid' => $key?->cuid,
                 'slug' => $resource->slug,
                 'name' => $name,
                 'description' => $input['description'] ?? null,
@@ -108,6 +115,11 @@ class CreateCommunityResource implements CreatesCommunityResources
                 'is_featured' => false,
             ]);
         });
+
+        // A second try: everything below happened at the first one
+        if (! $communityResource->wasRecentlyCreated) {
+            return $communityResource;
+        }
 
         // The space has new content (#1476)
         app(TracksSpaceVisits::class)->wroteIn($user, $space);

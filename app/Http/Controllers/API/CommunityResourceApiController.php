@@ -15,6 +15,7 @@ use App\Models\CommunityResource;
 use App\Models\Space;
 use App\Support\Pagination;
 use App\Support\SafeUrl;
+use App\Support\TextKey;
 use App\Traits\ApiResponses;
 use Dedoc\Scramble\Attributes\BodyParameter;
 use Dedoc\Scramble\Attributes\QueryParameter;
@@ -80,12 +81,13 @@ class CommunityResourceApiController extends Controller
     #[BodyParameter('description', description: 'Why the resource is useful (up to 255 characters)', required: false, type: 'string')]
     #[BodyParameter('type', description: 'article, video, audio, book, paper, tool or other. Empty: detected by the capture; a type given here stays', required: false, type: 'string', example: 'article')]
     #[BodyParameter('capture', description: 'false: keep only the link. Knowii never opens the page (capture status skipped); a capture can start later. Default true', required: false, type: 'boolean', example: false)]
-    final public function store(Request $request, Community $community, Space $space): JsonResponse
+    final public function store(Request $request, TextKey $key, Community $community, Space $space): JsonResponse
     {
         $resource = app(CreatesCommunityResources::class)->create(
             $request->user() ?? throw new AuthenticationException,
             $space,
-            $request->only(['name', 'description', 'level', 'url', 'type', 'capture'])
+            $request->only(['name', 'description', 'level', 'url', 'type', 'capture']),
+            $key
         );
 
         return self::created(
