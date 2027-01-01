@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
+use Laravel\Jetstream\Jetstream;
 use Symfony\Component\HttpFoundation\Response;
 
 abstract class TestCase extends BaseTestCase
@@ -55,6 +56,9 @@ abstract class TestCase extends BaseTestCase
         $this->legalFolders = [];
 
         SafeUrl::resolveUsing(null);
+
+        // The parts of the page of the account are registered at each start of the application, for the whole process: a test has each one once
+        Jetstream::$inertiaManager = null;
 
         // The host names that the application answers for are set at each request: a test starts without any
         Request::setTrustedHosts([]);
