@@ -2,6 +2,7 @@
 
 namespace App\Support\Rooms;
 
+use App\Models\RoomGroup;
 use Carbon\CarbonInterface;
 use SensitiveParameter;
 
@@ -17,5 +18,9 @@ final readonly class RoomPlace
         public CarbonInterface $expiresAt,
         /** The name of the place, for an answer about the recording (#1939). "": the instance has no recordings */
         public string $id = '',
+        /** The small group that it opens (#2048). Null: the session itself */
+        public ?RoomGroup $group = null,
+        /** Whether the answer names the group: the person asked for one, or comes back to it */
+        public bool $saysGroup = false,
     ) {}
 }

@@ -663,6 +663,12 @@ class Constants
     // Places in a live room per minute and per member (#1931): a page that lost its connection asks for a new one
     public const int ROOM_PLACES_PER_MINUTE = 10;
 
+    // The same for the small groups of a session (#2048): to a group, from one to the next, and back
+    public const int ROOM_GROUP_PLACES_PER_MINUTE = 30;
+
+    // The limits of the small groups (#2048). WARNING: aligned with ROOM_GROUPS in constants.ts (libs/common)
+    public const array ROOM_GROUPS = ['min_people' => 4, 'max_groups' => 10, 'max_minutes' => 60, 'min_size' => 2, 'max_size' => 8];
+
     /**
      * The word that a device gives itself in a live room
      */

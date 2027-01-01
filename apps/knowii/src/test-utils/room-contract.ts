@@ -177,6 +177,38 @@ export const ROOM_CONTRACT: ContractCase[] = [
     },
   },
   {
+    name: 'six people go into two small groups, hear nobody of the other one, and are all back after the end (#2048)',
+    run: async (world) => {
+      const [session, ...groups] = [await world.openRoom(), await world.openRoom(), await world.openRoom()];
+      const six = ['ada', 'ben', 'cleo', 'dan', 'eva', 'finn'];
+      // Each person goes into the new room, and then out of the one of before
+      const go = async (room: (at: number) => string, before: RoomConnection[]): Promise<RoomConnection[]> => {
+        const there = await Promise.all(six.map((cuid, at) => goIn(world, room(at), cuid)));
+        await Promise.all(before.map((one) => one.close()));
+        await Promise.all(there.map((one) => one.send('microphone', world.track('microphone'))));
+        return there;
+      };
+      const holdsFor = async (all: RoomConnection[], who: (at: number) => string[]): Promise<void> => {
+        const hears = (one: RoomConnection, at: number): boolean =>
+          one.getState().people.every((each) => each.microphone && who(at).includes(each.cuid)) &&
+          one.getState().people.length === who(at).length;
+        await Promise.all(all.map((one, at) => reaches(one, `${six[at]} hears ${who(at)}`, () => hears(one, at))));
+        await wait(1000);
+        holds(all.every(hears), 'and nobody else');
+      };
+      const together = await go(() => session, []);
+      await holdsFor(together, () => six);
+      const apart = await go((at) => groups[at % 2] ?? '', together);
+      await holdsFor(apart, (at) => six.filter((_, other) => other % 2 === at % 2));
+      holds((await world.people(session)).length === 0, 'nobody is in the room of the session');
+      const back = await go(() => session, apart);
+      await Promise.all(groups.map((room) => world.endRoom(room)));
+      await holdsFor(back, () => six);
+      holds(String((await world.people(session)).sort()) === String(six), 'our server sees all six');
+      await Promise.all(back.map((one) => one.close()));
+    },
+  },
+  {
     name: 'a camera needs the right of our server, and ends with it',
     run: async (world) => {
       const room = await world.openRoom();

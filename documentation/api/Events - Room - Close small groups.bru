@@ -1,0 +1,19 @@
+meta {
+  name: Events - Room - Close small groups
+  type: http
+  seq: 357
+}
+
+delete {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of an events space>/events/<cuid of an event with a live room>/room/groups
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Closes the small groups of the live room now (#2048): the people who can open them, while they are in the session. 204, also when none is open. Nobody gets a place in a group from now on, and the rooms of the groups end 15 seconds later: each program takes a place in the session again (Join, with group null). 422 when you are not in the session. Ability rooms:run.
+}

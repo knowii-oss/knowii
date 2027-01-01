@@ -3,9 +3,12 @@
 namespace App\Http\Resources;
 
 use App\Enums\KnowiiMediaSource;
+use App\Enums\KnowiiRecordingEnd;
 use App\Enums\KnowiiRoomEndReason;
 use App\Http\Resources\Concerns\HasAuthor;
 use App\Models\Event;
+use App\Models\RoomGroup;
+use App\Models\RoomRound;
 use App\Models\RoomSession;
 use App\Models\User;
 use App\Support\AccessEnd;
@@ -13,14 +16,17 @@ use App\Support\Rooms\MediaPerson;
 use App\Support\Rooms\RecordingNotice;
 use App\Support\Rooms\Recordings;
 use App\Support\Rooms\RoomAnswers;
+use App\Support\Rooms\RoomNote;
 use App\Support\Rooms\RoomPlaces;
 use App\Support\Rooms\RoomRights;
+use App\Support\Rooms\RoomRounds;
 use App\Support\Rooms\RoomSessions;
 use App\Support\Rooms\RoomSize;
 use App\Support\Rooms\RoomSlots;
 use App\Support\Rooms\RoomTurnedOff;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
@@ -83,9 +89,12 @@ class EventRoomResource extends AbstractKnowiiJsonResource
         $reader = $request->user();
         $gate = Gate::forUser($reader);
         $canModerate = $gate->check('moderateRoom', $event);
+        $round = $this->session === null ? null : RoomRounds::openOf($this->session);
+        $groups = $round?->groups()->with('people:id,cuid')->get();
+        $isInRound = $groups !== null && $reader instanceof User && $this->isIn($reader, $groups);
         $closing = $this->session === null ? null : RoomSlots::closing($this->session, $event);
         $closing = $closing?->isAnnounced() === true ? $closing : null;
-        $entries = $this->people === null ? null : $this->entries($request, $event, $this->people, $canModerate);
+        $entries = $this->people === null ? null : $this->entries($request, $event, $this->people, $canModerate, $isInRound);
         $noHostAt = $this->noHostAt($entries ?? []);
         $lastEnded = $this->session === null ? RoomSessions::lastEndedOf($event) : null;
         $isNoHost = $noHostAt !== null && ($closing === null || $noHostAt->lt($closing->at));
@@ -116,10 +125,57 @@ class EventRoomResource extends AbstractKnowiiJsonResource
             'access_ends_at' => $reader instanceof User ? AccessEnd::of($reader, $event->space) : null,
             // Who is there now. Null: the media server does not answer
             'people' => $entries,
+            // Only while small groups are open, and only for a person in the session (#2048): nobody else learns that there are any
+            ...$isInRound ? ['groups' => $this->groups($request, $event, $round, $groups, $canModerate)] : [],
             // Only when the plan of the community has no live rooms (#1910): what the page says in the place of "Open the room"
             ...$this->cannotOpen === null ? [] : ['cannot_open' => $this->cannotOpen],
             // Only on an instance with a recorder (#1939)
             ...Recordings::exist() ? ['recording' => $this->recording($event, $reader, $gate->check('runRoom', $event))] : [],
+        ];
+    }
+
+    /**
+     * Whether the reader is in the session: they are there, or the open round expects them. Without an answer of the media server, their place says it
+     *
+     * @param  Collection<int, RoomGroup>|null  $groups
+     */
+    private function isIn(?User $reader, ?Collection $groups = null): bool
+    {
+        return $reader !== null && $this->session !== null
+            && (in_array($reader->cuid, MediaPerson::counted($this->people ?? []), true)
+                || ($this->people === null && isset(RoomNote::read($this->session)[$reader->cuid]['given']))
+                || $groups?->contains(static fn (RoomGroup $group): bool => $group->people->contains('cuid', $reader->cuid)) === true);
+    }
+
+    /**
+     * The open round, for a person in the session: their own group, and for who moderates the room each of them. Who visits a group is there too
+     *
+     * @param  Collection<int, RoomGroup>  $groups
+     * @return array<string, mixed>
+     */
+    private function groups(Request $request, Event $event, RoomRound $round, Collection $groups, bool $canModerate): array
+    {
+        $mine = $groups->first(static fn (RoomGroup $group): bool => $group->people->contains('cuid', $request->user()?->cuid));
+        $there = array_column(array_filter($this->people ?? [], static fn (MediaPerson $person): bool => ! $person->isHidden), 'room', 'identity');
+        $entries = [];
+        foreach ($canModerate ? $groups : $groups->where('id', $mine?->id) as $group) {
+            $belongs = $group->people->map(static fn (User $person): string => $person->cuid)->all();
+            // Who lost the access is in no group any more, also before the media server took them out
+            $accounts = RoomPlaces::accounts([...array_values($belongs), ...array_keys($there, $group->room_name, true)])->filter(static fn (User $user): bool => Gate::forUser($user)->allows('joinRoom', $event));
+            $entries[$group->id] = ['id' => $group->cuid, 'number' => $group->position, 'people' => array_values($accounts->map(static fn (User $user): array => [
+                'author' => self::authorOf($request, $event->community_id, $user),
+                'is_there' => ($there[$user->cuid] ?? null) === $group->room_name,
+            ])->all())];
+        }
+
+        return [
+            'id' => $round->cuid,
+            'opened_at' => $round->created_at,
+            'closes_at' => $round->closes_at,
+            // The clock of a page can be wrong: it counts from this one
+            'now' => now(),
+            'yours' => $mine === null ? null : $entries[$mine->id],
+            ...$canModerate ? ['all' => array_values($entries)] : [],
         ];
     }
 
@@ -164,8 +220,8 @@ class EventRoomResource extends AbstractKnowiiJsonResource
                 'cannot_start' => $refusal,
                 'is_empty' => $active !== null && $this->people !== null && ! Recordings::holdsSomebody($this->session, $this->people),
                 'has_no_answer' => $active?->unanswered_since !== null,
-                // Null while one runs, and before the first one
-                'last_ended_because' => $active === null ? $last?->stop_reason : null,
+                // Null while one runs, and before the first one. Who is not in the session does not learn that it stopped for small groups
+                'last_ended_because' => $active !== null || ($last?->stop_reason === KnowiiRecordingEnd::Groups && ! $this->isIn($reader)) ? null : $last?->stop_reason,
             ] : [],
         ];
     }
@@ -173,7 +229,7 @@ class EventRoomResource extends AbstractKnowiiJsonResource
     /**
      * When the session ends because nobody who is there can run it. An empty room ends sooner, and nobody reads it
      *
-     * @param  list<array{author: ?AuthorResource, runs_room: bool, microphone: bool, camera: bool, screen: bool, hand_raised_at: ?CarbonInterface, can_remove?: bool}>  $there
+     * @param  list<array{author: ?AuthorResource, runs_room: bool, microphone: bool, camera: bool, screen: bool, hand_raised_at: ?CarbonInterface, can_remove?: bool, in_other_room?: bool}>  $there
      */
     private function noHostAt(array $there): ?CarbonInterface
     {
@@ -187,21 +243,24 @@ class EventRoomResource extends AbstractKnowiiJsonResource
 
     /**
      * @param  list<MediaPerson>  $people
-     * @return list<array{author: ?AuthorResource, runs_room: bool, microphone: bool, camera: bool, screen: bool, hand_raised_at: ?CarbonInterface, can_remove?: bool}>
+     * @return list<array{author: ?AuthorResource, runs_room: bool, microphone: bool, camera: bool, screen: bool, hand_raised_at: ?CarbonInterface, can_remove?: bool, in_other_room?: bool}>
      */
-    private function entries(Request $request, Event $event, array $people, bool $canModerate): array
+    private function entries(Request $request, Event $event, array $people, bool $canModerate, bool $isInRound): array
     {
         $accounts = RoomPlaces::accounts(array_column($people, 'identity'));
         $reader = $request->user();
         // Only a person who can moderate reads whom they can remove (#1934)
         $removable = $canModerate && $reader instanceof User ? RoomRights::removable($reader, $event, array_map(static fn (User $there): int => $there->id, array_values($accounts->all()))) : null;
+        // The room where the reader is. Who is not in the session reads everybody as without a round
+        $ownRoom = array_column($people, 'room', 'identity')[$reader->cuid ?? ''] ?? $this->session?->room_name;
         $entries = [];
         foreach ($people as $person) {
             $user = $accounts->get($person->identity);
             if (! $user instanceof User) {
                 continue;
             }
-            $isOn = static fn (KnowiiMediaSource $source): bool => $person->track($source)?->isMuted === false;
+            $isElsewhere = $isInRound && $person->room !== $ownRoom;
+            $isOn = static fn (KnowiiMediaSource $source): bool => ! $isElsewhere && $person->track($source)?->isMuted === false;
             $entries[] = [
                 'author' => self::authorOf($request, $event->community_id, $user),
                 'runs_room' => Gate::forUser($user)->check('runRoom', $event),
@@ -209,8 +268,9 @@ class EventRoomResource extends AbstractKnowiiJsonResource
                 'camera' => $isOn(KnowiiMediaSource::Camera),
                 'screen' => $isOn(KnowiiMediaSource::Screen),
                 // Since when their hand is up (#1935). The order in which they asked, and never two alike
-                'hand_raised_at' => $person->hand === null ? null : CarbonImmutable::createFromTimestampMsUTC($person->hand),
+                'hand_raised_at' => $person->hand === null || $isElsewhere ? null : CarbonImmutable::createFromTimestampMsUTC($person->hand),
                 ...($removable === null ? [] : ['can_remove' => in_array($user->id, $removable, true)]),
+                ...($isInRound ? ['in_other_room' => $isElsewhere] : []),
             ];
         }
 

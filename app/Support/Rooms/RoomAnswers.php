@@ -48,21 +48,23 @@ final class RoomAnswers
      * @param  bool|null  $isYes  What they answered at the door. Null: nothing
      * @param  bool  $isAgain  The page came back by itself after a lost connection: the yes is still the one of before
      * @param  string|null  $there  The place that they are in the room with now
-     * @return array{string, RoomAnswer|null} The name of the new place, and the answer of the one before
+     * @param  bool  $isMove  The same device goes to another room of the session (ADR 0106): what they said is still the one of before
+     * @return array{string, RoomAnswer|null, bool|null} The name of the new place, the answer of the one before, and what counts now
      *
      * @throws LockTimeoutException
      */
-    public static function begin(RoomSession $session, string $cuid, ?bool $isYes, bool $isAgain = false, ?string $there = null): array
+    public static function begin(RoomSession $session, string $cuid, ?bool $isYes, bool $isAgain = false, ?string $there = null, bool $isMove = false): array
     {
         $before = null;
         $place = Str::lower(Str::random(24));
-        self::inOrder($session, $cuid, static function () use ($session, $cuid, $place, &$isYes, $isAgain, $there, &$before): void {
+        self::inOrder($session, $cuid, static function () use ($session, $cuid, $place, &$isYes, $isAgain, $there, $isMove, &$before): void {
             $before = self::of($session, $cuid);
+            $isYes ??= $isMove ? $before?->said() : null;
             if ($isAgain && $before?->mayBeRepeated() !== true) {
                 // Nobody pressed anything: a no on another device, or "Take me out" (#1941), stays
                 $isYes = $isYes === true ? null : $isYes;
             }
-            $agreedAt = $isAgain && $before?->mayBeRecorded() === true ? $before->agreedAt : CarbonImmutable::now();
+            $agreedAt = ($isAgain || $isMove) && $before?->mayBeRecorded() === true ? $before->agreedAt : CarbonImmutable::now();
             $numbers = $before === null ? [] : self::numbersOf($before);
             // A page that comes back by itself is the same one: its connection of before is over
             $kept = $isAgain || $there === null ? null : $before?->for($there);
@@ -71,7 +73,7 @@ final class RoomAnswers
                 : new RoomAnswer($place, 0, $isYes, before: $numbers, isByTeam: $before?->isByTeam === true));
         });
 
-        return [$place, $before];
+        return [$place, $before, $isYes];
     }
 
     /**

@@ -59,6 +59,10 @@ class EventRoomApiController extends Controller
      * `ended_at` and `ended_because` say when and why the last session ended. Both are null while the room is open, and when it never
      * was. A session can end long before `opens_at`: a try of the host, or an event that moved to a later day.
      *
+     * `groups` is there only while small groups are open, and only for you when you are in the session: `now` is the time of our server, and the
+     * groups close at `closes_at`. `yours` is your group with its people, and null when you have none. Who can moderate the room reads `all` of
+     * them. Each person says in `in_other_room` whether they are in another room than you: then nothing is said of their microphone, camera, screen and hand.
+     *
      * `cannot_open` is there only when the plan of the community has no live rooms, the room is not open, and 2 hours after the end of
      * the event are not over. `message` says it to you, and `plan_url` is the page "Plan", for the owner and the admins only (a token
      * needs the ability `communities:read` for it).
@@ -131,6 +135,11 @@ class EventRoomApiController extends Controller
      * connection sends `again` with its own word in `device`. When you went on with another device since, it gets a 409 with
      * `metadata.elsewhere` true, and no place.
      *
+     * While small groups are open, `group` asks for a place in one of them, and null for one in the session. Send your word in `device` too: what you said
+     * about the recording stays then, and your place in the session is free only when you left it. You can go to your own group, and to each one when you
+     * can moderate the room. 409 when it is closed, or not for you: ask for the session. With `again`, you get the room where you were while it
+     * is open, and the session otherwise. The answer says which one in `group`.
+     *
      * On an instance with a recorder, `recorded` says whether you may be recorded, and nobody else reads it. When the session is recorded,
      * or its event announces it, a place without an answer is refused: 409 with `metadata.notice_version`. A yes needs its version in
      * `notice_version`. You can always answer no, and take part like everybody else. `id` is the name of your place, for a later answer.
@@ -139,6 +148,7 @@ class EventRoomApiController extends Controller
      */
     #[BodyParameter('device', description: 'A word that your program makes for itself, to be known again, for example a random one. Needed with again', required: false, type: 'string', example: '5b1f0c9e')]
     #[BodyParameter('again', description: 'true: you come back by yourself after a lost connection. Never in place of another device', required: false, type: 'bool', example: false)]
+    #[BodyParameter('group', description: 'The id of a small group (groups of the room), or null for the session. An id needs device', required: false, type: 'string')]
     #[BodyParameter('recorded', description: 'true: you may be recorded. false: not. Nothing: you are not, until you say yes', required: false, type: 'bool', example: false)]
     #[BodyParameter('notice_version', description: 'Needed with recorded true: the version of the notice that you read (recording.notice of the room)', required: false, type: 'string', example: '2-30')]
     #[OpenApiResponse(409, 'Your sign-in or the room changed at the same moment: ask again. With metadata.elsewhere, you went on with another device. With metadata.notice_version, the session is recorded and you have to answer first', type: 'array{message: string, metadata: array{elsewhere: bool}|array{notice_version: string}|null}')]
@@ -148,7 +158,7 @@ class EventRoomApiController extends Controller
     {
         $user = $request->user() ?? throw new AuthenticationException;
 
-        $input = $request->only(['device', 'again', 'recorded', 'notice_version']);
+        $input = $request->only(['device', 'again', 'group', 'recorded', 'notice_version']);
 
         return self::ask(static fn (): JsonResponse => self::created(RoomPlaceResource::make(app(JoinsRooms::class)->join($user, $event, $input)), 'Place in the room'));
     }
@@ -290,6 +300,56 @@ class EventRoomApiController extends Controller
 
         return self::ask(static function () use ($user, $event, $input): Response {
             app(ModeratesRooms::class)->lowerHands($user, $event, $input);
+
+            return self::deleted();
+        });
+    }
+
+    /**
+     * Open small groups in the live room: the host, the owner and the admins, while they are in the session. Our server puts everybody who is
+     * there in a group, and you only with `includes_me`. The sizes differ by one at most, and nobody is alone. It avoids repeats: people who
+     * were in a group together come together again only when it cannot be otherwise. 201 with the room, whose `groups` says who is where, and
+     * 200 when groups are open already: nothing changes then.
+     *
+     * Nobody goes by themselves: each person takes a place in their group (`group` of the place), or stays in the session. Nothing of a small
+     * group is recorded: a recording stops now.
+     *
+     * @throws AuthenticationException
+     */
+    #[BodyParameter('size', description: 'People in each group, 2 to 8. Send this or groups. With more than 10 groups, the groups get larger', required: false, type: 'int', example: 4)]
+    #[BodyParameter('groups', description: 'How many groups, 2 to 10', required: false, type: 'int')]
+    #[BodyParameter('minutes', description: 'How long, 1 to 60. The groups close 5 minutes before the session at the latest', required: true, type: 'int', example: 10)]
+    #[BodyParameter('includes_me', description: 'true: you go to a group too. Else you stay in the session, and can go to each group', required: false, type: 'bool', example: false)]
+    #[BodyParameter('together', description: 'The cuids of two people who stay together, for example a person and their interpreter', required: false, type: 'array')]
+    #[OpenApiResponse(422, 'You are not in the session, fewer than 4 people would go to the groups, or the session closes soon', type: 'array{message: string}')]
+    #[OpenApiResponse(503, 'The media server does not answer. Try again', type: 'array{message: string}')]
+    final public function openGroups(Request $request, Community $community, Space $space, Event $event): JsonResponse
+    {
+        $user = $request->user() ?? throw new AuthenticationException;
+        $input = $request->only(['size', 'groups', 'minutes', 'includes_me', 'together']);
+
+        return self::ask(static function () use ($user, $event, $input): JsonResponse {
+            $isNew = app(RunsRooms::class)->openGroups($user, $event, $input);
+            $room = self::room($user, $event, RoomSessions::openOf($event));
+
+            return $isNew ? self::created($room, self::MESSAGE) : self::success(self::MESSAGE, null, $room);
+        });
+    }
+
+    /**
+     * Close the small groups now, in the same way as you open them. 204, also when none is open. Nobody gets a place in a group from now on,
+     * and the rooms of the groups end 15 seconds later: each page goes back to the session.
+     *
+     * @throws AuthenticationException
+     */
+    #[OpenApiResponse(422, 'You are not in the session', type: 'array{message: string}')]
+    #[OpenApiResponse(503, 'The media server does not answer. Try again', type: 'array{message: string}')]
+    final public function closeGroups(Request $request, Community $community, Space $space, Event $event): JsonResponse|Response
+    {
+        $user = $request->user() ?? throw new AuthenticationException;
+
+        return self::ask(static function () use ($user, $event): Response {
+            app(RunsRooms::class)->closeGroups($user, $event);
 
             return self::deleted();
         });

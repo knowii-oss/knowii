@@ -16,6 +16,7 @@ use App\Events\CommunityResources\CommunityResourceUpdated;
 use App\Events\Conversations\ConversationChanged;
 use App\Events\Events\ReplayChanged;
 use App\Events\Events\RoomEnded;
+use App\Events\Events\RoomGroupsChanged;
 use App\Events\Events\SessionChatChanged;
 use App\Events\InvitationImports\InvitationImportChanged;
 use App\Events\ModerationCases\ModerationCasesChanged;
@@ -131,6 +132,7 @@ function liveUpdatesOfEachClass(): array
         ProgramsChanged::class => [ProgramsChanged::for($community)],
         ReplayChanged::class => [ReplayChanged::for($event)],
         RoomEnded::class => [RoomEnded::of($event)],
+        RoomGroupsChanged::class => [RoomGroupsChanged::of($event, [$event->cuid])],
         SessionChatChanged::class => array_map(
             fn (string $name) => SessionChatChanged::forMessage($name, $ofSession, $event, $session),
             [SessionChatChanged::MESSAGE_CREATED, SessionChatChanged::MESSAGE_UPDATED, SessionChatChanged::MESSAGE_DELETED, SessionChatChanged::REACTIONS_CHANGED],
@@ -175,7 +177,7 @@ test('every live update carries identifiers only: each key is a cuid, a kind or 
             $seen++;
         }
     }
-    expect($seen)->toBe(40);
+    expect($seen)->toBe(41);
 });
 
 test('the payload is the same for every reader: it never depends on the account of the request', function () {

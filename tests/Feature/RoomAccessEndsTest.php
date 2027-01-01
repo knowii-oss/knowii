@@ -48,6 +48,7 @@ use App\Models\User;
 use App\Models\UserEntitlement;
 use App\Support\AccessReason;
 use App\Support\JoinGrants;
+use App\Support\Rooms\RoomNote;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Queue;
@@ -269,6 +270,25 @@ test('a sign-in that ends takes the person out of the room, and a new one lets t
     $this->artisan('rooms:settle')->assertSuccessful();
     expect(roomPeople())->toBe(['host', 'member']);
 })->with(fn (): array => endsWithTheSignIn());
+
+test('whoever loses the access or the sign-in is out of their small group as fast, and no place of before opens a room', function (Closure $before, Closure $change, string $person = 'member') {
+    $before();
+    $session = roomOpen();
+    roomEnter('owner');
+    $places = [roomGoTo($person, null)];
+    roomGroups($session, [$person, 'owner']);
+    $places[] = roomGoTo($person, 1);
+    expect(roomsWith($person))->toBe([0, 1]);
+    $this->travel(5)->seconds();
+    $change();
+
+    expect(roomsWith($person))->toBe([])->and(array_map($this->media->join(...), $places))->each->toBeIn([401, 404])
+        ->and(RoomNote::read($session)[$this->c[$person]->cuid]['given'] ?? null)->toBeNull();
+})->with(function (): array {
+    $ways = array_filter(endsThroughLiveConnections(), static fn (array $way): bool => $way[3] && ($way[4] ?? '') !== 'owner');
+
+    return [...array_map(static fn (array $way): array => [$way[1], $way[2], $way[4] ?? 'member'], $ways), ...array_map(static fn (array $way): array => [static fn () => null, $way[1]], endsWithTheSignIn())];
+});
 
 test('a place that was given and not used yet ends with the access and with the sign-in too', function (Closure $change) {
     roomOpen();

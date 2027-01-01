@@ -49,6 +49,11 @@ enum KnowiiRecordingEnd: string
      */
     case Off = 'off';
 
+    /**
+     * Small groups opened (#2048): nothing of them is recorded
+     */
+    case Groups = 'groups';
+
     public static function of(?KnowiiRecorderEnd $end): self
     {
         return match ($end) {

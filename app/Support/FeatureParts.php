@@ -16,6 +16,7 @@ use App\Enums\KnowiiMailKind;
 use App\Enums\KnowiiModeratorPermission;
 use App\Enums\KnowiiNotificationKind;
 use App\Events\Events\RoomEnded;
+use App\Events\Events\RoomGroupsChanged;
 use App\Events\Programs\ProgramsChanged;
 use App\Jobs\AdvanceRecording;
 use App\Jobs\CheckRecordingParts;
@@ -125,12 +126,13 @@ final readonly class FeatureParts
                     ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_UNUSED_PLACE,
                     ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_PERSON,
                     ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_HANDS,
+                    ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_GROUPS,
                     ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_RECORDING,
                     ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_RECORDING_SKIP,
                     ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_ANSWER,
                 ],
                 jobs: [CheckRoomPlaces::class],
-                events: [RoomEnded::class],
+                events: [RoomEnded::class, RoomGroupsChanged::class],
                 alsoWhileOff: [EndRooms::class, RoomsIdleCommand::class, RoomsSettleCommand::class],
                 abilities: ['rooms:join', 'rooms:run'],
                 words: ['room'],

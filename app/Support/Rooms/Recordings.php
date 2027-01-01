@@ -14,6 +14,7 @@ use App\Exceptions\MediaServerException;
 use App\Exceptions\RecorderException;
 use App\Exceptions\RecorderRejectedException;
 use App\Exceptions\RecordingException;
+use App\Exceptions\RoomChangedException;
 use App\Exceptions\RoomRefusedException;
 use App\Jobs\AdvanceRecording;
 use App\Jobs\CheckRecordingParts;
@@ -92,6 +93,8 @@ final class Recordings
     public const string DID_NOT_START_MESSAGE = 'The recording did not start. The session goes on.';
 
     public const string STILL_ENDING_MESSAGE = 'The recording before is not over yet. Try again in a moment.';
+
+    public const string NOT_NOW_MESSAGE = 'Nothing can be recorded at this moment. Try again in some minutes.';
 
     public const string NO_SPACE_MESSAGE = 'The server has too little space to record now.';
 
@@ -244,8 +247,10 @@ final class Recordings
             // A new recording only: the one that runs goes on, also when the plan ends
             $gate = PlanGate::lockForPlan($event->community);
             $gate->recording($user);
-            // Two people at the same moment, and the end of the session, wait for this lock
+            // The event before its session, as the small groups do. Two people at the same moment, and the end of the session, wait for this lock
+            Event::query()->whereKey($event->id)->lock('for key share')->first(['id']);
             $open = RoomSession::query()->open()->whereKey($session->id)->lockForUpdate()->first() ?? throw new RoomRefusedException(RoomPlaces::NOT_OPEN_MESSAGE);
+            throw_if(RoomRounds::openOf($open) !== null, new RoomChangedException(self::NOT_NOW_MESSAGE));
 
             $active = self::activeOf($open);
             if ($active !== null) {
@@ -283,6 +288,17 @@ final class Recordings
         self::advance($recording);
 
         return $recording->refresh();
+    }
+
+    /**
+     * Small groups open, in the transaction of the caller, which stops the recorder after its commit
+     */
+    public static function stopForGroups(RoomSession $session): void
+    {
+        $recording = self::activeOf($session);
+        if ($recording !== null) {
+            self::mark($recording, KnowiiRecordingEnd::Groups);
+        }
     }
 
     /**

@@ -17,6 +17,7 @@ use App\Support\Rooms\RecordingParts;
 use App\Support\Rooms\Recordings;
 use App\Support\Rooms\RoomNote;
 use App\Support\Rooms\RoomSessions;
+use App\Support\Rooms\SessionRooms;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -52,8 +53,7 @@ class RoomsSettleCommand extends Command
             rescue(FilmMaking::settle(...));
         }
         $sessions = RoomSession::query()->open()->orderBy('id')->get();
-        /** @var list<string> $namesBefore */
-        $namesBefore = $sessions->pluck('room_name')->all();
+        $namesBefore = $sessions->isEmpty() ? [] : SessionRooms::names();
         $open = [];
         foreach ($sessions as $session) {
             if (! RoomSessions::endIfOver($session)) {
@@ -99,14 +99,14 @@ class RoomsSettleCommand extends Command
 
     /**
      * @param  list<MediaRoom>  $rooms
-     * @param  list<string>  $namesBefore  The rooms of the sessions that were open when the command started: the end of one has its own job
+     * @param  list<string>  $namesBefore  The rooms that had a reason when the command started: the end of a session has its own job
      *
      * @throws MediaServerException
      */
     private static function endRoomsWithoutSession(array $rooms, array $namesBefore): int
     {
         // Read after the list: a session that opened meanwhile is there
-        $known = RoomSession::query()->open()->pluck('room_name')->all();
+        $known = SessionRooms::names();
         $ended = 0;
         foreach ($rooms as $room) {
             if (in_array($room->name, $known, true) || in_array($room->name, $namesBefore, true) || $room->madeAt->gt(now()->subSeconds(self::YOUNG_SECONDS)) || RoomSessions::isLeftAlone($room->name)) {

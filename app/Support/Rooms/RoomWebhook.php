@@ -3,7 +3,6 @@
 namespace App\Support\Rooms;
 
 use App\Jobs\CheckRoomPlaces;
-use App\Models\RoomSession;
 use Firebase\JWT\JWT;
 use Firebase\JWT\Key;
 use stdClass;
@@ -56,7 +55,7 @@ final class RoomWebhook
         $message = json_decode($body);
         $room = $message instanceof stdClass && ($message->room ?? null) instanceof stdClass ? ($message->room->name ?? null) : null;
         $session = is_string($room) && mb_check_encoding($room, 'UTF-8') && ! str_contains($room, chr(0))
-            ? RoomSession::query()->open()->where('room_name', $room)->first()
+            ? SessionRooms::sessionWith($room)
             : null;
         if ($session !== null) {
             CheckRoomPlaces::dispatch($session->cuid);

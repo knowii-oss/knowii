@@ -29,8 +29,14 @@ final readonly class MediaPerson
      * @param  list<KnowiiMediaSource>  $sources  What the person may send now
      * @param  string  $place  The name of the place that they came in with (MediaPlace). "": it had none
      * @param  int|null  $hand  Since when their hand is up, as everybody in the room sees it (#1935), in milliseconds since 1970. Null: it is down
+     * @param  string  $room  The room in which they are. Only SessionRooms says it, because a session can have several (ADR 0106)
      */
-    public function __construct(public string $identity, public string $session, public CarbonImmutable $joinedAt, public array $tracks, public bool $isHidden = false, public array $sources = [], public string $place = '', public ?int $hand = null) {}
+    public function __construct(public string $identity, public string $session, public CarbonImmutable $joinedAt, public array $tracks, public bool $isHidden = false, public array $sources = [], public string $place = '', public ?int $hand = null, public string $room = '') {}
+
+    public function in(string $room): self
+    {
+        return new self($this->identity, $this->session, $this->joinedAt, $this->tracks, $this->isHidden, $this->sources, $this->place, $this->hand, $room);
+    }
 
     /**
      * The accounts of the people who count: never a hidden participant

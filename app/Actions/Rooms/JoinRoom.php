@@ -29,11 +29,13 @@ class JoinRoom implements JoinsRooms
     final public function join(User $user, Event $event, array $input): RoomPlace
     {
         RoomRights::assertJoins($user, $event);
-        /** @var array{device?: string|null, again?: bool|int|string, recorded?: bool|int|string|null, notice_version?: string|null} $validated */
+        /** @var array{device?: string|null, again?: bool|int|string, group?: string|null, recorded?: bool|int|string|null, notice_version?: string|null} $validated */
         $validated = Validator::make($input, [
             // Without it, nobody could say which device comes back
-            'device' => ['nullable', 'required_if_accepted:again', ...self::DEVICE_RULES],
+            'device' => ['nullable', 'required_if_accepted:again', 'required_with:group', ...self::DEVICE_RULES],
             'again' => ['boolean'],
+            // A small group (#2048), or null for the session
+            'group' => ['nullable', 'string', 'max:64'],
             // The answer about the recording (#1939). Without a recorder, nothing reads it
             ...Recordings::exist() ? [
                 'recorded' => ['nullable', 'boolean'],
@@ -42,12 +44,17 @@ class JoinRoom implements JoinsRooms
         ])->validate();
         $isAgain = filter_var($validated['again'] ?? false, FILTER_VALIDATE_BOOLEAN);
 
-        return RoomPlaces::give($user, $event, $validated['device'] ?? '', $isAgain, self::answerIn($validated, $event, $isAgain));
+        $device = $validated['device'] ?? '';
+        $group = array_key_exists('group', $validated) ? $validated['group'] : false;
+        $session = $group === false ? null : RoomSessions::openOf($event);
+        $isMove = $session !== null && RoomPlaces::isMove($session, $user, $device);
+
+        return RoomPlaces::give($user, $event, $device, $isAgain, self::answerIn($validated, $event, $isAgain || $isMove), $group);
     }
 
     /**
-     * What the person says about the recording. A page that comes back by itself is never refused for it: without a yes to the notice of
-     * today, the person is asked in the room
+     * What the person says about the recording. A page that comes back by itself, or that goes to another room of the session, is never refused
+     * for it: without a yes to the notice of today, the person is asked in the room
      *
      * @param  array{recorded?: bool|int|string|null, notice_version?: string|null}  $input
      *

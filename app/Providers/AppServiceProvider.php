@@ -849,7 +849,9 @@ class AppServiceProvider extends ServiceProvider
 
         // The live rooms (#1931): per member, and the calls of the media server per IP address
         RateLimiter::for('room-places', static function (Request $request) {
-            return Limit::perMinute(Constants::ROOM_PLACES_PER_MINUTE)->by(self::rateLimitKey($request));
+            return $request->has('group')
+                ? Limit::perMinute(Constants::ROOM_GROUP_PLACES_PER_MINUTE)->by('group:'.self::rateLimitKey($request))
+                : Limit::perMinute(Constants::ROOM_PLACES_PER_MINUTE)->by(self::rateLimitKey($request));
         });
         RateLimiter::for('room-cameras', static function (Request $request) {
             return Limit::perMinute(Constants::ROOM_CAMERAS_PER_MINUTE)->by(self::rateLimitKey($request));

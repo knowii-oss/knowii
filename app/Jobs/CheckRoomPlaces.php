@@ -50,15 +50,16 @@ class CheckRoomPlaces implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
     /**
      * @param  bool  $isSecondLook  The look after a removal: it asks for no third one
+     * @param  string  $for  A look at a moment of its own, for the small groups (ADR 0106). A look of now never takes its place
      */
-    public function __construct(public readonly string $session, public readonly bool $isSecondLook = false)
+    public function __construct(public readonly string $session, public readonly bool $isSecondLook = false, public readonly string $for = '')
     {
         $this->onQueue(Constants::QUEUE_BROADCASTS);
     }
 
     final public function uniqueId(): string
     {
-        return $this->session.($this->isSecondLook ? ':second' : '');
+        return $this->session.($this->isSecondLook ? ':second' : '').($this->for === '' ? '' : ':'.$this->for);
     }
 
     final public function handle(): void

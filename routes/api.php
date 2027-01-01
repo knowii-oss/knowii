@@ -336,6 +336,8 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
                 Route::patch(ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_PERSON, [EventRoomApiController::class, 'turnOff'])->middleware('ability:rooms:run')->middleware('throttle:room-people');
                 Route::delete(ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_PERSON, [EventRoomApiController::class, 'remove'])->middleware('ability:rooms:run')->middleware('throttle:room-people');
                 Route::delete(ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_HANDS, [EventRoomApiController::class, 'lowerHands'])->middleware('ability:rooms:run')->middleware('throttle:room-people');
+                Route::post(ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_GROUPS, [EventRoomApiController::class, 'openGroups'])->middleware('ability:rooms:run')->middleware('throttle:room-people');
+                Route::delete(ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_GROUPS, [EventRoomApiController::class, 'closeGroups'])->middleware('ability:rooms:run')->middleware('throttle:room-people');
                 // Its recording (#1939). The answer of a person has a limit of its own, so nothing else uses up a no
                 Route::middleware('feature:recordings')->group(static function (): void {
                     Route::post(ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_RECORDING, [EventRoomRecordingApiController::class, 'start'])->middleware('ability:rooms:run')->middleware('throttle:room-recordings');

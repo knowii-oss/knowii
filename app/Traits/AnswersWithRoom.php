@@ -2,7 +2,6 @@
 
 namespace App\Traits;
 
-use App\Contracts\Rooms\MediaServer;
 use App\Exceptions\MediaServerException;
 use App\Http\Resources\EventRoomResource;
 use App\Models\Event;
@@ -10,6 +9,7 @@ use App\Models\RoomSession;
 use App\Models\User;
 use App\Support\PlanGate;
 use App\Support\Rooms\RoomSessions;
+use App\Support\Rooms\SessionRooms;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -26,7 +26,7 @@ trait AnswersWithRoom
         $cannotOpen = $session !== null || RoomSessions::isTooLate($event) ? null
             : PlanGate::cannotOpen($event->community, $user, Gate::forUser($user)->allows('runRoom', $event), $event->isPast());
         try {
-            $people = $session === null ? [] : app(MediaServer::class)->people($session->room_name);
+            $people = $session === null ? [] : SessionRooms::people($session);
         } catch (MediaServerException) {
             $people = null;
         }

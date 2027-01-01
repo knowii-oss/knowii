@@ -28,6 +28,8 @@ class RoomPlaceResource extends AbstractKnowiiJsonResource
             'expires_at' => $place->expiresAt,
             // Only on an instance with recordings (#1939): PUT /room/answer names it
             ...($place->id === '' ? [] : ['id' => $place->id]),
+            // Only for a request about the small groups (#2048): which one the place opens, and null for the session
+            ...($place->saysGroup ? ['group' => $place->group === null ? null : ['id' => $place->group->cuid, 'number' => $place->group->position]] : []),
         ];
     }
 }

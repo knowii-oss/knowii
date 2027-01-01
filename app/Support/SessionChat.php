@@ -2,7 +2,6 @@
 
 namespace App\Support;
 
-use App\Contracts\Rooms\MediaServer;
 use App\Enums\KnowiiEventState;
 use App\Exceptions\BusinessException;
 use App\Exceptions\MediaServerException;
@@ -15,6 +14,7 @@ use App\Support\Rooms\RoomNote;
 use App\Support\Rooms\RoomPlaces;
 use App\Support\Rooms\RoomRights;
 use App\Support\Rooms\RoomSessions;
+use App\Support\Rooms\SessionRooms;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -202,7 +202,7 @@ final class SessionChat
             return self::withPlace($session);
         }
         try {
-            $people = MediaPerson::counted(app(MediaServer::class)->people($session->room_name));
+            $people = MediaPerson::counted(SessionRooms::people($session));
         } catch (MediaServerException) {
             Cache::put(self::NO_ANSWER_KEY, true, 60);
             Cache::put(self::ASKED_KEY, true, self::ASKS_AGAIN_SECONDS);
