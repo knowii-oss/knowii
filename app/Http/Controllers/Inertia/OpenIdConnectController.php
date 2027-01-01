@@ -6,6 +6,7 @@ use App\Contracts\Auth\ConfirmsAccountDeletions;
 use App\Contracts\Auth\ReadsOpenIdConnectIdentities;
 use App\Contracts\Auth\SignsInWithOpenIdConnect;
 use App\Enums\KnowiiAccountDeletionProof;
+use App\Enums\KnowiiReplaysOfAccount;
 use App\Exceptions\OpenIdConnectException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\TwoFactorLoginRequest;
@@ -58,6 +59,8 @@ class OpenIdConnectController extends Controller
     public const string FLASH_DELETION_ERROR = 'account_deletion_error';
 
     public const string FLASH_DELETE_CONTENT = 'account_deletion_delete_content';
+
+    public const string FLASH_REPLAYS = 'account_deletion_replays';
 
     private const int FLOW_MINUTES = 10;
 
@@ -134,25 +137,27 @@ class OpenIdConnectController extends Controller
         $member = $request->user();
         abort_unless($member instanceof User, 401);
 
-        $deleteContent = $request->boolean('delete_content');
+        $choices = self::choicesOf(['delete_content' => $request->boolean('delete_content'), 'replays' => $request->string('replays')->toString()]);
         $proof = AccountDeletion::proofOf($member);
         if ($proof !== KnowiiAccountDeletionProof::SignIn) {
             $e = $proof === KnowiiAccountDeletionProof::Password
                 ? new OpenIdConnectException('has_password', 'This account has a password: confirm the deletion with your password.')
                 : new OpenIdConnectException('no_identity', AccountDeletion::UNAVAILABLE_MESSAGE);
 
-            return $this->fail($request, $member, $e, self::PURPOSE_DELETION, $deleteContent);
+            return $this->fail($request, $member, $e, self::PURPOSE_DELETION, $choices);
         }
 
-        return Inertia::location($this->start($request, $client, $member, self::PURPOSE_DELETION, $deleteContent));
+        return Inertia::location($this->start($request, $client, $member, self::PURPOSE_DELETION, $choices));
     }
 
     /**
      * Open a flow: for a guest who signs in (no member), for the member who connects an account, for the member who
      * proves the intent to delete the account, or for the member who proves a sensitive action. A new flow replaces the one
      * that the session held.
+     *
+     * @param  array{delete_content?: bool, replays?: ?string}  $choices
      */
-    private function start(Request $request, ReadsOpenIdConnectIdentities $client, ?User $member, string $purpose, bool $deleteContent = false, ?string $returnRoute = null): RedirectResponse
+    private function start(Request $request, ReadsOpenIdConnectIdentities $client, ?User $member, string $purpose, array $choices = [], ?string $returnRoute = null): RedirectResponse
     {
         $state = Str::random(48);
         $nonce = Str::random(48);
@@ -164,7 +169,7 @@ class OpenIdConnectController extends Controller
         } catch (OpenIdConnectException $e) {
             return $purpose === self::PURPOSE_PROOF && $member instanceof User
                 ? $this->failProof($member, $e, $returnRoute ?? ActionProof::returnRoute(null))
-                : $this->fail($request, $member, $e, $purpose, $deleteContent);
+                : $this->fail($request, $member, $e, $purpose, $choices);
         }
 
         $request->session()->put(self::SESSION_KEY, [
@@ -174,7 +179,7 @@ class OpenIdConnectController extends Controller
             'purpose' => $purpose,
             // The member who connects an account or makes the proof: the callback must come back to the same account
             'link_user_id' => $member?->id,
-            'delete_content' => $deleteContent,
+            ...$choices,
             // The page that a proof of a sensitive action goes back to: a route of ActionProof::RETURN_PAGES
             'return_route' => $returnRoute,
             'started_at' => now()->getTimestamp(),
@@ -193,10 +198,10 @@ class OpenIdConnectController extends Controller
         /** @var array<array-key, scalar|null>|null $stored The flow that start() stored: each value is narrowed where it is read */
         $stored = is_array($pulled) ? $pulled : null;
         $purpose = self::purposeOf($stored);
-        $deleteContent = ($stored['delete_content'] ?? false) === true;
+        $choices = self::choicesOf($stored ?? []);
 
         if ($purpose === self::PURPOSE_DELETION) {
-            return $this->confirmDeletionCallback($request, $member, $stored, $deleteContent, $client, $confirmsDeletions);
+            return $this->confirmDeletionCallback($request, $member, $stored, $choices, $client, $confirmsDeletions);
         }
         if ($purpose === self::PURPOSE_PROOF) {
             return $this->confirmCallback($request, $member, $stored, $client);
@@ -240,8 +245,9 @@ class OpenIdConnectController extends Controller
      * anything. The member goes back to the deletion section, which says the result.
      *
      * @param  array<array-key, scalar|null>|null  $stored
+     * @param  array{delete_content: bool, replays: ?string}  $choices
      */
-    private function confirmDeletionCallback(Request $request, ?User $member, ?array $stored, bool $deleteContent, ReadsOpenIdConnectIdentities $client, ConfirmsAccountDeletions $confirmsDeletions): RedirectResponse
+    private function confirmDeletionCallback(Request $request, ?User $member, ?array $stored, array $choices, ReadsOpenIdConnectIdentities $client, ConfirmsAccountDeletions $confirmsDeletions): RedirectResponse
     {
         try {
             $flow = $this->checkRequest($request, $stored, $member);
@@ -252,12 +258,26 @@ class OpenIdConnectController extends Controller
             $identity = $client->identity($flow['code'], $flow['verifier'], $flow['nonce']);
             $until = $confirmsDeletions->confirm($member, $identity, $flow['started_at']);
         } catch (OpenIdConnectException $e) {
-            return $this->fail($request, $member, $e, self::PURPOSE_DELETION, $deleteContent);
+            return $this->fail($request, $member, $e, self::PURPOSE_DELETION, $choices);
         }
 
         return redirect()->to(AccountDeletion::pageUrl())
             ->with(self::FLASH_DELETION_STATUS, $until->toIso8601String())
-            ->with(self::FLASH_DELETE_CONTENT, $deleteContent);
+            ->with(self::FLASH_DELETE_CONTENT, $choices['delete_content'])
+            ->with(self::FLASH_REPLAYS, $choices['replays']);
+    }
+
+    /**
+     * What the person chose before they went to the provider: it comes back with them, so nobody is asked twice
+     *
+     * @param  array<array-key, scalar|null>  $input
+     * @return array{delete_content: bool, replays: ?string}
+     */
+    private static function choicesOf(array $input): array
+    {
+        $replays = $input['replays'] ?? null;
+
+        return ['delete_content' => filter_var($input['delete_content'] ?? false, FILTER_VALIDATE_BOOLEAN), 'replays' => is_string($replays) ? KnowiiReplaysOfAccount::tryFrom($replays)?->value : null];
     }
 
     /**
@@ -381,10 +401,12 @@ class OpenIdConnectController extends Controller
 
     /**
      * A plain message on the sign-in page, or on the profile settings for a member: in the deletion section for a proof
-     * (with the choice of the box). The log holds the reason, the issuer and the account, never a token, a code, a
+     * (with what the person chose). The log holds the reason, the issuer and the account, never a token, a code, a
      * subject or an address.
+     *
+     * @param  array{delete_content?: bool, replays?: ?string}  $choices
      */
-    private function fail(Request $request, ?User $member, OpenIdConnectException $e, string $purpose, bool $deleteContent = false): RedirectResponse
+    private function fail(Request $request, ?User $member, OpenIdConnectException $e, string $purpose, array $choices = []): RedirectResponse
     {
         $deletion = $purpose === self::PURPOSE_DELETION;
         Log::warning($deletion ? 'Account deletion proof refused' : 'OpenID Connect sign-in refused', [
@@ -399,7 +421,8 @@ class OpenIdConnectController extends Controller
         if ($deletion) {
             return redirect()->to(AccountDeletion::pageUrl())
                 ->with(self::FLASH_DELETION_ERROR, $e->getMessage())
-                ->with(self::FLASH_DELETE_CONTENT, $deleteContent);
+                ->with(self::FLASH_DELETE_CONTENT, $choices['delete_content'] ?? false)
+                ->with(self::FLASH_REPLAYS, $choices['replays'] ?? null);
         }
 
         return redirect()->route('profile.show')->with('oidc_error', $e->getMessage());

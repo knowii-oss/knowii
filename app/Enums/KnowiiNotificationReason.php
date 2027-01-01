@@ -44,4 +44,6 @@ enum KnowiiNotificationReason: string
     case HasAccess = 'has_access';
     // You host the event, recorded it, or manage its community (#1940)
     case RunsEvent = 'runs_event';
+    // They said yes to a recording, and went out of its replay later (#1941)
+    case WentOut = 'went_out';
 }

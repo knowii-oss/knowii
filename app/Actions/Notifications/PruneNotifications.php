@@ -65,8 +65,9 @@ final class PruneNotifications implements PrunesNotifications
         NotificationSpaceLevel::query()->where('user_id', $member->id)->whereIn('space_id', $community->spaces()->select('id'))->delete();
         NotificationEmailCommunityStop::query()->where('user_id', $member->id)->where('community_id', $community->id)->delete();
 
-        // The lines about a decision on a report stay (#1480): the person reads the decision and the result also after they left
-        return $this->delete(Notification::query()->where('community_id', $community->id)->where('user_id', $member->id)->whereNotIn('kind', array_column(KnowiiNotificationKind::ofModeration(), 'value')));
+        // The lines about a decision on a report stay (#1480), and the one about a replay that they went out of (#1941): the person reads them also
+        // after they left
+        return $this->delete(Notification::query()->where('community_id', $community->id)->where('user_id', $member->id)->whereNotIn('kind', array_column(KnowiiNotificationKind::ofFormerMembers(), 'value')));
     }
 
     final public function forModerationCases(array $caseIds): int

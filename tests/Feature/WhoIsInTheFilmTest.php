@@ -276,7 +276,7 @@ test('an account that is deleted while its film is stored is in the film, or the
     withoutTestTransaction(function () use ($isAccountFirst): void {
         $this->recording = filmsSetUp($this, 'member', 'other');
         $film = ($this->made)();
-        $delete = fn () => app(DeletesAccounts::class)->delete($this->c['other']->fresh(), ['password' => 'password']);
+        $delete = fn () => app(DeletesAccounts::class)->delete($this->c['other']->fresh(), ['password' => 'password', 'replays' => 'leave']);
         $store = static fn () => app(FinishesFilms::class)->finish();
         $isAccountFirst ? NewFileWriters::together($delete, '/^update "recordings"/', $store) : NewFileWriters::together($store, WIT_WRITES_THE_PEOPLE, $delete);
 

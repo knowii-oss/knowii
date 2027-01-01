@@ -25,6 +25,7 @@ use App\Mail\OwnershipAsked;
 use App\Mail\OwnershipQuestionSent;
 use App\Mail\PlanNotice;
 use App\Mail\ProofLink;
+use App\Mail\ReplayNotice;
 use App\Mail\ReportHandled;
 use App\Mail\SecondFactorLocked;
 use App\Mail\SignUpAccountExists;
@@ -32,6 +33,7 @@ use App\Mail\StorageNotice;
 use App\Models\AccessGroup;
 use App\Models\Community;
 use App\Models\CommunityPlanGrant;
+use App\Models\Event;
 use App\Models\MemberAlert;
 use App\Models\ModerationCase;
 use App\Models\Notification;
@@ -264,6 +266,13 @@ function mailPlainTextCase(string $class): array
                 'values' => 2,
                 'subject' => MAIL_PLAIN_TEXT_PRINTED.' has almost no room for new files',
                 'anchors' => [['See the files', 'https://knowii.test/community/notes/settings/storage', true]],
+            ];
+        case ReplayNotice::class:
+            return [
+                'send' => $to(new ReplayNotice($person(), Event::factory()->create(['title' => MAIL_PLAIN_TEXT_TYPED]), ReplayNotice::GONE)),
+                'values' => 1,
+                'subject' => 'The replay of "'.MAIL_PLAIN_TEXT_PRINTED.'" is deleted',
+                'anchors' => [['See your recordings', 'https://knowii.test/user/profile#recordings', true]],
             ];
         case MemberPlaces::class:
             $owner = $person();

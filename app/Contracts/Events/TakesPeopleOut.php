@@ -30,4 +30,10 @@ interface TakesPeopleOut
      * @throws LockTimeoutException
      */
     public function takeOut(User $user, Event $event, string $personCuid): Event;
+
+    /**
+     * This account is deleted now, with "Take me out" as the answer: the person goes out of each stored film, in the transaction of the
+     * caller, who has the row of the account locked. A film that cannot be made again is deleted, without the 7 days.
+     */
+    public function takeOutWithAccount(User $user): void;
 }

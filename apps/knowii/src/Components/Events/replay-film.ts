@@ -49,6 +49,8 @@ export function filmInWords(team: Team, until: string | null): string | null {
           return team.is_made_again ? WORDS.emptyAgain : WORDS.empty;
         case 'expired':
           return team.is_made_again ? WORDS.expiredAgain : WORDS.expired;
+        case 'taken_out':
+          return WORDS.takenOut;
         default:
           return until === null ? failed : `${failed} ${team.can_try_again ? WORDS.isSafeToTry(until) : WORDS.isSafe(until)}`;
       }

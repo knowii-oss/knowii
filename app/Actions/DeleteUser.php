@@ -4,9 +4,11 @@ namespace App\Actions;
 
 use App\Contracts\Communities\DeletesCommunities;
 use App\Contracts\Conversations\LeavesConversations;
+use App\Contracts\Events\TakesPeopleOut;
 use App\Contracts\Users\DeletesAccounts;
 use App\Contracts\Users\DeletesMemberContent;
 use App\Enums\KnowiiAccountDeletionProof;
+use App\Enums\KnowiiReplaysOfAccount;
 use App\Exceptions\BusinessException;
 use App\Models\Community;
 use App\Models\CommunityInvitation;
@@ -38,6 +40,9 @@ use Laravel\Jetstream\Contracts\DeletesUsers;
  * With the option `delete_content`, the member also deletes their posts, comments and messages in every community
  * (#1344, ADR 0043, which changes the first point above). Resources, pages and lessons stay in any case.
  *
+ * A person who is in a replay says first whether they go out of it or stay in it (#1941, ADR 0104). With "Take me out", all their replays go
+ * their way in the same transaction as the account: a stop in the middle leaves the account and each replay as they were.
+ *
  * An account without a password is deleted with deleteAfterSignIn(), which uses the proof of a new sign-in at the
  * provider (#1521, ADR 0052).
  */
@@ -56,6 +61,7 @@ class DeleteUser implements DeletesAccounts, DeletesUsers
         private readonly DeletesCommunities $deletesCommunities,
         private readonly DeletesMemberContent $deletesMemberContent,
         private readonly LeavesConversations $leavesConversations,
+        private readonly TakesPeopleOut $takesPeopleOut,
     ) {}
 
     /**
@@ -66,16 +72,16 @@ class DeleteUser implements DeletesAccounts, DeletesUsers
      * @param  array<mixed>  $input
      *
      * @throws ValidationException When the row has another version of the sessions than the model, or is gone, or when the account owns a
-     *                             shared community that is not in `communities`
+     *                             shared community that is not in `communities`, or is in a replay and `replays` does not say what happens
      */
     final public function delete(User $user, array $input = []): void
     {
-        [$deleteContent, $read] = self::choicesOf($input);
+        $choices = self::choicesOf($input);
 
         // Only the cuid: the logs must not keep the personal data of a deleted account
         $cuid = $user->cuid;
 
-        DB::transaction(function () use ($user, $cuid, $deleteContent, $read): void {
+        DB::transaction(function () use ($user, $cuid, $choices): void {
             // The row as it is stored now, locked until the commit. The model of the request must hold the version of the
             // sessions of that row (ADR 0059): a model that was read before a takeover deletes nothing, and the answer is
             // the one of a wrong password
@@ -84,10 +90,10 @@ class DeleteUser implements DeletesAccounts, DeletesUsers
                 Log::warning('Account deletion refused', ['reason' => 'session_version', 'user' => $cuid]);
                 throw ValidationException::withMessages(['password' => __('auth.password')]);
             }
-            AccountDeletion::checkCommunities($locked, $read);
+            self::check($locked, $choices);
 
             Log::info('Deleting user', ['user' => $cuid]);
-            $this->remove($locked, $deleteContent);
+            $this->remove($locked, $choices);
         }, self::ATTEMPTS);
 
         $this->afterRemoval($cuid);
@@ -105,49 +111,59 @@ class DeleteUser implements DeletesAccounts, DeletesUsers
      */
     final public function deleteAfterSignIn(User $user, array $input = []): void
     {
-        [$deleteContent, $read] = self::choicesOf($input);
+        $choices = self::choicesOf($input);
         $cuid = $user->cuid;
 
-        DB::transaction(function () use ($user, $cuid, $deleteContent, $read): void {
+        DB::transaction(function () use ($user, $cuid, $choices): void {
             $locked = User::query()->whereKey($user->getKey())->lockForUpdate()->first();
             if ($locked === null || AccountDeletion::proofOf($locked) !== KnowiiAccountDeletionProof::SignIn || AccountDeletion::confirmedUntil($locked) === null) {
                 Log::warning('Account deletion refused', ['reason' => 'no_valid_proof', 'user' => $cuid]);
                 throw new BusinessException(AccountDeletion::signInNeededMessage(), 0, null, ['sign_in' => [AccountDeletion::signInNeededMessage()]], ['sign_in_url' => AccountDeletion::pageUrl()]);
             }
 
-            AccountDeletion::checkCommunities($locked, $read);
+            self::check($locked, $choices);
 
             // Single use: the proof goes in the same transaction as the account
             $locked->forceFill(['deletion_signed_in_at' => null])->save();
             Log::info('Deleting user', ['user' => $cuid]);
-            $this->remove($locked, $deleteContent);
+            $this->remove($locked, $choices);
         }, self::ATTEMPTS);
 
         $this->afterRemoval($cuid);
     }
 
     /**
-     * Whether the content of the member goes too, and the shared communities that the person read about
+     * Whether the content of the member goes too, the shared communities that the person read about, and what happens with the replays that
+     * show them
      *
      * @param  array<mixed>  $input
-     * @return array{bool, ?array<array-key, string>}
+     * @return array{delete_content?: bool, communities?: array<array-key, string>, replays?: ?string, replay_events?: array<array-key, string>}
      */
     private static function choicesOf(array $input): array
     {
-        /** @var array{delete_content?: bool, communities?: array<array-key, string>} $validated */
-        $validated = Validator::make($input, [
-            'delete_content' => ['sometimes', 'boolean'],
-            'communities' => ['sometimes', 'array', 'max:1000'],
-            'communities.*' => ['string', 'max:64'],
-        ])->validate();
+        /** @var array{delete_content?: bool, communities?: array<array-key, string>, replays?: ?string, replay_events?: array<array-key, string>} */
+        return Validator::make($input, AccountDeletion::rulesOfChoices())->validate();
+    }
 
-        return [$validated['delete_content'] ?? false, $validated['communities'] ?? null];
+    /**
+     * Nothing came since the person decided. With the row of the account locked
+     *
+     * @param  array{communities?: array<array-key, string>, replays?: ?string, replay_events?: array<array-key, string>}  $choices
+     *
+     * @throws ValidationException
+     */
+    private static function check(User $locked, array $choices): void
+    {
+        AccountDeletion::checkCommunities($locked, $choices['communities'] ?? null);
+        AccountDeletion::checkReplays($locked, $choices['replays'] ?? null, $choices['replay_events'] ?? null);
     }
 
     /**
      * Everything that goes with the account, in the transaction of the caller
+     *
+     * @param  array{delete_content?: bool, replays?: ?string}  $choices
      */
-    private function remove(User $user, bool $deleteContent): void
+    private function remove(User $user, array $choices): void
     {
         $email = $user->email;
 
@@ -155,7 +171,7 @@ class DeleteUser implements DeletesAccounts, DeletesUsers
         $this->deleteCommunities($user);
 
         // What is left of the content of the member, in the communities of others (#1344, ADR 0043)
-        if ($deleteContent) {
+        if ($choices['delete_content'] ?? false) {
             $this->deletesMemberContent->delete($user);
         }
 
@@ -183,6 +199,11 @@ class DeleteUser implements DeletesAccounts, DeletesUsers
         // conversations are locked, and a conversation that has nobody left once the account goes is deleted with its
         // messages: nobody can read it any more
         $this->leavesConversations->forDeletedAccount($user);
+
+        // The replays that show the person (#1941, ADR 0104), before nobody knows any more who it was
+        if (($choices['replays'] ?? null) === KnowiiReplaysOfAccount::TakeOut->value) {
+            $this->takesPeopleOut->takeOutWithAccount($user);
+        }
 
         // Its voice and its picture in the raw files of the recordings go too (#1939). The proof of the yes stays without the person
         RecordingParts::accountGoes($user);

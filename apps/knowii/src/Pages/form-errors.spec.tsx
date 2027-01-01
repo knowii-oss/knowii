@@ -17,6 +17,7 @@ import DeleteUserForm from './Profile/Partials/DeleteUserForm';
 import LogoutOtherBrowserSessionsForm from './Profile/Partials/LogoutOtherBrowserSessionsForm';
 import UpdatePasswordForm from './Profile/Partials/UpdatePasswordForm';
 import UpdateProfileInformationForm from './Profile/Partials/UpdateProfileInformationForm';
+import { ownRecordingFixture } from '@/test-utils/events';
 
 /*
  * Each field of the sign-in pages and of the account settings says that it is invalid and why (#1573): the server refuses
@@ -127,6 +128,7 @@ const FORMS: [name: string, form: ReactElement, fields: string[], button?: strin
   [
     'delete the account',
     <DeleteUserForm
+      replays={[ownRecordingFixture()]}
       deletion={{
         proof: 'password',
         label: null,
@@ -135,9 +137,10 @@ const FORMS: [name: string, form: ReactElement, fields: string[], button?: strin
         status: null,
         error: null,
         delete_content: null,
+        replays: null,
       }}
     />,
-    ['password', 'code', 'delete_content'],
+    ['password', 'code', 'delete_content', 'replays'],
     'Delete my account',
   ],
 ];

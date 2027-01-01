@@ -63,7 +63,7 @@ class DeleteAccountController extends Controller
 
             // The model of the request, whose password was checked: the action compares its version of the sessions with the
             // row that it locks (ADR 0059)
-            app(DeletesAccounts::class)->delete($user, $request->only(['delete_content', 'communities']));
+            app(DeletesAccounts::class)->delete($user, $request->only(AccountDeletion::CHOICES));
         }
 
         $guard->logout();
@@ -99,7 +99,7 @@ class DeleteAccountController extends Controller
         $this->checkChoicesAndCode($request, $user);
 
         try {
-            app(DeletesAccounts::class)->deleteAfterSignIn($user->fresh() ?? $user, $request->only(['delete_content', 'communities']));
+            app(DeletesAccounts::class)->deleteAfterSignIn($user->fresh() ?? $user, $request->only(AccountDeletion::CHOICES));
         } catch (BusinessException) {
             // The proof expired or was used in the meantime
             throw ValidationException::withMessages(['sign_in' => AccountDeletion::webSignInNeededMessage()]);
@@ -108,21 +108,21 @@ class DeleteAccountController extends Controller
 
     /**
      * What the form sent beside the proof, before a recovery code can be used up: the choices are valid, and the account owns no shared
-     * community that the page did not name (#1910). The last check is the code
+     * community that the page did not name (#1910), and the person said what happens with the replays that show them (#1941). The last check is
+     * the code
      *
      * @throws ValidationException
      */
     private function checkChoicesAndCode(Request $request, User $user): void
     {
-        /** @var array{delete_content?: bool, communities?: array<array-key, string>, code?: ?string} $input */
-        $input = Validator::make($request->only(['delete_content', 'communities', 'code']), [
-            'delete_content' => ['sometimes', 'boolean'],
-            'communities' => ['sometimes', 'array', 'max:1000'],
-            'communities.*' => ['string', 'max:64'],
+        /** @var array{communities?: array<array-key, string>, replays?: ?string, replay_events?: array<array-key, string>, code?: ?string} $input */
+        $input = Validator::make($request->only([...AccountDeletion::CHOICES, 'code']), [
+            ...AccountDeletion::rulesOfChoices(),
             'code' => ['nullable', 'string', 'max:64'],
         ])->validate();
 
         AccountDeletion::checkCommunities($user, $input['communities'] ?? null);
+        AccountDeletion::checkReplays($user, $input['replays'] ?? null, $input['replay_events'] ?? null);
         AccountDeletion::checkSecondFactor($user, $input['code'] ?? null);
     }
 }

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import type { ApiReplaceResult, EventReplay as EventReplayData, EventReplayRequest } from '@knowii/common';
 import {
+  accessEndInWords,
   bytesInWords,
   HttpStatus,
   isolate,
@@ -142,9 +143,12 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
   // Somebody was taken out (#1941): it is made again without them, or it cannot be made again and nobody can publish it any more
   const isMadeAgain = team.is_made_again && isComing && status !== 'failed';
   const isKept = team.taken_out_at !== null;
+  // Its film is gone, or it goes then: a link takes its place, and nothing has to be removed first
+  const isGone = team.reason === 'taken_out';
+  const goes = team.goes_at === null ? null : accessEndInWords(team.goes_at, zone);
   const isSomebodyOut = team.is_made_again || isKept;
   const out = (team.people ?? []).filter((person) => person.is_out).map(({ name }) => (name === null ? OUT.somebody : isolate(name)));
-  const badge = isMadeAgain ? 'again' : isKept ? 'kept' : status;
+  const badge = isMadeAgain ? 'again' : isKept ? 'kept' : isGone ? 'none' : status;
 
   // The last control of the block that had the focus
   const lastFocused = useRef<Element | null>(null);
@@ -281,7 +285,7 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
       field.current?.focus();
       return;
     }
-    void (changing
+    void (changing && !isKept && !isGone
       ? // The words above the button hold: the first link after a removal that this person was told about is not published
         run('save', save({ url: link.trim(), ...(isPublished ? {} : { published: false }) }), EVENT_WORDS.replayDone.linkSaved)
       : run('publish', save({ url: link.trim(), published: true }), EVENT_WORDS.replayDone.published));
@@ -289,7 +293,7 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
 
   const ask = (act: Question['act']) => {
     const isRecording = team.source === 'recording';
-    const isLeft = team.reason === 'empty' || team.reason === 'expired';
+    const isLeft = isGone || team.reason === 'empty' || team.reason === 'expired';
     setQuestion({
       act,
       version,
@@ -326,13 +330,21 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
     setIsAsking(true);
   };
 
+  const writeLink = (first: string) => {
+    // A link that was typed when another person published theirs is still there
+    setLink((typed) => (typed.trim() === '' ? first : typed));
+    setError(null);
+    setChanging(true);
+    focusAfterRender(() => field.current);
+  };
+
   const askOut = ({ cuid, name }: PersonInReplay) => {
     const isLast = (team.people ?? []).filter((person) => person.cuid !== null).length === 1;
     const canCome = team.can_be_made_again === true;
     // The replay of a cancelled event comes back with its event: there is no "Publish" for it
     const later = notYet === null ? `${OUT.comes(name)} ${OUT.afterPublish}` : OUT.comes(name);
     const follows = !canCome
-      ? OUT.staysOffline(name, isPublished, isLast)
+      ? OUT.staysOffline(name, goes, isPublished, isLast)
       : isLast
         ? OUT.isLast
         : isPublished
@@ -343,7 +355,7 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
       version,
       person: cuid,
       title: OUT.question(name),
-      words: [OUT.asked(name), follows, OUT.reads(name)].map((words) => (
+      words: [OUT.asked(name), follows, ...(canCome || notYet === null ? [] : [OUT.linkLater]), OUT.reads(name)].map((words) => (
         <span key={words} className="mt-3 block first:mt-0">
           {words}
         </span>
@@ -367,7 +379,8 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
     filmSays,
     isMadeAgain && replay.state === 'again' ? (team.has_unwatched_session ? OUT.unwatched : OUT.byItself) : null,
     isKept ? OUT.kept(new Intl.ListFormat('en').format(out.length === 0 ? [OUT.somebody] : out), out.length > 1) : null,
-    isKept ? ((team.people ?? []).some((person) => !person.is_out) ? OUT.keptWhat : OUT.keptNobody) : null,
+    goes === null ? null : (team.people ?? []).some((person) => !person.is_out) ? OUT.keptWhat(goes) : OUT.keptNobody(goes),
+    (isKept || isGone) && notYet !== null ? OUT.linkLater : null,
     status === 'published' ? EVENT_WORDS.replayPublishedWho : null,
     canPublish ? (film === null ? EVENT_WORDS.replayUnpublishedWho : EVENT_WORDS.replayReadyToCheck) : null,
     canPublish ? notYet : null,
@@ -377,16 +390,17 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
   const readsNow = [
     status === 'published' ? null : membersRead,
     replay.state === 'planned' && until !== undefined ? EVENT_WORDS.replayPlannedUntil(dayOf(until)) : null,
-    status === 'failed' ? EVENT_WORDS.replayRemoveFirst : null,
+    status === 'failed' && !isGone ? EVENT_WORDS.replayRemoveFirst : null,
     team.source === 'link' && team.is_recorded ? EVENT_WORDS.replayRecordedToo : null,
   ].filter((sentence) => sentence !== null);
   const tells = team.members_told ? EVENT_WORDS.replayTellsNobody : EVENT_WORDS.replayTells;
   const isForm = status === 'missing' || changing;
-  const hint = changing
-    ? isPublished
-      ? EVENT_WORDS.replayNewLinkAtOnce
-      : EVENT_WORDS.replayNewLinkLater
-    : `${EVENT_WORDS.replayAtOnce} ${tells}`;
+  const hint =
+    !changing || isKept || isGone
+      ? `${isKept ? `${OUT.linkReplaces} ` : ''}${EVENT_WORDS.replayAtOnce} ${tells}`
+      : isPublished
+        ? EVENT_WORDS.replayNewLinkAtOnce
+        : EVENT_WORDS.replayNewLinkLater;
 
   return (
     <Card
@@ -471,7 +485,7 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
           <InputError message={error?.isOfField === false ? error.words : undefined} />
           <div className="flex flex-wrap gap-2">
             <Button type="submit" className="h-11 md:h-10" loading={busy === 'publish' || busy === 'save'}>
-              {changing ? EVENT_WORDS.replaySaveLink : EVENT_WORDS.replayPublish}
+              {changing && !isKept && !isGone ? EVENT_WORDS.replaySaveLink : EVENT_WORDS.replayPublish}
             </Button>
             {changing ? (
               <Button
@@ -536,6 +550,11 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
                 {OUT.notByItself}
               </Button>
             )}
+            {(isKept || isGone) && notYet === null && (
+              <Button variant={isKept ? 'secondary' : 'primary'} className="h-11 md:h-10" onClick={() => writeLink('')}>
+                {isKept ? OUT.addLink : EVENT_WORDS.replayAddLink}
+              </Button>
+            )}
             {isComing && status !== 'uploading' && team.state !== null && (
               <Button variant="secondary" className="h-11 md:h-10" onClick={() => ask('remove')}>
                 {EVENT_WORDS.replayRemove}
@@ -576,17 +595,7 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
                   </a>
                 )}
                 {film === null && (
-                  <Button
-                    variant="secondary"
-                    className="h-11 md:h-10"
-                    onClick={() => {
-                      // A link that was typed when another person published theirs is still there
-                      setLink((typed) => (typed.trim() === '' ? (team.url ?? '') : typed));
-                      setError(null);
-                      setChanging(true);
-                      focusAfterRender(() => field.current);
-                    }}
-                  >
+                  <Button variant="secondary" className="h-11 md:h-10" onClick={() => writeLink(team.url ?? '')}>
                     {EVENT_WORDS.replayChangeLink}
                   </Button>
                 )}

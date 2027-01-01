@@ -22,6 +22,7 @@ use App\Models\NotificationEmailSetting;
 use App\Models\OwnershipOffer;
 use App\Models\User;
 use App\Support\ExportFolder;
+use App\Support\Films\FilmsThatGo;
 use App\Support\InvitationMailCaps;
 use App\Support\Retention;
 use App\Support\Rooms\RecordingParts;
@@ -169,6 +170,8 @@ final class PruneExpiredData implements PrunesExpiredData
             ),
             // The voices and the pictures of people (#1939, ADR 0094): the row and the proofs of the yes stay with the event
             'recording_parts' => RecordingParts::prune($dryRun),
+            // The films that show somebody who went out, after their last day (#1941, ADR 0104). `rooms:settle` does it each minute
+            'replays_taken_out' => FilmsThatGo::prune($dryRun),
             'exports' => $this->pruneExports($dryRun),
             'pending_emails' => $this->prunePendingEmails($dryRun),
             'email_pauses' => $this->pruneEmailPauses($dryRun),

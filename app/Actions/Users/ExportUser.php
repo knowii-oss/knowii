@@ -1006,14 +1006,15 @@ final class ExportUser implements ExportsUsers
 
     /**
      * The recordings of live rooms that the member said yes to, and when (#1939), and whether they are in the replay that was made of it
-     * (#1941). A no is written nowhere. `taken_out_at`: this yes does not count any more
+     * (#1941). A no is written nowhere. `taken_out_at`: this yes does not count any more. `replay_deleted_at_the_latest`: they went out of a replay
+     * that could not be made again, and its film is deleted then
      *
      * @return Generator<int, Row>
      */
     private function recordings(User $user): Generator
     {
         // While a film is made again, the names are still the ones of the film before
-        $films = Replay::query()->where('state', KnowiiReplayState::Ready)->whereHas('people', static fn (Builder $people): Builder => $people->where('user_id', $user->id))->get(['event_id', 'recordings'])->keyBy('event_id');
+        $films = Replay::query()->where('state', KnowiiReplayState::Ready)->whereHas('people', static fn (Builder $people): Builder => $people->where('user_id', $user->id))->get(['event_id', 'recordings', 'goes_at'])->keyBy('event_id');
         foreach (RecordingPerson::query()->where('user_id', $user->id)->with('recording.event.space')->lazyById(self::CHUNK) as $yes) {
             yield [
                 'cuid' => $yes->recording->cuid,
@@ -1027,6 +1028,7 @@ final class ExportUser implements ExportsUsers
                 'taken_out_at' => $this->date($yes->taken_out_at),
                 'taken_out_by_the_team' => $yes->taken_out_by_team,
                 'in_the_replay' => $yes->taken_out_at === null && isset(($films->get($yes->recording->event_id)->recordings ?? [])[$yes->recording->cuid]),
+                'replay_deleted_at_the_latest' => $yes->taken_out_at === null ? null : $this->date($films->get($yes->recording->event_id)?->goes_at),
             ];
         }
     }

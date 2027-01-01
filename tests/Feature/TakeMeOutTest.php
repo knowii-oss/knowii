@@ -3,21 +3,31 @@
 use App\Actions\Events\SaveReplay;
 use App\Actions\Events\TakePeopleOut;
 use App\ApiRoutes;
+use App\Contracts\Communities\ExportsCommunities;
+use App\Contracts\CommunityMembers\RemovesCommunityMembers;
 use App\Contracts\Events\RemovesReplays;
 use App\Contracts\Events\SavesReplays;
 use App\Contracts\Events\TakesPeopleOut;
 use App\Contracts\Films\FinishesFilms;
+use App\Contracts\Retention\PrunesExpiredData;
 use App\Contracts\Users\DeletesAccounts;
+use App\Contracts\Users\ExportsUsers;
 use App\Enums\KnowiiFilmProblem;
 use App\Enums\KnowiiNotificationKind;
+use App\Enums\KnowiiReplaySource;
 use App\Enums\KnowiiReplayState;
 use App\Events\Events\ReplayChanged;
 use App\Events\Spaces\SpaceContentChanged;
+use App\Exceptions\ConflictException;
 use App\Exceptions\RecorderRejectedException;
 use App\Http\Controllers\API\EventRoomApiController;
 use App\Jobs\CheckRecordingParts;
 use App\Jobs\HoldFilmsBack;
+use App\Jobs\TellAboutFilms;
+use App\Jobs\TellThatAFilmIsGone;
+use App\Mail\ReplayNotice;
 use App\Models\Event as EventModel;
+use App\Models\MailDelivery;
 use App\Models\Notification;
 use App\Models\Recording;
 use App\Models\RecordingPerson;
@@ -27,8 +37,11 @@ use App\Models\ReplayPerson;
 use App\Models\RoomSession;
 use App\Models\RoomSessionRemoval;
 use App\Models\User;
+use App\Support\AccountDeletion;
 use App\Support\Films\FilmMaking;
 use App\Support\Films\FilmMessages;
+use App\Support\Films\FilmsThatGo;
+use App\Support\NotificationAccess;
 use App\Support\Retention;
 use App\Support\Rooms\OwnRecordings;
 use App\Support\Rooms\RecorderCheck;
@@ -45,10 +58,12 @@ use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Sleep;
 use Illuminate\Testing\TestResponse;
+use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\Sanctum;
 use Tests\NewFileWriters;
 
@@ -214,7 +229,7 @@ test('the host, the owner and the admins take out who is in the replay, and nobo
         expect(tmoCounts())->toBeFalse()->and(tmoMine('other'))->toMatchArray(['taken_out_by_team' => true, 'in_the_replay' => false]);
     }
     // An account that is gone has no name to take out
-    app(DeletesAccounts::class)->delete($this->c['other']->fresh(), ['password' => 'password']);
+    app(DeletesAccounts::class)->delete($this->c['other']->fresh(), ['password' => 'password', 'replays' => 'leave']);
     expect(tmoTeam('host', 'other')->assertNotFound()->getContent())->toBe($nobody);
 });
 
@@ -314,7 +329,7 @@ test('the people who run the event read at once that a film can never be publish
     tmoSelf('other')->assertOk();
 
     Event::assertDispatched(ReplayChanged::class);
-    expect($this->event->fresh()->replayVersion())->not->toBe($seen)->and(Notification::query()->where('kind', KnowiiNotificationKind::EventRecording)->count())->toBe(0);
+    expect($this->event->fresh()->replayVersion())->not->toBe($seen)->and(FilmMessages::ofLine(Notification::query()->where('kind', KnowiiNotificationKind::EventRecording)->sole()))->toContain('will be deleted');
     // A second person changes only the names, and the team hears it too. The check of the files sends the same event
     Event::fake([ReplayChanged::class]);
     Queue::fake([CheckRecordingParts::class]);
@@ -323,7 +338,7 @@ test('the people who run the event read at once that a film can never be publish
     tmoSelf('member')->assertOk();
     Event::assertDispatchedTimes(ReplayChanged::class, 1);
     tmoCall('PATCH', tmoEvent(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY), 'host', input: ['published' => true, 'expected_version' => $seen])
-        ->assertConflict()->assertJsonPath('message', 'The replay changed meanwhile, and nothing was saved. A person went out of it, and it cannot be published any more.');
+        ->assertConflict()->assertJsonPath('message', 'The replay changed meanwhile, and nothing was saved. A person went out of it. It cannot be published any more, and it has a last day.');
 });
 
 test('the press is for one event, and changes nothing of another one', function () {
@@ -586,9 +601,9 @@ test('a replay that fails after somebody went out tells the team, and one that c
 
     // The message about a new film can run after the person went out
     Notification::query()->delete();
-    $film->refresh()->update(['published_at' => null, 'taken_out_at' => now()]);
+    FilmsThatGo::begin($film->refresh(), now());
     FilmMessages::tell($film->id);
-    expect(Notification::query()->count())->toBe(0);
+    expect(FilmMessages::ofLine(Notification::query()->sole()))->not->toContain('ready');
 });
 
 test('a replay that failed after somebody went out has no other try when the last person goes too', function () {
@@ -1092,7 +1107,7 @@ test('whatever happens at the same moment, the person stays out', function (stri
             'the files are checked' => fn () => RecordingParts::check($this->recording->fresh()),
             'another person goes out' => fn () => app(TakesPeopleOut::class)->takeOut($host, $this->event->fresh(), $this->c['member']->cuid),
             'they press twice' => $out,
-            'their account is deleted' => fn () => app(DeletesAccounts::class)->delete($this->c['other']->fresh(), ['password' => 'password']),
+            'their account is deleted' => fn () => app(DeletesAccounts::class)->delete($this->c['other']->fresh(), ['password' => 'password', 'replays' => 'leave']),
             'the replay is removed' => fn () => app(RemovesReplays::class)->remove($host, $this->event->fresh()),
             'the time of the files is over' => static fn () => RecordingParts::prune(false),
             'they become the owner' => transferAsked($this->c['owner'], $this->c['community'], $this->c['other']),
@@ -1130,6 +1145,32 @@ test('whatever happens at the same moment, the person stays out', function (stri
     ['somebody publishes it', '/^update "replays"/', false],
 ]);
 
+/**
+ * The act runs in a process that stops by force before its statement or commit number 1, 2, 3 ..., each time from the start, until it comes to its end
+ *
+ * @param  Closure(int): void  $after  What holds after each stop, and the way back
+ * @return int How many times it was stopped
+ */
+function tmoKilledAtEachStep(Closure $act, Closure $after): int
+{
+    for ($step = 1; ; $step++) {
+        $now = 0;
+        $next = static function () use (&$now, $step): void {
+            ++$now === $step ? posix_kill(getmypid(), SIGKILL) : null;
+        };
+        $signal = NewFileWriters::end(NewFileWriters::process($act, static function () use ($next): void {
+            DB::beforeExecuting($next);
+            Event::listen(TransactionCommitting::class, $next);
+        }));
+        if ($signal !== SIGKILL) {
+            expect($signal)->toBe(SIGTERM);
+
+            return $step - 1;
+        }
+        $after($step);
+    }
+}
+
 test('stopped by force at any step, the person is wholly in or wholly out, and what is left is done within a minute', function (bool $canBeMadeAgain) {
     withoutTestTransaction(function () use ($canBeMadeAgain): void {
         tmoSetUp($this);
@@ -1138,18 +1179,7 @@ test('stopped by force at any step, the person is wholly in or wholly out, and w
         $canBeMadeAgain ? null : $this->recording->update(['ended_at' => now()->subDays(29)->subHour()]);
         $out = fn () => app(TakesPeopleOut::class)->takeOutOneself($this->c['other']->fresh(), $this->event->cuid);
         $states = ['in' => 0, 'out' => 0];
-        $isKilledAt = static function (int $step) use ($out): bool {
-            $now = 0;
-            $next = static function () use (&$now, $step): void {
-                ++$now === $step ? posix_kill(getmypid(), SIGKILL) : null;
-            };
-
-            return NewFileWriters::end(NewFileWriters::process($out, static function () use ($next): void {
-                DB::beforeExecuting($next);
-                Event::listen(TransactionCommitting::class, $next);
-            })) === SIGKILL;
-        };
-        for ($step = 1; $isKilledAt($step); $step++) {
+        $steps = tmoKilledAtEachStep($out, function (int $step) use ($film, $row, $bytes, &$states): void {
             $isOut = RecordingPerson::query()->whereNotNull('taken_out_at')->exists();
             $states[$isOut ? 'out' : 'in']++;
             expect(tmoWatches())->toBe(! $isOut, "step {$step}")->and(tmoCounts())->toBe(! $isOut, "step {$step}");
@@ -1160,11 +1190,468 @@ test('stopped by force at any step, the person is wholly in or wholly out, and w
                 Storage::disk('replays')->put($row['path'], $bytes);
                 recordingFiles($this->recording, [['member', 1], ['other', 1]]);
                 RecordingParts::check($this->recording->refresh());
-                $film->refresh()->update([...$row, 'state' => 'ready', 'taken_out_at' => null, 'tries' => 0, 'waiting_since' => null]);
+                $film->refresh()->update([...$row, 'state' => 'ready', 'taken_out_at' => null, 'goes_at' => null, 'goes_told' => 0, 'tries' => 0, 'waiting_since' => null]);
                 $film->people()->firstOrCreate(['user_id' => $this->c['other']->id]);
             }
-        }
-        expect($step)->toBeGreaterThan(20)->and($states['in'])->toBeGreaterThan(10)->and($states['out'])->toBeGreaterThan(0)->and(tmoCounts())->toBeFalse();
+        });
+        expect($steps)->toBeGreaterThan(20)->and($states['in'])->toBeGreaterThan(10)->and($states['out'])->toBeGreaterThan(0)->and(tmoCounts())->toBeFalse();
         tmoNeverComesBack('other');
     });
 })->with(['a film that is made again' => true, 'a film that cannot be made again' => false]);
+
+// The last day of a film that cannot be made again
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * A stored film that `other` went out of, whose recording is gone
+ */
+function tmoGoing(object $test, bool $isPublished = true): Replay
+{
+    $film = ($test->stored)($isPublished);
+    $test->recording->update(['parts_deleted_at' => now(), 'size_bytes' => 0]);
+    tmoSelf('other')->assertOk();
+
+    return $film->refresh();
+}
+
+/**
+ * The emails about the end of a replay, as "reader: which one"
+ *
+ * @return list<string>
+ */
+function tmoMails(): array
+{
+    $name = static fn (ReplayNotice $mail): string => (string) array_find_key(test()->c, static fn (object $one): bool => $one instanceof User && $one->is($mail->reader));
+
+    return Mail::queued(ReplayNotice::class)->map(static fn (ReplayNotice $mail): string => $name($mail).': '.$mail->about)->values()->all();
+}
+
+/**
+ * The lines of this person about a replay, in the words of the bell
+ *
+ * @return list<array{kind: string, message: string, goes_at: ?string}>
+ */
+function tmoLines(string $reader): array
+{
+    $lines = array_filter(tmoCall('GET', ApiRoutes::path(ApiRoutes::NOTIFICATIONS), $reader)->assertOk()->json('data'), static fn (array $line): bool => in_array($line['kind'], ['event_recording', 'replay_gone'], true));
+
+    return array_values(array_map(static fn (array $line): array => ['kind' => $line['kind'], 'message' => str_replace(test()->event->title, 'X', strtr($line['message'], ["\u{2068}" => '', "\u{2069}" => ''])), 'goes_at' => $line['goes_at']], $lines));
+}
+
+test('a film that cannot be made again goes after seven days, by itself, and everybody reads the same day', function () {
+    Mail::fake();
+    $film = tmoGoing($this);
+    $end = $film->taken_out_at->copy()->addDays(7);
+    $team = static fn (): array => tmoCall('GET', tmoEvent(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY), 'host')->json('data.team');
+    expect($team()['goes_at'])->toBe($end->toJSON())->and(tmoMine('other'))->toMatchArray(['kept_by_team' => true, 'goes_at' => $end->toJSON(), 'replay' => 'not_published'])
+        // Who is still in it has no day, and no member reads one
+        ->and(tmoMine('member')['goes_at'])->toBeNull()->and(tmoCall('GET', tmoEvent(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY), 'moderator')->getContent())->not->toContain('goes_at');
+
+    // A second person moves nothing
+    $this->travelTo($end->copy()->subDays(3));
+    tmoSelf('member')->assertOk();
+    expect($team()['goes_at'])->toBe($end->toJSON());
+
+    $this->travelTo($end->copy()->subSecond());
+    expect(app(PrunesExpiredData::class)->prune(true)['replays_taken_out'])->toBe(0)->and(tmoWatches('host'))->toBeTrue();
+    $this->travelTo($end);
+    expect(app(PrunesExpiredData::class)->prune(true)['replays_taken_out'])->toBe(1)->and(tmoWatches('host'))->toBeTrue();
+    $path = $film->path;
+    expect(app(PrunesExpiredData::class)->prune()['replays_taken_out'])->toBe(1);
+
+    foreach ([0, 1, 40] as $days) {
+        $this->travel($days)->days();
+        ($this->minute)();
+        expect($team())->toMatchArray(['state' => 'failed', 'reason' => 'taken_out', 'goes_at' => null, 'taken_out_at' => null, 'can_try_again' => false, 'film' => null, 'people' => null])
+            ->and(tmoMine('other'))->toMatchArray(['kept_by_team' => false, 'goes_at' => null, 'replay' => 'none'])->and(tmoWatches('host'))->toBeFalse()
+            ->and(ReplayPerson::query()->count())->toBe(0);
+    }
+    $this->artisan('storage:settle')->assertSuccessful();
+    expect(Storage::disk('replays')->exists($path))->toBeFalse();
+});
+
+test('the team hears the day at once and two days before it, and whoever went out hears the end: each one time', function () {
+    Mail::fake();
+    $film = tmoGoing($this);
+    $end = $film->goes_at->toJSON();
+    $goes = [['kind' => 'event_recording', 'message' => 'The replay of X will be deleted', 'goes_at' => $end]];
+    $again = function () use ($film): void {
+        // The job of the first moment runs once more, and the minutes go on
+        FilmMessages::tell($film->id);
+        ($this->minute)();
+        ($this->minute)();
+    };
+    $again();
+    expect(tmoLines('host'))->toBe($goes)->and(tmoLines('owner'))->toBe([])->and(tmoLines('other'))->toBe([])->and(tmoMails())->toBe(['host: goes']);
+    $first = Notification::query()->where('kind', KnowiiNotificationKind::EventRecording)->sole()->id;
+
+    // Read or not, the second one is news again
+    Notification::query()->update(['read_at' => now()]);
+    $this->travelTo($film->goes_at->copy()->subDays(2)->subMinutes(2));
+    ($this->minute)();
+    expect(tmoMails())->toBe(['host: goes']);
+    $again();
+    expect(tmoLines('host'))->toBe($goes)->and(Notification::query()->where('kind', KnowiiNotificationKind::EventRecording)->sole()->id)->not->toBe($first)
+        ->and(tmoMails())->toBe(['host: goes', 'host: goes_soon']);
+
+    // They left the community meanwhile
+    app(RemovesCommunityMembers::class)->remove($this->c['owner']->fresh(), $this->c['community']->fresh(), $this->c['other']->cuid);
+    $this->travelTo($film->goes_at);
+    ($this->minute)();
+    ($this->minute)();
+    // The team knew the day: its line goes with the film, and there is no third one
+    expect(tmoLines('host'))->toBe([])
+        ->and(tmoLines('other'))->toBe([['kind' => 'replay_gone', 'message' => 'The replay of X that you went out of is deleted', 'goes_at' => null]])
+        ->and(tmoMails())->toBe(['host: goes', 'host: goes_soon', 'other: gone']);
+    // The access rule asks nothing of this line
+    NotificationAccess::prune(Notification::query());
+    TellThatAFilmIsGone::dispatch($this->event->id, [$this->c['other']->id], substr(hash('sha256', $film->path), 0, 16));
+    expect(tmoLines('other'))->toHaveCount(1)->and(tmoMails())->toHaveCount(3);
+});
+
+test('a server that was away for days tells the day once, and a message that was lost comes with the next minute', function () {
+    Mail::fake();
+    Queue::fake([TellAboutFilms::class]);
+    $film = tmoGoing($this);
+    expect(tmoLines('host'))->toBe([]);
+    ($this->minute)();
+    expect(tmoMails())->toBe(['host: goes']);
+
+    $film->refresh()->update(['goes_told' => 0]);
+    $this->travelTo($film->goes_at->copy()->subDay());
+    ($this->minute)();
+    ($this->minute)();
+    expect(tmoMails())->toBe(['host: goes', 'host: goes_soon']);
+    // Too late to say a day
+    $film->refresh()->update(['goes_told' => 0]);
+    $this->travelTo($film->goes_at);
+    FilmMessages::tell($film->id);
+    expect(tmoMails())->toHaveCount(2);
+});
+
+test('the emails say the day in the zone of the reader, what to do, and never who went out', function (string $about, array $words) {
+    tmoGoing($this)->update(['goes_at' => '2027-01-07 23:30:00']);
+    $reader = $this->c[$about === 'gone' ? 'other' : 'host']->fresh();
+    $reader->forceFill(['time_zone' => 'Europe/Brussels'])->save();
+    $mail = new ReplayNotice($reader, $this->event->fresh(), $about);
+    $text = html_entity_decode($mail->render()).$mail->subject;
+    foreach ($words as $word) {
+        expect($text)->toContain($word);
+    }
+    expect($text)->not->toContain($this->c['other']->name)->not->toContain($this->c['other']->username)->and($mail->refusal($reader))->toBeNull();
+
+    // Another host runs the event by now
+    $this->event->update(['host_id' => $this->c['member']->id]);
+    expect(new ReplayNotice($reader, $this->event->fresh(), $about)->refusal($reader))->toBe($about === 'gone' ? null : ReplayNotice::OVER);
+    $this->event->update(['host_id' => $this->c['host']->id]);
+    // Nothing to do any more
+    app(RemovesReplays::class)->remove($this->c['host']->fresh(), $this->event->fresh());
+    expect($mail->refusal($reader))->toBe($about === 'gone' ? null : ReplayNotice::OVER);
+})->with([
+    ['goes', ['will be deleted on 8 January 2027', '8 January 2027 at 00:30 (Europe/Brussels).', 'add your new film as a link', 'It comes once more, two days before the end.']],
+    ['goes_soon', ['Reminder: the replay of', '8 January 2027', 'It is the last one about this replay.']],
+    ['gone', ['is deleted', 'we cannot delete that copy', 'You do not have to do anything.', '#recordings']],
+]);
+
+test('a link takes the place of the film, before its last day and after it', function (bool $isOver) {
+    Mail::fake();
+    $film = tmoGoing($this);
+    $path = $film->path;
+    $seen = $this->event->fresh()->replayVersion();
+    if ($isOver) {
+        $this->travelTo($film->goes_at);
+        ($this->minute)();
+        // The page of before reads which one won
+        tmoCall('PATCH', tmoEvent(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY), 'host', input: ['url' => 'https://example.com/cut', 'expected_version' => $seen])
+            ->assertConflict()->assertJsonPath('message', 'The replay changed meanwhile, and nothing was saved. It is deleted now, because a person went out of it.');
+        $seen = $this->event->fresh()->replayVersion();
+    }
+    tmoCall('PATCH', tmoEvent(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY), 'host', input: ['url' => 'https://example.com/cut', 'expected_version' => $seen])
+        ->assertOk()->assertJsonPath('data.url', 'https://example.com/cut')->assertJsonPath('data.team.goes_at', null)->assertJsonPath('data.team.film', null);
+
+    $this->travel(8)->days();
+    ($this->minute)();
+    expect($film->refresh())->source->toBe(KnowiiReplaySource::Link)->state->toBe(KnowiiReplayState::Ready)->published_at->not->toBeNull()->recordings->toBeNull()->path->toBeNull()
+        ->and(ReplayPerson::query()->count())->toBe(0)->and(tmoLines('other'))->toHaveCount(1)->and(tmoLines('host'))->toBe([])->and(tmoMine('other'))->toMatchArray(['kept_by_team' => false, 'replay' => 'published'])
+        ->and(array_count_values(tmoMails())['other: gone'])->toBe(1);
+    // The line stays with the person when they leave the community
+    app(RemovesCommunityMembers::class)->remove($this->c['owner']->fresh(), $this->c['community']->fresh(), $this->c['other']->cuid);
+    expect(tmoLines('other'))->toHaveCount(1);
+    // The title and the date of the event, and nothing else of a place that they do not see any more
+    $this->event->update(['body_html' => '<p>For the team alone</p>']);
+    tmoCall('GET', ApiRoutes::path(ApiRoutes::NOTIFICATIONS), 'other')->assertOk()->assertJsonPath('data.0.kind', 'replay_gone')->assertJsonPath('data.0.excerpt', '')->assertJsonPath('data.0.event_ends_at', null)->assertDontSee('For the team alone');
+    $this->artisan('storage:settle')->assertSuccessful();
+    expect(Storage::disk('replays')->exists($path))->toBeFalse();
+})->with(['before' => false, 'after' => true]);
+
+test('a link never takes the place of a film that nobody went out of', function () {
+    ($this->stored)();
+    tmoCall('PATCH', tmoEvent(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY), 'host', input: ['url' => 'https://example.com/cut'])->assertUnprocessable()->assertJsonPath('message', SaveReplay::REMOVE_FIRST_MESSAGE);
+});
+
+test('the exports say the last day, and the film is not in the one of the community', function () {
+    $film = tmoGoing($this);
+    $end = $film->goes_at->toIso8601String();
+    $read = static function (string $archive, string $file): array {
+        $zip = new ZipArchive;
+        $zip->open($archive);
+        $names = array_map($zip->getNameIndex(...), range(0, $zip->numFiles - 1));
+
+        return [json_decode((string) $zip->getFromName($file), true), array_filter($names, static fn (string $name): bool => str_contains($name, '.mp4'))];
+    };
+    [$mine] = $read(app(ExportsUsers::class)->export($this->c['other']->fresh()), 'activity.json');
+    [$theirs] = $read(app(ExportsUsers::class)->export($this->c['member']->fresh()), 'activity.json');
+    [$events, $films] = $read(app(ExportsCommunities::class)->export($this->c['community']->fresh(), withFilms: true), 'events.json');
+
+    expect($mine['recordings'][0])->toMatchArray(['in_the_replay' => false, 'replay_deleted_at_the_latest' => $end])
+        ->and($theirs['recordings'][0])->toMatchArray(['in_the_replay' => true, 'replay_deleted_at_the_latest' => null])
+        ->and($events['events'][0])->toMatchArray(['replay_file' => null, 'replay_deleted_at_the_latest' => $end])->and($films)->toBe([]);
+});
+
+test('an act of the team in the last second wins or loses, and never half of it', function (string $what, string $standsAt, bool $isEndFirst) {
+    withoutTestTransaction(function () use ($what, $standsAt, $isEndFirst): void {
+        tmoSetUp($this);
+        $film = tmoGoing($this);
+        $seen = $this->event->fresh()->replayVersion();
+        $this->travelTo($film->goes_at);
+        $host = $this->c['host']->fresh();
+        $end = static fn () => FilmsThatGo::prune(false);
+        // The page of before: it is refused when the end was first
+        $loses = static fn (Closure $act): Closure => static fn () => $isEndFirst ? expect($act)->toThrow(ConflictException::class, 'It is deleted now') : $act();
+        $act = match ($what) {
+            'a link' => $loses(fn () => app(SavesReplays::class)->save($host, $this->event->fresh(), ['url' => 'https://example.com/cut', 'expected_version' => $seen])),
+            'a delete' => $loses(fn () => app(RemovesReplays::class)->remove($host, $this->event->fresh(), ['expected_version' => $seen])),
+            'another person goes out' => fn () => app(TakesPeopleOut::class)->takeOutOneself($this->c['member']->fresh(), $this->event->cuid),
+            'the end' => $end,
+        };
+        $isEndFirst ? NewFileWriters::together($end, $standsAt, $act) : NewFileWriters::together($act, $standsAt, $end);
+
+        $now = Replay::query()->first();
+        expect($now?->state)->toBe(match (true) {
+            $isEndFirst, $what === 'another person goes out' => KnowiiReplayState::Failed,
+            $what === 'a link' => KnowiiReplayState::Ready,
+            default => null,
+        })->and($now?->path)->toBeNull()->and(Notification::query()->where('kind', KnowiiNotificationKind::ReplayGone)->where('user_id', $this->c['other']->id)->count())->toBe(1);
+    });
+})->with([
+    ['a link', '/^update "replays"/', true],
+    ['a link', '/^update "replays"/', false],
+    ['a delete', '/^update "replays"/', true],
+    ['a delete', '/^delete from "replays"/', false],
+    ['another person goes out', '/^update "replays"/', true],
+    ['another person goes out', '/^UPDATE recording_people/', false],
+    ['the end', '/^update "replays"/', true],
+]);
+
+test('stopped by force at any step, the film is there or gone, with one message about it', function () {
+    withoutTestTransaction(function (): void {
+        // The messages wait in the database, as on a server
+        config()->set('queue.default', 'database');
+        tmoSetUp($this);
+        $film = tmoGoing($this);
+        $row = $film->only(['disk', 'path', 'size_bytes', 'duration_ms', 'recordings', 'taken_out_at', 'goes_at']);
+        // The message to the team: counted, written and sent, or nothing of it
+        $team = fn (): array => [$film->refresh()->goes_told, Notification::query()->where('user_id', $this->c['host']->id)->count(), MailDelivery::query()->where('user_id', $this->c['host']->id)->count()];
+        tmoKilledAtEachStep(static fn () => FilmMessages::tell($film->id), static fn (int $step) => expect($team())->toBeIn([[0, 0, 0], [1, 1, 1]], "step {$step}"));
+        expect($team())->toBe([1, 1, 1]);
+        $this->travelTo($film->goes_at);
+        $waiting = static fn (): int => DB::table('jobs')->where('payload', 'like', '%TellThatAFilmIsGone%')->count();
+        $ends = 0;
+        $steps = tmoKilledAtEachStep(static fn () => FilmsThatGo::prune(false), function (int $step) use ($film, $row, $waiting, &$ends): void {
+            $isGone = $film->refresh()->path === null;
+            expect([$film->state->value, $film->goes_at === null, $waiting()])->toBe($isGone ? ['failed', true, 1] : ['ready', false, 0], "step {$step}");
+            if ($isGone) {
+                $ends++;
+                expect(FilmsThatGo::prune(false))->toBe(0)->and($waiting())->toBe(1);
+                DB::table('jobs')->delete();
+                $film->update([...$row, 'state' => 'ready', 'failed_reason' => null]);
+                $film->people()->createMany([['user_id' => $this->c['member']->id], ['user_id' => $this->c['other']->id]]);
+            }
+        });
+        expect($steps)->toBeGreaterThan(10)->and($ends)->toBeGreaterThan(0)->and($film->refresh()->path)->toBeNull()->and($waiting())->toBe(1);
+        // The message itself: a stop leaves no line without its email, and a second run writes nothing twice
+        $told = fn (): array => [Notification::query()->where('user_id', $this->c['other']->id)->count(), MailDelivery::query()->where('user_id', $this->c['other']->id)->count()];
+        $tell = fn () => FilmMessages::tellGone($this->event->id, $this->c['other']->id, 'the-film');
+        tmoKilledAtEachStep($tell, static fn (int $step) => expect($told())->toBeIn([[0, 0], [1, 1]], "step {$step}"));
+        $tell();
+        expect($told())->toBe([1, 1]);
+    });
+});
+
+// The account goes
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * `other` is in three replays: one can be made again, one cannot, and one is made at this moment
+ *
+ * @return array{again: Replay, gone: Replay, making: Replay}
+ */
+function tmoThreeFilms(object $test): array
+{
+    $of = static fn (): EventModel => EventModel::factory()->inSpace($test->space)->hostedBy($test->c['host'])->create(['starts_at' => now()->subHours(2), 'ends_at' => now()->subHour()]);
+    $again = ($test->stored)();
+    $second = $of();
+    $gone = Replay::factory()->of($second)->film()->create(['source' => KnowiiReplaySource::Recording, 'recordings' => [recordedSession($second, 'member', 'other')->cuid => 0], 'published_at' => now()]);
+    $gone->people()->createMany([['user_id' => $test->c['member']->id], ['user_id' => $test->c['other']->id]]);
+    Recording::query()->where('event_id', $second->id)->update(['parts_deleted_at' => now(), 'size_bytes' => 0]);
+    $third = $of();
+    recordedSession($third, 'member', 'other');
+    ($test->minute)();
+    $making = Replay::query()->where('event_id', $third->id)->sole();
+    expect($making->state)->toBe(KnowiiReplayState::Making)->and($again->refresh()->published_at)->not->toBeNull();
+
+    return ['again' => $again, 'gone' => $gone, 'making' => $making];
+}
+
+/**
+ * @param  array<string, mixed>  $input
+ */
+function tmoLeaves(array $input = [], string $path = '/api/v1/user'): TestResponse
+{
+    return tmoCall('DELETE', $path, 'other', input: ['password' => 'password', 'code' => 'one', ...$input]);
+}
+
+/**
+ * The minutes and the film maker go on until nothing waits
+ *
+ * @param  array<string, Replay>  $films
+ * @return array<string, list<?int>> Who is in each stored film
+ */
+function tmoMakesTheRest(array $films): array
+{
+    for ($minutes = 0; $minutes < 8 && ($minutes === 0 || Replay::query()->whereIn('state', [KnowiiReplayState::Waiting, KnowiiReplayState::Making])->exists()); $minutes++) {
+        (test()->minute)();
+        Replay::query()->where('state', KnowiiReplayState::Making)->get()->each(static fn (Replay $film) => test()->films->done($film->cuid));
+        app(FinishesFilms::class)->finish();
+    }
+
+    return array_map(static fn (Replay $film): array => $film->refresh()->path === null ? [] : $film->people()->pluck('user_id')->all(), $films);
+}
+
+test('an account in a replay goes only after an answer, and no answer deletes nothing', function (string $path) {
+    $films = tmoThreeFilms($this);
+    $this->c['other']->forceFill(['two_factor_secret' => encrypt('JBSWY3DPEHPK3PXP'), 'two_factor_recovery_codes' => encrypt(json_encode(['one', 'two'])), 'two_factor_confirmed_at' => now()])->save();
+    $before = Replay::query()->orderBy('id')->get()->toJson();
+    tmoLeaves(path: $path)->assertStatus(400)->assertJsonPath('errors.replays.0', AccountDeletion::REPLAYS_NOT_ANSWERED);
+    // Another film came since they read the list
+    tmoLeaves(['replays' => 'leave', 'replay_events' => [$films['again']->event->cuid]], $path)->assertJsonPath('errors.replays.0', AccountDeletion::OTHER_REPLAYS);
+    // The same for a caller that is no page
+    expect(fn () => app(DeletesAccounts::class)->delete($this->c['other']->fresh()))->toThrow(ValidationException::class, AccountDeletion::REPLAYS_NOT_ANSWERED);
+    expect(fn () => app(DeletesAccounts::class)->delete($this->c['other']->fresh(), ['replays' => 'maybe']))->toThrow(ValidationException::class);
+    expect(Replay::query()->orderBy('id')->get()->toJson())->toBe($before)
+        // No code is used up
+        ->and($this->c['other']->fresh()?->recoveryCodes())->toBe(['one', 'two']);
+
+    tmoLeaves(['replays' => 'leave', 'replay_events' => [$films['again']->event->cuid, $films['gone']->event->cuid]], $path)->assertStatus($path === '/user' ? 302 : 204);
+    expect($this->c['other']->fresh())->toBeNull()->and($films['again']->refresh())->path->not->toBeNull()->published_at->not->toBeNull()
+        ->and($films['gone']->refresh())->path->not->toBeNull()->published_at->not->toBeNull()
+        // The one without a film yet goes on without them in both cases
+        ->and(tmoMakesTheRest($films)['making'])->toBe([$this->c['member']->id]);
+})->with(['the API' => '/api/v1/user', 'the page' => '/user']);
+
+test('nobody is asked about a replay that they are not in, or that goes with their own community', function (Closure $setUp, string $who) {
+    $setUp($this);
+    expect(OwnRecordings::filmsWith($this->c[$who]->fresh()))->toBeEmpty();
+    app(DeletesAccounts::class)->delete($this->c[$who]->fresh());
+    expect($this->c[$who]->fresh())->toBeNull();
+})->with([
+    'they went out, and the film has its seven days' => [static fn ($test) => tmoGoing($test), 'other'],
+    'it is made again without them' => [static function ($test): void {
+        ($test->stored)();
+        tmoSelf('other')->assertOk();
+    }, 'other'],
+    'their own community' => [static fn ($test) => ($test->stored)()->people()->create(['user_id' => $test->c['owner']->id]), 'owner'],
+]);
+
+test('after "Take me out" the seven days of another person go on, and a film with the deleted person in it goes at once', function (bool $isOutBefore) {
+    Mail::fake();
+    $film = tmoGoing($this);
+    $end = $film->goes_at;
+    if ($isOutBefore) {
+        app(DeletesAccounts::class)->delete($this->c['other']->fresh());
+        expect($film->refresh()->goes_at->equalTo($end))->toBeTrue()->and($film->path)->not->toBeNull();
+        $this->travelTo($end);
+        ($this->minute)();
+        expect($film->refresh()->failed_reason)->toBe(KnowiiFilmProblem::TakenOut);
+
+        return;
+    }
+    app(DeletesAccounts::class)->delete($this->c['member']->fresh(), ['replays' => 'take_out']);
+    expect($film->refresh())->failed_reason->toBe(KnowiiFilmProblem::TakenOut)->path->toBeNull()
+        ->and(tmoLines('host'))->toBe([['kind' => 'event_recording', 'message' => 'The replay of X is deleted, because a person went out of it', 'goes_at' => null]])
+        ->and(tmoLines('other'))->toHaveCount(1)->and(tmoMails())->toBe(['host: goes', 'other: gone']);
+})->with(['they went out before' => true, 'they are still in it' => false]);
+
+test('whoever stays in a replay with a deleted account is not lost when another person goes out', function () {
+    $film = ($this->stored)();
+    app(DeletesAccounts::class)->delete($this->c['other']->fresh(), ['replays' => 'leave']);
+    ($this->minute)();
+    // Their files are gone, so no later film could have them
+    expect(tmoMine('member'))->toMatchArray(['in_the_replay' => true, 'can_be_made_again' => false, 'is_alone' => false]);
+    tmoSelf('member')->assertOk();
+    ($this->minute)();
+    expect($film->refresh())->path->not->toBeNull()->goes_at->not->toBeNull()->and($film->people()->whereNull('user_id')->count())->toBe(1);
+});
+
+test('the page of the account names each replay with what going out does', function () {
+    tmoThreeFilms($this);
+    $props = static fn (string $reader): array => tmoCall('GET', '/user/profile', $reader)->baseResponse->getOriginalContent()->getData()['page']['props'];
+    expect(array_map(static fn (array $one): array => [$one['can_be_made_again'], $one['is_alone']], $props('other')['ownReplays']))->toEqualCanonicalizing([[true, false], [false, false]])
+        ->and($props('host')['ownReplays'])->toBe([])->and($props('other')['accountDeletion']['replays'])->toBeNull();
+});
+
+test('a film that is stored at the moment of the deletion has the person in no copy', function (bool $isStoredFirst, string $standsAt) {
+    withoutTestTransaction(function () use ($isStoredFirst, $standsAt): void {
+        tmoSetUp($this);
+        $film = ($this->made)();
+        $store = static fn () => app(FinishesFilms::class)->finish();
+        $delete = fn () => app(DeletesAccounts::class)->delete($this->c['other']->fresh(), ['replays' => 'take_out', 'replay_events' => $isStoredFirst ? [$this->event->cuid] : []]);
+        $isStoredFirst ? NewFileWriters::together($store, $standsAt, $delete) : NewFileWriters::together($delete, $standsAt, $store);
+
+        expect($this->c['other']->fresh())->toBeNull()->and($film->refresh()->path)->toBeNull()->and(tmoMakesTheRest(['film' => $film]))->toBe(['film' => [$this->c['member']->id]]);
+        $this->artisan('storage:settle')->assertSuccessful();
+        expect(Storage::disk('replays')->allFiles())->toBe([$film->path]);
+    });
+})->with([[true, '/^insert into "replay_people"/'], [false, '/^delete from "users"/']]);
+
+test('stopped by force at any step, the account and its three replays are as before, or the person is out of each one', function () {
+    withoutTestTransaction(function (): void {
+        $setUp = function (): void {
+            // The messages wait in the database, as on a server
+            config()->set('queue.default', 'database');
+            foreach (['communities', 'users', 'jobs', 'loose_files'] as $table) {
+                DB::table($table)->delete();
+            }
+            tmoSetUp($this);
+            $this->three = tmoThreeFilms($this);
+            $this->rows = DB::table('replays')->orderBy('id')->get()->all();
+            DB::table('jobs')->delete();
+        };
+        $isOut = function (string $when): void {
+            // The jobs of the stopped process are lost: the minutes alone do what is left
+            config()->set('queue.default', 'sync');
+            [$other, $member] = [$this->c['other']->id, $this->c['member']->id];
+            expect(ReplayPerson::query()->where('user_id', $other)->exists())->toBeFalse($when)
+                ->and($this->three['again']->refresh())->path->toBeNull()->published_at->not->toBeNull()
+                ->and($this->three['gone']->refresh())->path->toBeNull()->failed_reason->toBe(KnowiiFilmProblem::TakenOut)
+                // The team hears that one is gone, whatever stopped
+                ->and(DB::table('jobs')->where('payload', 'like', '%TellAboutFilms%')->count())->toBe(1, $when)
+                ->and(tmoMakesTheRest($this->three))->toBe(['again' => [$member], 'gone' => [], 'making' => [$member]], $when)
+                ->and($this->three['again']->published_at)->not->toBeNull()->and(DB::table('recording_tracks')->where('user_id', $other)->exists())->toBeFalse($when);
+        };
+        $setUp();
+        $ends = 0;
+        $steps = tmoKilledAtEachStep(fn () => app(DeletesAccounts::class)->delete($this->c['other']->fresh(), ['replays' => 'take_out']), function (int $step) use ($setUp, $isOut, &$ends): void {
+            if ($this->c['other']->fresh() !== null) {
+                expect(DB::table('replays')->orderBy('id')->get()->all())->toEqual($this->rows, "step {$step}")->and(DB::table('jobs')->where('payload', 'like', '%TellAboutFilms%')->count())->toBe(0);
+
+                return;
+            }
+            $ends++;
+            $isOut("step {$step}");
+            $setUp();
+        });
+        expect($steps)->toBeGreaterThan(40)->and($ends)->toBeGreaterThan(0);
+        $isOut('to its end');
+    });
+});

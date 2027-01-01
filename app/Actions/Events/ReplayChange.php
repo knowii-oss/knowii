@@ -5,15 +5,18 @@ namespace App\Actions\Events;
 use App\Contracts\Notifications\Notifies;
 use App\Contracts\Notifications\PrunesNotifications;
 use App\Enums\KnowiiEventNotice;
+use App\Enums\KnowiiFilmProblem;
 use App\Enums\KnowiiReplaySource;
 use App\Enums\KnowiiReplayState;
 use App\Events\Events\ReplayChanged;
 use App\Events\Spaces\SpaceContentChanged;
 use App\Exceptions\ConflictException;
+use App\Jobs\TellThatAFilmIsGone;
 use App\Models\Event;
 use App\Models\Replay;
 use App\Models\User;
 use App\Support\Films\FilmResponse;
+use App\Support\Rooms\OwnRecordings;
 use Closure;
 use Illuminate\Support\Facades\DB;
 
@@ -27,7 +30,8 @@ use Illuminate\Support\Facades\DB;
  * The live update of the space goes only when what the members read changes. Another change goes to the people who run the event, and
  * to nobody else (ReplayChanged). The members who answered Yes or Replay only are told when the
  * event has a published replay for the first time, once (`replay_notified_at`, #1482). The message about a film (#1940) goes with the
- * first change: somebody took care of it.
+ * first change: somebody took care of it. Whoever went out of a film that could not be made again (#1941) is told when that film is gone,
+ * whoever takes it away.
  */
 final readonly class ReplayChange
 {
@@ -82,8 +86,13 @@ final readonly class ReplayChange
     {
         $before = self::whatMembersRead($locked);
         $versionBefore = $locked->replayVersion();
+        $filmBefore = $locked->replay?->path;
+        $out = $locked->replay === null ? [] : OwnRecordings::goneFrom($locked->replay);
         $write($locked, $locked->replay);
         $locked->unsetRelation('replay');
+        if ($out !== [] && $locked->replay?->path !== $filmBefore) {
+            TellThatAFilmIsGone::dispatch($locked->id, $out, substr(hash('sha256', (string) $filmBefore), 0, 16));
+        }
         $isFirst = $locked->replay_notified_at === null && $locked->hasPublishedReplay();
         if ($isFirst) {
             // The date of the event stays: nothing of the event itself changed, and its calendar file holds that date
@@ -122,7 +131,8 @@ final readonly class ReplayChange
         if ($replay?->source === KnowiiReplaySource::Recording && ($replay->published_at === null || $replay->state !== KnowiiReplayState::Ready)) {
             return self::FILM_CAME_MEANWHILE.' '.match (true) {
                 // It shows somebody who went out (#1941)
-                $replay->taken_out_at !== null => 'A person went out of it, and it cannot be published any more.',
+                $replay->taken_out_at !== null => 'A person went out of it. It cannot be published any more, and it has a last day.',
+                $replay->failed_reason === KnowiiFilmProblem::TakenOut => 'It is deleted now, because a person went out of it.',
                 $replay->state === KnowiiReplayState::Ready => 'It is ready to check, and not published.',
                 $replay->state === KnowiiReplayState::Failed => 'It could not be made.',
                 default => 'We are making it.',

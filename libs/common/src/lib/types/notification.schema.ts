@@ -51,6 +51,8 @@ export const notificationKindSchema = z.enum([
   'ownership_unanswered',
   // The film of a recorded session is ready to check, or there is none: for the people who run the event (#1940, level 1)
   'event_recording',
+  // The replay that the person went out of is deleted (#1941, level 0)
+  'replay_gone',
 ]);
 export type NotificationKind = z.infer<typeof notificationKindSchema>;
 
@@ -84,6 +86,8 @@ export const notificationReasonSchema = z.enum([
   'has_access',
   // The person runs the event: its host, who recorded it, or the owner and the admins without a host (#1940)
   'runs_event',
+  // The person went out of the replay (#1941)
+  'went_out',
 ]);
 export type NotificationReason = z.infer<typeof notificationReasonSchema>;
 
@@ -172,6 +176,8 @@ export const notificationSchema = z.object({
   event_ends_at: z.coerce.date().nullable().optional(),
   // What a line `event_changed` says (#1482); null for the other kinds
   event_change: eventChangeSchema.nullable().optional(),
+  // The last day of the film of a line `event_recording` (#1941); null for the other kinds
+  goes_at: z.coerce.date().nullable().optional(),
   // The 1-hour reminder of an event with a meeting address says "Join" (#1482); false for the other kinds
   can_join: z.boolean().optional(),
   // The group and the end of a line about the end of an access (#1452); null for the other kinds
@@ -344,7 +350,10 @@ export function notificationSentence(notification: Notification, zone?: string |
     case 'ownership_unanswered':
       return notification.message ?? 'Your question about a new owner ended without an answer';
     case 'event_recording':
-      return notification.message ?? 'The film of an event';
+      // [W] "The replay of <event> will be deleted on 7 January, 10:12" (#1941)
+      return `${notification.message ?? 'The film of an event'}${notification.goes_at ? ` on ${accessEndInWords(notification.goes_at, zone)}` : ''}`;
+    case 'replay_gone':
+      return notification.message ?? 'A replay that you went out of is deleted';
     case 'access_ends_soon':
     case 'access_ended':
       return accessEndSentence(notification, zone);
@@ -456,7 +465,7 @@ export function notificationSentenceHasTitle(notification: Notification): boolea
  * its event, and the text of the event says nothing about it.
  */
 export function notificationShowsItem(notification: Pick<Notification, 'kind' | 'items_count'>): boolean {
-  if (notification.kind === 'event_recording') {
+  if (notification.kind === 'event_recording' || notification.kind === 'replay_gone') {
     return false;
   }
   return !((notification.kind === 'space_post' || notification.kind === 'lesson_new') && notification.items_count > 1);
@@ -516,6 +525,8 @@ export function notificationReasonSentence(notification: Pick<Notification, 'rea
     // [W] #1940
     case 'runs_event':
       return 'You are one of the people who run this event, so you are told about its film.';
+    case 'went_out':
+      return 'You went out of this replay.';
   }
 }
 

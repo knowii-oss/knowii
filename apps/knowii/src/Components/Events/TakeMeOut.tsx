@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from '@inertiajs/react';
 import type { UserRecording } from '@knowii/common';
-import { CONTACT_URL, isolate, knowiiApiClient, useTypedPage } from '@knowii/common';
+import { comingDayInWords, CONTACT_URL, isolate, knowiiApiClient, useTypedPage } from '@knowii/common';
 import { Button, cn, ConfirmDialog, focusTargetClasses, useAccountTimeZone, useFocusAfterRemoval } from '@/Components/ui';
 import { EVENT_WORDS } from './event-words';
 import { dayInWords } from './replay-film';
@@ -169,7 +169,7 @@ function WhatIsTrueNow({ own }: { own: UserRecording }) {
       <strong>{WORDS.isOut}</strong> {own.taken_out_by_team ? WORDS.byTeam(day) : WORDS.byYou(day)}{' '}
       {own.kept_by_team ? (
         // Their files are gone, and the film that shows them is not: no word here says that they are deleted
-        WORDS.kept(own.can_manage_replay)
+        WORDS.kept(comingDayInWords(own.goes_at ?? new Date(), zone), own.can_manage_replay)
       ) : (
         <>
           {own.files_deleted ? WORDS.deleted : WORDS.beingDeleted}{' '}

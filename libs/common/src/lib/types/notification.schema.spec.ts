@@ -295,6 +295,13 @@ describe('notificationSentence (#1484)', () => {
 
     expect(notificationSentence(line)).toBe(message);
     expect(notificationSentence({ ...line, message: null })).toBe('The film of an event');
+    // The last day (#1941), in the zone of the reader
+    expect(
+      notificationSentence(
+        { ...line, message: 'The replay of X will be deleted', goes_at: new Date('2030-01-07T23:30:00Z') },
+        'Europe/Brussels',
+      ),
+    ).toBe('The replay of X will be deleted on 8 January 2030, 00:30');
     expect(notificationShowsItem(line)).toBe(false);
     expect(notificationReasonSentence(line)).toBe('You are one of the people who run this event, so you are told about its film.');
   });

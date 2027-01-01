@@ -161,7 +161,7 @@ class EventReplayApiController extends Controller
      * replay goes offline at once. It is made again without their microphone, their camera and their shared screen when its recording is
      * there. A replay that was published is then published again by itself. Only when it has a session that nobody has watched, it waits for
      * you to publish it, and the host gets `event_recording`. When it cannot be made again, it stays offline: `team.taken_out_at` says since
-     * when, and it cannot be published any more.
+     * when, and it cannot be published any more. It is deleted at `team.goes_at`.
      * The person reads in their own list that the team took them out. Nobody can undo it.
      *
      * @throws AuthenticationException

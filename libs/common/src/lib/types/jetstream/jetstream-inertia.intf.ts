@@ -197,7 +197,16 @@ export interface AccountDeletionState {
    * For one request: the choice of the box "Also delete my posts, comments and messages" that went with the proof
    */
   delete_content: boolean | null;
+  /**
+   * For one request: the answer about the replays that went with the proof (#1941)
+   */
+  replays: ReplaysOfAccount | null;
 }
+
+/**
+ * What happens with the replays that show a person who deletes their account (#1941, ADR 0104). WARNING: aligned with KnowiiReplaysOfAccount
+ */
+export type ReplaysOfAccount = 'take_out' | 'leave';
 
 /**
  * A shared community that goes with the account (#1910), in the prop `ownedCommunities` of the profile page. WARNING: aligned with

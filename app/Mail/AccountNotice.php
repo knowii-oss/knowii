@@ -25,7 +25,7 @@ use Throwable;
 
 /**
  * Account mail that the application sends without being asked: a decision on a report (ModerationMail, #1480), the storage of
- * a community (StorageNotice, #1909), its plan (PlanNotice, #1910), and its owner (OwnershipAsked, OwnershipQuestionSent,
+ * a community (StorageNotice, #1909), its plan (PlanNotice, #1910), the end of a replay that a person went out of (ReplayNotice, #1941), and its owner (OwnershipAsked, OwnershipQuestionSent,
  * OwnershipAnswered, CommunityOwnershipTransferred).
  *
  * It goes at once, it has no stop link, and no choice of the member, no quiet hours and no budget of the notification emails

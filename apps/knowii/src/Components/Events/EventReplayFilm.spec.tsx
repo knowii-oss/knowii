@@ -321,24 +321,35 @@ describe('"Take out", for a person who asked for it (#1941)', () => {
     ],
     ['not published', 'planned', { can_be_made_again: true, people: [ADA, BOB] }, `${OUT.comes('Bob')} ${OUT.afterPublish}`],
     ['the only person who is left', 'published', { can_be_made_again: true, people: [BOB, GONE] }, OUT.isLast],
-    ['it cannot be made again', 'published', { can_be_made_again: false, people: [ADA, BOB] }, OUT.staysOffline('Bob', true, false)],
+    ['it cannot be made again', 'published', { can_be_made_again: false, people: [ADA, BOB] }, OUT.staysOffline('Bob', null, true, false)],
     [
       'the same one, and nobody else is in it',
       'published',
       { can_be_made_again: false, people: [BOB] },
-      OUT.staysOffline('Bob', true, true),
+      OUT.staysOffline('Bob', null, true, true),
     ],
     [
       'the same one before it is published',
       'planned',
       { can_be_made_again: false, people: [ADA, BOB] },
-      OUT.staysOffline('Bob', false, false),
+      OUT.staysOffline('Bob', null, false, false),
     ],
     [
       'nobody knows whether it can: nothing is promised',
       'published',
       { can_be_made_again: null, people: [ADA, BOB] },
-      OUT.staysOffline('Bob', true, false),
+      OUT.staysOffline('Bob', null, true, false),
+    ],
+    [
+      'it has a last day already',
+      'planned',
+      {
+        can_be_made_again: false,
+        people: [ADA, BOB],
+        taken_out_at: new Date('2026-12-31T10:00:00Z'),
+        goes_at: new Date('2027-01-07T10:00:00Z'),
+      },
+      OUT.staysOffline('Bob', '7 January, 11:00', false, false),
     ],
   ])('asks to be sure, and says what happens to the replay: %s', async (_case, state, changes, follows) => {
     stubFilm(3720);
@@ -441,23 +452,69 @@ describe('"Take out", for a person who asked for it (#1941)', () => {
   it('has no "Publish" for a film that shows somebody who is out, and says how to keep the talk', async () => {
     stubFilm(3720);
     const { container } = mount(
-      ready({ taken_out_at: new Date('2026-12-31T10:00:00Z'), people: [ADA, { ...BOB, is_out: true }] }),
+      ready({
+        taken_out_at: new Date('2026-12-31T10:00:00Z'),
+        goes_at: new Date('2027-01-07T10:00:00Z'),
+        people: [ADA, { ...BOB, is_out: true }, { ...BOB, cuid: 'cleo', name: 'Cleo' }],
+      }),
       undefined,
       'Not yet.',
     );
     expect(title()).toHaveAccessibleName('Replay: Cannot be published');
     expect(
       screen.getByText(
-        /^Bob was taken out of this replay, and we cannot make it again without them\. Members cannot watch it\. You can keep the talk: download the film, cut them out with another tool, delete this replay, and add your new film as a link\. Then delete the copy that shows them\./,
+        /^Bob was taken out of this replay, and we cannot make it again without them\. Members cannot watch it\. You can keep the talk: download the film, cut them out with another tool, and add your new film as a link\. Then delete the copy that shows them\. If you do nothing, we delete this film on 7 January, 11:00, or earlier when another person in it deletes their account\. You can add a link only when the event is published and over\./,
       ),
     ).toBeInTheDocument();
     // A long name breaks, and the page does not get wider
     expect(screen.getByText(/^Bob was taken out/)).toHaveClass('wrap-anywhere');
     expect(screen.queryByText(/ready to check|Not yet\.|When you publish it/)).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Publish the replay' })).toBeNull();
+    // The event is cancelled: no link now either
+    expect(screen.queryByRole('button', { name: /^Publish the replay$|as a link$/ })).toBeNull();
     expect(screen.getByRole('link', { name: 'Download the film' })).toBeInTheDocument();
     expect(button('Delete the replay')).toBeInTheDocument();
     expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
+    await userEvent.click(screen.getByText('Take somebody out'));
+    await userEvent.click(button('Take out: Cleo'));
+    expect(await screen.findByRole('dialog')).toHaveAccessibleDescription(/You can add a link only when the event is published and over\./);
+  });
+
+  it.each<[string, EventReplayData, string, RegExp]>([
+    [
+      'before its last day',
+      ready({ taken_out_at: new Date('2026-12-31T10:00:00Z'), goes_at: new Date('2027-01-07T10:00:00Z') }),
+      'Add your new film as a link',
+      /^This film is deleted when you publish the link\. When you publish it, members see it at once\./,
+    ],
+    [
+      'after it',
+      on({ state: 'failed', reason: 'taken_out', recording_until: null }),
+      'Add a link',
+      /^When you publish it, members see it at once\./,
+    ],
+  ])('takes a link in the place of the film %s, and publishes it', async (_case, now, name, hint) => {
+    const save = vi.spyOn(replay, 'save').mockResolvedValue({ ok: true, message: '', data: now });
+    mount(now);
+    expect(screen.queryByText(/remove this first/)).toBeNull();
+    await userEvent.click(button(name));
+    expect(screen.getByRole('textbox')).toHaveFocus();
+    expect(screen.getByText(hint)).toBeInTheDocument();
+    await userEvent.type(screen.getByRole('textbox'), 'https://example.com/cut');
+    await userEvent.click(button('Publish the replay'));
+    expect(save).toHaveBeenCalledWith('c1', 's1', 'e1', {
+      url: 'https://example.com/cut',
+      published: true,
+      expected_version: now.team?.version,
+    });
+  });
+
+  it('says why there is no replay any more after the last day', () => {
+    mount(on({ state: 'failed', reason: 'taken_out', recording_until: null }));
+    expect(title()).toHaveAccessibleName('Replay: No replay');
+    expect(
+      screen.getByText(/^There is no replay any more: somebody was taken out of it, and we could not make it again\./),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });
 
   it('tells to delete a downloaded copy only of a film where somebody can be taken out', () => {

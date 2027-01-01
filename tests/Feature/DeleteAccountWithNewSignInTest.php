@@ -9,6 +9,7 @@ use App\Enums\KnowiiSpaceType;
 use App\Events\Spaces\SpaceTreeChanged;
 use App\Exceptions\BusinessException;
 use App\Models\Post;
+use App\Models\Replay;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
@@ -107,9 +108,9 @@ function freshTurnOnTwoFactor(User $member): string
  *
  * @return array<string, string>
  */
-function freshStartProof(bool $deleteContent = false): array
+function freshStartProof(bool $deleteContent = false, ?string $replays = null): array
 {
-    $response = test()->post('/auth/oidc/confirm-deletion', ['delete_content' => $deleteContent]);
+    $response = test()->post('/auth/oidc/confirm-deletion', ['delete_content' => $deleteContent, 'replays' => $replays]);
     $response->assertRedirect();
     $location = (string) $response->headers->get('Location');
     parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
@@ -332,6 +333,19 @@ test('with a valid proof and the box, the web deletes the posts of the member to
     expect(freshAccountExists($this->member))->toBeFalse()
         ->and(Post::query()->whereKey($post->id)->exists())->toBeFalse();
 });
+
+test('the answer about the replays goes to the provider and comes back, and without one the proof stays (#1941)', function (?string $answer, ?string $kept) {
+    $film = Replay::factory()->film()->create();
+    $film->people()->create(['user_id' => $this->member->id]);
+    $this->actingAs($this->member);
+    freshCallback(freshStartProof(replays: $answer));
+    $this->get('/user/profile')->assertInertia(fn ($page) => $page->where('accountDeletion.replays', $kept));
+
+    $this->delete('/user')->assertSessionHasErrors(['replays' => AccountDeletion::REPLAYS_NOT_ANSWERED]);
+    expect(freshAccountExists($this->member))->toBeTrue()->and(freshProofOf($this->member))->not->toBeNull();
+    $this->delete('/user', ['replays' => 'leave'])->assertSessionHasNoErrors();
+    expect(freshAccountExists($this->member))->toBeFalse()->and($film->refresh()->path)->not->toBeNull();
+})->with([['take_out', 'take_out'], ['something else', null], [null, null]]);
 
 test('without the box the posts of the member stay, without an author', function () {
     $post = freshPostOf($this->member);

@@ -129,7 +129,7 @@ final class BuildCatchUp implements BuildsCatchUp
                     'notification_kind' => $row->kind->value,
                     'event_change' => $row->event_change?->value,
                     'event_starts_at' => $row->event?->starts_at,
-                    'event_ends_at' => $row->event?->ends_at,
+                    'event_ends_at' => $row->kind === KnowiiNotificationKind::ReplayGone ? null : $row->event?->ends_at,
                     'access' => NotificationResource::accessOf($row),
                 ] : self::NO_EVENT),
             ];

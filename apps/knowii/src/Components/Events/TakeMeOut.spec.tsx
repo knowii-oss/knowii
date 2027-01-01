@@ -16,9 +16,11 @@ import { TakeMeOut } from './TakeMeOut';
  */
 
 const page = vi.hoisted(() => ({ props: { auth: { user: { cuid: 'ada' } }, instance: { contactEmail: 'team@example.com' } } }));
+const reload = vi.hoisted(() => vi.fn());
 vi.mock('@knowii/common', async (original) => ({ ...(await original<object>()), useTypedPage: () => page }));
 vi.mock('@inertiajs/react', async (original) => ({
   ...(await original<object>()),
+  router: { reload },
   Link: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a>,
 }));
 
@@ -183,10 +185,15 @@ describe('after the press', () => {
     expect(press()).toBeNull();
   });
 
-  it('never says that everything is deleted while the people who run the event have the film', () => {
-    const { container } = mount({ ...OUT, kept_by_team: true, files_deleted: true });
+  // The day of the reader, and the year only when it is another one
+  it.each([
+    ['2026-12-31T12:00:00Z', '7 January 2027'],
+    ['2027-01-02T12:00:00Z', '7 January'],
+  ])('says until when the people who run the event have the film, and never that everything is deleted: read on %s', (now, day) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(now) });
+    const { container } = mount({ ...OUT, kept_by_team: true, goes_at: '2027-01-07T10:00:00Z', files_deleted: true });
     expect(container.querySelector('p')).toHaveTextContent(
-      /^You are out\. You took yourself out on 31 December 2026\. The members cannot watch this replay any more\. We cannot make it again without you, so the people who run this event still have it\. You can ask them to delete it\.$/,
+      `You are out. You took yourself out on 31 December 2026. The members cannot watch this replay any more. We cannot make it again without you, so it is deleted, at the latest on ${day}. Until then, only the people who run this event can watch it. You do not have to do anything.`,
     );
   });
 
@@ -460,8 +467,9 @@ describe('"Recordings" in the profile', () => {
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Take me out' }));
     expect(await screen.findByText(/are deleted/, undefined, { timeout: 4000 })).toBeInTheDocument();
     expect(list).toHaveBeenLastCalledWith(1, 1);
-    // The other event is as it was
+    // The other event is as it was, and the question before the end of the account is about the replays of now
     expect(screen.getByRole('button', { name: 'Take me out: Weekly review' })).toBeInTheDocument();
+    expect(reload).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ only: ['ownReplays'] }));
   });
 
   it('leaves the focus with a person who went to another place while the next ones came', async () => {

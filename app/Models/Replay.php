@@ -47,6 +47,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property array<string, ?int>|null $recordings What the stored film is made from: the cuid of each recording, and where it begins in the film, in
  *                                                milliseconds (null: nothing of it could be read). Null: all recordings of the event, until the first film is stored
  * @property ?Carbon $taken_out_at Somebody in this film was taken out (#1941), and it cannot be made again: nobody publishes it any more
+ * @property ?Carbon $goes_at When this film is deleted, because of `taken_out_at` (FilmsThatGo)
+ * @property int $goes_told How many of the messages about it the people who run the event have
  * @property ?Carbon $made_again_at When its film was stored, if it is one that was made again without somebody (#1941)
  * @property ?Carbon $created_at
  * @property ?Carbon $updated_at
@@ -94,6 +96,8 @@ class Replay extends Model
         'missing_ms',
         'recordings',
         'taken_out_at',
+        'goes_at',
+        'goes_told',
         'made_again_at',
     ];
 
@@ -129,6 +133,7 @@ class Replay extends Model
             'next_try_at' => 'datetime',
             'recordings' => 'array',
             'taken_out_at' => 'datetime',
+            'goes_at' => 'datetime',
             'made_again_at' => 'datetime',
         ];
     }

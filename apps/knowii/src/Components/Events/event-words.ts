@@ -318,6 +318,7 @@ export const EVENT_WORDS = {
     // Also when somebody is left, and nothing of them can be used
     emptyAgain: 'There is no replay any more: somebody was taken out of it, and nothing that we can use is left in the recording.',
     expiredAgain: 'There is no replay any more: somebody was taken out of it, and its recording was deleted before we could make it again.',
+    takenOut: 'There is no replay any more: somebody was taken out of it, and we could not make it again. You can add a link in its place.',
   },
   replayRemoveFirst: 'To use a link in its place, remove this first.',
   // [W] A link and a recording (#1940)
@@ -355,8 +356,9 @@ export const EVENT_WORDS = {
       `We make the replay again without the voice, the camera and the screen of ${isolate(name)}. Everybody else stays in it.`,
     afterPublish: 'Members see it only after you publish it.',
     isLast: 'Nobody else is in this replay, so it is deleted and it does not come back.',
-    staysOffline: (name: string, isPublished: boolean, isLast: boolean) =>
-      `${isPublished ? 'Members cannot watch the replay any more' : 'You cannot publish the replay after it'}, because we cannot make it again without ${isolate(name)}. ${isLast ? 'Nobody else is in it, so you can delete it then.' : `You keep the film: you can download it and cut ${isolate(name)} out with another tool.`}`,
+    // `goes`: "7 January, 10:12", when somebody went out of it before
+    staysOffline: (name: string, goes: string | null, isPublished: boolean, isLast: boolean) =>
+      `${isPublished ? 'Members cannot watch the replay any more' : 'You cannot publish the replay after it'}, because we cannot make it again without ${isolate(name)}. ${isLast ? 'Nobody else is in it, so you can delete it then.' : `You can keep the talk: download the film, cut ${isolate(name)} out with another tool, and add your new film as a link.`} ${goes === null ? 'You have 7 days at most, then we delete this film.' : `We delete this film on ${goes} at the latest.`}`,
     reads: (name: string) => `${isolate(name)} reads that the people who run this event did this.`,
     done: (name: string) => `${isolate(name)} is out of the replay.`,
     doneKept: 'Saved. Members cannot watch this replay.',
@@ -373,9 +375,15 @@ export const EVENT_WORDS = {
       `This replay was made again on ${day}, without somebody who was taken out. Watch it once. If you downloaded it before, delete that copy.`,
     kept: (names: string, areMany: boolean) =>
       `${names} ${areMany ? 'were' : 'was'} taken out of this replay, and we cannot make it again without them. Members cannot watch it.`,
-    keptWhat:
-      'You can keep the talk: download the film, cut them out with another tool, delete this replay, and add your new film as a link. Then delete the copy that shows them.',
-    keptNobody: 'Nobody else is in it. Delete this replay, and each copy that you downloaded.',
+    keptWhat: (goes: string) =>
+      `You can keep the talk: download the film, cut them out with another tool, and add your new film as a link. Then delete the copy that shows them. If you do nothing, we delete this film on ${goes}, or earlier when another person in it deletes their account.`,
+    keptNobody: (goes: string) =>
+      `Nobody else is in it. Delete this replay, and each copy that you downloaded. If you do nothing, we delete this film on ${goes}.`,
+    addLink: 'Add your new film as a link',
+    // For an event that is cancelled, or not over
+    linkLater: 'You can add a link only when the event is published and over.',
+    // Before the words about who sees it and who is told
+    linkReplaces: 'This film is deleted when you publish the link.',
     somebody: 'Somebody',
     copy: 'If you download the film and somebody is taken out later, delete your copy too.',
   },
@@ -404,7 +412,7 @@ export const EVENT_WORDS = {
     isAlone: 'It goes offline now, for everybody. Nobody else is in it, so we delete it and it does not come back.',
     // `isTeam`: the person runs the event themselves, so nobody has to be asked or told
     staysOffline: (isPublished: boolean, isTeam: boolean) =>
-      `${isPublished ? 'It goes offline now, and the members cannot watch it any more.' : 'The members cannot watch it, now or later.'} We cannot make it again without you, so ${isTeam ? 'everybody who runs this event still has it. You can delete it.' : 'the people who run this event still have it. You can ask them to delete it.'}`,
+      `${isPublished ? 'It goes offline now, and the members cannot watch it any more.' : 'The members cannot watch it, now or later.'} We cannot make it again without you. ${isTeam ? 'You and everybody else who runs this event have 7 days at most to cut you out of it with another tool, or to delete it. Then we delete it.' : 'The people who run this event have 7 days at most to cut you out of it with another tool. Then we delete it.'}`,
     notSeen: 'The members cannot see it now. We delete your voice, your camera and your screen. If a replay comes, you are not in it.',
     whatStays: (isTeam: boolean) =>
       `What others said or showed of you can stay. ${isTeam ? 'A copy that somebody downloaded before stays too. Everybody who runs this event can see that you went out.' : 'A copy that the host downloaded before stays with them. The host can see that you went out.'} We cannot put you back.`,
@@ -413,8 +421,9 @@ export const EVENT_WORDS = {
     byTeam: (day: string) => `The people who run this event took you out on ${day}.`,
     beingDeleted: 'Your voice, your camera and your screen are being deleted. You do not have to do anything.',
     deleted: 'Your voice, your camera and your screen are deleted. You do not have to do anything.',
-    kept: (isTeam: boolean) =>
-      `The members cannot watch this replay any more. We cannot make it again without you, so ${isTeam ? 'everybody who runs this event still has it. You can delete it.' : 'the people who run this event still have it. You can ask them to delete it.'}`,
+    // `day`: "7 January"
+    kept: (day: string, isTeam: boolean) =>
+      `The members cannot watch this replay. We cannot make it again without you, so it is deleted, at the latest on ${day}. Until then, only the people who run this event can watch it. ${isTeam ? 'You can delete it earlier.' : 'You do not have to do anything.'}`,
     notWatched: 'The members cannot watch the replay now. If it comes back, you are not in it.',
     noReplay: 'There is no replay of this event.',
     notInIt: 'You are not in this replay any more. Can you still be heard or seen in it? Tell the host',
@@ -441,6 +450,7 @@ export const EVENT_WORDS = {
   replayPublish: 'Publish the replay',
   replayTakeBack: 'Take back',
   replayChangeLink: 'Change the link',
+  replayAddLink: 'Add a link',
   replaySaveLink: 'Save the link',
   replayRemove: 'Remove',
   replayNever: 'There will be no replay',

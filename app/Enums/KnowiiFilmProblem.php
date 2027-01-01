@@ -5,7 +5,7 @@ namespace App\Enums;
 /**
  * Why a replay waits for its film, or has none (#1939): `replays.failed_reason`. A film that waits for the reason of a machine counts no try
  *
- * WARNING: aligned with replays_reason_check (2027_01_14_100000_add_the_film_to_replays)
+ * WARNING: aligned with replays_reason_check (2027_01_18_100000_say_when_a_replay_goes)
  */
 enum KnowiiFilmProblem: string
 {
@@ -33,6 +33,10 @@ enum KnowiiFilmProblem: string
      * The files of the recording were deleted before the film was there
      */
     case Expired = 'expired';
+    /**
+     * It showed somebody who went out (#1941), it could not be made again, and its last day is over
+     */
+    case TakenOut = 'taken_out';
 
     /**
      * The words of the film maker: `disk`, `empty` and `broken`. A newer one can say another word

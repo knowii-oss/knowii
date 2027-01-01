@@ -14,6 +14,7 @@ use App\Models\Event;
 use App\Models\Replay;
 use App\Models\User;
 use App\Support\Films\FilmMaking;
+use App\Support\Films\FilmsThatGo;
 use App\Support\Films\FilmWork;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -29,6 +30,7 @@ use Illuminate\Validation\ValidationException;
  * publication and "there is no replay" need a published event that is over. To take a replay back is possible at any time.
  * A film (#1937) is published once it is ready, so the person who publishes it can watch it first.
  * A film that could not be made is tried again when they ask for it (#1940), as long as its recording is there.
+ * A link takes the place of a film that somebody went out of (#1941), before its last day and after it: this is the talk without them.
  * With `expected_version`, only the replay that the person saw is changed (ReplayChange).
  * The server never opens the link.
  */
@@ -114,12 +116,17 @@ class SaveReplay implements SavesReplays
     {
         return ReplayChange::of($user, $event, $seen, static function (Event $locked, ?Replay $replay) use ($user, $url, $published): void {
             self::assertOver($locked, 'url');
-            if ($replay?->source !== null && $replay->source !== KnowiiReplaySource::Link) {
+            $isReplaced = $replay !== null && ($replay->goes_at !== null || $replay->failed_reason === KnowiiFilmProblem::TakenOut);
+            if ($replay?->source !== null && $replay->source !== KnowiiReplaySource::Link && ! $isReplaced) {
                 throw new BusinessException(self::REMOVE_FIRST_MESSAGE);
             }
-            $isPublished = $published ?? ($replay?->source === null || $replay->published_at !== null);
+            if ($isReplaced) {
+                FilmsThatGo::letGo($replay);
+            }
+            $isPublished = $published ?? ($isReplaced || $replay?->source === null || $replay->published_at !== null);
             $locked->replay()->updateOrCreate([], [
                 'community_id' => $locked->community_id,
+                ...$isReplaced ? [...FilmsThatGo::NO_FILM, 'recordings' => null, 'failed_reason' => null] : [],
                 'source' => KnowiiReplaySource::Link,
                 'url' => $url,
                 'state' => KnowiiReplayState::Ready,
