@@ -2,7 +2,6 @@
 
 namespace App\Support;
 
-use App\Exceptions\BusinessException;
 use FilesystemIterator;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
@@ -47,10 +46,7 @@ final class ExportFolder
      */
     public static function open(?int $user = null): self
     {
-        $owner = (int) @fileowner(Storage::disk(self::DISK)->path(''));
-        if (($user ?? posix_geteuid()) === 0 && $owner !== 0) {
-            throw new BusinessException("Run this command as the user of the application, not as root: the application can neither delete nor back up the files of root. Put this before it: sudo -u '#{$owner}'");
-        }
+        ServerUser::refuseRoot($user);
         // An old folder that does not go is no reason to refuse an export
         rescue(self::deleteStopped(...));
         $work = Storage::disk(self::DISK)->path(self::WORK);

@@ -65,6 +65,7 @@ const BACK_WORDS: Record<NonNullable<RoomSessionState['back']>, string> = {
   over: ROOM_WORDS.over,
   out: ROOM_WORDS.out,
   elsewhere: ROOM_WORDS.elsewhere,
+  elsewhereWithoutNo: ROOM_WORDS.elsewhereWithoutNo,
   lost: ROOM_WORDS.lost,
 };
 

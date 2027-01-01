@@ -149,7 +149,7 @@ export function Door({ session, me, hostName, endsAt }: DoorProps) {
           {/* With the button, so that nobody goes in without a look at it */}
           <p className="text-sm text-muted">
             {notice === null && ROOM_WORDS.notRecorded} {room?.recording !== undefined && notice === null && ROOM_WORDS.asksFirst}{' '}
-            {ROOM_WORDS.noList}
+            {notice === null && ROOM_WORDS.noList} {ROOM_WORDS.chatIsKept}
           </p>
         </div>
       </div>

@@ -17,6 +17,7 @@ use App\Support\Films\FilmMaking;
 use App\Support\Films\FilmsThatGo;
 use App\Support\Films\FilmWork;
 use App\Support\Films\ReplayRequests;
+use App\Support\Removals\ApplyRemovals;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
@@ -50,6 +51,8 @@ class SaveReplay implements SavesReplays
     public const string NEVER_A_FILM_MESSAGE = 'This recording cannot become a replay.';
 
     public const string TAKEN_OUT_MESSAGE = 'A person took themselves out of this replay, and it cannot be made again without them. It cannot be published any more.';
+
+    public const string NOT_RESTORED_MESSAGE = 'This site went back to a backup, and a step about this replay is not done. It cannot get a link or be published until that is done. Write to the people who run this site.';
 
     public const string ANSWER_FIRST_MESSAGE = 'A person says that they are in this replay and did not agree, and their time is over. Answer them first.';
 
@@ -119,6 +122,7 @@ class SaveReplay implements SavesReplays
     {
         return ReplayChange::of($user, $event, $seen, static function (Event $locked, ?Replay $replay) use ($user, $url, $published): void {
             self::assertOver($locked, 'url');
+            throw_if($replay !== null && ApplyRemovals::holds($replay), new ConflictException(self::NOT_RESTORED_MESSAGE));
             $isReplaced = $replay !== null && ($replay->goes_at !== null || $replay->failed_reason === KnowiiFilmProblem::TakenOut);
             if ($replay?->source !== null && $replay->source !== KnowiiReplaySource::Link && ! $isReplaced) {
                 throw new BusinessException(self::REMOVE_FIRST_MESSAGE);
@@ -153,6 +157,7 @@ class SaveReplay implements SavesReplays
             // The film still shows this person (#1941)
             throw_if($replay->taken_out_at !== null, new ConflictException(self::TAKEN_OUT_MESSAGE));
             throw_if(ReplayRequests::isHeld($locked), new ConflictException(self::ANSWER_FIRST_MESSAGE));
+            throw_if(ApplyRemovals::holds($replay), new ConflictException(self::NOT_RESTORED_MESSAGE));
             $replay->update(self::publication($user, $replay, true));
         });
     }

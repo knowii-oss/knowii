@@ -2,11 +2,13 @@
 
 namespace Tests;
 
+use App\Support\Removals\RemovalList;
 use App\Support\SafeUrl;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -37,6 +39,9 @@ abstract class TestCase extends BaseTestCase
 
         // The legal texts of the tests are neutral fixtures (#1653): no test reads or writes storage/app/legal
         config(['legal.path' => base_path('tests/Fixtures/legal')]);
+
+        // The list of removals outlives a database (#1941): each test has its own
+        Storage::fake(RemovalList::DISK);
 
         // An instance without plans, whatever file is on the machine (#1910): a test that wants plans calls plansConfigured()
         config(['plans' => null]);

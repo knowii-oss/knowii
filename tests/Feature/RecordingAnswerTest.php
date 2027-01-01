@@ -590,10 +590,12 @@ test('a yes to an older notice is no yes, and each person is asked again', funct
     recordingAnswer('member', true)->assertOk();
     config()->set('retention.recording_parts_days', 60);
 
-    roomCall('GET', '', 'member')->assertJsonPath('data.recording.your_answer', null)->assertJsonPath('data.recording.notice.version', '1-60');
+    roomCall('GET', '', 'member')->assertJsonPath('data.recording.your_answer', null)->assertJsonPath('data.recording.notice.version', '2-60');
     RoomSessions::settle($this->session->refresh());
     expect(recordedPeople())->toBe([]);
-    recordingAnswer('member', true, ['notice_version' => '1-30'])->assertConflict()->assertJsonPath('metadata.notice_version', '1-60');
+    recordingAnswer('member', true, ['notice_version' => '2-30'])->assertConflict()->assertJsonPath('metadata.notice_version', '2-60');
+    // The words of before #1941, for as many days
+    recordingAnswer('member', true, ['notice_version' => '1-60'])->assertConflict();
     recordingAnswer('member', true)->assertOk();
     expect(recordedPeople())->toBe(['member']);
 });

@@ -84,6 +84,8 @@ test('only these classes see the row of a replay', function () {
         'app/Actions/Users/ExportUser.php',
         // The words of the option that puts the films in the export
         'app/Console/Commands/ExportCommunityCommand.php',
+        // The name of the command, and whether the person is in the film, for the operator (#1941)
+        'app/Console/Commands/TakeOutCommand.php',
         // The name of the kind of these files
         'app/Enums/KnowiiStorageKind.php',
         // The film for the people who run the event, before it is published
@@ -133,6 +135,9 @@ test('only these classes see the row of a replay', function () {
         // Whoever did not agree to be in a replay (#1941)
         'app/Support/Films/ReplayRequests.php',
         'app/Support/LargestFiles.php',
+        // A replay that was removed is removed again after a restore (#1941)
+        'app/Support/Removals/ApplyRemovals.php',
+        'app/Support/Removals/RemovalLine.php',
         // When the files that a film is made from go (#1939)
         'app/Support/Rooms/OwnRecordings.php',
         'app/Support/Rooms/RecordingParts.php',

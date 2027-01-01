@@ -54,6 +54,8 @@ if [ "${MIGRATE_ON_START:-false}" = "true" ]; then
     # The plans of the communities (#1910): the file can be another one. It stops the start when communities need a plan that
     # the file does not have. Without plans it does nothing
     php artisan plans:settle
+    # After a restore: what people deleted or took out since that backup goes again, before the first page (#1941)
+    php artisan removals:apply
 fi
 
 exec "$@"

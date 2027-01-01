@@ -357,6 +357,24 @@ describe('an answer that is on its way (#1939)', () => {
     expect([microphone()?.enabled, camera()?.enabled]).toEqual([false, false]);
   });
 
+  it.each([
+    ['a no that did not arrive', true, 'elsewhereWithoutNo'],
+    ['nothing else', false, 'elsewhere'],
+  ] as const)('names on the page, after another device took the place: %s', async (_case, isNo, back) => {
+    await goIn(true);
+    await isRecorded();
+    await settle(10_100);
+    if (isNo) {
+      holdsAnswers();
+      session.recording.no();
+      await settle();
+    }
+    api.connection.end('elsewhere');
+    await settle();
+    expect(session.getState()).toMatchObject({ step: 'page', back });
+    expect(ROOM_WORDS[back].includes('Your no did not arrive.')).toBe(isNo);
+  });
+
   it('does not say that nothing was recorded, when a yes got lost', async () => {
     await goIn(null);
     await isRecorded();

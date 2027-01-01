@@ -7,6 +7,7 @@ use App\Exceptions\MediaServerException;
 use App\Models\Event;
 use App\Models\ReplayRequest;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
@@ -34,6 +35,19 @@ interface TakesPeopleOut
      * @throws LockTimeoutException
      */
     public function takeOut(User $user, Event $event, string $personCuid, ?ReplayRequest $asked = null): Event;
+
+    /**
+     * The operator of the instance takes a person out who asked them (`replays:take-out`). The person reads it as `takeOut`
+     *
+     * @throws LockTimeoutException
+     */
+    public function takeOutFor(User $person, Event $event): void;
+
+    /**
+     * After a restore: this person went out at this moment, and the database does not know it (ApplyRemovals). Only a yes from before the
+     * moment ends, and the 7 days of a film begin then. When they are over, the film is deleted now.
+     */
+    public function takeOutAgain(User $person, Event $event, CarbonImmutable $at, bool $isByTeam): void;
 
     /**
      * This account is deleted now, with "Take me out" as the answer: the person goes out of each stored film, in the transaction of the

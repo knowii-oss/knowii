@@ -160,7 +160,11 @@ function IfNot({ isOnPage }: { isOnPage: boolean }) {
 function whatFollowed(request: NonNullable<UserRecording['request']>, isOnline: boolean, zone: string | null): string {
   const day = comingDayInWords(request.due_at, zone);
   if (request.answer !== null) {
-    return { taken_out: WORDS.takenOut, not_in_it: WORDS.notInIt(isolate(request.reason ?? '')), gone: WORDS.isGone }[request.answer];
+    return {
+      taken_out: WORDS.takenOut,
+      not_in_it: WORDS.notInIt(request.reason === null ? null : isolate(request.reason)),
+      gone: WORDS.isGone,
+    }[request.answer];
   }
   return isDue(request) ? WORDS.noAnswer : isOnline ? WORDS.goesOffline(day) : WORDS.staysOffline(day);
 }

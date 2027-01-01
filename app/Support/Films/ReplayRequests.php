@@ -8,10 +8,12 @@ use App\Enums\KnowiiFilmProblem;
 use App\Enums\KnowiiReplayAnswer;
 use App\Enums\KnowiiReplaySource;
 use App\Enums\KnowiiReplayState;
+use App\Jobs\WriteRemoval;
 use App\Models\Event;
 use App\Models\Replay;
 use App\Models\ReplayRequest;
 use App\Models\User;
+use App\Support\Removals\RemovalLine;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -119,6 +121,8 @@ final class ReplayRequests
             // The same person does not ask twice about what this answer is about. The other answers are about something that is not there any more
             'replay' => $answer === KnowiiReplayAnswer::NotInIt ? (string) self::about($locked->replay) : '',
         ]);
+        // After a restore the request is open again, and its day can be over. When the replay is gone, it closes by itself
+        $answer === KnowiiReplayAnswer::Gone ? null : WriteRemoval::dispatch(RemovalLine::request($request->cuid, $answer));
         $locked->openReplayRequests()->doesntExist() ? app(PrunesNotifications::class)->forEventFilm($locked, isAboutRequests: true) : null;
     }
 

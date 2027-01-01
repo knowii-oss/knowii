@@ -600,7 +600,7 @@ The `knowii-scheduler` program (`schedule:work`) runs the scheduler every minute
 The scheduled tasks:
 
 1. `uploads:prune`, every day at 03:30: deletes the uploaded images that no post or comment used for 7 days (the member removed them from the text, cancelled the post, or deleted it). The 7 days protect a post that a member keeps open for days before saving it (#1273). Run `php artisan uploads:prune --dry-run` to see the list first.
-2. `retention:prune`, every day at 03:40: deletes the invitations 30 days after they expire, the API tokens 30 days after their expiry date, the failed background jobs after 7 days, the notifications 60 days after they were read (90 days after they were written when never read), a new email address that waited 7 days for its confirmation, the films of replays that a person went out of 7 days ago and that could not be made again (`rooms:settle` does it each minute too), the expired password reset tokens, and the expired sessions and cache entries when they are stored in the database (#1306). Run `php artisan retention:prune --dry-run` to see the counts first.
+2. `retention:prune`, every day at 03:40: deletes the invitations 30 days after they expire, the API tokens 30 days after their expiry date, the failed background jobs after 7 days, the notifications 60 days after they were read (90 days after they were written when never read), a new email address that waited 7 days for its confirmation, the films of replays that a person went out of 7 days ago and that could not be made again (`rooms:settle` does it each minute too), the lines of [the list of removals](#what-stays-deleted-after-a-restore) that no backup needs any more (`RETENTION_BACKUPS_*`), the expired password reset tokens, and the expired sessions and cache entries when they are stored in the database (#1306). Run `php artisan retention:prune --dry-run` to see the counts first.
 3. `mailing-lists:prune`, every day at 03:50: deletes the waitlist contacts 12 months after the signup, and the unconfirmed or unsubscribed contacts of the waitlist and the newsletter 30 days after their last change (EmailOctopus API). It does nothing while `EMAILOCTOPUS_API_KEY` is empty.
 4. `entitlements:sync`, every day at 02:30 (#1386): queues a read of the entitlements for every connected account of the sign-in provider, one a second, and clears the access group memberships that rules gave in a community that is not listed in `OIDC_ENTITLEMENT_COMMUNITIES` any more (or everywhere, and deletes the stored keys, when `OIDC_ENTITLEMENTS_URL` is empty). The ids of the change calls of the provider are kept 24 hours in the cache and forgotten with it.
 5. `mail:check-budget`, every hour (#1477): compares the emails of the month with the quota, sends the alert at 80% to `MAIL_ALERT_TO`, and holds or releases the notification emails (see "Mail volume" in step 4). It does nothing without a quota. Run `php artisan mail:check-budget` to see the numbers.
@@ -835,6 +835,7 @@ php artisan config:clear     # the migrations read the configuration of the new 
 php artisan migrate --force
 php artisan optimize
 php artisan plans:settle     # only with a file of plans: without one it does nothing
+php artisan removals:apply   # does something after a restore only
 php artisan queue:restart    # the workers restart with the new code
 php artisan reverb:restart   # the WebSocket server restarts with the new code
 sudo systemctl reload php8.5-fpm
@@ -1079,7 +1080,7 @@ Every service of `compose.production.yaml` writes its log with the `local` drive
 
 ### Health checks
 
-`/up` answers without touching the database: Docker and the proxy use it. `php artisan app:health` is the deep check: it tests the database, the migrations, the cache, the queue connection, the mail worker (`mail-queue`, with the `database` queue only: it fails when a job of the mail queue waits for more than 10 minutes and the worker ended no job of that queue in the same time, so a long backlog behind the rate limit is not a failure) and Reverb, prints one line per check and exits with 1 when one fails. With [live rooms](#live-rooms), it also tests the media server: a problem there is a line `WARN` and leaves the exit code alone, because the application works without it (`--only=rooms` exits with 1). Without live rooms there is no such line, and `--only=rooms` says that they are not set. The line `storage` warns in the same way about [another disk](#another-disk-for-the-files) that is away, wrong or nearly full, about deleted files that do not go, and about folders of `storage/app/public` that are not of Knowii. An instance with nothing to say about them has no such line. The line `backups` warns when the last run of [`knowii-backup`](#backup) failed, or when its newest snapshot is older than 26 hours. The line `media` warns in the same way, about what your instance has: the disk of the [films](#films-of-replays), when it stores one, and the [recorder](#recordings-of-live-rooms), when it is set. An instance with neither has no such line. With [plans](#plans), the line `plans` warns when the file has no plan that a community needs, or when `plans:settle` did not end for 26 hours. `--json` prints one JSON object with the same results. It runs only on the command line, so it shows no detail to the internet.
+`/up` answers without touching the database: Docker and the proxy use it. `php artisan app:health` is the deep check: it tests the database, the migrations, the cache, the queue connection, the mail worker (`mail-queue`, with the `database` queue only: it fails when a job of the mail queue waits for more than 10 minutes and the worker ended no job of that queue in the same time, so a long backlog behind the rate limit is not a failure) and Reverb, prints one line per check and exits with 1 when one fails. With [live rooms](#live-rooms), it also tests the media server: a problem there is a line `WARN` and leaves the exit code alone, because the application works without it (`--only=rooms` exits with 1). Without live rooms there is no such line, and `--only=rooms` says that they are not set. The line `storage` warns in the same way about [another disk](#another-disk-for-the-files) that is away, wrong or nearly full, about deleted files that do not go, and about folders of `storage/app/public` that are not of Knowii. An instance with nothing to say about them has no such line. The line `backups` warns when the last run of [`knowii-backup`](#backup) failed, or when its newest snapshot is older than 26 hours. The line `media` warns in the same way, about what your instance has: the disk of the [films](#films-of-replays), when it stores one, and the [recorder](#recordings-of-live-rooms), when it is set. An instance with neither has no such line. With [plans](#plans), the line `plans` warns when the file has no plan that a community needs, or when `plans:settle` did not end for 26 hours. The line `removals` warns when something that was deleted came back with a backup, and says what you have to do ([What stays deleted after a restore](#what-stays-deleted-after-a-restore)). `--json` prints one JSON object with the same results. It runs only on the command line, so it shows no detail to the internet.
 
 ### Live rooms
 
@@ -1247,9 +1248,9 @@ This starts the media server again, so do it while no live room is open. **The l
 
 ### Recordings of live rooms
 
-Optional, and only with [live rooms](#live-rooms). A small program beside the media server, the recorder, stores the people of a live room who said yes ([its page](documentation/architecture/recorder.md)). A second one, the film maker, makes the replay of it when no live room is open ([its page](documentation/architecture/film-maker.md)). **Leave `RECORDER_URL` and `FILMS_URL` empty in this version.** The notice that people read before they say yes names the replay, and that a person can take themselves out later. "Take me out" comes in a later version, so switch the recorder on only then. You can prepare your server with the steps 1, 2, 3 and 5.
+Optional, and only with [live rooms](#live-rooms). A small program beside the media server, the recorder, stores the people of a live room who said yes ([its page](documentation/architecture/recorder.md)). A second one, the film maker, makes the replay of it when no live room is open ([its page](documentation/architecture/film-maker.md)). **Leave `RECORDER_URL` and `FILMS_URL` empty in this version.** The whole way, from a yes to the replay and out of it again, was not tried on a real server yet, so switch the recorder on with a later version. You can prepare your server with the steps 1, 2, 3 and 5.
 
-1. **Look at the disk.** An hour with ten cameras and a shared screen takes about 3.6 GB until its film is made. `df -h /var/lib/docker` must show 15 GB free or more. The recorder takes at most half a processor and 256 MB of memory, and the film maker one processor and 1 GB. With the media server and the application, a server needs 4 GB of memory at least. An hour of a session takes about 20 to 40 minutes to become a film.
+1. **Look at the disk.** An hour with ten cameras and a shared screen takes about 3.6 GB for 30 days (`RETENTION_RECORDING_PARTS_DAYS`), also after its film is made: a person can go out of the film as long as these files are there. So ten such hours in a month take 36 GB. `df -h /var/lib/docker` must show 15 GB free or more. The recorder takes at most half a processor and 256 MB of memory, and the film maker one processor and 1 GB. With the media server and the application, a server needs 4 GB of memory at least. An hour of a session takes about 20 to 40 minutes to become a film.
 2. **The application first.** `compose.production.yaml` of this version makes the network `<project>_media` and the volumes `<project>_media-work` and `<project>_media-films`, and the media project needs them, with recordings and without. So take the new `compose.production.yaml` and start the application with it before you take the new `compose.media.yaml`: `knowii-update.sh` changes the image, never this file. In the other order, Docker says `network <project>_media declared as external, but could not be found`, and the media server that runs goes on. With `knowii-update.sh`, delete the file `failed` in the state folder of the media project after you repaired the order.
 3. **The media project.** Write `MEDIA_SECRET` and `FILMS_SECRET` in `<media folder>/.env`. Each program has its own secret, so run `openssl rand -hex 32` two times. Then start the three services while no live room is open:
 
@@ -1285,6 +1286,16 @@ Optional, and only with [live rooms](#live-rooms). A small program beside the me
 7. **When a replay is not made**, run `docker compose -f compose.media.yaml logs films` in the media folder. A line `failed` or `left out` has the step (`step`), how the program ended (`end`) and its last words (`said`). It names nobody, so you can put it in an issue. `signal: killed` usually means that the memory was full. [The page of the film maker](documentation/architecture/film-maker.md#what-the-log-says) explains the words.
 
 **Never put the volumes `media-work` and `media-films` in a backup.** They hold the voices and the pictures of people for a short time only (`RETENTION_RECORDING_PARTS_DAYS`), and a copy would outlive their deletion. `knowii-backup` and `php artisan backup:run` leave them out by themselves. So after a restore the raw files of the last days are not there. Within some minutes the application sees it: these recordings take no storage any more, and no film can be made of them.
+
+**When a person writes to you** and wants to go out of a replay, for example because they cannot sign in any more, the first command lists the events where they said yes. The others take them out of one event or of all, as "Take me out" does. There is no way back in.
+
+```bash
+docker compose -f compose.production.yaml exec app php artisan replays:take-out <email>
+docker compose -f compose.production.yaml exec app php artisan replays:take-out <email> --event=<identifier>
+docker compose -f compose.production.yaml exec app php artisan replays:take-out <email> --all
+```
+
+Somebody without an account can be in a replay through the microphone, the camera or the screen of a member. Ask the people who run the event to take that member out, or to delete the replay. For a person who deleted their account and chose to stay in the replays, only the second is possible.
 
 A recording holds the voices and the pictures of people. Before you set `RECORDER_URL`, read your privacy policy and your terms once more: the templates have the sentences.
 
@@ -1651,6 +1662,32 @@ Do it once by hand too, on another computer, with the file of your password mana
 | 1.9 GB: 2,650 files, and 2 million rows | 85 seconds | 14 seconds               | 16 seconds                | 13 seconds       | 73 seconds |
 | 21 GB: 11,600 files, and the same rows  | 43 minutes | 32 seconds               | 76 seconds                | 33 seconds       | 23 minutes |
 
+#### What stays deleted after a restore
+
+An older database brings back what people deleted since. For some of it Knowii keeps a list outside the database, in `storage/app/removals`: one small file for each, with identifiers, times and choices, and no name or address. It has the accounts that were deleted, the replays that were deleted while their event stayed, the people who went out of a replay, and the answers to people who did not agree to be in one. Each start of the image does the ones again that came back, before the first page answers, in the same way as on that day. A new account with the same address stays.
+
+1. **It needs your newest list,** and not the one of the day of the database. On the same server it is there. On a new server, take the folder out of your newest archive, as above. A person who deleted their account or went out of a replay after that archive is not in the list: tell your members the day of it, and ask them to do it again. The list begins with the version that brought it, and an older image does nothing with it. So start the newest image after a restore.
+2. **Without Docker:** unpack `storage/app/removals` of your newest archive. Then run these as the user of PHP-FPM, before you start nginx: `php artisan migrate --force`, `php artisan removals:apply`.
+3. **Look at it** with `docker compose -f compose.production.yaml exec app php artisan app:health --only=removals`. `OK` says that nothing is left. Else the line says what is left and what you do. When a line that is not done takes a person or a replay out, the replay is offline, and nobody can publish it before the line is done.
+4. **A community without an owner.** When a deleted account owns a community again that it did not own on its last day, the list cannot say who got it, or whether it was deleted. The account goes, and the community waits for you with the owner "Deleted member", who cannot sign in. The line `removals` has its identifier. Give it to its owner, who is a member of it:
+
+   ```bash
+   docker compose -f compose.production.yaml exec app php artisan tinker --execute='$c = App\Models\Community::where("cuid", "<identifier>")->firstOrFail(); $u = App\Models\User::where("email", "<address>")->firstOrFail(); $c->users()->detach($u); $c->update(["owner_id" => $u->id]);'
+   ```
+
+   Or delete it, with everything in it:
+
+   ```bash
+   docker compose -f compose.production.yaml exec app php artisan tinker --execute='$c = App\Models\Community::where("cuid", "<identifier>")->firstOrFail(); app(App\Contracts\Communities\DeletesCommunities::class)->delete($c->owner, $c);'
+   ```
+
+   "Deleted member" goes at the next start, or with `php artisan removals:apply`.
+
+5. **A replay that was made again without a person** is the one of before after a restore. It can be made again only when the raw files of the recording are still there. No backup has them, and they go after 30 days. Without them the replay goes offline, and it is deleted 7 days after the day when the person went out. When that day is over, the start deletes it at once.
+6. Everything else that people deleted after the backup is back: a post, a message, an event, a community. So tell your members the day of the backup.
+
+The files of the list go when no backup can hold what they are about (`RETENTION_BACKUPS_MONTHLY`, 12 months).
+
 ### What the image changes compared to the host-based guide
 
 1. The environment lives in the container, not in a `.env` file inside the image. The caches (`config`, `route`, `view`, `event`) are built at every start.
@@ -1677,6 +1714,7 @@ if [ -f artisan ]; then
     $FORGE_PHP artisan migrate --force
     $FORGE_PHP artisan optimize
     $FORGE_PHP artisan plans:settle
+    $FORGE_PHP artisan removals:apply
     $FORGE_PHP artisan queue:restart
     $FORGE_PHP artisan reverb:restart
 fi

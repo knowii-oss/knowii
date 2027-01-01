@@ -7,6 +7,7 @@ use App\ApiRoutes;
 use App\Contracts\Communities\ExportsCommunities;
 use App\Contracts\CommunityMembers\RemovesCommunityMembers;
 use App\Contracts\Events\AsksAboutReplays;
+use App\Contracts\Events\DeletesEvents;
 use App\Contracts\Events\RemovesReplays;
 use App\Contracts\Events\SavesReplays;
 use App\Contracts\Events\TakesPeopleOut;
@@ -28,12 +29,14 @@ use App\Jobs\CheckRecordingParts;
 use App\Jobs\HoldFilmsBack;
 use App\Jobs\TellAboutFilms;
 use App\Jobs\TellThatAFilmIsGone;
+use App\Jobs\WriteRemoval;
 use App\Mail\ReplayNotice;
 use App\Models\Community;
 use App\Models\Event as EventModel;
 use App\Models\MailDelivery;
 use App\Models\Notification;
 use App\Models\NotificationSpaceLevel;
+use App\Models\Post;
 use App\Models\Recording;
 use App\Models\RecordingPerson;
 use App\Models\RecordingTrack;
@@ -52,6 +55,9 @@ use App\Support\Films\FilmMessages;
 use App\Support\Films\FilmsThatGo;
 use App\Support\Films\ReplayRequests;
 use App\Support\NotificationAccess;
+use App\Support\Removals\ApplyRemovals;
+use App\Support\Removals\RemovalLine;
+use App\Support\Removals\RemovalList;
 use App\Support\Retention;
 use App\Support\Rooms\OwnRecordings;
 use App\Support\Rooms\RecorderCheck;
@@ -66,9 +72,11 @@ use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Events\TransactionCommitting;
 use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -275,6 +283,8 @@ test('a token needs the ability of the act, and no other one opens it', function
 // ---------------------------------------------------------------------------------------------------------------------
 
 test('a replay that can be made again goes at once and comes back by itself, without the person', function (bool $isPublished) {
+    // A yes to the notice of before holds for this session, and the way out is the same (RecordingNotice)
+    RecordingPerson::query()->update(['notice_version' => '1-30']);
     $film = ($this->stored)($isPublished);
     $old = $film->path;
     $address = tmoCall('GET', tmoEvent(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY), 'host')->json('data.team.film.url');
@@ -1208,12 +1218,19 @@ test('stopped by force at any step, the person is wholly in or wholly out, and w
         $film = ($this->stored)();
         [$row, $bytes] = [$film->only(['disk', 'path', 'size_bytes', 'duration_ms', 'published_at', 'recordings']), Storage::disk('replays')->get($film->path)];
         $canBeMadeAgain ? null : $this->recording->update(['ended_at' => now()->subDays(29)->subHour()]);
-        $out = fn () => app(TakesPeopleOut::class)->takeOutOneself($this->c['other']->fresh(), $this->event->cuid);
+        $out = function (): void {
+            // The line for a restore waits in the database, as on a server
+            config()->set('queue.default', 'database');
+            app(TakesPeopleOut::class)->takeOutOneself($this->c['other']->fresh(), $this->event->cuid);
+        };
         $states = ['in' => 0, 'out' => 0];
+        DB::table('jobs')->delete();
         $steps = tmoKilledAtEachStep($out, function (int $step) use ($film, $row, $bytes, &$states): void {
             $isOut = RecordingPerson::query()->whereNotNull('taken_out_at')->exists();
             $states[$isOut ? 'out' : 'in']++;
-            expect(tmoWatches())->toBe(! $isOut, "step {$step}")->and(tmoCounts())->toBe(! $isOut, "step {$step}");
+            expect(tmoWatches())->toBe(! $isOut, "step {$step}")->and(tmoCounts())->toBe(! $isOut, "step {$step}")
+                ->and(DB::table('jobs')->where('payload', 'like', '%WriteRemoval%')->count())->toBe($isOut ? 1 : 0, "step {$step}");
+            DB::table('jobs')->delete();
             if ($isOut) {
                 tmoNeverComesBack('other');
                 // As it was before, for the next step
@@ -1226,6 +1243,7 @@ test('stopped by force at any step, the person is wholly in or wholly out, and w
             }
         });
         expect($steps)->toBeGreaterThan(20)->and($states['in'])->toBeGreaterThan(10)->and($states['out'])->toBeGreaterThan(0)->and(tmoCounts())->toBeFalse();
+        DB::table('jobs')->delete();
         tmoNeverComesBack('other');
     });
 })->with(['a film that is made again' => true, 'a film that cannot be made again' => false]);
@@ -1896,6 +1914,8 @@ test('stopped by force at any step, the account and its three replays are as bef
                 ->and($this->three['gone']->refresh())->path->toBeNull()->failed_reason->toBe(KnowiiFilmProblem::TakenOut)
                 // The team hears that one is gone, whatever stopped
                 ->and(DB::table('jobs')->where('payload', 'like', '%TellAboutFilms%')->count())->toBe(1, $when)
+                // And it stays so after a restore
+                ->and(DB::table('jobs')->where('payload', 'like', '%WriteRemoval%')->count())->toBe(1, $when)
                 ->and(tmoMakesTheRest($this->three))->toBe(['again' => [$member], 'gone' => [], 'making' => [$member]], $when)
                 ->and($this->three['again']->published_at)->not->toBeNull()->and(DB::table('recording_tracks')->where('user_id', $other)->exists())->toBeFalse($when);
         };
@@ -1903,7 +1923,7 @@ test('stopped by force at any step, the account and its three replays are as bef
         $ends = 0;
         $steps = tmoKilledAtEachStep(fn () => app(DeletesAccounts::class)->delete($this->c['other']->fresh(), ['replays' => 'take_out']), function (int $step) use ($setUp, $isOut, &$ends): void {
             if ($this->c['other']->fresh() !== null) {
-                expect(DB::table('replays')->orderBy('id')->get()->all())->toEqual($this->rows, "step {$step}")->and(DB::table('jobs')->where('payload', 'like', '%TellAboutFilms%')->count())->toBe(0);
+                expect(DB::table('replays')->orderBy('id')->get()->all())->toEqual($this->rows, "step {$step}")->and(DB::table('jobs')->where('payload', 'like', '%TellAboutFilms%')->orWhere('payload', 'like', '%WriteRemoval%')->count())->toBe(0);
 
                 return;
             }
@@ -2573,11 +2593,198 @@ test('stopped by force at any step while the film is made again for another pers
         // The answer
         $answer = fn () => app(AsksAboutReplays::class)->answer($this->c['admin']->fresh(), $this->event->fresh(), ReplayRequest::query()->sole()->cuid, TMO_NOT_IN_IT);
         $isOver = false;
+        DB::table('jobs')->delete();
         tmoKilledAtEachStep(static fn () => rescue($answer, report: false), static function (int $step) use ($told, &$isOver): void {
             $request = ReplayRequest::query()->sole();
             $isOver = $request->answer !== null;
-            expect([$request->reason !== null, $request->sentence === null, $told()[2] === 0])->toBe([$isOver, $isOver, $isOver], "step {$step}");
+            expect([$request->reason !== null, $request->sentence === null, $told()[2] === 0, DB::table('jobs')->where('payload', 'like', '%WriteRemoval%')->exists()])->toBe([$isOver, $isOver, $isOver, $isOver], "step {$step}");
         });
         expect($isOver)->toBeTrue();
+        // And the host deletes the replay
+        DB::table('jobs')->delete();
+        $steps = tmoKilledAtEachStep(fn () => app(RemovesReplays::class)->remove($this->c['host']->fresh(), $this->event->fresh()),
+            static fn (int $step) => expect(DB::table('jobs')->where('payload', 'like', '%WriteRemoval%')->count())->toBe($film->fresh() === null ? 1 : 0, "step {$step}"));
+        expect($steps)->toBeGreaterThan(4)->and($film->fresh())->toBeNull();
     });
+});
+
+// After a restore (point 14): the database of Monday comes back, and the list of what went since is newer
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * What `$tuesday` does is undone in the database, and is in the list. No backup has the files of a recording
+ */
+function tmoRestored(Closure $tuesday, bool $hasFiles = false): void
+{
+    Queue::fake([WriteRemoval::class]);
+    DB::beginTransaction();
+    test()->travel(1)->days();
+    $tuesday();
+    $lines = Queue::pushed(WriteRemoval::class)->map(static fn (WriteRemoval $job): RemovalLine => $job->line);
+    // The job writes each of them
+    expect($lines->filter(ApplyRemovals::isOpen(...))->all())->toBe([]);
+    DB::rollBack();
+    $lines->each(RemovalList::write(...));
+    $hasFiles ? null : Storage::fake('media-work');
+}
+
+function tmoStarts(int $exitCode = 0): string
+{
+    $code = Artisan::call('removals:apply');
+    $said = trim(Artisan::output());
+    expect($code)->toBe($exitCode, $said);
+
+    return $said;
+}
+
+/**
+ * @return array<string, string>
+ */
+function tmoRows(): array
+{
+    return array_map(static fn (string $table): string => DB::table($table)->orderBy('id')->get()->toJson(), array_combine($tables = ['users', 'communities', 'posts', 'replays', 'replay_people', 'recording_people', 'replay_requests'], $tables));
+}
+
+test('what people deleted and took out after the backup stays so, and what comes later is not touched', function () {
+    $film = ($this->stored)();
+    $second = EventModel::factory()->inSpace($this->space)->hostedBy($this->c['host'])->create(['starts_at' => now()->subHours(2), 'ends_at' => now()->subHour()]);
+    $removed = Replay::factory()->of($second)->film()->create(['published_at' => now()]);
+    $text = Post::factory()->create(['community_id' => $this->c['community']->id, 'author_id' => $this->c['member']->id]);
+    $blue = $this->c['member'];
+    tmoRestored(function () use ($blue, $second): void {
+        tmoSelf('other')->assertOk();
+        app(DeletesAccounts::class)->delete($blue->fresh(), ['replays' => 'leave', 'delete_content' => true]);
+        app(RemovesReplays::class)->remove($this->c['host'], $second);
+    });
+    $out = now();
+    expect(tmoWatches())->toBeTrue()->and($blue->fresh())->not->toBeNull()->and($removed->fresh())->not->toBeNull();
+
+    $this->travel(1)->days();
+    expect(tmoStarts())->toBe('Removals of before the restore: 3 done again, 0 failed.');
+    expect(tmoWatches())->toBeFalse()->and(tmoCounts())->toBeFalse()
+        ->and($film->refresh()->goes_at->equalTo($out->copy()->addDays(FilmsThatGo::DAYS)))->toBeTrue()
+        ->and(RecordingPerson::query()->where('user_id', $this->c['other']->id)->sole())->taken_out_at->equalTo($out)->toBeTrue()->taken_out_by_team->toBeFalse()
+        // Whoever stays is still in the lists
+        ->and($film->people()->orderBy('id')->pluck('user_id')->all())->toEqualCanonicalizing([null, $this->c['other']->id])
+        ->and($blue->fresh())->toBeNull()->and($text->fresh())->toBeNull()->and($removed->fresh())->toBeNull();
+
+    // Later: another account with the address, another replay of the event, and another yes of the person
+    User::factory()->create(['email' => $blue->email]);
+    Replay::factory()->of($second)->film()->create(['published_at' => now()]);
+    recordedSession($this->event, 'other');
+    $rows = tmoRows();
+    expect([tmoStarts(), tmoStarts()])->toBe(['', ''])->and(tmoRows())->toBe($rows)->and(tmoCounts())->toBeTrue()
+        ->and(Artisan::call('app:health', ['--only' => 'removals']))->toBe(0);
+});
+
+test('after a restore the film is made again when its files are there, and goes at once when the seven days are over', function (bool $hasFiles) {
+    $film = ($this->stored)();
+    tmoRestored(fn () => tmoTeam('host', 'other')->assertOk(), $hasFiles);
+    $this->travel($hasFiles ? 1 : FilmsThatGo::DAYS)->days();
+    tmoStarts();
+    expect($film->refresh()->path)->toBeNull()->and($film->failed_reason)->toBe($hasFiles ? null : KnowiiFilmProblem::TakenOut)
+        ->and(RecordingPerson::query()->where('user_id', $this->c['other']->id)->sole()->taken_out_by_team)->toBeTrue()
+        ->and(tmoMakesTheRest(['film' => $film]))->toBe(['film' => $hasFiles ? [$this->c['member']->id] : []]);
+})->with(['the files are there' => true, 'the days are over' => false]);
+
+test('an account goes out of each replay after a restore when it said so, or when nobody had to ask', function (?string $answer) {
+    $film = ($this->stored)();
+    $text = Post::factory()->create(['community_id' => $this->c['community']->id, 'author_id' => $this->c['other']->id]);
+    tmoRestored(function () use ($answer): void {
+        $answer === null ? app(DeletesEvents::class)->delete($this->c['host'], $this->event->fresh()) : null;
+        app(DeletesAccounts::class)->delete($this->c['other']->fresh(), ['replays' => $answer]);
+    });
+    tmoStarts();
+    expect($this->c['other']->fresh())->toBeNull()->and($film->refresh())->path->toBeNull()->failed_reason->toBe(KnowiiFilmProblem::TakenOut)
+        // Nobody asked for the texts to go
+        ->and($text->fresh())->not->toBeNull();
+})->with(['take_out', null]);
+
+test('a yes that is newer than the line stays, also when the line was not done yet', function () {
+    ($this->stored)();
+    tmoRestored(fn () => tmoSelf('other')->assertOk());
+    $this->travel(1)->hours();
+    $later = recordedSession($this->event, 'other');
+    tmoStarts();
+    expect($later->people()->sole()->taken_out_at)->toBeNull()->and($this->recording->people()->where('user_id', $this->c['other']->id)->sole()->taken_out_at)->not->toBeNull();
+});
+
+test('a community that did not go with the account stays, without the person, until the operator says whose it is', function () {
+    [$owner, $given] = [$this->c['owner'], $this->c['community']];
+    $own = Community::factory()->create(['owner_id' => $owner->id]);
+    tmoRestored(function () use ($owner, $given): void {
+        $given->update(['owner_id' => $this->c['admin']->id]);
+        app(DeletesAccounts::class)->delete($owner->fresh(), ['communities' => [Community::query()->where('owner_id', $owner->id)->sole()->cuid]]);
+    });
+    tmoStarts();
+    $nobody = $given->refresh()->owner;
+    expect($owner->fresh())->toBeNull()->and($own->fresh())->toBeNull()->and($nobody)->name->toBe('Deleted member')->password->toBeNull()->email_verified_at->toBeNull()
+        ->and(Artisan::call('app:health', ['--only' => 'removals']))->toBe(1)->and(Artisan::output())->toContain($given->cuid)->not->toContain($own->cuid);
+    tmoStarts();
+    expect($nobody->fresh())->not->toBeNull();
+
+    $given->users()->detach($this->c['admin']);
+    $given->update(['owner_id' => $this->c['admin']->id]);
+    tmoStarts();
+    expect($nobody->fresh())->toBeNull()->and($given->fresh())->not->toBeNull()->and(Artisan::call('app:health', ['--only' => 'removals']))->toBe(0);
+});
+
+test('a request with an answer does not take the replay offline after a restore', function () {
+    ($this->stored)();
+    tmoAsk()->assertOk();
+    tmoRestored(fn () => tmoAnswer('host')->assertOk());
+    $this->travel(8)->days();
+    expect([tmoStarts(), tmoStarts()])->toBe(['Removals of before the restore: 1 done again, 0 failed.', '']);
+    ($this->minute)();
+    // What the host wrote is in no list
+    expect(tmoWatches())->toBeTrue()->and(tmoMine('moderator')['request'])->toMatchArray(['answer' => 'not_in_it', 'reason' => null]);
+    tmoAsk()->assertConflict();
+});
+
+test('a line that fails takes the replay offline until it is done, and holds no other line', function (Closure $removal) {
+    $film = ($this->stored)();
+    tmoRestored(function () use ($removal): void {
+        $removal($this);
+        $this->travel(1)->seconds();
+        app(DeletesAccounts::class)->delete($this->c['moderator']->fresh());
+    });
+    $isBroken = true;
+    DB::beforeExecuting(static function (string $sql) use (&$isBroken): void {
+        throw_if($isBroken && preg_match('/^update "replays" set .*"(path|goes_at)"|^delete from "replays"/', $sql) === 1, new RuntimeException('It does not work'));
+    });
+    expect(tmoStarts())->toContain('1 done again, 1 failed')->and($film->refresh())->published_at->toBeNull()->path->not->toBeNull()->and($this->c['moderator']->fresh())->toBeNull()
+        ->and(Artisan::call('app:health', ['--only' => 'removals']))->toBe(1)->and(Artisan::output())->toContain('Lines of the list of removals that are not done: 1');
+    tmoSave(['url' => 'https://example.com/cut', 'published' => true])->assertConflict();
+    tmoSave(['published' => true])->assertConflict()->assertJsonPath('message', SaveReplay::NOT_RESTORED_MESSAGE);
+
+    $isBroken = false;
+    expect([tmoStarts(), tmoStarts()])->toBe(['Removals of before the restore: 1 done again, 0 failed.', ''])->and($film->fresh()?->published_at)->toBeNull();
+})->with([
+    'a person' => [static fn ($test) => tmoSelf('other')->assertOk()],
+    'an account' => [static fn ($test) => app(DeletesAccounts::class)->delete($test->c['other']->fresh(), ['replays' => 'take_out'])],
+    'a replay' => [static fn ($test) => app(RemovesReplays::class)->remove($test->c['host'], $test->event)],
+]);
+
+test('the site does not open when a replay of a line stays online, whatever the next line says', function () {
+    $film = ($this->stored)();
+    tmoRestored(function (): void {
+        tmoSelf('other')->assertOk();
+        $this->travel(1)->seconds();
+        app(DeletesAccounts::class)->delete($this->c['member']->fresh(), ['replays' => 'leave']);
+    });
+    DB::beforeExecuting(static fn (string $sql) => preg_match('/^(update "replays"|delete from "users")/', $sql) === 1 ? throw new RuntimeException('It does not work') : null);
+    Log::spy();
+    expect(tmoStarts(1))->toContain('0 done again, 2 failed', 'the site must not open')->and($film->refresh()->published_at)->not->toBeNull();
+    // No log line says who went out
+    Log::shouldHaveReceived('error')->withArgs(fn (string $words, array $more): bool => $more === ['kind' => 'person', 'id' => $this->event->cuid])->once();
+});
+
+test('the line of an account that stays in its replays takes none of them offline when it fails', function () {
+    $film = ($this->stored)();
+    tmoRestored(fn () => app(DeletesAccounts::class)->delete($this->c['other']->fresh(), ['replays' => 'leave']));
+    DB::beforeExecuting(static fn (string $sql) => str_starts_with($sql, 'delete from "users"') ? throw new RuntimeException('It does not work') : null);
+    expect(tmoStarts())->toContain('0 done again, 1 failed', 'An account that was deleted can still be there')->and($film->refresh()->published_at)->not->toBeNull();
+    // And they hold nothing
+    tmoSave(['published' => false])->assertOk();
+    tmoSave(['published' => true])->assertOk();
 });

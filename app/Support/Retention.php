@@ -208,6 +208,16 @@ final class Retention
     }
 
     /**
+     * How old a backup can be. The days and the weeks can be longer than the months
+     */
+    public static function backupsLongestMonths(): int
+    {
+        ['daily' => $daily, 'weekly' => $weekly, 'monthly' => $monthly] = self::backups();
+
+        return max($monthly, (int) ceil(($daily + 7 * $weekly) / 28));
+    }
+
+    /**
      * The periods as words, for the placeholders of the legal pages: "{{retention.session}}" becomes "2 hours".
      *
      * @return array<string, string>
@@ -249,8 +259,7 @@ final class Retention
             'backups_daily' => (string) $backups['daily'],
             'backups_weekly' => (string) $backups['weekly'],
             'backups_monthly' => (string) $backups['monthly'],
-            // The days and the weeks can be longer than the months
-            'backups_longest' => self::count(max($backups['monthly'], (int) ceil(($backups['daily'] + 7 * $backups['weekly']) / 28)), 'month'),
+            'backups_longest' => self::count(self::backupsLongestMonths(), 'month'),
         ];
     }
 

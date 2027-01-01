@@ -58,7 +58,7 @@ test('no legal page keeps an unknown placeholder', function (string $url) {
 })->with('hosted legal pages');
 
 test('the templates and the hosted texts have the same sentences about the recordings, in the blocks of the features (#1939)', function () {
-    foreach (['policy' => 6, 'terms' => 1, 'dpa' => 3] as $file => $count) {
+    foreach (['policy' => 8, 'terms' => 1, 'dpa' => 3] as $file => $count) {
         $blocks = static function (string $folder) use ($file): array {
             preg_match_all('/\{\{#feature recordings\}\}(.*?)\{\{\/feature\}\}/s', File::get("{$folder}/{$file}.md"), $found);
 
@@ -581,7 +581,9 @@ test('the legal texts tell about the recordings of live sessions, on an instance
         '/privacy-policy' => [
             'unless the session is recorded and you said yes: point 11 says what we keep then. While a live session runs',
             '<strong>We record your voice, your camera and your shared screen only after you said yes.</strong> Without an answer, you are not recorded. If you say no, you take part like everybody else.',
-            'Recordings of live sessions. The host of an event, or the team of the community, can record a session, so that members who could not come can watch it.',
+            'The host of an event, or the team of the community, can record a session, so that members who could not come can watch it.',
+            'We keep no list of who came to a meeting, but when a session is recorded we keep who said yes to it.',
+            'The host and the team of the community can also download it.',
             'We do not keep a no after the session, and we do not tell the team who said no. The recording only keeps that somebody was left out, and the time when it ended because of a no. It never says who, or how many. The team sees before the publication who is in the replay.',
             'How you take your yes back: with &quot;Stop recording me&quot; in the room, at any time.',
             'No voice and no picture is used to recognize a person.',
@@ -594,8 +596,10 @@ test('the legal texts tell about the recordings of live sessions, on an instance
             'The team of the community has '.ReplayRequests::DAYS.' days to take that person out, to delete the replay, or to tell you why you are not in it.',
             'or '.FilmsThatGo::DAYS.' days after a person went out of it when we cannot make it again.',
             'We answer within one month. For a recording of a session, you do it yourself in the room or on the replay (section 2, point 11).',
-            // The link of the notice opens this section (Recording.tsx)
-            '<h2 id="the-data-we-collect">',
+            // The link of the notice opens this point (Recording.tsx)
+            '<h3 id="recordings-of-live-sessions">Recordings of live sessions</h3>',
+            // The list of removals (#1941), in the list of the periods
+            ' The list also has the replays that were deleted while their event stayed, the people who went out of one, and the answers to people who did not agree to be in one, and we do these again too.',
         ],
         '/terms-of-service' => [
             'The community that records a session is responsible for the recording: for its purpose, for who can watch it, and for the requests of the people in it. Knowii asks each person before, and records only the people who say yes. The community does not make a yes a condition to take part in the session.',
@@ -607,7 +611,7 @@ test('the legal texts tell about the recordings of live sessions, on an instance
     $another = 'Do not record the voice, the picture or the screen of other people in a live room with another tool, unless each of them agreed before.';
     foreach ($texts as $address => $sentences) {
         // The rooms alone say nothing about it, beside the rule about another tool
-        $this->get($address)->assertInertia(fn ($page) => $page->where('html', fn (string $html) => array_all($sentences, static fn (string $sentence): bool => str_starts_with($sentence, '<h2') || ! str_contains($html, $sentence)))
+        $this->get($address)->assertInertia(fn ($page) => $page->where('html', fn (string $html) => array_all($sentences, static fn (string $sentence): bool => ! str_contains($html, $sentence)))
             ->where('html', fn (string $html) => str_contains($html, $another) === ($address === '/terms-of-service')));
     }
     recorderConfigured($media);
@@ -860,4 +864,9 @@ test('the privacy policy and its template tell that a message about the storage 
     foreach (['deploy/knowii.net/legal/policy.md', 'resources/legal-templates/policy.md'] as $file) {
         expect(file_get_contents(base_path($file)))->toContain('When you are the owner or an administrator of a community, the notifications that its storage is nearly full or full (which message, and when you saw it). When they are about your personal communities, we keep how much the files took, until you add a file after they took less again, or until you delete your account.');
     }
+});
+
+test('the privacy policy of each instance tells about the list that keeps a deletion after a restore (#1941)', function () {
+    config()->set('retention.backups', ['daily' => 7, 'weekly' => 4, 'monthly' => 12]);
+    $this->get('/privacy-policy')->assertInertia(fn ($page) => $page->where('html', fn (string $html) => str_contains($html, 'So we keep a list of the accounts that were deleted, with the communities that went with them, and we delete them again. A line of the list has identifiers, the choices that were made and the time. It has no name and no email address. It stays 12 months.')));
 });

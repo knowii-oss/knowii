@@ -140,7 +140,7 @@ class EventRoomApiController extends Controller
     #[BodyParameter('device', description: 'A word that your program makes for itself, to be known again, for example a random one. Needed with again', required: false, type: 'string', example: '5b1f0c9e')]
     #[BodyParameter('again', description: 'true: you come back by yourself after a lost connection. Never in place of another device', required: false, type: 'bool', example: false)]
     #[BodyParameter('recorded', description: 'true: you may be recorded. false: not. Nothing: you are not, until you say yes', required: false, type: 'bool', example: false)]
-    #[BodyParameter('notice_version', description: 'Needed with recorded true: the version of the notice that you read (recording.notice of the room)', required: false, type: 'string', example: '1-30')]
+    #[BodyParameter('notice_version', description: 'Needed with recorded true: the version of the notice that you read (recording.notice of the room)', required: false, type: 'string', example: '2-30')]
     #[OpenApiResponse(409, 'Your sign-in or the room changed at the same moment: ask again. With metadata.elsewhere, you went on with another device. With metadata.notice_version, the session is recorded and you have to answer first', type: 'array{message: string, metadata: array{elsewhere: bool}|array{notice_version: string}|null}')]
     #[OpenApiResponse(422, 'The room is not open yet, or it is full: "12 of 12 places are taken."', type: 'array{message: string}')]
     #[OpenApiResponse(503, 'The media server does not answer. Try again', type: 'array{message: string}')]
