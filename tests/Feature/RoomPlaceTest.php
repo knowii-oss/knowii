@@ -352,6 +352,28 @@ test('a place that was taken back opens no room: a connection that was on its wa
     Queue::assertPushed(CheckRoomPlaces::class, static fn (CheckRoomPlaces $job): bool => $job->isSecondLook);
 })->with(['before the first look' => 1, 'before the second look' => 2, 'before the last look' => 3]);
 
+test('a person who may join again at the moment of the looks after a removal stays in the room', function () {
+    $session = roomOpen();
+    roomEnter('member');
+    Queue::fake([CheckRoomPlaces::class]);
+    Sleep::fake();
+    $members = $this->c['community']->users();
+    $members->detach($this->c['member']);
+    $waits = 0;
+    Sleep::whenFakingSleep(function () use (&$waits, $members): void {
+        if (++$waits === 1) {
+            expect(roomPeople())->toBe([]);
+            $members->attach($this->c['member'], ['role' => 'member']);
+            // A place of the second of the removal opens nothing
+            $this->travel(2)->seconds();
+            roomEnter('member');
+        }
+    });
+    (new CheckRoomPlaces($session->cuid))->handle();
+
+    expect($waits)->toBe(3)->and(roomPeople())->toBe(['member']);
+});
+
 test('a media server that gives no answer after a removal leaves the rest to the second look', function () {
     $session = roomOpen();
     roomEnter('member');

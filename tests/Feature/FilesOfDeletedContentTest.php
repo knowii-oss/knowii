@@ -412,9 +412,10 @@ test('the deletion of an event takes the film that comes at the same moment (#19
         $film = static fn () => filesWriteFilm($event->id);
         $delete = static fn () => app(DeletesEvents::class)->delete(User::query()->findOrFail($owner->id), EventModel::query()->findOrFail($event->id), ['ground' => KnowiiModerationGround::PolicySpam->value]);
 
+        // Both take the community before the event, so the second one waits there
         $result = $isFilmFirst
-            ? filesAtTheSameMoment($film, $delete, 'events', 'for update')
-            : filesAtTheSameMoment($delete, $film, 'events', 'for update');
+            ? filesAtTheSameMoment($film, $delete, 'communities', 'for share')
+            : filesAtTheSameMoment($delete, $film, 'communities', 'for no key update');
 
         expect($result)->toBeNull()
             ->and(EventModel::query()->whereKey($event->id)->exists())->toBeFalse()

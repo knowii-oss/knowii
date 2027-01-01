@@ -1008,7 +1008,7 @@ test('of a new password and an act at the same moment, the second one finds what
             ->and($c['community']->fresh()->owner_id)->toBe($c[$owner]->id)->and(openQuestions()->count())->toBe(0);
     });
 })->with([
-    ['new password', 'yes', '/from "users" .* for update$/', TransferCommunityOwnership::OVER, 'owner'],
+    ['new password', 'yes', '/from "users" .* for no key update$/', TransferCommunityOwnership::OVER, 'owner'],
     ['new password', 'no', '/from "users" .* for share$/', TransferCommunityOwnership::OVER, 'owner'],
     ['new password', 'takes back', '/from "users" .* for share$/', TransferCommunityOwnership::OVER, 'owner'],
     ['new password', 'asks', '/from "users" .* for share$/', 'The password is not correct. Try again.', 'owner'],
@@ -1084,7 +1084,7 @@ test('two yes of one person for the last community that they can own: one is ref
         $other['community']->users()->attach($c['member'], ['role' => KnowiiCommunityMemberRole::Member]);
         $second = transferAsked($other['owner'], $other['community'], $c['member']);
 
-        expect(changesAtTheSameMoment($second, $act('yes'), '/from "users" .* for update$/'))->toStartWith('You own 1 community,')
+        expect(changesAtTheSameMoment($second, $act('yes'), '/from "users" .* for no key update$/'))->toStartWith('You own 1 community,')
             ->and(Community::query()->where('owner_id', $c['member']->id)->pluck('id')->all())->toBe([$other['community']->id])
             ->and(openQuestions()->sole()->community_id)->toBe($c['community']->id);
     });

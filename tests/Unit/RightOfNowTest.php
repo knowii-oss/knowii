@@ -94,7 +94,8 @@ function rightsInACommunity(): array
             'app(CreatesPrograms::class)->create($user, ',
         ],
         "authorize('update', \$event)" => ["RightOfNow::lockEvent(\$user, \$event, 'update')", 'self::assertMay(RightOfNow::person($user), $event, $target)'],
-        "authorize('contribute', \$space)" => ["RightOfNow::lockSpace(\$user, \$space, 'contribute')"],
+        "authorize('delete', \$event)" => ["RightOfNow::lockEvent(\$user, \$event, 'delete')"],
+        "authorize('contribute', \$space)" => ["RightOfNow::lockSpace(\$user, \$space, 'contribute'"],
     ];
 }
 
@@ -121,5 +122,7 @@ test('each action on a part of a community asks again under the lock of the comm
         // A post and a resource are the content of each member, as a comment and a message
         'app/Actions/Posts/CreatePost.php',
         'app/Actions/Resources/CreateCommunityResource.php',
-    ])->and(rightCode('app/Actions/Programs/ProgramInputRules.php'))->toContain("Gate::forUser(RightOfNow::person(\$user))->authorize('manage', [Program::class, \$community])", 'self::assertMayManage($user, $community);', 'self::assertMayManage($user, $gate->community);');
+    ])->and(rightCode('app/Actions/Programs/ProgramInputRules.php'))->toContain("Gate::forUser(RightOfNow::person(\$user))->authorize('manage', [Program::class, \$community])", 'self::assertMayManage($user, $community);', 'self::assertMayManage($user, $gate->community);')
+        // The removal of the content of another person: one place for each kind
+        ->and(rightCode('app/Actions/Reports/TeamRemovals.php'))->toContain('RightOfNow::hold($community)', '$user = RightOfNow::person($user);');
 });

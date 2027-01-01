@@ -38,4 +38,23 @@ describe('the end of an access (#1452)', () => {
     // The year of the reader, not of UTC
     expect(accessEndInWords('2027-12-31T22:59:59Z', 'Europe/Brussels', new Date('2026-12-31T23:30:00Z'))).toBe('31 December');
   });
+
+  // The tests run in UTC, so a fixed "UTC" would pass everywhere else. An account without a zone has the one of its browser
+  it.each([
+    ['America/New_York', '2027-01-29T04:59:59.000Z'],
+    ['Pacific/Auckland', '2027-01-28T10:59:59.000Z'],
+  ])('takes the zone of the browser %s when the account has none', (zone, iso) => {
+    vi.stubEnv('TZ', zone);
+    try {
+      for (const none of [null, undefined, 'Not/AZone']) {
+        expect(endOfDayIso('2027-01-28', none)).toBe(iso);
+        expect(dayIn(iso, none)).toBe('2027-01-28');
+        expect(accessEndInWords(iso, none, new Date('2027-01-21T10:00:00Z'))).toBe('28 January');
+      }
+      // The zone of the account wins
+      expect(endOfDayIso('2027-01-28', 'UTC')).toBe('2027-01-28T23:59:59.000Z');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 });

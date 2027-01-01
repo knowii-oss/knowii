@@ -4,15 +4,18 @@ use App\Contracts\AccessGroups\AddsAccessGroupMembers;
 use App\Contracts\AccessGroups\ChangesAccessEnds;
 use App\Contracts\AccessGroups\RemovesAccessGroupMembers;
 use App\Contracts\Communities\UpdatesModeratorPermissions;
+use App\Contracts\CommunityMembers\InvitesCommunityMembers;
 use App\Contracts\CommunityMembers\RemovesCommunityMembers;
 use App\Contracts\CommunityMembers\UpdatesCommunityMemberRoles;
 use App\Contracts\CourseMaterials\CreatesCourseMaterials;
 use App\Contracts\Events\CreatesEvents;
+use App\Contracts\Events\DeletesEvents;
 use App\Contracts\Events\DuplicatesEvents;
 use App\Contracts\Events\SetsEventStates;
 use App\Contracts\Events\UpdatesEvents;
 use App\Contracts\Pages\SetsFreePreviews;
 use App\Contracts\Pages\UpdatesPages;
+use App\Contracts\Posts\DeletesPosts;
 use App\Contracts\Programs\CreatesPrograms;
 use App\Contracts\Programs\DeletesPrograms;
 use App\Contracts\Programs\ReordersPrograms;
@@ -22,17 +25,21 @@ use App\Contracts\SpaceGroups\CreatesSpaceGroups;
 use App\Contracts\SpaceGroups\SetsSpaceGroupAccessGroups;
 use App\Contracts\SpaceGroups\UpdatesSpaceGroups;
 use App\Contracts\Spaces\CreatesSpaces;
+use App\Contracts\Spaces\DeletesSpaces;
 use App\Contracts\Spaces\UpdatesSpaceLockScreens;
 use App\Contracts\Spaces\UpdatesSpaces;
 use App\Enums\KnowiiEventState;
+use App\Enums\KnowiiModerationGround;
 use App\Enums\KnowiiSpacePostingPolicy;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
+use App\Exceptions\BusinessException;
 use App\Models\AccessGroup;
 use App\Models\AccessGroupGrant;
 use App\Models\Community;
 use App\Models\Event;
 use App\Models\Page;
+use App\Models\Post;
 use App\Models\Program;
 use App\Models\Space;
 use App\Models\SpaceGroup;
@@ -41,6 +48,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Validation\ValidationException;
 
 /*
  * What a moderator does in a community has the right of now (App\Support\RightOfNow): a right that the owner takes away at the same moment
@@ -201,6 +209,7 @@ test('an act in a space that the moderator cannot read any more changes nothing'
     });
 })->with([
     'a change of the space' => [$acts['a change of a space'], 'may not'],
+    'the end of the space' => [fn (User $person) => app(DeletesSpaces::class)->delete($person, $course()), 'may not'],
     'a change of a page' => [$acts['a change of a page'], 'may not'],
     // As a page that is deleted
     'a free preview' => [$acts['a free preview'], 'gone'],
@@ -218,5 +227,158 @@ test('an email address is for the owner and the admins of now', function () {
             MODERATOR_LOCK,
         );
         expect($answer)->toBe('may not')->and(moderatorState())->toEqual($before);
+    });
+});
+
+test('what only the owner and the admins may send with an event is asked again under the lock', function (array $input, string $field) use ($times) {
+    moderatorRace(function (Community $community, User $owner) use ($input, $field, $times): void {
+        $space = Space::query()->where('type', KnowiiSpaceType::Events)->sole();
+        $space->update(['visibility' => KnowiiSpaceVisibility::Members, 'posting_policy' => KnowiiSpacePostingPolicy::Members]);
+        $admin = $community->users()->where('role', 'admin')->firstOrFail();
+        $member = $community->users()->where('role', 'member')->firstOrFail();
+        $input = array_map(static fn (mixed $value): mixed => $value === 'the member' ? $member->cuid : $value, ['title' => 'Another one', ...$times, ...$input]);
+        $create = function () use ($admin, $space, $input): array {
+            try {
+                app(CreatesEvents::class)->create(User::query()->findOrFail($admin->id), Space::query()->findOrFail($space->id), $input);
+            } catch (ValidationException $e) {
+                return array_keys($e->errors());
+            } catch (AuthorizationException) {
+                return ['may not'];
+            }
+
+            return [];
+        };
+        $role = static fn (string $role) => app(UpdatesCommunityMemberRoles::class)->update($owner->fresh(), $community->fresh(), $admin->cuid, ['role' => $role]);
+
+        expect(changesAtTheSameMoment(static fn () => $role('member'), $create, MODERATOR_LOCK))->toBe([$field])->and(Event::query()->count())->toBe(1);
+        // A plain event is for each member, so the field was refused and not the event
+        $role('admin');
+        expect($create())->toBe([])->and(Event::query()->count())->toBe(2);
+    });
+})->with([
+    'another host' => [['host_cuid' => 'the member'], 'host_cuid'],
+    'a start in the past' => [['starts_at' => '2026-01-05T10:00:00Z', 'ends_at' => '2026-01-05T11:00:00Z'], 'starts_at'],
+    'the message to the members at once' => [['state' => 'published', 'notify_now' => true], 'may not'],
+]);
+
+test('a moderator who loses the right to delete at the same moment deletes nothing of another person', function (string $what, string $change) {
+    moderatorRace(function (Community $community, User $owner, User $moderator) use ($what, $change): void {
+        $community->update(['moderator_permissions' => ['manage_spaces' => true, 'manage_members' => true, 'delete_content' => true]]);
+        $member = $community->users()->where('role', 'member')->firstOrFail();
+        $talk = Space::factory()->create(['community_id' => $community->id, 'type' => KnowiiSpaceType::Discussion, 'visibility' => KnowiiSpaceVisibility::Members]);
+        Post::factory()->inSpace($talk)->create(['author_id' => $member->id]);
+        Event::query()->update(['host_id' => $what === 'an event without a host' ? null : $member->id, 'state' => KnowiiEventState::Cancelled]);
+        $reason = ['ground' => KnowiiModerationGround::PolicySpam->value];
+        $delete = function () use ($moderator, $what, $reason): string {
+            $person = User::query()->findOrFail($moderator->id);
+            try {
+                match ($what) {
+                    'an event' => app(DeletesEvents::class)->delete($person, Event::query()->sole(), $reason),
+                    'an event without a host' => app(DeletesEvents::class)->delete($person, Event::query()->sole()),
+                    'a post' => app(DeletesPosts::class)->delete($person, Post::query()->sole(), $reason),
+                };
+            } catch (AuthorizationException|BusinessException) {
+                return 'may not';
+            }
+
+            return 'done';
+        };
+        $lose = fn () => $change === 'the role'
+            ? app(UpdatesCommunityMemberRoles::class)->update($owner->fresh(), $community->fresh(), $moderator->cuid, ['role' => 'member'])
+            : app(UpdatesModeratorPermissions::class)->update($owner->fresh(), $community->fresh(), ['delete_content' => false]);
+
+        expect(changesAtTheSameMoment($lose, $delete, MODERATOR_LOCK))->toBe('may not')
+            ->and(Event::query()->count())->toBe(1)->and(Post::query()->count())->toBe(1);
+    });
+})->with(['an event', 'an event without a host', 'a post'])->with(['the role', 'the right of the moderators']);
+
+test('a copy of an event runs again after a deadlock, and there is one copy', function () {
+    moderatorRace(function (Community $community, User $owner): void {
+        $ended = deadlockOnce('insert into "events"');
+        app(DuplicatesEvents::class)->duplicate($owner, Event::query()->sole());
+        expect(count($ended))->toBe(1)->and(Event::query()->count())->toBe(2);
+    });
+});
+
+test('a start in the past and a message at once are asked again when an event changes or is copied', function (string $what) {
+    moderatorRace(function (Community $community, User $owner) use ($what): void {
+        $admin = $community->users()->where('role', 'admin')->firstOrFail();
+        $space = Space::query()->where('type', KnowiiSpaceType::Events)->sole();
+        $space->update(['visibility' => KnowiiSpaceVisibility::Members, 'posting_policy' => KnowiiSpacePostingPolicy::Members]);
+        // The host may change the event with each role
+        $event = Event::query()->sole();
+        $event->update(['host_id' => $admin->id, 'state' => $what === 'the start' ? KnowiiEventState::Published : KnowiiEventState::Draft]);
+        if ($what === 'the copy') {
+            // A copy is a week later, and that is still over
+            $event->update(['starts_at' => now()->subMonth(), 'ends_at' => now()->subMonth()->addHour()]);
+        }
+        $before = $event->fresh()->getAttributes();
+        $change = static function () use ($admin, $what): array {
+            $person = User::query()->findOrFail($admin->id);
+            try {
+                match ($what) {
+                    'the start' => app(UpdatesEvents::class)->update($person, Event::query()->sole(), ['starts_at' => '2026-01-05T10:00:00Z', 'ends_at' => '2026-01-05T11:00:00Z', 'time_zone' => 'UTC']),
+                    'the copy' => app(DuplicatesEvents::class)->duplicate($person, Event::query()->sole()),
+                    'the message' => app(SetsEventStates::class)->setState($person, Event::query()->sole(), ['state' => 'published', 'notify_now' => true]),
+                };
+            } catch (ValidationException $e) {
+                return array_keys($e->errors());
+            } catch (AuthorizationException) {
+                return ['may not'];
+            }
+
+            return [];
+        };
+        $lose = static fn () => app(UpdatesCommunityMemberRoles::class)->update($owner->fresh(), $community->fresh(), $admin->cuid, ['role' => 'member']);
+
+        expect(changesAtTheSameMoment($lose, $change, MODERATOR_LOCK))->toBe($what === 'the message' ? ['may not'] : ['starts_at'])
+            ->and(Event::query()->sole()->getAttributes())->toBe($before);
+    });
+})->with(['the start', 'the message', 'the copy']);
+
+test('an invitation waits for a change of the role, also without plans', function () {
+    moderatorRace(function (Community $community, User $owner, User $moderator): void {
+        $invite = static function () use ($moderator, $community): string {
+            try {
+                app(InvitesCommunityMembers::class)->invite(User::query()->findOrFail($moderator->id), Community::query()->findOrFail($community->id), ['email' => 'new@example.org', 'role' => 'member']);
+            } catch (AuthorizationException) {
+                return 'may not';
+            }
+
+            return 'done';
+        };
+        $lose = static fn () => app(UpdatesCommunityMemberRoles::class)->update($owner->fresh(), $community->fresh(), $moderator->cuid, ['role' => 'member']);
+
+        expect(changesAtTheSameMoment($lose, $invite, MODERATOR_LOCK))->toBe('may not')->and($community->communityInvitations()->count())->toBe(0);
+    });
+});
+
+test('an event is for the people who write in its space of now', function () use ($times) {
+    moderatorRace(function (Community $community, User $owner) use ($times): void {
+        $space = Space::query()->where('type', KnowiiSpaceType::Events)->sole();
+        $space->update(['visibility' => KnowiiSpaceVisibility::Members, 'posting_policy' => KnowiiSpacePostingPolicy::Members]);
+        $member = $community->users()->where('role', 'member')->firstOrFail();
+        $create = static fn (User $person) => app(CreatesEvents::class)->create($person, Space::query()->findOrFail($space->id), ['title' => 'Another one', ...$times]);
+        $answer = changesAtTheSameMoment(
+            static fn () => app(UpdatesSpaces::class)->update($owner->fresh(), $space->fresh(), ['posting_policy' => 'moderators']),
+            static fn (): string => moderatorAnswer($create, $member, $community),
+            MODERATOR_LOCK,
+        );
+
+        expect($answer)->toBe('may not')->and(Event::query()->count())->toBe(1);
+    });
+});
+
+test('an event is for its host of now', function () {
+    moderatorRace(function (Community $community, User $owner, User $moderator): void {
+        $admin = $community->users()->where('role', 'admin')->firstOrFail();
+        $change = static fn (User $person) => app(UpdatesEvents::class)->update($person, Event::query()->sole(), ['title' => 'Another title']);
+        $answer = changesAtTheSameMoment(
+            static fn () => app(UpdatesEvents::class)->update($owner->fresh(), Event::query()->sole(), ['host_cuid' => $admin->cuid]),
+            static fn (): string => moderatorAnswer($change, $moderator, $community),
+            '/from "events" .* for update$/',
+        );
+
+        expect($answer)->toBe('may not')->and(Event::query()->sole()->only(['title', 'host_id']))->toBe(['title' => 'First event', 'host_id' => $admin->id]);
     });
 });

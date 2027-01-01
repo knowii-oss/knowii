@@ -385,12 +385,12 @@ test('a failed film that can be tried again keeps its place beside a session of 
     expect($film->refresh())->state->toBe(KnowiiReplayState::Failed)->recordings->toEqual([$this->recording->cuid => 0]);
 });
 
-test('the film and a yes of a new owner, who locks the community before the accounts, both come to their end', function () {
+test('a yes of a new owner does not wait for a film that holds the accounts, and both come to their end', function () {
     withoutTestTransaction(function (): void {
         $this->recording = filmsSetUp($this, 'member', 'other');
         $film = ($this->made)();
         $accept = transferAsked($this->c['owner'], $this->c['community'], $this->c['member']);
-        NewFileWriters::together(static fn () => expect(app(FinishesFilms::class)->finish())->toBe(1), '/from "communities".* for no key update/', $accept);
+        NewFileWriters::together(static fn () => expect(app(FinishesFilms::class)->finish())->toBe(1), '/from "communities".* for no key update/', $accept, isLocked: false);
 
         expect($film->refresh()->state)->toBe(KnowiiReplayState::Ready)->and(witPeople())->toBe(['member', 'other'])
             ->and($this->c['community']->fresh()->owner_id)->toBe($this->c['member']->id)->and(witFiles())->toBe([$film->path]);

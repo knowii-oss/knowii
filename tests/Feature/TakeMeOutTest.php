@@ -1167,7 +1167,11 @@ test('whatever happens at the same moment, the person stays out', function (stri
 
             return;
         }
+        $deadlocks = static fn (): mixed => DB::table('pg_stat_database')->whereRaw('datname = current_database()')->value('deadlocks');
+        $before = $deadlocks();
         $isOutFirst ? NewFileWriters::together($out, $standsAt, $act) : NewFileWriters::together($act, $standsAt, $out);
+        // Each of the two goes through at its first attempt: the database had to stop none of them
+        $what === 'they become the owner' ? expect($deadlocks())->toBe($before, 'the database stopped one of the two') : null;
 
         expect(tmoCounts())->toBeFalse()->and(tmoWatches())->toBeFalse();
         tmoNeverComesBack('other', ...($what === 'another person goes out' ? ['member'] : []));
@@ -1186,8 +1190,8 @@ test('whatever happens at the same moment, the person stays out', function (stri
     ['the time of the files is over', '/^UPDATE recording_people/', true],
     ['the time of the files is over', '/^update "recordings"/', false],
     ['they become the owner', '/^UPDATE recording_people/', true],
-    // The change of the owner has the community, and the press has the account: the press goes through all the same
-    ['they become the owner', '/^select \* from "users" .* for update$/', false],
+    // The change of the owner has the community, and the press has the account: none of them waits for the other without an end
+    ['they become the owner', '/^select \* from "users" .* for (no key )?update$/', false],
     ['somebody publishes it', '/^update "replays"/', true],
     ['somebody publishes it', '/^update "replays"/', false],
 ]);

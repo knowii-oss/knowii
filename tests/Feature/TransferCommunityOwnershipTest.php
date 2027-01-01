@@ -154,7 +154,7 @@ test('each attempt of the transfer reads the question, the owner and the new own
         // Another request that ended just before the lock of this attempt
         $locks = 0;
         DB::beforeExecuting(function (string $query) use (&$locks, $attempt, $change, $c): void {
-            if (! str_ends_with($query, 'for no key update') || ++$locks !== $attempt) {
+            if (preg_match('/^select .* from "communities" .* for no key update$/', $query) !== 1 || ++$locks !== $attempt) {
                 return;
             }
             $membership = DB::table('community_members')->where('community_id', $c['community']->id)->where('user_id', $c['admin']->id);

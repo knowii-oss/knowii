@@ -641,7 +641,7 @@ test('the community is locked first, then the event, and only when the plan can 
         $found = [];
         $isOn = true;
         DB::listen(function (QueryExecuted $query) use (&$found, &$isOn): void {
-            if ($isOn && preg_match('/ from "(communities|events)" where .* for (update|no key update|key share)$/', strtolower($query->sql), $match) === 1) {
+            if ($isOn && preg_match('/ from "(communities|events)" where .* for (update|no key update|share|key share)$/', strtolower($query->sql), $match) === 1) {
                 $found[] = $match[1].' '.$match[2];
             }
         });
@@ -654,9 +654,11 @@ test('the community is locked first, then the event, and only when the plan can 
     };
 
     $ofTheEvent = str_starts_with($act, 'a new event') ? [] : ['events update'];
-    expect($locks())->toBe([...$asks ? ['communities no key update'] : [], ...$ofTheEvent]);
+    // Each save asks for the right of now (RightOfNow), after the lock of the plan. That lock is never the weaker one
+    $ofTheRight = $act === 'a room that opens' ? [] : ['communities share'];
+    expect($locks())->toBe([...$asks ? ['communities no key update'] : [], ...$ofTheRight, ...$ofTheEvent]);
     config()->set('plans', null);
-    expect($locks())->toBe([...$asks ? ['communities key share'] : [], ...$ofTheEvent]);
+    expect($locks())->toBe([...$asks ? [$act === 'a room that opens' ? 'communities key share' : 'communities share'] : [], ...$ofTheRight, ...$ofTheEvent]);
 })->with([
     ['a new event in a room', true], ['a new event without a room', false], ['a publication', true], ['a cancel', false], ['a room', true], ['the same room again', true], ['no room', false],
     ['a new time', true], ['another zone', true], ['other words', false], ['a room that opens', true],

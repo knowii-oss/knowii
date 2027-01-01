@@ -41,7 +41,9 @@ services:
         for range in $$(echo "$$ROOMS_RELAY_DENY" | tr ',' ' '); do
           case "$$range" in
             "$$ROOMS_NODE_IP"/*) echo "ROOMS_RELAY_DENY has $$range, the address of ROOMS_NODE_IP. The relay needs it: take it out" >&2; exit 1 ;;
-            */32 | */128) ;;
+            *:*/128) ;;
+            *:*) echo "ROOMS_RELAY_DENY has $$range. Write an IPv6 address with /128" >&2; exit 1 ;;
+            */32) ;;
             *) echo "ROOMS_RELAY_DENY has $$range. Write each address with /32 (IPv6: /128), with a comma between two" >&2; exit 1 ;;
           esac
         done

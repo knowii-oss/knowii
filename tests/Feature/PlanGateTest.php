@@ -175,7 +175,7 @@ function gateLocks(Closure $action): array
     $steps = [];
     DB::listen(function (QueryExecuted $query) use (&$steps): void {
         $sql = strtolower($query->sql);
-        if (preg_match('/ from "(communities|programs)" where .* for (update|no key update|share)$/', $sql, $match) === 1) {
+        if (preg_match('/ from "(communities|programs)" where .* for (update|no key update|share|key share)$/', $sql, $match) === 1) {
             $steps[] = $match[1].' '.$match[2];
         } elseif (preg_match('/^(insert into|update|delete from) "program/', $sql) === 1) {
             $steps[] = 'write';

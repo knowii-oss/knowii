@@ -276,13 +276,15 @@ describe('the list of an events space (#1514, design 6.1 and 11.3)', () => {
     });
 
     it('uses the zone of the browser for a reader without a zone (a visitor)', () => {
-      renderList({ zone: null, visitor: true });
-      const browser = Intl.DateTimeFormat().resolvedOptions().timeZone;
-      const expected = new Intl.DateTimeFormat('en-GB', { timeZone: browser, timeZoneName: 'long' })
-        .formatToParts(new Date('2026-11-18T16:00:00Z'))
-        .find((part) => part.type === 'timeZoneName')?.value;
+      // The tests run in UTC, where a fixed zone would read the same
+      vi.stubEnv('TZ', 'America/New_York');
+      try {
+        renderList({ zone: null, visitor: true });
 
-      expect(screen.getAllByText(new RegExp(`${expected}$`)).length).toBeGreaterThan(0);
+        expect(screen.getByText('Wed 18 Nov, 11:00 Eastern Standard Time')).toBeInTheDocument();
+      } finally {
+        vi.unstubAllEnvs();
+      }
     });
   });
 

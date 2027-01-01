@@ -65,8 +65,8 @@ class TakePeopleOut implements TakesPeopleOut
     public const string RECORDED_NOW_MESSAGE = "Press 'Stop recording me' in the room first.";
 
     /**
-     * The transaction runs again after a deadlock, at most this many times in all: a change of the owner of the community locks the
-     * community first, and then the accounts
+     * The transaction runs again after a deadlock, at most this many times in all: the deletion of another account of the event takes the
+     * rows in another order
      */
     private const int ATTEMPTS = 3;
 

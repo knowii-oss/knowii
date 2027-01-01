@@ -39,6 +39,11 @@ use Throwable;
 final class NewFileWriters
 {
     /**
+     * @var array<int, string> What a process said about its error, by its number
+     */
+    private static array $said = [];
+
+    /**
      * What each writer needs, and then the writer itself. WARNING: aligned with the list of FilesGoThroughOneDoorTest
      *
      * @return array<string, Closure(array<string, mixed>): (Closure(): mixed)>
@@ -137,6 +142,8 @@ final class NewFileWriters
             posix_kill(getmypid(), SIGTERM);
         } catch (Throwable $e) {
             fwrite(STDERR, $e->getMessage()."\n");
+            // A parallel run shows no line of this process: the first one reads it here
+            file_put_contents(self::fileOf((int) getmypid()), $e::class.': '.$e->getMessage());
         }
         // A signal that ends the process without a dump of its memory (SignalsOfTheTestsTest)
         posix_kill(getmypid(), SIGUSR1);
@@ -163,7 +170,7 @@ final class NewFileWriters
         $two = null;
         try {
             pcntl_waitpid($one, $status, WUNTRACED);
-            expect(pcntl_wifstopped($status))->toBeTrue('the first one stands at its statement');
+            expect(pcntl_wifstopped($status))->toBeTrue('the first one stands at its statement'.self::errorsOf($one));
             $two = self::process($second, static fn () => DB::statement("SET application_name = 'the second one'"));
             $waits = false;
             for ($tries = 0; $isLocked && $tries < 1000 && ! $waits; $tries++) {
@@ -174,7 +181,7 @@ final class NewFileWriters
             expect($waits)->toBe($isLocked, 'the second one waits for a row of the first');
             $signals = $isLocked ? [] : [pcntl_waitpid($two, $status) === $two ? pcntl_wtermsig($status) : null];
             posix_kill($one, SIGCONT);
-            expect([...$signals, self::end($one), ...($isLocked ? [self::end($two)] : [])])->toBe([SIGTERM, SIGTERM], 'both came to their end');
+            expect([...$signals, self::end($one), ...($isLocked ? [self::end($two)] : [])])->toBe([SIGTERM, SIGTERM], 'both came to their end'.self::errorsOf($one, $two));
         } finally {
             foreach (array_filter([$one, $two]) as $child) {
                 posix_kill($child, SIGKILL);
@@ -242,10 +249,33 @@ final class NewFileWriters
         }
     }
 
+    /**
+     * What these processes said about their error, for the text of an assertion. Ask after their end
+     */
+    public static function errorsOf(int ...$children): string
+    {
+        $errors = '';
+        foreach ($children as $child) {
+            $file = self::fileOf($child);
+            if (is_file($file)) {
+                self::$said[$child] = (string) file_get_contents($file);
+                unlink($file);
+            }
+            $errors .= isset(self::$said[$child]) ? "\nThe process {$child}: ".self::$said[$child] : '';
+        }
+
+        return $errors;
+    }
+
+    private static function fileOf(int $child): string
+    {
+        return sys_get_temp_dir().'/knowii-writer-'.$child.'.txt';
+    }
+
     private static function isKilled(int $child): bool
     {
         $signal = self::end($child);
-        expect($signal)->toBeIn([SIGKILL, SIGTERM], 'the writer ended with an error');
+        expect($signal)->toBeIn([SIGKILL, SIGTERM], 'the writer ended with an error'.self::errorsOf($child));
 
         return $signal === SIGKILL;
     }
