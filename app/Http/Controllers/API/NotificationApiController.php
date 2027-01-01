@@ -49,8 +49,9 @@ class NotificationApiController extends Controller
      * comes again only after the use was under 70 %. They get `member_places` when a community with a number of members on its plan is
      * nearly full (80 %) or full (#1910): level 1, `message` is its whole text, `target.member_alert_cuid` is there on this kind only,
      * and a token needs `communities:read` too. Each of the two comes one time for one number. The owner of a community
-     * gets `ownership_unanswered` when their question about a new owner ended without an answer (#1910): level 1, `message` is its whole
-     * text, `target.ownership_offer_cuid` is there on this kind only, and a token needs `communities:read` too. The host of an event and the person who
+     * gets `ownership_unanswered` when their question about a new owner ended without an answer, and a new owner gets
+     * `ownership_received` after their yes (#1910): level 1, `message` is its whole
+     * text, `target.ownership_offer_cuid` is there on these two kinds only, and a token needs `communities:read` too. The host of an event and the person who
      * recorded its session get `event_recording` when the film is ready or when there is none (#1940): level 1, `message` is its whole
      * text, and it goes when somebody publishes, removes or tries it again. It comes at once and again two days before the end for a film
      * that a person went out of and that is deleted at `goes_at` (#1941), null for the other kinds. That person gets `replay_gone` when the

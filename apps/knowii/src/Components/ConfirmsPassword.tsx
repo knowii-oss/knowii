@@ -4,6 +4,7 @@ import axios from 'axios';
 import { router } from '@inertiajs/react';
 import { useRoute } from 'ziggy-js';
 import {
+  accountOfRefusal,
   ACTION_PROOF_STATUS_URL,
   LOGIN_LINK_CONFIRM_URL,
   LOGIN_URL,
@@ -208,6 +209,11 @@ export function useConfirmsPassword({
   const failed = (reason: FailedRequest, field: 'password' | 'code') => {
     setProcessing(false);
     // The server ends the session at its fifth wrong password in 15 minutes (401): the sign-in page says why
+    // For the page of another account, the message beside the page says it, and the words of the page stay
+    if (typeof accountOfRefusal(reason.response?.data) === 'string') {
+      close();
+      return;
+    }
     if (reason.response?.status === HttpStatus.UNAUTHORIZED) {
       close();
       // The words of a form of the page cannot be saved any more: a question about them would only hide why (#1580)

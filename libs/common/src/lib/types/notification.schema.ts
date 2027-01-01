@@ -49,6 +49,8 @@ export const notificationKindSchema = z.enum([
   'member_places',
   // The question of the owner about a new owner ended without an answer (#1910, level 1)
   'ownership_unanswered',
+  // The person said yes, and is the owner of the community now (#1910, level 1)
+  'ownership_received',
   // The film of a recorded session is ready to check, or there is none: for the people who run the event (#1940, level 1)
   'event_recording',
   // The replay that the person went out of is deleted (#1941, level 0)
@@ -350,6 +352,8 @@ export function notificationSentence(notification: Notification, zone?: string |
       return notification.message ?? 'A community is nearly full';
     case 'ownership_unanswered':
       return notification.message ?? 'Your question about a new owner ended without an answer';
+    case 'ownership_received':
+      return notification.message ?? 'You are the owner of a community now';
     case 'event_recording':
       // [W] "The replay of <event> will be deleted on 7 January, 10:12" (#1941)
       return `${notification.message ?? 'The film of an event'}${notification.goes_at ? ` on ${accessEndInWords(notification.goes_at, zone)}` : ''}`;

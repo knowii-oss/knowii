@@ -15,6 +15,7 @@ use App\Http\Middleware\AcceptOnlyTheSessionOnPages;
 use App\Http\Middleware\AddRobotsHeader;
 use App\Http\Middleware\AddViteContentSecurityPolicyNonce;
 use App\Http\Middleware\AnswerOnlyForOwnHostNames;
+use App\Http\Middleware\AnswerOnlyTheAccountOfThePage;
 use App\Http\Middleware\AnswerRefusalsInJson;
 use App\Http\Middleware\AuthenticateIfPresent;
 use App\Http\Middleware\EndOutdatedSessions;
@@ -121,6 +122,9 @@ return Application::configure(basePath: dirname(__DIR__))
             // the password or of the second factor), before anything reads the account of the session (see the priority
             // below)
             EndOutdatedSessions::class,
+            // A request of a page is carried out for the account of that page only (ADR 0107), before every other check of the route
+            // (see the priority below)
+            AnswerOnlyTheAccountOfThePage::class,
             // The pages accept the session only (ADR 0022): a request whose account comes from an API token is refused,
             // right after the sign-in check of the route (see the priority below)
             AcceptOnlyTheSessionOnPages::class,
@@ -152,6 +156,9 @@ return Application::configure(basePath: dirname(__DIR__))
             // (ADR 0059, ADR 0066). A request with a token has no session: nothing to check
             EndOutdatedSessions::class,
 
+            // A request of a page is carried out for the account of that page only (ADR 0107). A request with a token names none
+            AnswerOnlyTheAccountOfThePage::class,
+
             // WARNING: Enabling this causes 302 redirects for API calls
             // \Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class,
 
@@ -180,6 +187,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // A feature that this instance does not have (#1908, ADR 0087): its routes answer 404 before the sign-in check, for a
         // visitor too, and after the end of an outdated session, as an address that matches no route
         $middleware->prependToPriorityList(AuthenticatesRequests::class, EnsureFeatureExists::class);
+
+        // Whether the page belongs to the account of the session (ADR 0107): right after the end of an outdated session, and before
+        // everything that answers for the account
+        $middleware->prependToPriorityList(EnsureFeatureExists::class, AnswerOnlyTheAccountOfThePage::class);
 
         // A file of the API that a browser opens with a plain link (#1515): its refusals are the JSON errors of the API,
         // also the end of an outdated session and the sign-in check, so the browser never saves a page or the sign-in page

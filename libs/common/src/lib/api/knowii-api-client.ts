@@ -3207,22 +3207,19 @@ export const knowiiApiClient = {
         videos?: boolean;
       },
     ): Promise<string | null> => {
-      try {
-        const response = await fetch(MARKDOWN_PREVIEW_API_PATH, {
-          method: 'post',
-          headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            markdown,
-            community_cuid: communityCuid ?? null,
-            ...(options?.videos === undefined ? {} : { videos: options.videos }),
-          }),
-          signal: signal ?? null,
-        });
-        const parsed = z.object({ data: htmlSchema }).safeParse(await response.json());
-        return response.ok && parsed.success ? parsed.data.data.html : null;
-      } catch {
-        return null;
-      }
+      const result = await apiRequest(
+        'post',
+        MARKDOWN_PREVIEW_API_PATH,
+        htmlSchema,
+        couldNot('show the preview'),
+        {
+          markdown,
+          community_cuid: communityCuid ?? null,
+          ...(options?.videos === undefined ? {} : { videos: options.videos }),
+        },
+        signal,
+      );
+      return result.ok ? result.data.html : null;
     },
   },
   features: {

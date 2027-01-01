@@ -20,7 +20,7 @@ const press = async (button: HTMLElement) => {
   fireEvent.click(button);
   await passes(50);
 };
-const pressHand = (isUp: boolean) => press(controls().getByRole('button', { name: isUp ? 'Raise your hand' : 'Lower your hand' }));
+const pressHand = (isUp: boolean) => press(controls().getByRole('button', { name: isUp ? 'Raise hand' : 'Lower hand' }));
 const raises = async (...cuids: string[]) => {
   cuids.forEach((cuid) => world.api.hand(cuid, true));
   await passes(50);
@@ -119,7 +119,8 @@ describe('the raised hand of this person (#1935)', () => {
     world.api.next.setHand = [refused(503, 'The rooms do not answer at the moment. Try again.')];
     await pressHand(true);
     expect(said('The rooms do not answer at the moment. Try again.')).toBe(true);
-    expect(controls().getByRole('button', { name: 'Raise your hand' })).toBeVisible();
+    // The name of the button is what a person reads on it
+    expect(controls().getByRole('button', { name: 'Raise hand' })).toHaveTextContent('Raise hand');
     // The next change comes from the team again, and not from the press that failed
     await pressHand(true);
     world.api.next.setHand = [refused(503)];
@@ -146,7 +147,7 @@ describe('the raised hand of this person (#1935)', () => {
     world.api.isOffline = false;
     for (let tries = 0; tries < 20 && !said(words); tries += 1) await passes(250);
     expect(said(words)).toBe(true);
-    expect(controls().getByRole('button', { name: isUp ? 'Lower your hand' : 'Raise your hand' })).toBeVisible();
+    expect(controls().getByRole('button', { name: isUp ? 'Lower hand' : 'Raise hand' })).toBeVisible();
   });
 
   it('asks a person who spoke with the hand up, one time and in a pause', async () => {
@@ -166,7 +167,7 @@ describe('the raised hand of this person (#1935)', () => {
     await passes(3100);
     expect(asks()).toBeVisible();
     // Nothing takes the hand away, and the question goes by itself. The focus stays in the room
-    const [answer] = screen.getAllByRole('button', { name: 'Lower your hand' });
+    const [answer] = screen.getAllByRole('button', { name: 'Lower hand' });
     answer?.focus();
     await passes(20_000);
     expect(asks()).toBeNull();
@@ -181,7 +182,7 @@ describe('the raised hand of this person (#1935)', () => {
     await speaks(6000);
     await passes(3100);
     expect(asks()).toBeVisible();
-    await press(screen.getAllByRole('button', { name: 'Lower your hand' })[0] as HTMLElement);
+    await press(screen.getAllByRole('button', { name: 'Lower hand' })[0] as HTMLElement);
     expect(asks()).toBeNull();
     expect(said('Your hand is down.')).toBe(true);
   });

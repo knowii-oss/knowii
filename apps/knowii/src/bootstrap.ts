@@ -1,7 +1,7 @@
 import axios from 'axios';
 import Echo from 'laravel-echo';
 import Pusher from 'pusher-js';
-import { readLiveSocketIdWith } from '@knowii/common';
+import { pageAccountHeaders, readLiveSocketIdWith } from '@knowii/common';
 import { liveConnection } from './live-connection';
 
 // WARNING: Required by Inertia
@@ -28,6 +28,8 @@ Object.defineProperty(window, 'Echo', {
       wssPort: port,
       forceTLS: isSecure,
       enabledTransports: ['ws', 'wss'],
+      // A channel answers for the account of the page only (ADR 0107): read at each subscription, the page can change
+      channelAuthorization: { transport: 'ajax', endpoint: '/broadcasting/auth', headersProvider: pageAccountHeaders },
     });
     return echo;
   },

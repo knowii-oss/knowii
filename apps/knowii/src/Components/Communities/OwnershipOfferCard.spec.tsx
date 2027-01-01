@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { router } from '@inertiajs/react';
@@ -131,6 +131,19 @@ describe('the question to a member who can become the owner (#1910)', () => {
     screenOf.rerender(view(null));
     expect(screen.queryByRole('region', { name: TITLE })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+  });
+
+  it('keeps the words "You are the owner" until the person read them (#1910)', async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    vi.spyOn(knowiiApiClient.communities, 'becomeOwner').mockResolvedValue({ ok: true, message: '', data: undefined as never });
+    render(view(offerOf()));
+    fireEvent.click(within(card()).getByRole('button', { name: 'Become the owner' }));
+    await waitFor(() => expect(messages()).toHaveTextContent('You are the owner of'));
+    // The message starts its own clock after it shows
+    await act(async () => new Promise((resolve) => void setImmediate(resolve)));
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(messages()).toHaveTextContent('You are the owner of');
   });
 
   it('takes a no with one press, and says nothing of a question that is over after it', async () => {

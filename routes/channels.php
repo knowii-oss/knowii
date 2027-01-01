@@ -16,6 +16,7 @@ use App\Models\Space;
 use App\Models\User;
 use App\Support\SessionChat;
 use Illuminate\Support\Facades\Broadcast;
+use Illuminate\Support\Facades\Gate;
 
 // Broadcast::channel('App.Models.User.{id}', static function ($user, $id) {
 //    return (int) $user->id === (int) $id;
@@ -55,6 +56,13 @@ Broadcast::channel(Constants::WS_CHANNEL_SESSION_CHAT, static function (User $us
     $event = Event::query()->where('cuid', $eventCuid)->whereRelation('community', 'cuid', $communityCuid)->first();
 
     return $event !== null && SessionChat::hears($user, $event, $sessionCuid);
+});
+
+// The live room of an event (#1932): the people who read whether it is open, as RoomSessions::happening()
+Broadcast::channel(Constants::WS_CHANNEL_EVENT_ROOM, static function (User $user, string $communityCuid, string $eventCuid) {
+    $event = Event::query()->where('cuid', $eventCuid)->whereRelation('community', 'cuid', $communityCuid)->first();
+
+    return $event !== null && Gate::forUser($user)->any(['joinRoom', 'runRoom'], $event);
 });
 
 // The events of one member: their conversations changed (#1186). Every page of the account also joins its presence

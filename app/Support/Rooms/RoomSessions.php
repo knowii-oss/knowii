@@ -7,6 +7,7 @@ use App\Enums\KnowiiEventState;
 use App\Enums\KnowiiFeature;
 use App\Enums\KnowiiRecordingEnd;
 use App\Enums\KnowiiRoomEndReason;
+use App\Events\Events\RoomEnded;
 use App\Exceptions\BusinessException;
 use App\Exceptions\MediaServerException;
 use App\Jobs\EndRooms;
@@ -345,6 +346,8 @@ final class RoomSessions
             Recordings::endWith($session);
             // The room can have another name than the one that this run read
             self::endLater([RoomSession::query()->whereKey($session->id)->firstOrFail()]);
+            // The pages of the people who are not in the room hear it too, after the commit
+            event(RoomEnded::of($session->loadMissing('event.community')->event));
             Log::info('Room session ended', ['session' => $session->cuid, 'reason' => $reason->value]);
         });
     }

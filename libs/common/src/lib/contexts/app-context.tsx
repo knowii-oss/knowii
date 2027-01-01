@@ -2,6 +2,7 @@ import type React from 'react';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { Toast, ToastMessage } from '../types/toast.intf';
 import { actionThatFailedWith, onActionWorked } from '../api/failed-actions';
+import { isSaidByPageAccount } from '../api/page-account';
 import { MAX_VISIBLE_FAILURES, MAX_VISIBLE_TOASTS } from '../constants';
 
 interface AppData {
@@ -81,7 +82,9 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const appData = useMemo<AppData>(
     () => ({
       showToast: (message) => {
-        const messages = Array.isArray(message) ? message : [message];
+        const messages = (Array.isArray(message) ? message : [message]).filter(
+          ({ severity, summary, detail }) => severity !== 'error' || !(isSaidByPageAccount(summary) || isSaidByPageAccount(detail)),
+        );
         const added = messages.map((item): Toast => {
           nextToastId.current += 1;
           return { ...item, id: `toast-${nextToastId.current}`, failedActions: failedActionsOf(item) };

@@ -381,7 +381,7 @@ An operator can give an instance plans ([ADR 0090](../adr/0090-plans-are-configu
 
 The owner and the admins get the notification `member_places` (level 1) when the community has 80 % of the members of its plan, with a place left, and when the last place is taken or a person finds no place. `message` holds the whole text and `target.member_alert_cuid` is set. Each of the two comes one time for one number: people who leave and come change nothing, and another number is a new start. Its email has a switch, `groups.member_places` of `GET /v1/notifications/email-settings`. With a token the notification needs `communities:read` too.
 
-The owner gets the notification `ownership_unanswered` (level 1, no email) when a question about a new owner ended without an answer. `message` holds the whole text, `target.ownership_offer_cuid` is set, and a token needs `communities:read` too.
+The owner gets the notification `ownership_unanswered` (level 1, no email) when a question about a new owner ended without an answer. `message` holds the whole text, `target.ownership_offer_cuid` is set, and a token needs `communities:read` too. After a yes, the new owner gets `ownership_received` with the same fields.
 
 No route buys or changes a plan for a manager. An administrator of the instance gives one (see "The plans that an administrator gives").
 

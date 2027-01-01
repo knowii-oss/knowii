@@ -116,6 +116,8 @@ const NO_ANSWER_MS = 5 * SECOND;
 const NO_ANSWER_LATER_MS = 30 * SECOND;
 // Our server counts the requests of a minute
 const LIMIT_MS = MINUTE;
+// After the word that the room closed: the pages that are not in it ask within this time
+const END_LOOK_MS = 1.5 * SECOND;
 // A host who only lost the line is back by then, most of the time. Until then nobody reads that the host left
 const HOST_COMES_BACK_MS = 20 * SECOND;
 // WARNING: aligned with RoomSessions::WITHOUT_HOST_MINUTES
@@ -408,6 +410,17 @@ export class RoomSession extends Watched<RoomSessionState> {
     }
     this.#lookLater();
     return answer.ok ? answer.data : null;
+  };
+
+  /**
+   * The live connection says that the room closed. The page asks a moment later, and 100 pages not all at the same one. In the room, the
+   * media server says it
+   */
+  readonly lookAtEnd = (): void => {
+    if (this.#times !== null) {
+      clearTimeout(this.#lookTimer);
+      this.#lookTimer = setTimeout(() => void this.look(), Math.random() * END_LOOK_MS);
+    }
   };
 
   #hears(answer: ApiResult<EventRoom>): void {

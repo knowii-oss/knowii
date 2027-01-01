@@ -37,7 +37,7 @@ describe('the settings of the live connection in a production build', () => {
     await writeFile(join(folder, 'echo.js'), 'export default class { constructor(options) { this.options = options; } }');
     await writeFile(
       join(folder, 'empty.js'),
-      'export default { defaults: { headers: { common: {} } } }; export const readLiveSocketIdWith = () => {};',
+      'export default { defaults: { headers: { common: {} } } }; export const readLiveSocketIdWith = () => {}; export const pageAccountHeaders = () => ({});',
     );
     await build({
       configFile: false,

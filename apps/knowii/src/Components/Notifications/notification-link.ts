@@ -83,7 +83,8 @@ export const messageInAddress = (): string | null => itemInAddress(messageAnchor
  * 9. a full storage (#1909): the page "Storage" of the community, which needs no space
  * 10. the end of an access (#1452): "Your access" on the page about the community, which needs no space
  * 11. a community that is nearly full or full (#1910): its page "Plan", which needs no space
- * 12. a question about a new owner without an answer (#1910): the section of the settings, which needs no space
+ * 12. a question about a new owner without an answer (#1910): the section of the settings, which needs no space. For the new owner after a
+ *    yes: the settings
  * 13. a comment of a lesson or a page (#1440): its page with `#comment-{cuid}`
  * 14. a message of a session of an event (#1935): the event page with `#message-{cuid}`, also for a reply
  * 15. a replay that the person went out of (#1941): "Recordings" in their profile, which needs no space
@@ -120,7 +121,8 @@ export function notificationHref(
     return route(COMMUNITY_PLAN_URL, { communitySlug: community.slug });
   }
   if (target.ownership_offer_cuid) {
-    return `${route(COMMUNITY_SETTINGS_URL, { communitySlug: community.slug })}#${OWNER_SECTION_ID}`;
+    const settings = route(COMMUNITY_SETTINGS_URL, { communitySlug: community.slug });
+    return notification.kind === 'ownership_received' ? settings : `${settings}#${OWNER_SECTION_ID}`;
   }
   if (target.access_group_cuid) {
     return `${route(COMMUNITY_ABOUT_URL, { communitySlug: community.slug })}#${YOUR_ACCESS_ANCHOR}`;
