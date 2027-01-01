@@ -122,6 +122,19 @@ test('a write beside the end of its chat says so, and stores nothing', function 
     ...collect(['message', 'reply', 'edit', 'reaction'])->mapWithKeys(static fn (string $act): array => ["{$act}, space" => [$act, 'spaces', ChatWrites::GONE_MESSAGE]])->all(),
 ]);
 
+test('the delete of a message beside the end of its space says so', function () {
+    chatRace(function (Community $community, User $member, ChatMessage $first, Closure $do): void {
+        $first->update(['author_id' => $member->id]);
+        $said = changesAtTheSameMoment(
+            fn () => DB::table('spaces')->where('id', $first->space_id)->delete(),
+            fn (): string => $do('delete'),
+            '/from "chat_messages" .* for update$/',
+        );
+
+        expect($said)->toBe(ChatWrites::GONE_MESSAGE)->and(ChatMessage::query()->find($first->id))->toBeNull();
+    });
+});
+
 test('a write to a chat that went before its rights are read says so', function (string $act) {
     ['community' => $community, 'owner' => $owner, 'member' => $member] = communityWithMembers();
     $space = Space::factory()->create(['community_id' => $community->id, 'type' => KnowiiSpaceType::Chat]);

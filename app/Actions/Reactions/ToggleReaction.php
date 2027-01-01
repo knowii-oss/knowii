@@ -31,10 +31,11 @@ class ToggleReaction implements TogglesReactions
         if ($reactable instanceof ChatMessage) {
             ChatWrites::assertThere($reactable);
         }
+        $session = null;
         if ($reactable instanceof Comment) {
             CommentRefusals::assertMayReact($user, $reactable);
         } elseif ($reactable instanceof ChatMessage && $reactable->event !== null) {
-            SessionChat::assertWrites($user, $reactable->event, $reactable);
+            $session = SessionChat::assertWrites($user, $reactable->event, $reactable);
         }
         Gate::forUser($user)->authorize('react', $reactable);
 
@@ -50,7 +51,7 @@ class ToggleReaction implements TogglesReactions
         $emoji = $validated['emoji'];
 
         if ($reactable instanceof ChatMessage) {
-            ChatWrites::change($user, $reactable, ChatMessageEvents::REACTIONS, static fn () => self::write($user, $reactable, $emoji));
+            ChatWrites::change($user, $reactable, $session, ChatMessageEvents::REACTIONS, static fn () => self::write($user, $reactable, $emoji));
         } else {
             self::write($user, $reactable, $emoji);
             event(SpaceContentChanged::forReactions($reactable));

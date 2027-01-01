@@ -86,7 +86,8 @@ test('each change goes to the channel of the open session, with identifiers only
     EventFacade::assertNotDispatched(SpaceContentChanged::class);
 });
 
-test('a message is not saved when the session ends, or its event goes back to a draft, just before', function (Closure $change) {
+test('a message, an edit and a reaction are not saved when the session ends, or its event goes back to a draft, just before', function (Closure $change, string $act) {
+    $first = ($this->write)('member', 'First');
     $isDone = false;
     EventFacade::listen(TransactionBeginning::class, function () use ($change, &$isDone): void {
         if (! $isDone) {
@@ -95,13 +96,18 @@ test('a message is not saved when the session ends, or its event goes back to a 
         }
     });
 
-    expect(fn () => ($this->write)('member', 'Hello'))->toThrow(BusinessException::class, SessionChat::OVER_MESSAGE)
+    expect(fn () => match ($act) {
+        'message' => ($this->write)('member', 'Hello'),
+        'edit' => app(UpdatesChatMessages::class)->update($this->c['member'], $first, ['body' => 'Changed']),
+        'reaction' => app(TogglesReactions::class)->toggle($this->c['member'], $first, ['emoji' => '👍']),
+    })->toThrow(BusinessException::class, SessionChat::OVER_MESSAGE)
         ->and($isDone)->toBeTrue()
-        ->and(ChatMessage::query()->count())->toBe(0);
+        ->and(ChatMessage::query()->pluck('body')->all())->toBe(['First'])
+        ->and($first->reactions()->count())->toBe(0);
 })->with([
     'the session ends' => fn () => RoomSession::query()->open()->update(['ended_at' => now(), 'end_reason' => KnowiiRoomEndReason::Host]),
     'the event is a draft again' => fn () => Event::query()->whereKey(test()->event->id)->update(['state' => KnowiiEventState::Draft]),
-]);
+])->with(['message', 'edit', 'reaction']);
 
 test('a person who is not in the room changes nothing', function (string $reader, string $exception) {
     $message = ($this->write)('member', 'Hello');

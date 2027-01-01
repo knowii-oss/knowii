@@ -7,6 +7,7 @@ use App\Models\ChatMessage;
 use App\Models\Community;
 use App\Models\Conversation;
 use App\Models\Event;
+use App\Models\RoomSession;
 use App\Models\Space;
 use App\Models\User;
 use Closure;
@@ -21,7 +22,7 @@ final class ChatWrites
 {
     public const string GONE_MESSAGE = 'This chat is no longer there.';
 
-    public const string DELETED_MESSAGE = 'This message was deleted';
+    public const string DELETED_MESSAGE = 'This message was deleted.';
 
     /**
      * A deadlock starts the transaction again, this many times in all
@@ -101,12 +102,16 @@ final class ChatWrites
     /**
      * Changes a message that is still there, and tells the open pages
      *
+     * @param  RoomSession|null  $session  For a message of a session, what SessionChat::assertWrites() gave: it stays open until the commit
      * @param  Closure(): void  $write
      */
-    public static function change(User $user, ChatMessage $message, string $change, Closure $write): void
+    public static function change(User $user, ChatMessage $message, ?RoomSession $session, string $change, Closure $write): void
     {
-        DB::transaction(static function () use ($user, $message, $change, $write): void {
+        DB::transaction(static function () use ($user, $message, $session, $change, $write): void {
             self::hold($user, $message->community_id, $message->spaceOfPlace()?->id);
+            if ($session !== null) {
+                SessionChat::assertStillOpen($session);
+            }
             self::message($message);
             $message->refresh();
             $write();
