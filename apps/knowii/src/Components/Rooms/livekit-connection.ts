@@ -180,6 +180,8 @@ export class LiveKitConnection extends WatchedConnection implements RoomConnecti
   #paused: LocalTrack | null = null;
   // What came of each voice and picture until the last question
   readonly #heard = new WeakMap<Track, { all: number; invented: number; came: number; lost: number }>();
+  // The own voice at the last question: what the microphone gave until then, and the packets that went out
+  #own: { track: Track; given: number; sent: number } | null = null;
   // The way to the media server: what came over it until the last question, and the shortest time for a packet there and back
   #way: { id: string; came: number; cameAt: number; least: number } | null = null;
   // How many packets of each person come in a second, by the last ones
@@ -389,8 +391,8 @@ export class LiveKitConnection extends WatchedConnection implements RoomConnecti
     const all = [...this.#room.remoteParticipants.values()].flatMap((one) =>
       [...one.trackPublications.values()].flatMap(({ track }) => (track === undefined ? [] : [{ who: one.identity, track }])),
     );
-    const [isUnheard, ...reports] = await Promise.all([
-      this.#isUnheard(),
+    const [own, ...reports] = await Promise.all([
+      this.#ownVoice(),
       ...all.map(({ track }) => track.getRTCStatsReport().catch(() => undefined)),
     ]);
     const worst = { part: 0, who: '' };
@@ -412,7 +414,7 @@ export class LiveKitConnection extends WatchedConnection implements RoomConnecti
     });
     const usual = new Map([...packets].map(([who, { came, lost }]) => [who, Math.max(came + lost, 0.8 * (this.#usual.get(who) ?? 0))]));
     this.#usual = usual;
-    const line = { ...GOOD_LINE, ...this.#lineOf(way), isUnheard };
+    const line = { ...GOOD_LINE, ...this.#lineOf(way), ...own };
     const now = performance.now();
     if (worst.part <= BROKEN) {
       const isSure = line.isFull && now - this.#unsure.at < MEASURES_WITHIN_MS;
@@ -435,18 +437,31 @@ export class LiveKitConnection extends WatchedConnection implements RoomConnecti
   };
 
   /**
-   * The media server says how much of the own voice it misses
+   * The media server says how much of the own voice it misses, and the browser if any of it goes out. Also while nobody speaks some packets
+   * go out each second
    */
-  async #isUnheard(): Promise<boolean> {
+  async #ownVoice(): Promise<Pick<LineMeasure, 'isUnheard' | 'isUnsent'>> {
     const voice = this.#room.localParticipant.getTrackPublication(SOURCES.microphone);
-    if (voice === undefined || voice.isMuted) {
-      return false;
-    }
+    const track = voice?.isMuted === false ? voice.track : undefined;
     let part = 0;
-    (await voice.track?.getRTCStatsReport().catch(() => undefined))?.forEach((one: { type: string; fractionLost?: number }) => {
-      part = one.type === 'remote-inbound-rtp' ? Math.max(part, one.fractionLost ?? 0) : part;
-    });
-    return part > BROKEN;
+    let given: number | undefined;
+    let sent = 0;
+    (await track?.getRTCStatsReport().catch(() => undefined))?.forEach(
+      (one: { type: string; fractionLost?: number; totalAudioEnergy?: number; packetsSent?: number }) => {
+        if (one.type === 'remote-inbound-rtp') {
+          part = Math.max(part, one.fractionLost ?? 0);
+        } else if (one.type === 'media-source') {
+          given = one.totalAudioEnergy;
+        } else if (one.type === 'outbound-rtp') {
+          sent += one.packetsSent ?? 0;
+        }
+      },
+    );
+    const before = this.#own;
+    this.#own = track === undefined || given === undefined ? null : { track, given, sent };
+    const isUnsent =
+      before !== null && this.#own !== null && before.track === track && this.#own.given > before.given && sent === before.sent;
+    return { isUnheard: part > BROKEN, isUnsent };
   }
 
   /**

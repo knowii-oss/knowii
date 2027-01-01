@@ -127,12 +127,17 @@ export interface LineMeasure {
    */
   isUnheard: boolean;
   /**
+   * The microphone is on and gives sound, and no packet of it went out since the last question. False in a browser that does not measure
+   * what a microphone gives
+   */
+  isUnsent: boolean;
+  /**
    * A voice breaks here, and each packet of it came over a good line: this computer has too much to do
    */
   isBusy: boolean;
 }
 
-export const GOOD_LINE: LineMeasure = { invented: 0, isFull: false, isSilent: false, isUnheard: false, isBusy: false };
+export const GOOD_LINE: LineMeasure = { invented: 0, isFull: false, isSilent: false, isUnheard: false, isUnsent: false, isBusy: false };
 
 export interface RoomConnection {
   getState: () => ConnectionState;

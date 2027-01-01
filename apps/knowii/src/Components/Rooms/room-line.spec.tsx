@@ -291,8 +291,9 @@ describe('a weak line in the room (#1934)', () => {
   const SILENT = 'Nothing comes through at the moment. We keep trying.';
   const FEWER = 'Your connection is weak. Some pictures do not come.';
   const UNHEARD = 'The others may not hear you well.';
+  const UNSENT = 'The others do not hear you. If this stays, leave and join again.';
   const BUSY = 'This device is very busy. To help it, stop the pictures or close other programs.';
-  const messages = () => [WEAK, SOME, SILENT, FEWER, UNHEARD, BUSY].filter((words) => screen.queryByText(words) !== null);
+  const messages = () => [WEAK, SOME, SILENT, FEWER, UNHEARD, UNSENT, BUSY].filter((words) => screen.queryByText(words) !== null);
 
   it('says at once that nothing comes, and leaves it to "Connecting again" when the connection is gone', async () => {
     world.api.connection.line = { isSilent: true };
@@ -386,6 +387,17 @@ describe('a weak line in the room (#1934)', () => {
     await passes(8000);
     expect(messages()).toEqual([UNHEARD]);
     await passes(3000);
+    expect(messages()).toEqual([]);
+  });
+
+  it('says after five seconds that nobody hears this person, also in place of the message about the pictures', async () => {
+    world.api.connection.line = { isUnsent: true, isUnheard: true };
+    await passes(4000);
+    expect(messages()).toEqual([]);
+    await passes(3000);
+    expect(messages()).toEqual([UNSENT]);
+    world.api.connection.line = {};
+    await passes(5000);
     expect(messages()).toEqual([]);
   });
 

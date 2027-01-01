@@ -4,11 +4,11 @@
  */
 
 /**
- * In the order of what counts more. `silent`: nothing comes at all. `all` and `some`: the page stopped the pictures of the others, or some of
+ * In the order of what counts more. `silent`: nothing comes at all. `unsent`: nothing of the voice of this person goes out. `all` and `some`: the page stopped the pictures of the others, or some of
  * them. `fewer`: the line takes some away by itself. `unheard`: the voice of this person does not go out whole. `busy`: the sound breaks, and
  * the line is good
  */
-const LINE_SAYS = ['silent', 'all', 'some', 'fewer', 'unheard', 'busy'] as const;
+const LINE_SAYS = ['silent', 'unsent', 'all', 'some', 'fewer', 'unheard', 'busy'] as const;
 export type LineSays = (typeof LINE_SAYS)[number];
 
 /**
@@ -24,6 +24,7 @@ const AGAIN_MS = 2 * 60 * SECOND;
 // How long it is true until the page says it, and how long it is over until the message goes. The ones with 0 come from what waited already
 const TIMES: Record<LineSays, readonly [comes: number, goes: number]> = {
   silent: [0, 0],
+  unsent: [5 * SECOND, 3 * SECOND],
   all: [0, 0],
   some: [0, 0],
   fewer: [5 * SECOND, 5 * SECOND],
