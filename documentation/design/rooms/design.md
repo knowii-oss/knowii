@@ -447,6 +447,7 @@ New tables. Each has `id`, `cuid`, timestamps and `community_id` (cascade).
 | `disk`, `path`, `size_bytes`, `duration_ms`                          | Null for a link                                                              |
 | `published_at`, `published_by_id`                                    | Null: only the people who run the event see it                               |
 | `recordings`                                                         | Which recordings its film has, and where each begins. Null: all of the event |
+| `is_next`                                                            | The newer film, until the team publishes or deletes it                       |
 | `taken_out_at`                                                       | Since when a film that cannot be made again is for the team only, else null  |
 | `goes_at`                                                            | When a film that cannot be made again is deleted (7.6), else null            |
 | `transcript_state`, `transcript_source`, `language`, `checked_by_id` | Section 8                                                                    |

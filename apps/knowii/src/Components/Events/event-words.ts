@@ -505,6 +505,7 @@ export const EVENT_WORDS = {
     stays: 'This replay stays as it is.',
     keep: 'Keep this replay',
     goesToo: 'The new replay goes too.',
+    goesTooWithRecordings: 'The new replay goes too, and what was recorded at this event. It cannot come back.',
     outComes: (name: string) => `We make the new replay again without ${isolate(name)}.`,
     outQuestion: (name: string) => `Take ${isolate(name)} out of the new replay?`,
     outDone: (name: string) => `${isolate(name)} is out of the new replay.`,

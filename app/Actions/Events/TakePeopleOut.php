@@ -33,6 +33,7 @@ use App\Support\Rooms\RoomSessions;
 use App\Support\StorageUse;
 use Carbon\CarbonImmutable;
 use Closure;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -87,8 +88,10 @@ class TakePeopleOut implements TakesPeopleOut
         EventPublication::assertVisible($user, $event);
         Gate::forUser($user)->authorize('manageReplay', $event);
         // Nobody else: the team never learns who said yes and is in no film
+        // A request is about the replay that the members have, so its answer names a person of that one
+        $replays = Replay::query()->where('event_id', $event->id)->when($asked !== null, static fn (Builder $its): Builder => $its->where('is_next', false));
         $person = User::query()->where('cuid', $personCuid)
-            ->whereIn('id', ReplayPerson::query()->whereNotNull('user_id')->whereIn('replay_id', Replay::query()->where('event_id', $event->id)->select('id'))->select('user_id'))->firstOrFail();
+            ->whereIn('id', ReplayPerson::query()->whereNotNull('user_id')->whereIn('replay_id', $replays->select('id'))->select('user_id'))->firstOrFail();
 
         return self::now($person, $event, $user, isByTeam: true, asked: $asked);
     }

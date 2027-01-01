@@ -158,3 +158,9 @@ test('in a full run, the recorder is a warning, and the exit code is the one of 
     expect($answer['healthy'])->toBeTrue()
         ->and(array_column($answer['checks'], 'status', 'name'))->toMatchArray(['rooms' => 'ok', 'media' => 'warn', 'database' => 'ok']);
 });
+
+test('a film maker 0.3.2 still does the work of this application (#1941)', function () {
+    instanceWithRecorder(filmChanges: ['version' => '0.3.2']);
+
+    $this->artisan('app:health', ['--only' => 'media'])->assertSuccessful();
+});

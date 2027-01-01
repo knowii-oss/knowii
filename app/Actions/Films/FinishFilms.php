@@ -218,7 +218,7 @@ class FinishFilms implements FinishesFilms
                         // The day of somebody who did not agree is over, and FilmsThatGo::takeOffline did not come yet
                         ...ReplayRequests::isHeld($event) ? ['published_at' => null, 'published_by_id' => null] : [],
                         // One that could not be read stays in the list, or that is in no order: nobody is asked for a newer film because of it
-                        'recordings' => [...array_fill_keys([...array_keys($now->recordings ?? []), ...$folders], null), ...$state->recordings],
+                        'recordings' => [...array_fill_keys([...array_keys($now->recordings ?? []), ...FilmWork::recordingsWithFiles($now)->get()->map(static fn (Recording $recording): string => $recording->cuid)->all(), ...$folders], null), ...$state->recordings],
                         'progress' => null, 'failed_reason' => null, 'work_path' => null, 'work_order' => null, 'work_sum' => null,
                         'tries' => 0, 'waiting_since' => null, 'next_try_at' => null,
                     ]);

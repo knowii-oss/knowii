@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { EventReplay as EventReplayData } from '@knowii/common';
@@ -208,4 +208,84 @@ it('cannot be published before the event is over, and goes with the replay of no
   expect(block()).toHaveTextContent('You can publish it when the event is over.');
   await userEvent.click(screen.getByRole('button', { name: 'Delete the replay' }));
   expect(await screen.findByRole('dialog', { name: 'Delete this replay?' })).toHaveTextContent('The new replay goes too.');
+});
+
+const DAN = { cuid: 'r1', name: 'Dan', at_ms: null, sentence: null, sent_at: '2026-12-30T09:00:00Z' };
+
+it('says until when the recording is safe while the new replay waits, and is a group with its name', () => {
+  mount(on({ ...MAKING, state: 'waiting', reason: 'no_space', recording_until: '2027-01-30T12:00:00Z' }));
+  const group = screen.getByRole('group', { name: 'A new replay is on its way' });
+  expect(group).toHaveTextContent('The recording is safe until 29 January.');
+});
+
+it('can be published while a person who waits for an answer still has time', () => {
+  mount(on(READY, { requests: [{ ...DAN, due_at: '2027-01-12T09:00:00Z' }] } as never));
+  expect(buttons()).toContain('Publish the new replay');
+});
+
+it('says after it that a person of the new replay alone is out of the new one', async () => {
+  vi.spyOn(client, 'takeOut').mockResolvedValue(ok(on(MAKING)));
+  mount(on(READY), on(MAKING));
+  await userEvent.click(within(block()).getByText('Take somebody out'));
+  await press('Take out: Cleo');
+  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Take out' }));
+  await waitFor(() => expect(showToast).toHaveBeenCalledOnce());
+  expect(showToast.mock.calls[0]?.[0].summary).toMatch(/Cleo.? is out of the new replay\./);
+});
+
+it('does not say that a new replay goes too when there is only the offer of one', async () => {
+  mount(on({}));
+  await userEvent.click(screen.getByRole('button', { name: 'Delete the replay' }));
+  expect(await screen.findByRole('dialog', { name: 'Delete this replay?' })).not.toHaveTextContent('The new replay goes too.');
+});
+
+it('says before a link is removed that the recordings go with the new replay', async () => {
+  mount(on(READY, { source: 'link', film: null, url: 'https://video.example.com/cut' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
+  expect(await screen.findByRole('dialog', { name: 'Remove this replay?' })).toHaveTextContent(
+    'The new replay goes too, and what was recorded at this event. It cannot come back.',
+  );
+});
+
+it('keeps the player of the new replay when its film did not load for a moment', async () => {
+  stubFilm(5400);
+  const get = vi.spyOn(client, 'get').mockResolvedValue(ok(on(READY)));
+  const { container } = mount(on(READY), on(null));
+  const newer = container.querySelectorAll('figure video')[1] as HTMLVideoElement;
+  fireEvent.error(newer);
+  await userEvent.click(within(block()).getByRole('button', { name: 'Try again' }));
+  expect(get).toHaveBeenCalledOnce();
+  expect(title()).toHaveTextContent('The new replay is ready to check');
+});
+
+it('stops the other film when one of the two begins to play', () => {
+  stubFilm(5400);
+  const stopped: EventTarget[] = [];
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(function (this: HTMLMediaElement) {
+    stopped.push(this);
+  });
+  const { container } = mount(on(READY));
+  const [now, newer] = container.querySelectorAll('figure video');
+  fireEvent.play(newer as HTMLVideoElement);
+  expect(stopped).toEqual([now]);
+});
+
+it.each([
+  [
+    'a session begins and "Try again" goes',
+    'Try again',
+    { state: 'failed', reason: 'broken', can_be_made: true },
+    on({ state: 'failed', reason: 'broken', can_be_made: false }),
+  ],
+  [
+    'the time of a person who waits is over and "Publish" goes',
+    'Publish the new replay',
+    READY,
+    on(READY, { requests: [{ ...DAN, due_at: '2027-01-02T09:00:00Z' }] } as never),
+  ],
+])('keeps the place of the keyboard when %s', (_, button, next, after) => {
+  const { come } = mount(on(next));
+  within(block()).getByRole('button', { name: button }).focus();
+  come(after);
+  expect(screen.getByRole('heading', { level: 3 })).toHaveFocus();
 });

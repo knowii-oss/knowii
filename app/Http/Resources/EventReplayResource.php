@@ -166,8 +166,10 @@ class EventReplayResource extends AbstractKnowiiJsonResource
                 default => $film->failed_reason?->value,
             },
             // A session was recorded, and the row of its replay comes with the next steps (FilmMaking), or when the link is gone: then only
-            // when something is in it, so that nobody removes a link for nothing. False in a list
-            'is_recorded' => $this->serializeLargeFields && ($replay === null || $replay->source === KnowiiReplaySource::Link) && FilmMaking::comesFor($eventId, isChecked: $replay !== null),
+            // when something is in it, so that nobody removes a link for nothing. Beside a newer replay the recordings go with the link
+            // (RemoveReplay): the team publishes that one in its place. False in a list
+            'is_recorded' => $this->serializeLargeFields && ($replay === null || ($replay->source === KnowiiReplaySource::Link && Replay::query()->where('event_id', $eventId)->where('is_next', true)->doesntExist()))
+                && FilmMaking::comesFor($eventId, isChecked: $replay !== null),
             'can_try_again' => $film?->state === KnowiiReplayState::Failed && $film->failed_reason === KnowiiFilmProblem::Broken && FilmMaking::isOn(),
             // The recording is deleted then, with a film or without one. Null in a list
             'recording_until' => $this->serializeLargeFields && $film !== null && ($isOnItsWay || $film->state === KnowiiReplayState::Failed) ? RecordingParts::lastDayOf($film) : null,
