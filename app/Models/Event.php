@@ -82,6 +82,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property-read ?User $creator
  * @property-read ?Upload $cover
  * @property-read ?Replay $replay For the people who run the event. A reader asks `publishedReplay`
+ * @property-read ?Replay $nextReplay
  * @property-read Collection<int, ReplayRequest> $openReplayRequests For the people who run the event
  * @property-read Collection<int, UploadUsage> $uploadUsages
  * @property-read ?int $upload_usages_count
@@ -321,10 +322,16 @@ class Event extends Model implements HoldsComments
      */
     final public function replay(): HasOne
     {
-        $replay = $this->hasOne(Replay::class);
+        $replay = $this->hasOne(Replay::class)->where('is_next', false);
         $replay->select('replays.*')->selectSub(ReplayRequests::overOf('replays.event_id'), Replay::IS_HELD);
 
         return $replay;
+    }
+
+    /** @return HasOne<Replay, covariant $this> A newer film, until the people who run the event publish it in the place of `replay`, or keep that one (#1941) */
+    final public function nextReplay(): HasOne
+    {
+        return $this->hasOne(Replay::class)->where('is_next', true);
     }
 
     /**
@@ -435,7 +442,17 @@ class Event extends Model implements HoldsComments
      */
     final public function replayVersion(): string
     {
-        $replay = $this->replay;
+        return self::versionOf($this->replay);
+    }
+
+    /** The same for the newer film: it takes the place of the replay, so it is about both */
+    final public function nextReplayVersion(): string
+    {
+        return substr(hash('sha256', $this->replayVersion().self::versionOf($this->nextReplay)), 0, 16);
+    }
+
+    private static function versionOf(?Replay $replay): string
+    {
         $state = $replay?->state === KnowiiReplayState::Making ? KnowiiReplayState::Waiting : $replay?->state;
 
         return substr(hash('sha256', serialize([$replay?->cuid, $replay?->waiting_since?->getTimestamp(), $state?->value, $replay?->source?->value, $replay?->url, $replay?->path, $replay?->published_at !== null, $replay?->taken_out_at !== null])), 0, 16);

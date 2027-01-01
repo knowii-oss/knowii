@@ -85,6 +85,7 @@ export function TakeMeOut({ own: given, look, onOut, onAsking, isMadeAgain = fal
     };
   }, [isBeingDeleted, given]);
 
+  const isIn = own.in_the_replay || own.in_a_newer_replay;
   const didNotAgree = <DidNotAgree own={own} onAsked={(now) => setAnswer({ to: given, now })} onAsking={onAsking} isInList={isInList} />;
   if (own.agreed_at === null) {
     return didNotAgree;
@@ -100,6 +101,8 @@ export function TakeMeOut({ own: given, look, onOut, onAsking, isMadeAgain = fal
           ) : (
             WORDS.isInUnseen
           )
+        ) : own.in_a_newer_replay ? (
+          WORDS.isInNewer
         ) : own.replay === 'other' ? (
           <>
             {!own.files_deleted && `${WORDS.saidYesOnly} `}
@@ -113,7 +116,7 @@ export function TakeMeOut({ own: given, look, onOut, onAsking, isMadeAgain = fal
           WORDS.saidYes
         )}
       </p>
-      {!isOut && (own.in_the_replay || !own.files_deleted) && (
+      {!isOut && (isIn || !own.files_deleted) && (
         <Button
           variant="secondary"
           className="h-11 md:h-10"
@@ -134,7 +137,7 @@ export function TakeMeOut({ own: given, look, onOut, onAsking, isMadeAgain = fal
           focus.onAfterClose();
           onAsking?.(false);
         }}
-        title={own.in_the_replay ? WORDS.questionReplay : WORDS.questionRecording}
+        title={isIn ? WORDS.questionReplay : WORDS.questionRecording}
         description={
           <>
             {whatFollows(own)}
@@ -159,6 +162,9 @@ export function TakeMeOut({ own: given, look, onOut, onAsking, isMadeAgain = fal
 }
 
 function whatFollows(own: UserRecording): string {
+  if (own.in_a_newer_replay) {
+    return WORDS.newer(own.can_be_made_again === true && !own.is_alone);
+  }
   if (own.in_the_replay && own.can_be_made_again !== true) {
     return WORDS.staysOffline(own.replay === 'published', own.can_manage_replay);
   }

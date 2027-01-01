@@ -164,9 +164,13 @@ final class PruneNotifications implements PrunesNotifications
         return $this->delete(Notification::query()->where('event_id', $event->id)->whereIn('kind', [KnowiiNotificationKind::EventReplay->value, KnowiiNotificationKind::EventReplayYes->value]));
     }
 
-    final public function forEventFilm(Event $event, bool $isAboutRequests = false): int
+    final public function forEventFilm(Event $event, ?string $key = null): int
     {
-        return $this->delete(Notification::query()->where('event_id', $event->id)->where('kind', KnowiiNotificationKind::EventRecording->value)->where('dedupe_key', $isAboutRequests ? '=' : '!=', FilmMessages::KEY_OF_REQUESTS.$event->id));
+        $lines = Notification::query()->where('event_id', $event->id)->where('kind', KnowiiNotificationKind::EventRecording->value);
+
+        return $this->delete($key === null
+            ? $lines->whereNotIn('dedupe_key', [FilmMessages::KEY_OF_REQUESTS.$event->id, FilmMessages::KEY_OF_NEXT.$event->id])
+            : $lines->where('dedupe_key', $key.$event->id));
     }
 
     final public function forAnswer(User $member, Event $event, ?KnowiiEventAnswer $answer): int

@@ -19,7 +19,8 @@ use Illuminate\Support\Facades\Validator;
  * Remove the replay of an event, or take "there is no replay" back (#1936, ADR 0096): for the people who run the event, at
  * any time. With `expected_version`, only the replay that the person saw goes (ReplayChange). Without it, nothing happens when
  * there is nothing to remove. A stored film goes with its replay, at once and for good (#1937).
- * The film of a recording takes the files of the recordings with it (#1939): with them, the next minute would make it again
+ * The film of a recording takes the files of the recordings with it (#1939): with them, the next minute would make it again. A newer film of the
+ * event (#1941) goes too
  */
 class RemoveReplay implements RemovesReplays
 {
@@ -41,9 +42,10 @@ class RemoveReplay implements RemovesReplays
     public static function letGo(Event $locked, Replay $replay): void
     {
         $files = ContentFiles::ofEvent($locked);
-        if ($replay->source === KnowiiReplaySource::Recording) {
+        if ($replay->source === KnowiiReplaySource::Recording || $locked->nextReplay !== null) {
             RecordingParts::removeWithReplay($locked);
         }
+        $locked->nextReplay?->delete();
         $replay->delete();
         $files->go();
         WriteRemoval::soon(RemovalLine::replay($replay->cuid));

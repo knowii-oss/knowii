@@ -195,7 +195,7 @@ class UserApiController extends Controller
      * Send `communities`, the cuids of the shared communities that you read about, to be sure that no other one goes: a 400 on
      * `communities` when you own another one by now, and nothing is deleted.
      *
-     * When you are in a replay (`in_the_replay` of `GET /v1/user/recordings`), you say what happens with it, because nobody can take you out
+     * When you are in a replay (`in_the_replay` or `in_a_newer_replay` of `GET /v1/user/recordings`), you say what happens with it, because nobody can take you out
      * later. `replays` is `take_out` (each one goes offline now and is made again without you, and one that cannot be made again,
      * `can_be_made_again`, is deleted at once, for everybody) or `leave` (your voice, your picture and your name stay). Neither
      * can be undone, so there is no default: without `replays` the answer is a 400 on `replays`, and nothing is deleted. Send

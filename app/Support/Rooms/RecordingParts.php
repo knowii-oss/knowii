@@ -125,8 +125,8 @@ final class RecordingParts
         });
         if (! $isWhole) {
             CheckRecordingParts::dispatch($recording->cuid);
-        } elseif ($recording->size_bytes === 0) {
-            // No replay comes of it: the people who run the event read it on the open page too
+        } elseif ($recording->size_bytes === 0 || $recording->event->replay()->exists()) {
+            // No replay comes of it, or the team can ask for a newer one: the people who run the event read it on the open page too
             event(ReplayChanged::for($recording->event));
         }
         Log::info('The files of a recording were checked', ['recording' => $recording->cuid, 'kept' => count($parts), 'deleted' => $deleted]);

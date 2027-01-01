@@ -60,7 +60,7 @@ function StoredFilm({
   const isStillThere = async (): Promise<boolean> => {
     const now = await knowiiApiClient.communities.events.replay.get(...ids);
     const isGone = now.ok
-      ? now.data.film?.url !== film.url && now.data.team?.film?.url !== film.url
+      ? ![now.data.film, now.data.team?.film, now.data.team?.next?.film].some((one) => one?.url === film.url)
       : now.status === HttpStatus.FORBIDDEN || now.status === HttpStatus.NOT_FOUND;
     if (isGone) {
       onChanged();

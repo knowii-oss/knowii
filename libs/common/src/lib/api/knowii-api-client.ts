@@ -165,6 +165,7 @@ import {
   COMMUNITY_SPACE_EVENT_ANSWER_API_PATH,
   COMMUNITY_SPACE_EVENT_ANSWERS_API_PATH,
   COMMUNITY_SPACE_EVENT_REPLAY_API_PATH,
+  COMMUNITY_SPACE_EVENT_REPLAY_NEXT_API_PATH,
   COMMUNITY_SPACE_EVENT_REPLAY_PERSON_API_PATH,
   COMMUNITY_SPACE_EVENT_REPLAY_REQUEST_API_PATH,
   COMMUNITY_SPACE_EVENT_ROOM_ANSWER_API_PATH,
@@ -575,6 +576,13 @@ const SEARCH_API_PATHS: Record<SearchTextKind, string> = {
  * The body of a delete: none when it has no field, as the short question of one's own content sends
  */
 const bodyOrNone = <T extends object>(body: T): T | undefined => (Object.keys(body).length === 0 ? undefined : body);
+
+const changeNextReplay =
+  (method: 'post' | 'patch', what: string, more: object = {}) =>
+  (community: string, space: string, event: string, version: string) => {
+    const path = eventsPath(community, space, event, COMMUNITY_SPACE_EVENT_REPLAY_NEXT_API_PATH);
+    return apiReplaceRequest(method, path, eventReplaySchema, couldNot(what), { ...more, expected_version: version });
+  };
 
 export const knowiiApiClient = {
   newsletter: {
@@ -1087,6 +1095,15 @@ export const knowiiApiClient = {
             `${eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_REPLAY_API_PATH)}?expected_version=${encodeURIComponent(expectedVersion)}`,
             eventReplaySchema,
             couldNot('remove the replay'),
+          ),
+        /** A newer replay (#1941). Published, it takes the place of the one of now. Each call names `team.next.version` */
+        makeNext: changeNextReplay('post', 'make the new replay'),
+        publishNext: changeNextReplay('patch', 'publish the new replay', { published: true }),
+        removeNext: (community: string, space: string, event: string, expectedVersion: string) =>
+          apiRemovalRequest(
+            `${eventsPath(community, space, event, COMMUNITY_SPACE_EVENT_REPLAY_NEXT_API_PATH)}?expected_version=${encodeURIComponent(expectedVersion)}`,
+            eventReplaySchema,
+            couldNot('delete the new replay'),
           ),
         /**
          * Takes a person who asked for it out of the replay (#1941), and gives the replay of now. Nothing puts them back

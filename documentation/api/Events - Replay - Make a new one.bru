@@ -1,0 +1,26 @@
+meta {
+  name: Events - Replay - Make a new one
+  type: http
+  seq: 353
+}
+
+post {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of an events space>/events/<cuid of an event with a newer recording>/replay/next
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "expected_version": "<team.next.version of the last read>"
+  }
+}
+
+docs {
+  Makes a newer replay of an event (#1941), while team.next.can_be_made is true: a session was recorded that is not in the replay of now. It has each session of team.next.parts. The members keep the replay of now and read nothing about it. Only a person who is in the newer one alone reads that about themselves (GET /user/recordings). When it is there already, or nothing is missing: 422. Also tries again after one that failed. A 409 holds the replay of now in data. Ability events:write.
+}

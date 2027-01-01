@@ -53,6 +53,9 @@ final class FilmMessages
     // The key of a line about the people who did not agree. The id of the event comes after it
     public const string KEY_OF_REQUESTS = 'event_recording:requests:';
 
+    // The newer film of an event (`is_next`) has a line of its own, beside the one about the replay of now
+    public const string KEY_OF_NEXT = 'event_recording:next:';
+
     public static function tell(int $replayId): void
     {
         DB::transaction(static function () use ($replayId): void {
@@ -61,8 +64,8 @@ final class FilmMessages
             Community::query()->whereKey($ofReplay?->community_id)->lock('for key share')->first(['id']);
             $event = Event::query()->with(['community.owner', 'space', 'host'])->whereKey($ofReplay?->event_id)->lockForUpdate()->first();
             $event?->setRelation('replay', $event->replay()->lockForUpdate()->first());
-            $film = $event?->replay;
-            if ($event === null || $film?->id !== $replayId || ! self::waitsForTheTeam($event)) {
+            $film = $event?->replay?->id === $replayId ? $event->replay : $event?->nextReplay()->whereKey($replayId)->lockForUpdate()->first();
+            if ($event === null || $film === null || ! self::waitsForTheTeam($film)) {
                 return;
             }
             $message = self::dueOf($film);
@@ -78,7 +81,7 @@ final class FilmMessages
             // An account that is deleted at this moment gets no line
             $people = User::query()->whereKey($ids)->orderBy('id')->lock('for key share')->get();
             // One line for a person and an event: the unique index makes a second run harmless
-            self::write($event, $people->except(SpaceNotificationLevels::mutedAmong($event->space, null, $ids)), KnowiiNotificationKind::EventRecording, ['event', 'goes', 'goes_soon'][$message].':'.$event->id, $event->space_id);
+            self::write($event, $people->except(SpaceNotificationLevels::mutedAmong($event->space, null, $ids)), KnowiiNotificationKind::EventRecording, ($film->is_next ? 'next' : ['event', 'goes', 'goes_soon'][$message]).':'.$event->id, $event->space_id);
             if ($message > 0) {
                 self::mail($event, $people, $message === 1 ? ReplayNotice::GOES : ReplayNotice::GOES_SOON);
             }
@@ -106,7 +109,7 @@ final class FilmMessages
             }
             // The new line has the first of all days. Whoever had one because a day is near keeps it
             $isNear = $message === 2 || $event->openReplayRequests()->where('told', 2)->exists();
-            app(PrunesNotifications::class)->forEventFilm($event, isAboutRequests: true);
+            app(PrunesNotifications::class)->forEventFilm($event, self::KEY_OF_REQUESTS);
             $ids = ! $isNear ? self::whoIsTold($event) : array_values(EventTeam::of($event)->map(static fn (User $user): int => $user->id)->all());
             $people = User::query()->whereKey($ids)->orderBy('id')->lock('for key share')->get();
             // No line for who muted the space, but the email: without an answer the replay goes offline
@@ -211,7 +214,14 @@ final class FilmMessages
         }
 
         $film = $notification->event->replay;
-        if (self::isAboutRequests($notification)) {
+        if (self::isAbout(self::KEY_OF_NEXT, $notification)) {
+            return match (true) {
+                $notification->event->nextReplay?->failed_reason === KnowiiFilmProblem::TakenOut => "The new replay of {$title} is deleted, because a person went out of it",
+                $notification->event->nextReplay?->state === KnowiiReplayState::Failed => "The new replay of {$title} could not be made",
+                default => "The new replay of {$title} is ready",
+            };
+        }
+        if (self::isAbout(self::KEY_OF_REQUESTS, $notification)) {
             return "Somebody did not agree to be in the replay of {$title}. ".(self::dayOf($notification) === null ? 'It is offline now, and they wait for your answer' : 'Without your answer, it goes offline');
         }
 
@@ -227,9 +237,9 @@ final class FilmMessages
         };
     }
 
-    private static function isAboutRequests(Notification $notification): bool
+    private static function isAbout(string $key, Notification $notification): bool
     {
-        return $notification->event !== null && $notification->dedupe_key === self::KEY_OF_REQUESTS.$notification->event->id;
+        return $notification->event !== null && $notification->dedupe_key === $key.$notification->event->id;
     }
 
     /**
@@ -237,10 +247,12 @@ final class FilmMessages
      */
     public static function dayOf(Notification $notification): ?CarbonInterface
     {
-        $event = $notification->kind === KnowiiNotificationKind::EventRecording ? $notification->event : null;
-        $day = self::isAboutRequests($notification) && $event?->replay?->published_at !== null ? $event->openReplayRequests->first()?->due_at : null;
+        // A newer film has no last day
+        $event = $notification->kind === KnowiiNotificationKind::EventRecording && ! self::isAbout(self::KEY_OF_NEXT, $notification) ? $notification->event : null;
+        $isAboutRequests = self::isAbout(self::KEY_OF_REQUESTS, $notification);
+        $day = $isAboutRequests && $event?->replay?->published_at !== null ? $event->openReplayRequests->first()?->due_at : null;
 
-        return self::isAboutRequests($notification) ? ($day?->isFuture() === true ? $day : null) : $event?->replay?->goes_at;
+        return $isAboutRequests ? ($day?->isFuture() === true ? $day : null) : $event?->replay?->goes_at;
     }
 
     /**
@@ -250,7 +262,7 @@ final class FilmMessages
      */
     public static function load(Collection $rows): void
     {
-        self::among($rows)->loadMissing(['event.replay', 'event.openReplayRequests']);
+        self::among($rows)->loadMissing(['event.replay', 'event.nextReplay', 'event.openReplayRequests']);
     }
 
     /**
@@ -263,14 +275,15 @@ final class FilmMessages
     public static function standing(Collection $rows, Collection $users): array
     {
         // All that the policy of an event reads (SpacePolicy), for the events of several spaces at once
-        $rows = self::among($rows)->loadMissing(['event.replay', 'event.openReplayRequests', 'event.community', 'event.space.community', 'event.space.accessGroups', 'event.space.spaceGroup.accessGroups']);
+        $rows = self::among($rows)->loadMissing(['event.replay', 'event.nextReplay', 'event.openReplayRequests', 'event.community', 'event.space.community', 'event.space.accessGroups', 'event.space.spaceGroup.accessGroups']);
         $communities = $rows->map(static fn (Notification $row): ?Community => $row->event?->community)->filter()->unique('id')->values()->all();
 
         return CommunityRoles::withKnownAdminsIn($communities, array_values($rows->map(static fn (Notification $row): int => $row->user_id)->unique()->all()), static function () use ($rows, $users): array {
             $standing = [];
             foreach ($rows as $row) {
                 $user = $users->get($row->user_id);
-                $waits = $row->event !== null && (self::isAboutRequests($row) ? $row->event->openReplayRequests->isNotEmpty() : self::waitsForTheTeam($row->event));
+                $waits = self::isAbout(self::KEY_OF_REQUESTS, $row) ? $row->event?->openReplayRequests->isNotEmpty() === true
+                    : self::waitsForTheTeam(self::isAbout(self::KEY_OF_NEXT, $row) ? $row->event?->nextReplay : $row->event?->replay);
                 if ($user !== null && $waits && Gate::forUser($user)->allows('manageReplay', $row->event)) {
                     $standing[$row->id] = true;
                 }
@@ -289,10 +302,8 @@ final class FilmMessages
         return $rows->filter(static fn (Notification $row): bool => $row->kind === KnowiiNotificationKind::EventRecording);
     }
 
-    private static function waitsForTheTeam(Event $event): bool
+    private static function waitsForTheTeam(?Replay $film): bool
     {
-        $film = $event->replay;
-
         return $film?->source === KnowiiReplaySource::Recording
             && ($film->state === KnowiiReplayState::Failed || ($film->state === KnowiiReplayState::Ready && $film->published_at === null));
     }

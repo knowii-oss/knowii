@@ -36,7 +36,9 @@ class UserRecordingResource extends AbstractKnowiiJsonResource
             // published, other (a link or a film that the team added: nobody knows who is in it), not_published or none
             'replay' => $own->replay,
             'in_the_replay' => $own->isInReplay,
-            // Whether the replay can be made again without you. Null: you are in none
+            // Only a newer one shows you, and no member can watch it
+            'in_a_newer_replay' => $own->isInNewer,
+            // Whether the replay, or else the newer one, can be made again without you. Null: you are in none
             'can_be_made_again' => $own->canBeMadeAgain,
             // Nobody else is in the replay: after you, there is none
             'is_alone' => $own->isAlone,

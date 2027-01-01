@@ -397,8 +397,8 @@ func (s *session) memories(m *Maker) (most func() int) {
 	}
 }
 
-// A camera or a shared screen that is on can send nothing for a while: a phone in the background, or a bad network. The film shows the last
-// picture, and a long silence takes no more memory than a short one.
+// A shared screen that is on can send nothing for a while. The film shows its last picture, and a long silence takes no more memory than a
+// short one.
 func TestASilenceTakesNoMemory(t *testing.T) {
 	t.Parallel()
 	for _, quiet := range []int64{1000, 88000} {
@@ -428,6 +428,77 @@ func TestASilenceTakesNoMemory(t *testing.T) {
 			t.Logf("%d ms of silence: FFmpeg takes %d MB", quiet, n)
 		}
 	}
+}
+
+// broken writes the pictures of a file that come and go: they are there in these times only, as on a line without room for them.
+func (s *session) broken(file string, hues []float64, w, h int, times ...turn) {
+	var list strings.Builder
+	for i, one := range times {
+		part, next := fmt.Sprintf("part-%d-%s", i, file), one.To
+		s.picture(part, hues[min(i, len(hues)-1)], w, h, 0, one.To-one.From)
+		if i+1 < len(times) {
+			next = times[i+1].From
+		}
+		fmt.Fprintf(&list, "file '%s'\nduration %s\n", s.path(part), sec(next-one.From))
+	}
+	s.make(os.WriteFile(s.path(file)+".list", []byte(list.String()), 0o600))
+	tool(s.t, "-f", "concat", "-safe", "0", "-i", s.path(file)+".list", "-c", "copy", "-output_ts_offset", sec(times[0].From), "-f", "matroska", s.path(file))
+}
+
+// The line of ben loses the picture for 1, 3 and 20 seconds, one time between two files, and for his shared screen too. The film holds the
+// picture for the first time, and has his card for the others. The screen stays, with the picture that was there: never with a later one.
+func TestPicturesThatDoNotCome(t *testing.T) {
+	t.Parallel()
+	s := newSession(t, 60000)
+	camera := File{Kind: track.Camera, Codec: codec.H264, Width: 320, Height: 180, From: 0, To: 24000, Name: "t7-1.mkv"}
+	s.broken(camera.Name, []float64{guests["ben"].hue}, 320, 180, turn{0, 6000}, turn{7000, 15000}, turn{18000, 24042})
+	s.add("ben", camera)
+	camera.Name, camera.Width, camera.Height, camera.From, camera.To = "t7-2.mkv", 640, 360, 44000, 59500
+	s.picture(camera.Name, guests["ben"].hue, 640, 360, 44000, 52000) // this file was cut
+	s.add("ben", camera)
+	voice := File{Kind: track.Microphone, Codec: codec.Opus, From: 0, To: 59500, Name: "t8-1.mkv"}
+	s.voice(voice.Name, guests["ben"].tone, 0.4, 0, 60000, turn{0, 60000})
+	s.add("ben", voice)
+	if got := s.makes(s.maker()); got.MissingMs < 7000 || got.LengthMs != 60000 {
+		t.Errorf("%+v", got)
+	}
+	f := heart(t, s.film())
+	// The card of three seconds stays four: nothing goes before. After the cut it is there until the end
+	if got, want := gaps(append(f.seen["ben"], 900)), [][2]int{{225, 285}, {360, 660}, {780, 900}}; !slices.EqualFunc(got, want, func(a, b [2]int) bool { return near(a[0], b[0]) && near(a[1], b[1]) }) {
+		t.Errorf("ben is away in the pictures %v, want %v", got, want)
+	}
+	if got := gaps(f.heard["ben"]); len(got) != 0 {
+		t.Errorf("the sound of ben is away in the tenths %v", got)
+	}
+
+	s = newSession(t, 60000)
+	s.is("ana", 0, 60000)
+	s.is("eli", 30000, 60000) // a new piece begins while the last picture stays
+	screen := File{Kind: track.Screen, Codec: codec.H264, Width: 640, Height: 360, From: 5000, To: 15000, Name: "t7-1.mkv"}
+	// The second slide is one picture, the last one of its file
+	s.broken(screen.Name, []float64{guests["ben"].screen, guests["ben"].hue}, 640, 360, turn{5000, 10000}, turn{15000, 15040})
+	s.add("ben", screen)
+	screen.Name, screen.Width, screen.From, screen.To = "t7-2.mkv", 480, 40000, 55000
+	s.picture(screen.Name, guests["ben"].screen, 480, 360, 40000, 48000) // and nothing more until he stops it
+	s.add("ben", screen)
+	s.makes(s.maker())
+	f = heart(t, s.film())
+	one, two := f.seen["ben screen"], f.seen["ben"]
+	if away := gaps(one); len(away) != 1 || !near(away[0][0], 225) || away[0][1] != 600 || !near(one[0], 75) || !near(one[len(one)-1], 824) || two[0] != away[0][0] || two[len(two)-1] != 599 || len(gaps(two)) != 0 {
+		t.Errorf("the first slide is there from %d to %d and away in %v, the second one from %d to %d", one[0], one[len(one)-1], away, two[0], two[len(two)-1])
+	}
+}
+
+func near(a, b int) bool { return a-b <= 1 && b-a <= 1 }
+
+// gaps gives the times between the first and the last of these numbers that are not there.
+func gaps(all []int) (away [][2]int) {
+	for i := 1; i < len(all); i++ {
+		if all[i] != all[i-1]+1 {
+			away = append(away, [2]int{all[i-1] + 1, all[i]})
+		}
+	}
+	return away
 }
 
 // Each picture of the film shows the picture of the camera that is nearest to its time, and the first one is there from the start, also when

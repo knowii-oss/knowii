@@ -170,7 +170,8 @@ final readonly class FilmOrder
                 ...($isPicture ? ['width' => (int) $part->width, 'height' => (int) $part->height] : []),
                 'from_ms' => $part->fromMs,
                 'to_ms' => $to,
-                'off' => array_values(array_filter($offs[$part->track] ?? [], static fn (array $off): bool => $off[0] < $to && $off[1] > $part->fromMs)),
+                // The last picture of a shared screen stays until its next file, so an off between the two counts for the first one
+                'off' => array_values(array_filter($offs[$part->track] ?? [], static fn (array $off): bool => $off[0] < ($part->source === KnowiiMediaSource::Screen ? $ends[$part->track] : $to) && $off[1] > $part->fromMs)),
             ];
         }
 

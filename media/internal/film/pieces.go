@@ -189,8 +189,9 @@ func (s *studio) piece(r Recording, on *stage, part shot, without []string) piec
 				fit = fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=decrease:flags=bicubic,pad=%d:%d:-1:-1:color=%s", b.W, b.H, b.W, b.H, ground)
 			}
 			// The first picture that can be read is shown from the start of the piece. When the ones before it are damaged, it can be from
-			// after the end that the order gives: from after a no. So nothing from after that end goes in
-			graph += fmt.Sprintf(";[%d:v]trim=end=%.3f,%s,setsar=1", n, float64(f.To)/second-float64(part.From)/fps, fit)
+			// after the end that the order gives: from after a no. So nothing from after that end goes in. The picture at the end itself
+			// does: the last one of a shared screen can stay for long
+			graph += fmt.Sprintf(";[%d:v]trim=end=%.3f,%s,setsar=1", n, float64(f.To+1)/second-float64(part.From)/fps, fit)
 		}
 		line := ""
 		if !b.Screen {

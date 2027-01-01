@@ -1,0 +1,23 @@
+meta {
+  name: Events - Replay - Delete the new one
+  type: http
+  seq: 355
+}
+
+delete {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of an events space>/events/<cuid of an event with a newer recording>/replay/next?expected_version=<team.next.version of the last read>
+  body: none
+  auth: none
+}
+
+params:query {
+  expected_version: <team.next.version of the last read>
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Deletes the newer replay, or stops it while it is made (#1941): 204, also without one. The replay of now stays, and so do the recordings until their last day. Ability events:write.
+}

@@ -125,7 +125,7 @@ final class ExportCommunity implements ExportsCommunities
             if (! $withFilms) {
                 app(ExportRoom::class)->assertRoom($copied);
             } else {
-                $films = Replay::query()->where('community_id', $community->id)->whereNotNull('path')->whereNull('goes_at');
+                $films = Replay::query()->where('community_id', $community->id)->whereNotNull('path')->whereNull('goes_at')->where('is_next', false);
                 app(ExportRoom::class)->assertRoom($copied, (int) $films->sum('size_bytes'), MediaDisk::MIN_FREE_BYTES);
                 // Each film stays open until the file is written (`zip`)
                 app(OpenFiles::class)->assertRoom($films->count());

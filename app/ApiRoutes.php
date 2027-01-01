@@ -276,6 +276,9 @@ final class ApiRoutes
     // The stored film of a replay, part by part (#1937)
     public const COMMUNITY_SPACE_EVENT_REPLAY_FILM = self::COMMUNITY_SPACE_EVENT_REPLAY.'/film';
 
+    // A newer replay of the event, until it takes the place of the first one (#1941)
+    public const COMMUNITY_SPACE_EVENT_REPLAY_NEXT = self::COMMUNITY_SPACE_EVENT_REPLAY.'/next';
+
     // A person who is in the film of the replay (#1941)
     public const COMMUNITY_SPACE_EVENT_REPLAY_PERSON = self::COMMUNITY_SPACE_EVENT_REPLAY.'/people/{'.self::PARAM_USER_CUID.'}';
 

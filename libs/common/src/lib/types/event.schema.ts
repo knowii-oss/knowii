@@ -27,6 +27,13 @@ export type EventLocationVisibility = z.infer<typeof eventLocationVisibilitySche
 export const eventReplayStateSchema = z.enum(['published', 'again', 'planned', 'unavailable', 'absent']);
 export type EventReplayState = z.infer<typeof eventReplayStateSchema>;
 
+// The film of a recording for the team, the one of now and a newer one. WARNING: aligned with KnowiiFilmProblem.php and EventReplayResource.php
+const filmReasonSchema = z.enum(['incomplete', 'no_space', 'no_answer', 'no_place', 'broken', 'empty', 'expired', 'taken_out']).nullable();
+const filmPeopleSchema = z
+  .array(z.object({ cuid: z.string().nullable(), name: z.string().nullable(), username: z.string().nullable(), is_out: z.boolean() }))
+  .nullable();
+const teamFilmSchema = z.object({ url: z.string(), download_url: z.string(), duration_ms: z.number().nullable(), size_bytes: z.number() });
+
 /**
  * The replay of an event (#1936, ADR 0096), for the members who can see the event. Every field but `team` and `mine` is what they read, the
  * same for every reader: a replay that is not published is not in them, and a cancelled event gives none. `team` is for the people who run the event, else null.
@@ -54,9 +61,8 @@ export const eventReplaySchema = z.object({
       // The film of a recording (#1940): how much of it is made (100: not stored yet), why it waits or why there is none, whether the
       // team can ask for it again, when its recording is deleted (null in a list), and the time in which something is missing in it
       progress: z.number().nullable(),
-      // `empty` is also there without a replay (`state` null), when nobody said yes to the recording.
-      // WARNING: aligned with KnowiiFilmProblem.php and EventReplayResource.php
-      reason: z.enum(['incomplete', 'no_space', 'no_answer', 'no_place', 'broken', 'empty', 'expired', 'taken_out']).nullable(),
+      // `empty` is also there without a replay (`state` null), when nobody said yes to the recording
+      reason: filmReasonSchema,
       can_try_again: z.boolean(),
       // A session was recorded, and its replay comes within minutes if something is in it, or once the link is removed. Only in the read of one event
       is_recorded: z.boolean(),
@@ -83,9 +89,7 @@ export const eventReplaySchema = z.object({
         .nullable(),
       // Who is in the film (#1941), once it is ready: all three are null for an account that was deleted. Null in a list, and for a token that
       // cannot read events. `is_out`: they were taken out, and this film still shows them
-      people: z
-        .array(z.object({ cuid: z.string().nullable(), name: z.string().nullable(), username: z.string().nullable(), is_out: z.boolean() }))
-        .nullable(),
+      people: filmPeopleSchema,
       // It is made again without somebody who was taken out, or that failed; and when the film of now was stored after it
       is_made_again: z.boolean(),
       made_again_at: z.coerce.date().nullable(),
@@ -101,7 +105,28 @@ export const eventReplaySchema = z.object({
       url: z.string().nullable(),
       video: pageVideoSchema.nullable(),
       // Only a film that can be watched, published or not
-      film: z.object({ url: z.string(), download_url: z.string(), duration_ms: z.number().nullable(), size_bytes: z.number() }).nullable(),
+      film: teamFilmSchema.nullable(),
+      // A newer replay (#1941), once a session was recorded that this one does not have: its `state` is null until the team asks for it. Null:
+      // none, and in a list. `version` is about both replays
+      next: z
+        .object({
+          state: z.enum(['waiting', 'making', 'ready', 'failed']).nullable(),
+          can_be_made: z.boolean(),
+          progress: z.number().nullable(),
+          reason: filmReasonSchema,
+          recording_until: z.coerce.date().nullable(),
+          missing_ms: z.number().nullable(),
+          can_be_made_again: z.boolean().nullable(),
+          people: filmPeopleSchema,
+          film: teamFilmSchema.nullable(),
+          // Each recording that it has or would have, and where it begins in the film (null: no film yet, or nothing of it could be read)
+          parts: z.array(z.object({ started_at: z.coerce.date(), from_ms: z.number().nullable(), is_new: z.boolean() })),
+          // What only the replay of now has: parts whose recording is gone or goes within a day, and people who deleted their account
+          left_out: z.array(z.coerce.date()),
+          deleted_people: z.number(),
+          version: z.string(),
+        })
+        .nullable(),
       // What the replay is now: a change names it (`expected_version`), and another one is refused (409)
       version: z.string(),
       // The members who answered were told, which happens once

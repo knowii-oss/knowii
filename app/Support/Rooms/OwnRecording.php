@@ -15,6 +15,7 @@ final readonly class OwnRecording
      * @param  CarbonInterface|null  $agreedAt  The last yes. Null: they said none
      * @param  CarbonInterface|null  $takenOutAt  Null: a yes of them counts, or there is none
      * @param  bool  $isInReplay  The replay of now shows them. False also when they went out of one that cannot be made again
+     * @param  bool  $isInNewer  Only a newer one shows them, which nobody published
      * @param  'published'|'other'|'not_published'|'none'  $replay  What the members have. `other`: a link or a film that the people who run the event added, and nobody
      *                                                              knows who is in it. `not_published`: also one that is made again, or that failed
      * @param  bool|null  $canBeMadeAgain  Whether their replay can be made again without them. Null: they are in none
@@ -32,6 +33,7 @@ final readonly class OwnRecording
         public ?CarbonInterface $takenOutAt,
         public bool $isTakenOutByTeam,
         public bool $isInReplay,
+        public bool $isInNewer,
         public string $replay,
         public ?bool $canBeMadeAgain,
         public bool $isAlone,

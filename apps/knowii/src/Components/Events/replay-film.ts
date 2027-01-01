@@ -1,9 +1,15 @@
 import type { EventReplay } from '@knowii/common';
-import { isolate, toDate } from '@knowii/common';
-import { spoken } from '@/Components/Video/film-words';
+import { bytesInWords, isolate, toDate } from '@knowii/common';
+import { filmLength, spoken } from '@/Components/Video/film-words';
 import { EVENT_WORDS } from './event-words';
 
 type Team = NonNullable<EventReplay['team']>;
+
+type InWords = 'state' | 'reason' | 'progress' | 'is_recorded' | 'is_made_again' | 'can_try_again';
+
+/** "1 h 2 min, 412 MB", for a stored film */
+export const sizeInWords = (film: NonNullable<Team['film']>): string =>
+  [film.duration_ms === null ? null : filmLength(film.duration_ms), bytesInWords(film.size_bytes)].filter(Boolean).join(', ');
 
 // Whether the time of somebody who did not agree is over (#1941)
 export const isDue = (request: { due_at: Date | string }): boolean => toDate(request.due_at).getTime() <= Date.now();
@@ -17,11 +23,12 @@ export const nameIn = (team: Team, one: { name: string | null; username: string 
     ? `${one.name ?? ''} (@${one.username ?? ''})`
     : (one.name ?? '');
 
-// The film of this page: there is one at most. What stands beside it reads its place, or plays it from a place. FilmPlayer follows its element
-const filmOfPage = () => document.querySelector<HTMLVideoElement>('figure video');
+// The film of this page: the first one. A newer one (NextReplay) comes after it, and is asked for in its own block. What stands beside it reads
+// its place, or plays it from a place. FilmPlayer follows its element
+const filmOfPage = (block: ParentNode = document) => block.querySelector<HTMLVideoElement>('figure video');
 export const placeOfFilm = (): number => Math.floor(filmOfPage()?.currentTime ?? 0);
-export const playFilmFrom = (seconds: number): void => {
-  const film = filmOfPage();
+export const playFilmFrom = (seconds: number, block?: ParentNode): void => {
+  const film = filmOfPage(block);
   if (film !== null) {
     film.currentTime = seconds;
     film.scrollIntoView({ block: 'nearest' });
@@ -37,7 +44,7 @@ const WORDS = EVENT_WORDS.replayFilmStates;
  *
  * @param until The last day of the recording in words. Null: nobody knows it
  */
-export function filmInWords(team: Team, until: string | null): string | null {
+export function filmInWords(team: Pick<Team, InWords>, until: string | null): string | null {
   const isKept = until === null ? null : WORDS.isSafe(until);
   const failed = team.is_made_again ? WORDS.failedAgain : WORDS.failed;
   const goesOn = (what: string) => [what, WORDS.again, isKept].filter((sentence) => sentence !== null).join(' ');
@@ -123,7 +130,7 @@ export const NAMES_IN_A_LINE = 6;
 /**
  * Who is in the film (#1941), for the people who run the event: they read it before they publish. Null: nobody knows it
  */
-export function peopleInWords(people: Team['people']): string | null {
+export function peopleInWords(people: Team['people'], inFilm = EVENT_WORDS.replayPeople): string | null {
   if (people === null || people.length === 0) {
     return null;
   }
@@ -132,7 +139,7 @@ export function peopleInWords(people: Team['people']): string | null {
   const shown = people.length > NAMES_IN_A_LINE ? names.slice(0, NAMES_IN_A_LINE - 1) : names;
   const rest = people.length - shown.length;
   const others = rest === 0 ? [] : [rest === gone ? EVENT_WORDS.replayPeopleGone(gone) : EVENT_WORDS.replayPeopleMore(rest)];
-  return EVENT_WORDS.replayPeople(new Intl.ListFormat('en').format([...shown, ...others]));
+  return inFilm(new Intl.ListFormat('en').format([...shown, ...others]));
 }
 
 /**

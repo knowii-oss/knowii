@@ -1,0 +1,27 @@
+meta {
+  name: Events - Replay - Publish the new one
+  type: http
+  seq: 354
+}
+
+patch {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of an events space>/events/<cuid of an event with a newer recording>/replay/next
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "published": true,
+    "expected_version": "<team.next.version of the last read>"
+  }
+}
+
+docs {
+  Publishes the newer replay in the place of the one of now (#1941), once team.next.state is ready. The film of now is deleted for good, and nobody is told a second time. A 409: one of the two changed, or a person waits for an answer. Ability events:write.
+}

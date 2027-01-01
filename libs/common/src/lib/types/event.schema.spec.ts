@@ -149,6 +149,7 @@ describe('eventSchema (#1513)', () => {
           taken_out_by_team: false,
           replay: 'not_published',
           in_the_replay: false,
+          in_a_newer_replay: false,
           can_be_made_again: null,
           is_alone: false,
           kept_by_team: true,
@@ -181,6 +182,12 @@ describe('eventSchema (#1513)', () => {
           video: player,
           film: null,
           requests: null,
+          next: {
+            ...{ state: null, progress: null, reason: null, recording_until: null, missing_ms: null, can_be_made_again: null },
+            ...{ people: null, film: null },
+            parts: [{ started_at: '2026-11-21T09:00:00.000000Z', from_ms: null, is_new: true }],
+            ...{ can_be_made: true, left_out: ['2026-11-18T09:00:00.000000Z'], deleted_people: 0, version: '5b2c9a0b7d52e846' },
+          },
           version: '3f1c9a0b7d52e846',
           members_told: true,
         },
@@ -191,6 +198,8 @@ describe('eventSchema (#1513)', () => {
     expect(member.replay?.video?.provider).toBe('youtube');
     expect(member.replay?.published_at).toEqual(new Date('2026-11-19T09:00:00Z'));
     expect(member.replay?.team?.members_told).toBe(true);
+    const next = member.replay?.team?.next;
+    expect([next?.parts[0]?.started_at, next?.left_out[0]]).toEqual([new Date('2026-11-21T09:00:00Z'), new Date('2026-11-18T09:00:00Z')]);
     expect(member.replay?.team?.taken_out_at).toEqual(new Date('2026-11-20T09:00:00Z'));
     expect(member.replay?.mine?.taken_out_at).toEqual(new Date('2026-11-20T09:00:00Z'));
     expect([member.replay?.team?.goes_at, member.replay?.mine?.goes_at]).toEqual(Array(2).fill(new Date('2026-11-27T09:00:00Z')));

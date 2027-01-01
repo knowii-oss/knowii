@@ -467,6 +467,8 @@ export const COMMUNITY_SPACE_EVENT_ANSWERS_API_PATH = `${COMMUNITY_SPACE_EVENT_A
 export const COMMUNITY_SPACE_EVENT_REPLAY_API_PATH = `${COMMUNITY_SPACE_EVENT_API_PATH}/replay`;
 // Its stored film (#1937), part by part. The server writes the whole address in the replay
 export const COMMUNITY_SPACE_EVENT_REPLAY_FILM_API_PATH = `${COMMUNITY_SPACE_EVENT_REPLAY_API_PATH}/film`;
+// A newer replay of the event, until it takes the place of the first one (#1941)
+export const COMMUNITY_SPACE_EVENT_REPLAY_NEXT_API_PATH = `${COMMUNITY_SPACE_EVENT_REPLAY_API_PATH}/next`;
 // A person who is in that film (#1941): the team takes them out
 export const COMMUNITY_SPACE_EVENT_REPLAY_PERSON_API_PATH = `${COMMUNITY_SPACE_EVENT_REPLAY_API_PATH}/people/{userCuid}`;
 // A person who did not agree to be in it (#1941): the team answers

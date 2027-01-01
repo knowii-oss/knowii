@@ -107,9 +107,12 @@ interface PrunesNotifications
 
     /**
      * The film of the event was published, removed or tried again, or a new one is on its way (#1940): the lines about the one of before
-     * go, for the people who run the event. The line about the people who did not agree (#1941) is another one: it goes with the last answer
+     * go, for the people who run the event.
+     *
+     * @param  ?string  $key  Only the line of this kind: about the people who did not agree, which goes with the last answer, or about the newer
+     *                        film (FilmMessages::KEY_OF_REQUESTS, KEY_OF_NEXT). Null: every other one
      */
-    public function forEventFilm(Event $event, bool $isAboutRequests = false): int;
+    public function forEventFilm(Event $event, ?string $key = null): int;
 
     /**
      * The member changed or cleared their answer to the event (#1482): their lines of the event that the new answer does

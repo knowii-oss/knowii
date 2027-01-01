@@ -263,7 +263,7 @@ What it costs: the replay comes later, without reactions, hands or the grid, and
 ### 7.5 The film
 
 1. A film is H.264 and AAC in an MP4 of 1280 by 720 at 15 pictures a second, which every browser plays.
-2. The layout is computed from the list: the shared screen with the speaker in a corner. Without a screen, the people who spoke in the last minute, four at most. A speaker without a stored camera is a card with the name. A picture stays 3 seconds at least.
+2. The layout is computed from the list: the shared screen with the speaker in a corner. Without a screen, the people who spoke in the last minute, four at most. A speaker without a stored camera, or whose camera sends nothing for more than 2 seconds, is a card with the name. A picture stays 3 seconds at least.
 3. The film is made in pieces of one layout each, then joined. A second try goes on with the pieces that are missing.
 4. The states that the host sees. After three tries that failed, "Try again" stays for the life of the parts:
 
@@ -341,7 +341,7 @@ A replay is the same thing for the reader, wherever it comes from.
 | A file of another tool (MP4 with H.264 and AAC first) | Chooses the file, watches it, "Publish" | Film, captions, text                           |
 | A link (YouTube, Vimeo or another address), as today  | Pastes the link. It shows at once       | The player or the link, and the text of a file |
 
-1. An event has one replay. A new source replaces the old one after a question.
+1. An event has one replay. A new source replaces the old one after a question. When a session is recorded after the film, the host can make a newer one, look at it and publish it in the place of the old one ([ADR 0104](../../adr/0104-a-person-can-take-themselves-out-of-a-replay.md), point 19).
 2. **An upload** goes in pieces of 8 MB through the API, so it stays inside the limits of a request, shows its progress and goes on after a lost connection or a reload. The first request names the whole size, and `StorageUse::reserve` takes it in one step. A piece beyond it is refused. The pieces have a limit of requests of their own, 120 a minute. `REPLAY_MAX_GB` (10) limits one file.
 3. With the service `films`, the file is checked and made smaller when it is not H.264 with AAC, larger than 1080p or above 3 Mbit/s. The film that people watch then replaces the file that was sent, and the row keeps the larger size until the old file is gone. Without the service, only an MP4 passes, and it stays as it is.
 4. **The files are private.** `GET .../replay/film` asks `viewReplay` for each request. On the local disk, the web server then sends the file with `X-Accel-Redirect`, which holds no PHP process and answers a part of a file. The image does it (`REPLAYS_SENT_BY=web-server`), and the guide has the block for nginx. The address inside the web server holds the name of the file only, and it reaches nothing outside the folder of the films. Without the setting, the application sends the film itself, in parts of 2 MB when the player names no end. One person can ask for 300 parts a minute. On a storage service, a signed address of 5 minutes follows, and the player asks for a new one when it needs it. A job of the application copies a finished film there, because `films` has no way to the internet.
@@ -437,7 +437,7 @@ New tables. Each has `id`, `cuid`, timestamps and `community_id` (cascade).
 
 `recording_people`: the recording, the person (null on delete, so the proof stays as long as the recording), `agreed_at`, `notice_version`, and the numbers of the first and the last list that held the yes, so that a row never grows. `taken_out_at`: since when this yes does not count any more, and `taken_out_by_team`. `recording_tracks`: the recording, the person (null on delete), the kind (`microphone`, `camera`, `screen`, `screen_sound`), the start and the end in milliseconds, the file and its size.
 
-**`replays`**, one for each event (unique `event_id`)
+**`replays`**, one for each event, and one newer film beside it (unique `event_id` and `is_next`)
 
 | Column                                                               | Rule                                                                         |
 | -------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
@@ -638,7 +638,7 @@ One pull request each, in this order. **S** is about one part of a day for one b
 | What                                                                                                          | Why, and where it attaches                                                              |
 | ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | A grid with pages, two pins, "Save data", picture in picture, a bar on a phone, the choice of the loudspeaker | 10 people do not miss them                                                              |
-| A second part after the publication, "Replace everywhere" in the text                                         | Until then, one replay, and one line at a time                                          |
+| "Replace everywhere" in the text                                                                              | Until then, one line at a time                                                          |
 | Live captions, and text while a person types                                                                  | The load is not measured. The next slice after the first version                        |
 | A recording, a film, a text or a chat of a small group; a small group that stays after the session            | Section 18. The cohorts can bring the last one (#1835)                                  |
 | Guests without an account                                                                                     | A name, a notice, a yes and a deletion of their own. Members only at first              |
