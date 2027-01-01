@@ -129,8 +129,8 @@ test('a community that has nothing else reads its first plan, what it uses, and 
 
     planRead()->assertOk()->assertExactJson(['category' => 'business', 'type' => 'success', 'message' => 'Plan of the community', 'data' => [
         'plan' => ['key' => 'acorn', 'name' => 'Acorn'], 'source' => 'first', 'reason' => null, 'ends_on' => null, 'kept_plan' => null, 'can_be_private' => false,
-        // The ones that this instance has: no cohorts, no sales and no recordings
-        'features' => [['feature' => 'programs', 'allowed' => false], ['feature' => 'rooms', 'allowed' => false]],
+        // The ones that this instance has: no sales and no recordings
+        'features' => [['feature' => 'programs', 'allowed' => false], ['feature' => 'cohorts', 'allowed' => false], ['feature' => 'rooms', 'allowed' => false]],
         'limits' => [
             ['limit' => 'members', 'used' => 4, 'most' => 40, 'of_the_plan' => 40, 'state' => 'room'],
             ['limit' => 'team', 'used' => 2, 'most' => 2, 'of_the_plan' => 2, 'state' => 'full'],
@@ -141,7 +141,7 @@ test('a community that has nothing else reads its first plan, what it uses, and 
             ['key' => 'acorn', 'name' => 'Acorn', 'private' => false, 'features' => [], 'limits' => ['members' => 40, 'team' => 2, 'spaces' => 6, 'storage' => $gigabyte / 2], 'prices' => null],
             ['key' => 'birch', 'name' => 'Birch', 'private' => false, 'features' => ['programs'], 'limits' => ['members' => 80, 'team' => 4, 'spaces' => 12, 'storage' => $gigabyte], 'prices' => ['currency' => 'EUR', 'month' => 700, 'year' => 7000]],
             ['key' => 'oak', 'name' => 'Oak', 'private' => true, 'features' => ['programs', 'rooms'], 'limits' => ['members' => null, 'team' => 6, 'spaces' => 25, 'storage' => 3 * $gigabyte], 'prices' => ['currency' => 'EUR', 'month' => 1300, 'year' => 13000]],
-            ['key' => 'forest', 'name' => 'Forest', 'private' => true, 'features' => ['programs', 'rooms'], 'limits' => ['members' => null, 'team' => null, 'spaces' => 90, 'storage' => 8 * $gigabyte], 'prices' => ['currency' => 'EUR', 'month' => 3100, 'year' => 31000]],
+            ['key' => 'forest', 'name' => 'Forest', 'private' => true, 'features' => ['programs', 'cohorts', 'rooms'], 'limits' => ['members' => null, 'team' => null, 'spaces' => 90, 'storage' => 8 * $gigabyte], 'prices' => ['currency' => 'EUR', 'month' => 3100, 'year' => 31000]],
         ],
         'acts' => [],
     ]]);
@@ -250,7 +250,7 @@ test('a community that keeps a larger plan reads what its plan does not have, an
     planRead()->assertOk()->assertJsonPath('data.plan', ['key' => 'acorn', 'name' => 'Acorn'])->assertJsonPath('data.source', 'first')->assertJsonPath('data.reason', null)
         ->assertJsonPath('data.kept_plan', ['key' => 'oak', 'name' => 'Oak', 'since' => '2027-03-12', 'private' => true, 'features' => ['programs', 'rooms']])
         ->assertJsonPath('data.can_be_private', true)
-        ->assertJsonPath('data.features', [['feature' => 'programs', 'allowed' => true], ['feature' => 'rooms', 'allowed' => true]])
+        ->assertJsonPath('data.features', [['feature' => 'programs', 'allowed' => true], ['feature' => 'cohorts', 'allowed' => false], ['feature' => 'rooms', 'allowed' => true]])
         ->assertJsonPath('data.limits.1', ['limit' => 'team', 'used' => 2, 'most' => 6, 'of_the_plan' => 2, 'state' => 'room'])
         ->assertJsonPath('data.limits.0', ['limit' => 'members', 'used' => 4, 'most' => null, 'of_the_plan' => 40, 'state' => null]);
 
@@ -267,14 +267,14 @@ test('a kept plan names no private community when the plan of now has it too', f
     planEnd('forest', 'The month is over');
 
     planRead()->assertOk()->assertJsonPath('data.plan.key', 'oak')
-        ->assertJsonPath('data.kept_plan', ['key' => 'forest', 'name' => 'Forest', 'since' => '2027-03-10', 'private' => false, 'features' => ['rooms']]);
+        ->assertJsonPath('data.kept_plan', ['key' => 'forest', 'name' => 'Forest', 'since' => '2027-03-10', 'private' => false, 'features' => ['cohorts', 'rooms']]);
 });
 
 test('what the instance does not have is not there, and a kept plan with nothing else is not named', function () {
     planGive('birch', 'Pilot');
     planEnd('birch', 'The pilot is over');
     planRead()->assertJsonPath('data.kept_plan.features', ['programs'])->assertJsonPath('data.kept_plan.private', false)
-        ->assertJsonPath('data.features', [['feature' => 'programs', 'allowed' => true]])->assertJsonPath('data.plans.3.features', ['programs']);
+        ->assertJsonPath('data.features', [['feature' => 'programs', 'allowed' => true], ['feature' => 'cohorts', 'allowed' => false]])->assertJsonPath('data.plans.3.features', ['programs', 'cohorts']);
 
     config()->set('features.off', ['programs']);
     planRead()->assertOk()->assertJsonPath('data.kept_plan', null)->assertJsonPath('data.features', [])->assertJsonPath('data.plans.3.features', []);

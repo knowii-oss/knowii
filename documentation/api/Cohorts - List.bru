@@ -1,0 +1,19 @@
+meta {
+  name: Cohorts - List
+  type: http
+  seq: 356
+}
+
+get {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/programs/<program cuid>/cohorts?limit=20&offset=0
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Lists the cohorts of a program that you know of (#2062), the one that starts first at the top: all of them for the people who write the programs, yours for a host, and for every other member the open ones whose entry is door. Each has its days, its time_zone, its phase today (coming, running or ended), its places and its hosts; state, entry and opened_at are for the people who run it only. Token ability: programs:read.
+}

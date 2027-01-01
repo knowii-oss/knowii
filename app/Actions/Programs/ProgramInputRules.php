@@ -3,6 +3,7 @@
 namespace App\Actions\Programs;
 
 use App\Constants;
+use App\Enums\KnowiiCohortRefusal;
 use App\Enums\KnowiiProgramDoor;
 use App\Exceptions\BusinessException;
 use App\Exceptions\ConflictException;
@@ -99,6 +100,19 @@ final class ProgramInputRules
     {
         if (Program::query()->where('community_id', $communityId)->whereNotNull('start_here_for')->count() >= Constants::MAX_PROGRAMS_TO_START_HERE) {
             throw new BusinessException(self::START_HERE_IS_FULL, errors: ['start_here_for' => [self::START_HERE_IS_FULL]]);
+        }
+    }
+
+    /**
+     * A program with a cohort is published or archived, and is not deleted (#2062, ADR 0108). The caller holds its row, and a new cohort takes
+     * the row too
+     *
+     * @throws ConflictException
+     */
+    public static function ensureNoCohort(Program $stored): void
+    {
+        if ($stored->cohorts()->exists()) {
+            throw KnowiiCohortRefusal::ProgramHasCohorts->exception();
         }
     }
 

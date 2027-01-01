@@ -19,6 +19,9 @@ const PLAN_GATE_FILES = [
     'a program' => ['Program', 'programs', 'programs', [
         'app/Actions/Programs/CreateProgram.php' => 'asks',
     ]],
+    'a cohort of a program' => ['Cohort', 'cohorts', 'cohorts', [
+        'app/Actions/Cohorts/CreateCohort.php' => 'asks',
+    ]],
     'a step of a program' => ['ProgramStep', 'steps', 'program_steps', [
         'app/Actions/Programs/SaveProgramPath.php' => 'asks',
     ]],
@@ -57,6 +60,7 @@ const PLAN_GATE_FILES = [
  * the new way is one more act of PlanGateWritersTest
  */
 const PLAN_GATE_WRITES = [
+    'app/Actions/Cohorts/CreateCohort.php' => 1,
     'app/Actions/Communities/CreateCommunity.php' => 1,
     'app/Actions/Communities/TransferCommunityOwnership.php' => 1,
     'app/Actions/CommunityMembers/AcceptCommunityInvitation.php' => 1,
@@ -141,7 +145,7 @@ test('no file writes a row in a way that this test does not see: a copy, or a mo
 test('a file that asks holds the gate, and one that never asks does not', function (string $model, string $relations, string $table, array $files) {
     foreach ($files as $file => $what) {
         // The gate itself, or the one that the caller hands over. A new community has no row to lock yet
-        $asks = preg_match('/\$gate->(programs|steps|publication|member|invited|team|freeTeam|keepsTeamPlace|space|room|opening|recording)\(|\bPlanGate::forNewCommunity\(/', planGateCode()[$file]) === 1;
+        $asks = preg_match('/\$gate->(programs|cohorts|steps|publication|member|invited|team|freeTeam|keepsTeamPlace|space|room|opening|recording)\(|\bPlanGate::forNewCommunity\(/', planGateCode()[$file]) === 1;
         expect($asks)->toBe($what === 'asks', "{$file}: {$what}");
     }
 })->with(PLAN_GATE_FILES);
@@ -150,8 +154,8 @@ test('four files write the state of a program, and the one that publishes asks',
     // Every write, whatever the value is: a constant, a text, a condition or a variable
     $writes = array_filter(array_map(static fn (string $code): int => preg_match('/\bPrograms?\b|[\'"]programs[\'"]\)/', $code) === 1
         ? (int) preg_match_all('/[\'"]state[\'"]\s*(=>|\]\s*=(?!=))|->state\s*=(?!=)|setAttribute\(\s*[\'"]state|compact\([^)]*[\'"]state/', $code) : 0, planGateCode()));
-    // These only read it: the export, the answers of the API, an event in memory, and the cast of the model
-    $readers = ['app/Actions/Communities/ExportCommunity.php', 'app/Http/Resources/AccessGroupResource.php', 'app/Http/Resources/NextProgramResource.php', 'app/Http/Resources/ProgramResource.php', 'app/Models/Program.php', 'app/Support/StepsOnHold.php'];
+    // These only read it: the export, the answers of the API, an event in memory, and the cast of the model. The state of a cohort is another one
+    $readers = ['app/Actions/Cohorts/CreateCohort.php', 'app/Models/Cohort.php', 'app/Actions/Communities/ExportCommunity.php', 'app/Http/Resources/AccessGroupResource.php', 'app/Http/Resources/NextProgramResource.php', 'app/Http/Resources/ProgramResource.php', 'app/Models/Program.php', 'app/Support/StepsOnHold.php'];
 
     expect($writes['app/Models/Program.php'])->toBe(1)
         ->and(array_values(array_diff(array_keys($writes), $readers)))
@@ -226,6 +230,14 @@ test('each file that writes the role of a member, or who owns a community, asks 
         ->and(array_filter(planGateCode(), static fn (string $code): bool => str_contains($code, 'owner()->associate(')))->toBe([]);
 });
 
+test('two files open a cohort, and both ask', function () {
+    $opens = array_keys(array_filter(planGateCode(), static fn (string $code): bool => str_contains($code, '$gate->openCohort($user)')));
+    $writes = array_keys(array_filter(planGateCode(), static fn (string $code): bool => preg_match("/'state' => KnowiiCohortState::Open/", $code) === 1));
+
+    expect($opens)->toBe(['app/Actions/Cohorts/OpenCohort.php', 'app/Actions/Cohorts/UpdateCohort.php'])
+        ->and($writes)->toBe(['app/Actions/Cohorts/OpenCohort.php']);
+});
+
 test('the client knows the same gates and the same reasons', function () {
     $common = dirname(__DIR__, 2).'/libs/common/src/lib';
     $constants = (string) file_get_contents("{$common}/constants.ts");
@@ -243,7 +255,7 @@ test('one class refuses, and one class has the words', function () {
     expect($that('/new PlanRefusalException\(/'))->toBe(['app/Support/PlanRefusals.php'])
         ->and($that('/\bPlanRefusals::/'))->toBe(['app/Support/PlanGate.php'])
         // The actions that ask, and the pages that say it before a press
-        ->and($that('/\bPlanGate::lockForPlan\(/'))->toBe(['app/Actions/CommunityMembers/InviteCommunityMember.php', 'app/Actions/CommunityMembers/JoinCommunity.php', 'app/Actions/Events/CreateEvent.php', 'app/Actions/Events/SetEventState.php', 'app/Actions/Events/UpdateEvent.php', 'app/Actions/Programs/CreateProgram.php', 'app/Actions/Programs/ProgramInputRules.php', 'app/Support/Rooms/Recordings.php', 'app/Support/Rooms/RoomSessions.php'])
+        ->and($that('/\bPlanGate::lockForPlan\(/'))->toBe(['app/Actions/Cohorts/CohortInputRules.php', 'app/Actions/CommunityMembers/InviteCommunityMember.php', 'app/Actions/CommunityMembers/JoinCommunity.php', 'app/Actions/Events/CreateEvent.php', 'app/Actions/Events/SetEventState.php', 'app/Actions/Events/UpdateEvent.php', 'app/Actions/Programs/CreateProgram.php', 'app/Actions/Programs/ProgramInputRules.php', 'app/Support/Rooms/Recordings.php', 'app/Support/Rooms/RoomSessions.php'])
         // An action that counts, or that changes the community itself, takes the lock that holds without plans too
         ->and($that('/\bPlanGate::lockToChange\(/'))->toBe(['app/Actions/Communities/PauseJoins.php', 'app/Actions/Communities/TransferCommunityOwnership.php', 'app/Actions/Communities/UpdateCommunity.php', 'app/Actions/Communities/UpdateCommunityJoinPolicy.php'])
         ->and($that('/\bPlanGate::lockToCount\(/'))->toBe(['app/Actions/CommunityMembers/AcceptCommunityInvitation.php', 'app/Actions/CommunityMembers/UpdateCommunityMemberRole.php', 'app/Actions/InvitationImports/ConfirmInvitationImport.php', 'app/Actions/InviteLinks/JoinCommunityThroughInviteLink.php', 'app/Actions/Spaces/CreateSpace.php'])

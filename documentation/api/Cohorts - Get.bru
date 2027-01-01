@@ -1,0 +1,19 @@
+meta {
+  name: Cohorts - Get
+  type: http
+  seq: 358
+}
+
+get {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/programs/<program cuid>/cohorts/<cohort cuid>
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Reads one cohort (#2062), with the fields of the list. One that you do not know of answers 404. Token ability: programs:read.
+}

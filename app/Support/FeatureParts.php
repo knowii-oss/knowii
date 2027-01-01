@@ -24,6 +24,7 @@ use App\Jobs\EndRooms;
 use App\Jobs\HoldFilmsBack;
 use App\Jobs\TellAboutFilms;
 use App\Mail\PlanNotice;
+use App\Models\CohortHost;
 use App\Models\CommunityPlanGrant;
 use App\Models\MemberAlert;
 use App\Models\ProgramEnrolment;
@@ -102,6 +103,11 @@ final readonly class FeatureParts
                     ApiRoutes::COMMUNITY_PROGRAM_STEP_MARK,
                     ApiRoutes::COMMUNITY_PROGRAM_STAGE_MARKS,
                     ApiRoutes::COMMUNITY_PROGRAM_STAGE_RESULT,
+                    ApiRoutes::COMMUNITY_PROGRAM_COHORTS,
+                    ApiRoutes::COMMUNITY_PROGRAM_COHORT,
+                    ApiRoutes::COMMUNITY_PROGRAM_COHORT_OPEN,
+                    ApiRoutes::COMMUNITY_PROGRAM_COHORT_CLOSE,
+                    ApiRoutes::COMMUNITY_PROGRAM_COHORT_HOSTS,
                 ],
                 events: [ProgramsChanged::class],
                 abilities: ['programs:read', 'programs:write'],
@@ -140,8 +146,19 @@ final readonly class FeatureParts
                 // A stored film (#1937) shows the people of a session
                 holdsPersonalData: static fn (): bool => Recording::query()->exists() || Replay::query()->whereNotNull('path')->exists() || ReplayRequest::query()->exists(),
             ),
+            // The cohorts of a program (#2062, ADR 0108). They use the abilities of the programs
+            KnowiiFeature::Cohorts => new self(
+                apiPaths: [
+                    ApiRoutes::COMMUNITY_PROGRAM_COHORTS,
+                    ApiRoutes::COMMUNITY_PROGRAM_COHORT,
+                    ApiRoutes::COMMUNITY_PROGRAM_COHORT_OPEN,
+                    ApiRoutes::COMMUNITY_PROGRAM_COHORT_CLOSE,
+                    ApiRoutes::COMMUNITY_PROGRAM_COHORT_HOSTS,
+                ],
+                words: ['cohort'],
+                holdsPersonalData: static fn (): bool => CohortHost::query()->exists(),
+            ),
             // Not built yet: the words find the first part that comes without its line here
-            KnowiiFeature::Cohorts => new self(words: ['cohort']),
             KnowiiFeature::Payments => new self(words: ['payment', 'purchase', 'affiliat']),
             // The plans of the communities (#1910, ADR 0090)
             KnowiiFeature::Plans => new self(

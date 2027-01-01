@@ -23,6 +23,7 @@ use App\Http\Middleware\EndOutdatedSessions;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Jobs\EndRooms;
 use App\Models\AccessGroup;
+use App\Models\Cohort;
 use App\Models\CommunityPlanGrant;
 use App\Models\CommunityResource;
 use App\Models\Event as EventModel;
@@ -73,6 +74,7 @@ beforeEach(function () {
     ]);
     $this->stage = ProgramStage::factory()->ofProgram($this->program)->create();
     $this->step = ProgramStep::factory()->inStage($this->stage)->toPage($this->lesson)->create();
+    $this->cohort = Cohort::factory()->of($this->program)->open()->byTheDoor()->hostedBy($this->c['owner'])->create();
     // A live room is open (#1931)
     roomsConfigured();
     $events = Space::factory()->inGroup($group)->create(['type' => KnowiiSpaceType::Events, 'visibility' => KnowiiSpaceVisibility::Members]);
@@ -105,7 +107,7 @@ function switchAddress(string $uri): string
     $values = [
         '{communitySlug}' => test()->community->slug, '{programSlug}' => test()->program->slug,
         '{community}' => test()->community->cuid, '{program}' => test()->program->cuid, '{stage}' => test()->stage->cuid,
-        '{step}' => test()->step->cuid, '{course}' => test()->course->cuid,
+        '{step}' => test()->step->cuid, '{cohort}' => test()->cohort->cuid, '{course}' => test()->course->cuid,
         '{space}' => test()->roomEvent->space->cuid, '{event}' => test()->roomEvent->cuid, '{userCuid}' => test()->c['member']->cuid,
         '{planGrant}' => test()->planGrant->cuid,
     ];
@@ -178,7 +180,7 @@ dataset('switches', static function (): array {
 
 test('the walk has the programs, and each feature that needs another one', function () {
     expect(FeatureParts::of(KnowiiFeature::Programs)->pages)->toHaveCount(6)
-        ->and(switchRoutes(FeatureParts::of(KnowiiFeature::Programs)))->toHaveCount(30);
+        ->and(switchRoutes(FeatureParts::of(KnowiiFeature::Programs)))->toHaveCount(39);
 });
 
 test('a feature that is off has no page, no route, no job, no command and no live event', function (KnowiiFeature $feature, KnowiiFeature $switch) {
@@ -669,7 +671,7 @@ test('the free previews and the own marks work the same with the switch off', fu
 
 test('everybody reads the features of the instance, and a page has the same list', function () {
     $address = '/'.ApiRoutes::BASE_PATH.'/'.ApiRoutes::FEATURES;
-    foreach ([[[], ['programs', 'rooms']], [['programs'], ['rooms']], [['programs', 'rooms'], []]] as [$off, $names]) {
+    foreach ([[[], ['programs', 'cohorts', 'rooms']], [['programs'], ['rooms']], [['programs', 'rooms'], []]] as [$off, $names]) {
         config()->set('features.off', $off);
         foreach (['visitor', 'outsider', 'member', 'owner'] as $role) {
             expect(switchVisit($role, 'GET', $address)->assertOk()->json('data'))->toBe(['features' => $names]);

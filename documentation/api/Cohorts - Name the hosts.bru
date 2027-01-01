@@ -1,0 +1,26 @@
+meta {
+  name: Cohorts - Name the hosts
+  type: http
+  seq: 364
+}
+
+put {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/programs/<program cuid>/cohorts/<cohort cuid>/hosts
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "hosts": ["<user cuid>"]
+  }
+}
+
+docs {
+  Replaces the hosts of a cohort (#2062): 1 to 10 members of the community (400 otherwise). For the people who write the programs, not for a host. A person who is not in the list any more has no right on the cohort. Token ability: programs:write.
+}

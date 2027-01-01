@@ -53,6 +53,26 @@ final class PlanRefusals
     }
 
     /**
+     * A new cohort of a program (#2062)
+     */
+    public static function cohorts(Community $community, User $reader): PlanRefusalException
+    {
+        return self::refusal($community, $reader, static fn (string $plan): string => "Cohorts are in the plan {$plan}.", 'No plan of this site has cohorts. '.self::whoWrites($community, $reader),
+            'This community cannot have new cohorts at the moment. Ask the owner or an admin.', KnowiiFeature::Cohorts);
+    }
+
+    /**
+     * A cohort that is there and opens
+     */
+    public static function openCohort(Community $community, User $reader): PlanRefusalException
+    {
+        $what = 'This cohort cannot open:';
+
+        return self::refusal($community, $reader, static fn (string $plan): string => "{$what} cohorts are in the plan {$plan}.", "{$what} no plan of this site has cohorts. ".self::whoWrites($community, $reader),
+            "{$what} this community has no cohorts at the moment. Ask the owner or an admin.", KnowiiFeature::Cohorts);
+    }
+
+    /**
      * An event that gets a live room, or a place in the calendar of the rooms: a publication, or an event that is over and moves to a new
      * day. The field of the choice has the words too
      */

@@ -9,6 +9,7 @@ use App\Models\AccessGroup;
 use App\Models\AccessGroupGrant;
 use App\Models\AccessGroupRule;
 use App\Models\ChatMessage;
+use App\Models\Cohort;
 use App\Models\Comment;
 use App\Models\Community;
 use App\Models\CommunityMember;
@@ -371,7 +372,7 @@ final class ExportCommunity implements ExportsCommunities
      */
     private function accessGroups(Community $community): Generator
     {
-        foreach (AccessGroup::query()->where('community_id', $community->id)->with([
+        foreach (AccessGroup::query()->ofPeople()->where('community_id', $community->id)->with([
             'members', 'spaces', 'spaceGroups', 'rules',
             'grants' => static fn ($query) => $query->with(['user:id,cuid', 'grantedBy:id,cuid', 'changedBy:id,cuid', 'endedBy:id,cuid', 'inviteLink:id,cuid'])->orderBy('id'),
         ])->lazyById(self::CHUNK) as $group) {
@@ -602,7 +603,7 @@ final class ExportCommunity implements ExportsCommunities
      */
     private function programs(Community $community): Generator
     {
-        foreach (Program::query()->where('community_id', $community->id)->with(['accessGroups', 'nextLinks.nextProgram', 'stages.steps.page', 'stages.steps.space', 'stages.steps.event', 'stages.steps.communityResource'])->lazyById(self::CHUNK) as $program) {
+        foreach (Program::query()->where('community_id', $community->id)->with(['accessGroups', 'cohorts.hosts', 'nextLinks.nextProgram', 'stages.steps.page', 'stages.steps.space', 'stages.steps.event', 'stages.steps.communityResource'])->lazyById(self::CHUNK) as $program) {
             /** @var Program $program */
             yield [
                 'cuid' => $program->cuid,
@@ -617,6 +618,22 @@ final class ExportCommunity implements ExportsCommunities
                 'way_in_name' => $program->way_in_name,
                 'way_in_url' => $program->way_in_url,
                 'next_programs' => array_values($program->nextLinks->map(static fn (ProgramLink $link): array => ['program' => $link->nextProgram->cuid, 'for_whom' => $link->for_whom])->all()),
+                'cohorts' => array_values($program->cohorts->map(fn (Cohort $cohort): array => [
+                    'cuid' => $cohort->cuid,
+                    'title' => $cohort->title,
+                    'slug' => $cohort->slug,
+                    'state' => $cohort->state->value,
+                    'entry' => $cohort->entry->value,
+                    'starts_on' => $cohort->starts_on->toDateString(),
+                    'ends_on' => $cohort->ends_on->toDateString(),
+                    'entry_until' => $cohort->entry_until?->toDateString(),
+                    'time_zone' => $cohort->time_zone,
+                    'places' => $cohort->places,
+                    'hosts' => array_values($cohort->hosts->map(static fn (User $host): string => $host->cuid)->all()),
+                    'opened_at' => $this->date($cohort->opened_at),
+                    'created_at' => $this->date($cohort->created_at),
+                    'updated_at' => $this->date($cohort->updated_at),
+                ])->all()),
                 'state' => $program->state->value,
                 'position' => $program->position,
                 'published_at' => $this->date($program->published_at),
@@ -1092,7 +1109,7 @@ final class ExportCommunity implements ExportsCommunities
             'posts.json' => 'the posts (Markdown)',
             'comments.json' => 'the comments on posts, on resources, on events and on lessons and pages (Markdown)',
             'pages.json' => 'the pages and the lessons (Markdown)',
-            'programs.json' => 'the programs, the drafts too, with the access groups whose people can start each one by their cuid, the link for the others, the programs that come next by their cuid with the words that say for whom each one is, their stages and their steps in order: what the managers wrote, and the page, the lesson, the course or the space, the event or the resource of each step by its cuid, or its web address; never what a member did in a program',
+            'programs.json' => 'the programs, the drafts too, with the access groups whose people can start each one by their cuid, the link for the others, the programs that come next by their cuid with the words that say for whom each one is, their cohorts (the days, the time zone, the state, the places and the cuid of each host), their stages and their steps in order: what the managers wrote, and the page, the lesson, the course or the space, the event or the resource of each step by its cuid, or its web address; never what a member did in a program',
             'events.json' => 'the events of the events spaces, with their host and the member who created them, their description (Markdown), times, zone, meeting address, live room and place, their replay (its link, its state and the date of its publication; for a stored film its source, its size in bytes, its length in milliseconds and its file; for a film that shows a person who went out, and that is not in this export, the day on which it is deleted; never who is in it or who went out) and their notes (Markdown)',
             'chat-messages.json' => 'the messages of the chat spaces and of the live sessions (with the event)',
             'reactions.json' => 'the reactions to posts, comments and messages',

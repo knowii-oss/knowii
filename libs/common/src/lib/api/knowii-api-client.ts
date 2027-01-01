@@ -100,6 +100,12 @@ import {
   COMMUNITY_PROGRAM_FROM_COURSE_API_PATH,
   COMMUNITY_PROGRAM_STAGE_MARKS_API_PATH,
   COMMUNITY_PROGRAM_STAGE_RESULT_API_PATH,
+  COMMUNITY_API_PARAM_COHORT,
+  COMMUNITY_PROGRAM_COHORT_API_PATH,
+  COMMUNITY_PROGRAM_COHORT_CLOSE_API_PATH,
+  COMMUNITY_PROGRAM_COHORT_HOSTS_API_PATH,
+  COMMUNITY_PROGRAM_COHORT_OPEN_API_PATH,
+  COMMUNITY_PROGRAM_COHORTS_API_PATH,
   COMMUNITY_PROGRAM_STEP_MARK_API_PATH,
   COMMUNITY_PROGRAMS_API_PATH,
   COMMUNITY_MEMBER_TAG_API_PATH,
@@ -268,6 +274,8 @@ import {
   programTargetsSchema,
   userProgramSchema,
 } from '../types/program.schema';
+import type { Cohort, CohortChanges, CohortInput } from '../types/cohort.schema';
+import { cohortSchema } from '../types/cohort.schema';
 import type { ApiMetadataResult, ApiRemovalResult, ApiReplaceResult, ApiResult } from './api-result';
 import {
   apiLastRequest,
@@ -424,6 +432,12 @@ const memberTagPath = (communityCuid: string, tagCuid: string, path = COMMUNITY_
   });
 const programPath = (communityCuid: string, programCuid: string, path = COMMUNITY_PROGRAM_API_PATH) =>
   apiPath(path, { [SPACE_API_PARAM_COMMUNITY]: communityCuid, [COMMUNITY_API_PARAM_PROGRAM]: programCuid });
+const cohortPath = (communityCuid: string, programCuid: string, cohortCuid: string, path = COMMUNITY_PROGRAM_COHORT_API_PATH) =>
+  apiPath(path, {
+    [SPACE_API_PARAM_COMMUNITY]: communityCuid,
+    [COMMUNITY_API_PARAM_PROGRAM]: programCuid,
+    [COMMUNITY_API_PARAM_COHORT]: cohortCuid,
+  });
 const programStepMarkPath = (communityCuid: string, programCuid: string, stepCuid: string) =>
   apiPath(COMMUNITY_PROGRAM_STEP_MARK_API_PATH, {
     [SPACE_API_PARAM_COMMUNITY]: communityCuid,
@@ -2264,6 +2278,72 @@ export const knowiiApiClient = {
           couldNot('search the members'),
           undefined,
           signal,
+        ),
+    },
+    /**
+     * The cohorts of a program (#2062, ADR 0108): a person gets the ones that they know of
+     */
+    cohorts: {
+      /**
+       * A page of the cohorts, the one that starts first at the top
+       */
+      list: (communityCuid: string, programCuid: string, limit: number, offset: number): Promise<ApiResult<Paginated<Cohort>>> =>
+        apiPageRequest(
+          `${programPath(communityCuid, programCuid, COMMUNITY_PROGRAM_COHORTS_API_PATH)}?limit=${limit}&offset=${offset}`,
+          cohortSchema,
+          couldNot('load the cohorts'),
+        ),
+      get: (communityCuid: string, programCuid: string, cohortCuid: string): Promise<ApiResult<Cohort>> =>
+        apiRequest('get', cohortPath(communityCuid, programCuid, cohortCuid), cohortSchema, couldNot('load the cohort')),
+      /**
+       * A draft. Without `hosts`, the current user is the host
+       */
+      create: (communityCuid: string, programCuid: string, input: CohortInput): Promise<ApiResult<Cohort>> =>
+        apiRequest(
+          'post',
+          programPath(communityCuid, programCuid, COMMUNITY_PROGRAM_COHORTS_API_PATH),
+          cohortSchema,
+          couldNot('create the cohort'),
+          input,
+        ),
+      /**
+       * With `version_at`, a cohort that another person changed meanwhile is refused (409), and `current` holds the one of now
+       */
+      update: (communityCuid: string, programCuid: string, cohortCuid: string, input: CohortChanges): Promise<ApiReplaceResult<Cohort>> =>
+        apiReplaceRequest('patch', cohortPath(communityCuid, programCuid, cohortCuid), cohortSchema, couldNot('save the cohort'), input),
+      remove: (communityCuid: string, programCuid: string, cohortCuid: string): Promise<ApiResult<void>> =>
+        apiRequest('delete', cohortPath(communityCuid, programCuid, cohortCuid), null, couldNot('delete the cohort')),
+      open: (communityCuid: string, programCuid: string, cohortCuid: string): Promise<ApiResult<Cohort>> =>
+        apiRequest(
+          'post',
+          cohortPath(communityCuid, programCuid, cohortCuid, COMMUNITY_PROGRAM_COHORT_OPEN_API_PATH),
+          cohortSchema,
+          couldNot('open the cohort'),
+        ),
+      close: (communityCuid: string, programCuid: string, cohortCuid: string): Promise<ApiResult<Cohort>> =>
+        apiRequest(
+          'post',
+          cohortPath(communityCuid, programCuid, cohortCuid, COMMUNITY_PROGRAM_COHORT_CLOSE_API_PATH),
+          cohortSchema,
+          couldNot('close the cohort'),
+        ),
+      hosts: (communityCuid: string, programCuid: string, cohortCuid: string): Promise<ApiResult<Author[]>> =>
+        apiRequest(
+          'get',
+          cohortPath(communityCuid, programCuid, cohortCuid, COMMUNITY_PROGRAM_COHORT_HOSTS_API_PATH),
+          z.array(authorSchema),
+          couldNot('load the hosts'),
+        ),
+      /**
+       * The whole list, at least one member
+       */
+      setHosts: (communityCuid: string, programCuid: string, cohortCuid: string, hosts: string[]): Promise<ApiResult<Author[]>> =>
+        apiRequest(
+          'put',
+          cohortPath(communityCuid, programCuid, cohortCuid, COMMUNITY_PROGRAM_COHORT_HOSTS_API_PATH),
+          z.array(authorSchema),
+          couldNot('save the hosts'),
+          { hosts },
         ),
     },
     /**
