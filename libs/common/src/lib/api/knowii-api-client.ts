@@ -2327,13 +2327,6 @@ export const knowiiApiClient = {
           cohortSchema,
           couldNot('close the cohort'),
         ),
-      hosts: (communityCuid: string, programCuid: string, cohortCuid: string): Promise<ApiResult<Author[]>> =>
-        apiRequest(
-          'get',
-          cohortPath(communityCuid, programCuid, cohortCuid, COMMUNITY_PROGRAM_COHORT_HOSTS_API_PATH),
-          z.array(authorSchema),
-          couldNot('load the hosts'),
-        ),
       /**
        * The whole list, at least one member
        */

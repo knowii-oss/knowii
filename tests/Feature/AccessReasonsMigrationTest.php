@@ -25,7 +25,7 @@ const ACCESS_REASONS_MIGRATION = 'migrations/2026_12_30_100000_keep_the_reasons_
 /** The migrations after it that need its table, or the check of the notifications that names it: they go back first, and come again last */
 const AFTER_THE_REASONS_MIGRATION = 'migrations/2026_12_31_200000_add_the_length_and_the_reminder_of_an_access.php';
 const AFTER_THE_DATES_MIGRATION = 'migrations/2027_01_10_100000_tell_the_managers_about_the_members.php';
-const COHORTS_MIGRATION = 'migrations/2027_01_21_100000_create_the_cohorts_of_a_program.php';
+const COHORTS_MIGRATION = 'migrations/2027_01_23_100000_create_the_cohorts_of_a_program.php';
 
 beforeEach(function () {
     $this->c = communityWithMembers();

@@ -790,7 +790,7 @@ A cohort is one run of a program with a group of people ([ADR 0108](../adr/0108-
 4. `App\Support\CohortHosts::set` is the one writer of the hosts, with the access of each one. The reason `cohort` is one of the reasons of a person: when it ends, another reason of the person for another group stays. `Community::removeUser` deletes the rows of a person who leaves.
 5. The locks of each act: the community, the program, the accounts in the order of their ids, the cohort, the members, the groups. `CohortInputRules::lock` gives the stored cohort with the gate of the plan, and asks the right again on what it read under the lock.
 6. A program with a cohort is published or archived: `ProgramInputRules::ensureNoCohort` stops its deletion and the way back to a draft.
-7. `PlanGate::cohorts()` asks for a new cohort, and `::openCohort()` for an opening and for a cohort that is over and gets a later last day. An open cohort goes on without the plan.
+7. `PlanGate::cohorts()` asks for a new cohort, `::openCohort()` for an opening, and `::longerCohort()` for a cohort that was opened and gets a later last day or more days in all. Without the plan, an open cohort goes on to the last day that it has.
 8. `KnowiiCohortRefusal` has every refusal of the state, with its words and the value of `metadata.reason`.
 
 ### Member tags

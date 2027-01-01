@@ -551,7 +551,6 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
                 Route::delete(ApiRoutes::COMMUNITY_PROGRAM_COHORT, [CohortApiController::class, 'destroy'])->middleware('ability:programs:write');
                 Route::post(ApiRoutes::COMMUNITY_PROGRAM_COHORT_OPEN, [CohortApiController::class, 'open'])->middleware('ability:programs:write');
                 Route::post(ApiRoutes::COMMUNITY_PROGRAM_COHORT_CLOSE, [CohortApiController::class, 'close'])->middleware('ability:programs:write');
-                Route::get(ApiRoutes::COMMUNITY_PROGRAM_COHORT_HOSTS, [CohortApiController::class, 'hosts'])->middleware('ability:programs:read');
                 Route::put(ApiRoutes::COMMUNITY_PROGRAM_COHORT_HOSTS, [CohortApiController::class, 'setHosts'])->middleware('ability:programs:write');
             });
         });

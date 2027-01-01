@@ -230,11 +230,11 @@ test('each file that writes the role of a member, or who owns a community, asks 
         ->and(array_filter(planGateCode(), static fn (string $code): bool => str_contains($code, 'owner()->associate(')))->toBe([]);
 });
 
-test('two files open a cohort, and both ask', function () {
-    $opens = array_keys(array_filter(planGateCode(), static fn (string $code): bool => str_contains($code, '$gate->openCohort($user)')));
+test('one file opens a cohort and one makes it longer, and both ask', function () {
+    $asks = static fn (string $gate): array => array_keys(array_filter(planGateCode(), static fn (string $code): bool => str_contains($code, "\$gate->{$gate}(\$user)")));
     $writes = array_keys(array_filter(planGateCode(), static fn (string $code): bool => preg_match("/'state' => KnowiiCohortState::Open/", $code) === 1));
 
-    expect($opens)->toBe(['app/Actions/Cohorts/OpenCohort.php', 'app/Actions/Cohorts/UpdateCohort.php'])
+    expect($asks('openCohort'))->toBe(['app/Actions/Cohorts/OpenCohort.php'])->and($asks('longerCohort'))->toBe(['app/Actions/Cohorts/UpdateCohort.php'])
         ->and($writes)->toBe(['app/Actions/Cohorts/OpenCohort.php']);
 });
 

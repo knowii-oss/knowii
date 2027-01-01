@@ -38,7 +38,7 @@ test('the database refuses what a cohort cannot be', function (string $constrain
 
 test('the migration goes back and comes again: the groups and the reasons of the people stay, the ones of the cohorts go', function () {
     inGroup($this->club, $this->c['member']);
-    $migration = require database_path('migrations/2027_01_21_100000_create_the_cohorts_of_a_program.php');
+    $migration = require database_path('migrations/2027_01_23_100000_create_the_cohorts_of_a_program.php');
     $migration->down();
     expect(Schema::hasTable('cohorts') || Schema::hasTable('cohort_hosts') || Schema::hasColumn('access_groups', 'cohort_id') || Schema::hasColumn('access_group_grants', 'cohort_id'))->toBeFalse()
         ->and(DB::table('access_groups')->pluck('name')->all())->toBe(['Club'])

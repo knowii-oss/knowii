@@ -124,7 +124,7 @@ final readonly class PlanGate
     }
 
     /**
-     * A cohort that opens, also one that was closed or over. One that is open goes on to its end, also when the plan ends
+     * A cohort that opens, also one that was closed. One that is open goes on to the last day that it has, also when the plan ends
      *
      * @throws PlanRefusalException
      */
@@ -132,6 +132,18 @@ final readonly class PlanGate
     {
         if (self::isOnlyInALargerPlan($this->community, KnowiiFeature::Cohorts)) {
             throw PlanRefusals::openCohort($this->community, $person);
+        }
+    }
+
+    /**
+     * A cohort that was opened and gets a later last day, or more days in all. Without the plan it goes on to the last day that it had
+     *
+     * @throws PlanRefusalException
+     */
+    public function longerCohort(User $person): void
+    {
+        if (self::isOnlyInALargerPlan($this->community, KnowiiFeature::Cohorts)) {
+            throw PlanRefusals::longerCohort($this->community, $person);
         }
     }
 

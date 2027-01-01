@@ -65,7 +65,7 @@ test('each person gets the answer of their role for each act', function (string 
     Cohort::query()->delete();
     foreach (['draft', 'open, named', 'open, by the door', 'closed'] as $kind) {
         $isKnown = in_array($kind, $knows, true);
-        $acts = [['GET', '', [], 200], ['GET', '/hosts', [], 200], ['PATCH', '', ['places' => 12], $run], ['POST', '/open', [], $run], ['POST', '/close', [], $run], ['PUT', '/hosts', ['hosts' => [$this->c['host']->cuid]], $write], ['DELETE', '', [], $write === 200 ? 204 : $write]];
+        $acts = [['GET', '', [], 200], ['PATCH', '', ['places' => 12], $run], ['POST', '/open', [], $run], ['POST', '/close', [], $run], ['PUT', '/hosts', ['hosts' => [$this->c['host']->cuid]], $write], ['DELETE', '', [], $write === 200 ? 204 : $write]];
         foreach ($acts as [$method, $path, $body, $status]) {
             $cohort = aCohort($kind);
             $before = $cohort->fresh()->getAttributes();
@@ -294,7 +294,6 @@ test('without cohorts in the plan, none is made or opened, and an open one goes 
 
     // What is there stays in the hands of the people who run it
     cohortCall('host', 'POST', "/{$open->cuid}/open")->assertOk();
-    cohortCall('host', 'PATCH', '/'.$open->cuid, ['ends_on' => '2027-05-01'])->assertOk();
     cohortCall('member', 'GET', '/'.$open->cuid)->assertOk();
     cohortCall('host', 'PATCH', '/'.$draft->cuid, ['title' => 'Later'])->assertOk();
     cohortCall('owner', 'PUT', "/{$open->cuid}/hosts", ['hosts' => [$this->c['admin']->cuid]])->assertOk();
@@ -307,6 +306,69 @@ test('without cohorts in the plan, none is made or opened, and an open one goes 
     cohortCall('owner', 'POST', "/{$open->cuid}/open")->assertOk();
     cohortCall('owner', 'PATCH', '/'.$over->cuid, ['ends_on' => '2027-05-01'])->assertOk()->assertJsonPath('data.phase', 'running');
 });
+
+test('without cohorts in the plan, a cohort that was opened goes on to the last day that it has', function (string $kind) {
+    plansConfigured();
+    $cohort = aCohort($kind);
+    $cohort->update(['starts_on' => '2027-02-01', 'ends_on' => '2027-03-14', 'entry_until' => '2027-02-20']);
+    DB::table('communities')->where('id', $this->community->id)->update(['plan_key' => 'birch']);
+    $save = fn (array $days, string $who = 'host') => cohortCall($who, 'PATCH', '/'.$cohort->cuid, $days);
+
+    // A later last day, the same number of days from a later first day, and more days before the same last day
+    foreach ([['ends_on' => '2027-03-15'], ['starts_on' => '2027-02-02', 'ends_on' => '2027-03-15'], ['starts_on' => '2027-01-31'], ['starts_on' => '2027-01-20', 'ends_on' => '2027-03-13']] as $days) {
+        $save([...$days, 'title' => 'Longer'])->assertForbidden()->assertJsonPath('metadata.reason', 'not_available')->assertJsonPath('message', 'This cohort cannot get longer: this community has no cohorts at the moment. Ask the owner or an admin.');
+        $save($days, 'owner')->assertForbidden()->assertJsonPath('metadata.reason', 'plan_required')->assertJsonPath('message', "This cohort cannot get longer: cohorts are in the plan \u{2068}Forest\u{2069}.");
+    }
+    expect($cohort->fresh()->only(['title', 'starts_on', 'ends_on']))->toEqual($cohort->only(['title', 'starts_on', 'ends_on']));
+
+    // Everything else stays possible, also the same days again
+    foreach ([['starts_on' => '2027-02-01', 'ends_on' => '2027-03-14'], ['title' => 'Another name', 'places' => 4], ['entry_until' => '2027-02-15'], ['starts_on' => '2027-02-03'], ['ends_on' => '2027-03-10'], ['starts_on' => '2027-02-01', 'ends_on' => '2027-03-08']] as $change) {
+        $save($change)->assertOk()->assertJson(['data' => $change]);
+    }
+    // The last day that it has is the one that is stored now
+    $save(['ends_on' => '2027-03-14'])->assertForbidden();
+})->with(['open, named', 'open, by the door', 'closed']);
+
+test('without cohorts in the plan, another time zone does not bring back a cohort that is over', function () {
+    plansConfigured();
+    // It is the 11th of February on Kiritimati, and the 10th in Brussels
+    $cohort = aCohort('open, named');
+    $cohort->update(['starts_on' => '2027-02-01', 'ends_on' => '2027-02-10', 'time_zone' => 'Pacific/Kiritimati']);
+    DB::table('communities')->where('id', $this->community->id)->update(['plan_key' => 'birch']);
+    cohortCall('host', 'GET', '/'.$cohort->cuid)->assertJsonPath('data.phase', 'ended');
+    cohortCall('host', 'PATCH', '/'.$cohort->cuid, ['time_zone' => 'Europe/Brussels'])->assertForbidden();
+    cohortCall('host', 'PATCH', '/'.$cohort->cuid, ['time_zone' => 'Pacific/Apia'])->assertForbidden();
+});
+
+test('a draft gets any days without the plan: its opening asks', function () {
+    plansConfigured();
+    $draft = aCohort('draft');
+    DB::table('communities')->where('id', $this->community->id)->update(['plan_key' => 'birch']);
+    cohortCall('host', 'PATCH', '/'.$draft->cuid, ['ends_on' => '2027-06-01'])->assertOk();
+    cohortCall('host', 'POST', "/{$draft->cuid}/open")->assertForbidden();
+});
+
+test('an open cohort gets longer where no plan holds it, and not while the feature is switched off', function (?string $plan) {
+    $plan === null || plansConfigured();
+    DB::table('communities')->where('id', $this->community->id)->update(['plan_key' => $plan]);
+    $cohort = aCohort('open, named');
+    $last = fn (): string => $cohort->fresh()->ends_on->toDateString();
+    cohortCall('host', 'PATCH', '/'.$cohort->cuid, ['ends_on' => '2027-05-01'])->assertOk();
+
+    config()->set('features.off', ['cohorts']);
+    cohortCall('host', 'PATCH', '/'.$cohort->cuid, ['ends_on' => '2027-06-01'])->assertNotFound();
+    expect($last())->toBe('2027-05-01');
+
+    config()->set('features.off', []);
+    cohortCall('host', 'PATCH', '/'.$cohort->cuid, ['ends_on' => '2027-06-01'])->assertOk();
+    expect($last())->toBe('2027-06-01');
+
+    // The switch gives nothing that the plan does not have
+    if ($plan !== null) {
+        DB::table('communities')->where('id', $this->community->id)->update(['plan_key' => 'birch']);
+        cohortCall('host', 'PATCH', '/'.$cohort->cuid, ['ends_on' => '2027-06-02'])->assertForbidden();
+    }
+})->with(['an instance without plans' => [null], 'a plan with cohorts' => ['forest']]);
 
 test('a person who leaves, or whose account goes, leaves nothing of a host behind', function (string $way) {
     $cohort = aCohort('open, named');
