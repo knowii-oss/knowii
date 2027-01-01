@@ -131,11 +131,18 @@ interface RoomLook {
   then?: (api: FalseRoomApi, session: RoomSession) => Promise<unknown>;
 }
 
+// The door turns the devices on by itself when the browser remembers them. The frames of two sizes run at the same time and have one
+// storage, so a case must not remember them
+const { setItem } = Storage.prototype;
+Storage.prototype.setItem = function (key, value) {
+  if (key !== ROOM_DEVICES_KEY) {
+    setItem.call(this, key, value);
+  }
+};
+
 const room =
   ({ isHost = false, recording, others = ['u2'], presses = [], then }: RoomLook): Case['show'] =>
   async (render) => {
-    // The case before it can have used the devices: then the door turns them on by itself
-    localStorage.removeItem(ROOM_DEVICES_KEY);
     const api = new FalseRoomApi().install();
     const makes: MakesConnection = async () => {
       const connection = (await api.makes()) as FalseConnection;
