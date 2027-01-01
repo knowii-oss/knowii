@@ -62,6 +62,20 @@ const lines = [];
 const CALLS = ['openRoom', 'allow', 'mute', 'hand', 'people', 'mark', 'remove', 'endRoom'];
 const calls = {
   ...Object.fromEntries(CALLS.map((name) => [name, (...given) => ask(name, ...given)])),
+  // What a case begins with, and not what it tests. On a busy computer our server waits in vain for a connection now and then
+  openRoom: async (...given) => {
+    for (let more = 2; ; more -= 1) {
+      try {
+        return await ask('openRoom', ...given);
+      } catch (error) {
+        if (more === 0 || !/no connection/.test(String(error))) {
+          throw error;
+        }
+        console.log(`        once more: ${error.message}`);
+        await new Promise((done) => setTimeout(done, 2000));
+      }
+    }
+  },
   sign: async (...given) => ({ url, token: await ask('sign', ...given) }),
   cut: async (ms) => {
     await onNetwork('cut');
