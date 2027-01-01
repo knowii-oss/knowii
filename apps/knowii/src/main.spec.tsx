@@ -16,6 +16,7 @@ import { startHistoryMoves } from './history-moves';
 import { HISTORY_SPACES_KEY } from './history-spaces';
 import { pageComponents } from './page-components';
 import { chooseInMenu } from '@/test-utils/content-menu';
+import { write } from '@/test-utils/write';
 
 /*
  * The application as main.tsx starts it, with the real pages, router and encryption of the history: only the network, the
@@ -586,7 +587,7 @@ describe('the component of a page follows its space or its item', () => {
 
   const writeAPost = async (text: string) => {
     await userEvent.click(screen.getByRole('button', { name: 'New post' }));
-    await userEvent.type(await screen.findByRole('textbox', { name: /Title/ }), text);
+    await write(await screen.findByRole('textbox', { name: /Title/ }), text);
   };
 
   it('shows the posts of the space after a click in the navigation, between two spaces of one type', async () => {
@@ -637,9 +638,9 @@ describe('the component of a page follows its space or its item', () => {
     const about = screen.getByRole('button', { name: 'About this space' });
     await userEvent.click(about);
     expect(about).toHaveAttribute('aria-expanded', 'true');
-    await userEvent.type(screen.getByRole('textbox', { name: 'Message Space talk' }), 'A draft');
+    await write(screen.getByRole('textbox', { name: 'Message Space talk' }), 'A draft');
     await chooseInMenu('the message by Ada', 'Edit');
-    await userEvent.type(screen.getByRole('textbox', { name: 'Edit your message' }), ', changed');
+    await write(screen.getByRole('textbox', { name: 'Edit your message' }), ', changed');
     first.scrollTop = 100;
     fireEvent.scroll(first);
 
@@ -692,7 +693,7 @@ describe('the component of a page follows its space or its item', () => {
       emitSocketEvent('community.harbour.space.talk', 'space.message.created', { space_cuid: 'talk', message_cuid: 'live' }),
     );
     expect(log).toHaveTextContent('Live');
-    await userEvent.type(screen.getByRole('textbox', { name: 'Message Space talk' }), 'A message');
+    await write(screen.getByRole('textbox', { name: 'Message Space talk' }), 'A message');
     const navigated = vi.fn();
     const stop = router.on('navigate', navigated);
     const column = () => screen.queryByRole('region', { name: 'Thread' });
@@ -702,7 +703,7 @@ describe('the component of a page follows its space or its item', () => {
 
     await userEvent.click(screen.getAllByRole('button', { name: /in a thread$/ })[0] as HTMLElement);
     expect(window.location.search).toBe('?thread=talk-message-1');
-    await userEvent.type(screen.getByRole('textbox', { name: 'Reply in the thread' }), 'A reply');
+    await write(screen.getByRole('textbox', { name: 'Reply in the thread' }), 'A reply');
     // Escape closes a menu of the thread, not the thread
     await userEvent.click(within(column() as HTMLElement).getByRole('button', { name: /^More actions/ }));
     await screen.findByRole('menu');
@@ -741,14 +742,21 @@ describe('the component of a page follows its space or its item', () => {
     // A thread is not a page view
     expect(navigated).not.toHaveBeenCalled();
     stop();
+    vi.unstubAllGlobals();
+    [read, thread, get].forEach((spy) => spy.mockRestore());
+  });
 
-    // Another page and "Back": the page starts again, with the texts
+  it('starts the room again at "Back" from another page, with the text that was not sent', async () => {
+    const read = vi.spyOn(knowiiApiClient.communities.chat, 'markAsRead').mockResolvedValue({ ok: true, message: '', data: undefined });
+    await visit(spaceUrl('talk'), chatPage('talk'));
+    const log = await screen.findByRole('log', { name: 'Messages' });
+    await write(screen.getByRole('textbox', { name: 'Message Space talk' }), 'A message');
+
     await visit(spaceUrl('plans'), chatPage('plans'));
     await back(spaceUrl('talk'));
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Message Space talk' })).toHaveValue('A message'));
     expect(screen.getByRole('log', { name: 'Messages' })).not.toBe(log);
-    vi.unstubAllGlobals();
-    [read, thread, get].forEach((spy) => spy.mockRestore());
+    read.mockRestore();
   });
 
   it('closes the report of an item of the space before, after a clear and "Back"', async () => {

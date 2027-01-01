@@ -6,6 +6,7 @@ import axe from 'axe-core';
 import type { Community, Space, SpaceLockScreen } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient, MAX_UPLOAD_SIZE_BYTES } from '@knowii/common';
 import { LockScreenForm } from './LockScreenForm';
+import { write } from '@/test-utils/write';
 
 const inertia = vi.hoisted(() => ({ listeners: [] as unknown[] }));
 
@@ -164,8 +165,8 @@ describe('the lock screen editor (#1421, design 6.4 to 6.6)', () => {
     expect((await axe.run(container, AXE_OPTIONS)).violations).toEqual([]);
   });
 
-  it('a full lock screen: the switch on, its fields, the image with its description, five ways in, and "Add a way in" with its reason', async () => {
-    const { container } = renderForm(full, { space: { show_locked: true } });
+  it('a full lock screen: the switch on, its fields, the image with its description, five ways in, and "Add a way in" with its reason', () => {
+    renderForm(full, { space: { show_locked: true } });
 
     expect(theSwitch()).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue('Join the advanced course');
@@ -180,7 +181,10 @@ describe('the lock screen editor (#1421, design 6.4 to 6.6)', () => {
     expect(within(region).getByRole('heading', { level: 4, name: 'Ways in' })).toBeInTheDocument();
     expect(within(region).getByRole('img', { name: 'Three members at work' })).toBeInTheDocument();
     expect(within(region).getAllByRole('link', { name: /\(opens in a new tab\)$/ })).toHaveLength(5);
+  });
 
+  it('a full lock screen has no automated violation (axe)', async () => {
+    const { container } = renderForm(full, { space: { show_locked: true } });
     expect((await axe.run(container, AXE_OPTIONS)).violations).toEqual([]);
   });
 
@@ -194,7 +198,7 @@ describe('the lock screen editor (#1421, design 6.4 to 6.6)', () => {
     expect(screen.getByRole('textbox', { name: 'Image description' })).not.toHaveAttribute('maxlength');
 
     await userEvent.clear(title);
-    await userEvent.type(title, '🎓🎓');
+    await write(title, '🎓🎓');
     expect(title).toHaveAccessibleDescription('Empty: the name of the space. 2 of 100 characters.');
   });
 
@@ -213,10 +217,10 @@ describe('the lock screen editor (#1421, design 6.4 to 6.6)', () => {
 
     // No video plays there: the field offers none
     expect(screen.queryByRole('button', { name: 'Add a video' })).toBeNull();
-    await userEvent.type(screen.getByRole('textbox', { name: 'Title' }), 'Join us');
+    await write(screen.getByRole('textbox', { name: 'Title' }), 'Join us');
     expect(within(previewOf()).getByRole('heading', { level: 3, name: 'Join us' })).toBeInTheDocument();
 
-    await userEvent.type(screen.getByRole('textbox', { name: 'Text' }), 'Hello');
+    await write(screen.getByRole('textbox', { name: 'Text' }), 'Hello');
     await waitFor(() => expect(within(previewOf()).getByText('Hello')).toBeInTheDocument(), { timeout: 2000 });
     expect(preview).toHaveBeenLastCalledWith('Hello', expect.any(AbortSignal), 'c1', { videos: false });
     // The page now asks before it is left
@@ -227,7 +231,7 @@ describe('the lock screen editor (#1421, design 6.4 to 6.6)', () => {
     preview.mockResolvedValue(null);
     renderForm();
 
-    await userEvent.type(screen.getByRole('textbox', { name: 'Text' }), 'Hello');
+    await write(screen.getByRole('textbox', { name: 'Text' }), 'Hello');
 
     expect(
       await screen.findByText('The preview of the text is not available. Try again in a moment.', {}, { timeout: 2000 }),
@@ -242,17 +246,22 @@ describe('the lock screen editor (#1421, design 6.4 to 6.6)', () => {
     expect(preview.mock.calls.length).toBe(calls);
   });
 
-  it('the preview loading: the text waits for the server, in the preview of the page and in the Preview tab of the editor', async () => {
+  it('the preview loading: the text waits for the server in the preview of the page', async () => {
     // The server does not answer yet
     preview.mockImplementation(() => new Promise(() => undefined));
     const { container } = renderForm(full);
 
-    await userEvent.type(screen.getByRole('textbox', { name: 'Text' }), ' More');
+    await write(screen.getByRole('textbox', { name: 'Text' }), ' More');
     await waitFor(() => expect(preview).toHaveBeenCalled(), { timeout: 2000 });
     // The preview of the page keeps the last good render while the next one loads, and says no failure
     expect(within(previewOf()).getByRole('heading', { level: 3, name: 'Join the advanced course' })).toBeInTheDocument();
     expect(screen.queryByText('The preview of the text is not available. Try again in a moment.')).toBeNull();
     expect((await axe.run(container, AXE_OPTIONS)).violations).toEqual([]);
+  });
+
+  it('the preview loading: the text waits for the server in the Preview tab of the editor', async () => {
+    preview.mockImplementation(() => new Promise(() => undefined));
+    const { container } = renderForm(full);
 
     await userEvent.click(screen.getByRole('tab', { name: 'Preview' }));
     expect(await screen.findByText('Loading the preview')).toBeInTheDocument();
@@ -284,13 +293,10 @@ describe('the lock screen editor (#1421, design 6.4 to 6.6)', () => {
     renderForm();
 
     await userEvent.click(theSwitch());
-    await userEvent.type(screen.getByRole('textbox', { name: 'Title' }), 'Join us');
+    await write(screen.getByRole('textbox', { name: 'Title' }), 'Join us');
     await userEvent.click(screen.getByRole('button', { name: 'Add a way in' }));
-    await userEvent.type(within(screen.getByRole('group', { name: 'Way in 1' })).getByRole('textbox', { name: 'Name' }), 'Buy the course');
-    await userEvent.type(
-      within(screen.getByRole('group', { name: 'Way in 1' })).getByRole('textbox', { name: 'Link' }),
-      'https://shop.example.com',
-    );
+    await write(within(screen.getByRole('group', { name: 'Way in 1' })).getByRole('textbox', { name: 'Name' }), 'Buy the course');
+    await write(within(screen.getByRole('group', { name: 'Way in 1' })).getByRole('textbox', { name: 'Link' }), 'https://shop.example.com');
     save().focus();
     await userEvent.keyboard('{Enter}');
 
@@ -378,10 +384,7 @@ describe('the lock screen editor (#1421, design 6.4 to 6.6)', () => {
     renderForm();
 
     await userEvent.click(screen.getByRole('button', { name: 'Add a way in' }));
-    await userEvent.type(
-      within(screen.getByRole('group', { name: 'Way in 1' })).getByRole('textbox', { name: 'Link' }),
-      'shop.example.com',
-    );
+    await write(within(screen.getByRole('group', { name: 'Way in 1' })).getByRole('textbox', { name: 'Link' }), 'shop.example.com');
     save().focus();
     await userEvent.keyboard('{Enter}');
 
@@ -459,7 +462,7 @@ describe('the lock screen editor (#1421, design 6.4 to 6.6)', () => {
     await waitFor(() => expect(upload).toHaveBeenCalledWith('c1', file, 'The image of a lock screen'));
     // Without a description the image is decorative: no role of its own
     await waitFor(() => expect(previewOf().querySelector('img')).toHaveAttribute('src', '/files/uploads/new.png'));
-    await userEvent.type(screen.getByRole('textbox', { name: 'Image description' }), 'A desk');
+    await write(screen.getByRole('textbox', { name: 'Image description' }), 'A desk');
     await userEvent.click(save());
     await waitFor(() =>
       expect(update).toHaveBeenCalledWith('c1', 's1', expect.objectContaining({ image_upload_cuid: 'up9', image_alt: 'A desk' })),

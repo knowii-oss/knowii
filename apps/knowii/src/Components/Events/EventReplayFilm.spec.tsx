@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
@@ -25,12 +25,11 @@ vi.mock('@knowii/common', async (original) => ({
 
 beforeAll(() => {
   Element.prototype.scrollIntoView = vi.fn();
-  // Before the day on which the recording goes. The timers stay real
-  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-05T12:00:00Z') });
 });
 
-afterAll(() => {
-  vi.useRealTimers();
+beforeEach(() => {
+  // Before the day on which the recording goes. The timers stay real. `test-setup.ts` gives the clock back after each test
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-05T12:00:00Z') });
 });
 
 afterEach(() => {

@@ -1,6 +1,9 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 
+// The screens write a time in the zone of the reader: the tests have one zone, whatever the one of the machine. Before the workers start
+process.env['TZ'] = 'UTC';
+
 // Unit and component tests. Kept apart from vite.config.mts so the Laravel plugin does not run during tests.
 export default defineConfig({
   root: import.meta.dirname,

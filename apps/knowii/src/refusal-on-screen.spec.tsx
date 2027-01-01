@@ -404,7 +404,7 @@ const FORMS: Record<string, Form> = {
     call: () => vi.spyOn(communities.accessGroups, 'create'),
     open: async () => {
       show(<AccessGroupsManager communityCuid="c" permissions={GROUP_RIGHTS} />);
-      await userEvent.type(within(await screen.findByRole('form', { name: 'Create an access group' })).getByLabelText(/^Name/), 'Alumni');
+      await writeIn(within(await screen.findByRole('form', { name: 'Create an access group' })).getByLabelText(/^Name/), 'Alumni');
     },
     button: 'Create',
     refused: ['name'],
@@ -417,7 +417,7 @@ const FORMS: Record<string, Form> = {
       show(<AccessGroupsManager communityCuid="c" permissions={GROUP_RIGHTS} />);
       await press('Edit Paid members');
       const dialog = within(await screen.findByRole('dialog'));
-      await userEvent.type(dialog.getByLabelText(/^Name/), ' of 2026');
+      await writeIn(dialog.getByLabelText(/^Name/), ' of 2026');
     },
     button: 'Save',
     refused: ['name'],
@@ -453,7 +453,7 @@ const FORMS: Record<string, Form> = {
     open: async () => {
       show(<MemberTagsManager communityCuid="c" permissions={{ canManageMemberTags: true }} />);
       await press('Edit Founder');
-      await userEvent.type(within(await screen.findByRole('dialog')).getByLabelText('Name'), ' of 2026');
+      await writeIn(within(await screen.findByRole('dialog')).getByLabelText('Name'), ' of 2026');
     },
     button: 'Save',
     refused: ['name'],
@@ -641,7 +641,7 @@ const FORMS: Record<string, Form> = {
     open: async () => {
       show(comments);
       await press('Reply to Ada');
-      await userEvent.type(document.activeElement as HTMLElement, 'I agree');
+      await writeIn(document.activeElement as HTMLElement, 'I agree');
     },
     button: 'Reply',
     refused: ['body'],

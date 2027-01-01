@@ -20,6 +20,7 @@ import { ChatRoom } from './ChatRoom';
 import type { ChatRoomProps } from './ChatRoom';
 import { CATCH_UP_GAP_MS, CHAT_REQUEST_TIMEOUT_MS } from './use-missed-messages';
 import { chooseInMenu } from '@/test-utils/content-menu';
+import { write } from '@/test-utils/write';
 
 /*
  * What a room does after a lost connection (#1849): it reads what it missed, without a gap, and the reader keeps their place
@@ -242,7 +243,7 @@ describe('the messages of the time without a connection (#1849)', () => {
 
   it('are not read on a channel that the server refuses: the access ended, and the page around the room answers', async () => {
     render(room());
-    await userEvent.type(field(), 'My text');
+    await write(field(), 'My text');
     server = range(1, 5);
 
     await act(async () => {
@@ -362,7 +363,8 @@ describe('after a very long time without a connection (#1849)', () => {
     readsHoldTen();
     server = [...range(1, 21), message(22, {}, 'me')];
     vi.spyOn(chat, 'create').mockResolvedValue(ok(message(22, {}, 'me')));
-    await userEvent.type(field(), 'Text 22{Enter}');
+    await write(field(), 'Text 22');
+    await userEvent.keyboard('{Enter}');
 
     await reconnect();
 
@@ -468,7 +470,7 @@ describe('after a very long time without a connection (#1849)', () => {
     render(room());
     await chooseInMenu('the message by Me', 'Edit');
     const form = () => screen.queryByRole('textbox', { name: 'Edit your message' });
-    await userEvent.type(form() as HTMLElement, ' and more');
+    await write(form() as HTMLElement, ' and more');
     readsHoldTen();
     server = [...server, ...range(4, 22)];
 
@@ -915,9 +917,13 @@ describe('the place of the reader after a lost connection (#1849)', () => {
       scrollTo(150);
       const before = placeOf('m2');
       await reconnect();
-      for (let number = 9; number <= 19; number++) {
-        await comes(message(number));
-      }
+      server = range(1, 19);
+      await act(async () =>
+        range(9, 19).forEach(({ cuid }) =>
+          emitSocketEvent(CHANNEL, 'space.message.created', { space_cuid: 's1', message_cuid: cuid, parent_cuid: null }),
+        ),
+      );
+      expect(shown()).toEqual(texts(1, 19));
       // A change of an older message says nothing about the newest ones
       await comes(message(5, { reactions: thumbs(1, false) }));
       await act(() => vi.advanceTimersByTimeAsync(3000));
@@ -1085,10 +1091,10 @@ describe('what the member does during the read (#1849)', () => {
   it('the typed text and an open edit stay', async () => {
     server = [message(1, {}, 'me'), ...range(2, 3)];
     render(room());
-    await userEvent.type(field(), 'My text');
+    await write(field(), 'My text');
     await chooseInMenu('the message by Me', 'Edit');
     const form = screen.getByRole('textbox', { name: 'Edit your message' });
-    await userEvent.type(form, ' and more');
+    await write(form, ' and more');
     changeOnServer(1, { reactions: [{ emoji: '🎉', count: 1, reacted: false }] });
     server = [...server, ...range(4, 5)];
 
@@ -1113,7 +1119,8 @@ describe('what the member does during the read (#1849)', () => {
     await comes(message(5));
     await comes(message(2, { body_html: '<p>Changed live</p>', edited_at: new Date() }));
     vi.spyOn(chat, 'create').mockResolvedValue(ok(message(6, {}, 'me')));
-    await userEvent.type(field(), 'Text 6{Enter}');
+    await write(field(), 'Text 6');
+    await userEvent.keyboard('{Enter}');
     vi.spyOn(knowiiApiClient.communities.reactions, 'toggle').mockResolvedValue(ok([{ emoji: '👍', count: 2, reacted: true }]));
     const third = () => within(document.getElementById('message-m3') as HTMLElement);
     await userEvent.click(third().getByRole('button', { name: /^👍: 1/ }));

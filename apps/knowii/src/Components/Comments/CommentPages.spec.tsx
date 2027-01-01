@@ -156,7 +156,7 @@ afterEach(() => {
 });
 
 describe('a link to a comment of a later page (ADR 0073)', () => {
-  it('loads its page with one request, and each other comment comes once, in its place', async () => {
+  it('loads its page with one request', async () => {
     goTo('d');
     open();
 
@@ -165,6 +165,12 @@ describe('a link to a comment of a later page (ADR 0073)', () => {
     expect(list).not.toHaveBeenCalled();
     expect(shown()).toEqual(['a', 'a1', 'a2', 'b', 'b5', 'b6', 'c', 'd']);
     expect(screen.getByRole('heading', { name: '17 comments' })).toBeInTheDocument();
+  });
+
+  it('then gets each other comment once, in its place', async () => {
+    goTo('d');
+    open();
+    await waitFor(() => expect(document.getElementById('comment-d')).toHaveFocus());
 
     // The hole of the page 2, then the pages after the comment
     await userEvent.click(between() as HTMLElement);

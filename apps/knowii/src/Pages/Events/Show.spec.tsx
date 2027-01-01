@@ -545,25 +545,25 @@ describe('the page of an event (#1514, design 6.2)', () => {
         });
       });
 
-      it('names the replay in the question before the delete, for a person who reads it', async () => {
-        const question = async () => {
-          await openMenu();
-          await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
-          return (await screen.findByRole('dialog', { name: 'Delete this event?' })).textContent;
-        };
-        const withReplay = 'Its replay, its comments and the answers of members are deleted too.';
-        for (const [replay, permissions, says] of [
-          [hiddenTeam, ALL, true],
-          [published, MODERATOR, true],
-          // A moderator does not learn of a replay that is not published
-          [replayFixture({ state: 'planned' }), MODERATOR, false],
-          [replayFixture({ state: 'unavailable', team: { ...teamOf('v-none'), state: 'none', film: null } }), ALL, false],
-          [replayFixture({ team: { ...teamOf('v-nothing'), state: null, film: null } }), ALL, false],
-        ] as const) {
-          const { unmount } = renderPage(past(replay, { host: MY_HOST }), { permissions });
-          expect((await question())?.includes(withReplay)).toBe(says);
-          unmount();
-        }
+      it.each([
+        ['hidden, for its team', hiddenTeam, ALL, true],
+        ['published, for a moderator', published, MODERATOR, true],
+        // A moderator does not learn of a replay that is not published
+        ['not published, for a moderator', replayFixture({ state: 'planned' }), MODERATOR, false],
+        [
+          'without a film, for its team',
+          replayFixture({ state: 'unavailable', team: { ...teamOf('v-none'), state: 'none', film: null } }),
+          ALL,
+          false,
+        ],
+        ['not there, for its team', replayFixture({ team: { ...teamOf('v-nothing'), state: null, film: null } }), ALL, false],
+      ])('names the replay in the question before the delete, for a person who reads it: %s', async (_what, replay, permissions, says) => {
+        renderPage(past(replay, { host: MY_HOST }), { permissions });
+        await openMenu();
+        await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+
+        const question = (await screen.findByRole('dialog', { name: 'Delete this event?' })).textContent;
+        expect(question?.includes('Its replay, its comments and the answers of members are deleted too.')).toBe(says);
       });
 
       it('gives the people who run a cancelled event its film', () => {

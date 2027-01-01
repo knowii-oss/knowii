@@ -173,11 +173,22 @@ describe('the chat of a live room (#1935)', () => {
     const line = within(log()).getByRole('separator', { name: '2 new messages' });
     expect(line.parentElement).toHaveTextContent('One');
     expect(field()).toHaveFocus();
+  });
+
+  it('has no automated violation (axe) when it is open', async () => {
+    writes('Before me');
+    await goIn();
+    await comes('One');
+    await press(/^Chat/);
+    expect(log()).toHaveTextContent('One');
     expect(
       (await axe.run(document.body, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })).violations,
     ).toEqual([]);
+  });
 
-    // Escape does one thing, and the words stay for the next time, with the cursor behind them
+  it('closes with Escape, which does one thing, and keeps the words for the next time, with the cursor behind them', async () => {
+    await goIn();
+    await press('Chat');
     fireEvent.change(field(), { target: { value: 'Half a thought' } });
     fireEvent.keyDown(field(), { key: 'Escape' });
     await passes(500);
@@ -326,27 +337,34 @@ describe('the chat of a live room (#1935)', () => {
     expect(heard()).toEqual([]);
   });
 
-  it('says how many while many people write, with the chat closed and open', async () => {
-    await goIn();
+  // 38 seconds, with never two of them quiet
+  const manyWrite = async () => {
     const heard: string[] = [];
-    const manyWrite = async () => {
-      for (let at = 0; at < 21; at += 1) {
-        await comes(`Message ${at}`);
-        await passes(1800);
-        const [now] = saysNew();
-        if (now && now !== heard.at(-1)) {
-          heard.push(now);
-        }
+    for (let at = 0; at < 21; at += 1) {
+      await comes(`Message ${at}`);
+      await passes(1800);
+      const [now] = saysNew();
+      if (now && now !== heard.at(-1)) {
+        heard.push(now);
       }
-    };
-    await manyWrite();
-    expect(heard).toHaveLength(2);
+    }
+    return heard;
+  };
+
+  it('says how many while many people write, with the chat closed', async () => {
+    await goIn();
+    expect(await manyWrite()).toHaveLength(2);
+  });
+
+  it('says how many while many people write, with the chat open, and the 30 seconds go on when it opens', async () => {
+    await goIn();
+    await comes('One');
+    await passes(2200);
+    expect(saysNew()).toEqual(['1 new message in the chat']);
     await press(/^Chat/);
     expect(saysNew()).toEqual([]);
-    await manyWrite();
-    expect(heard.length).toBeGreaterThanOrEqual(3);
-    expect(heard.length).toBeLessThanOrEqual(4);
-  }, 60_000);
+    expect(await manyWrite()).toHaveLength(1);
+  });
 
   it('says the same number again when the chat is open and one more comes', async () => {
     await goIn();
@@ -355,15 +373,18 @@ describe('the chat of a live room (#1935)', () => {
     await passes(2500);
     expect(saysNew()).toEqual(['1 new message in the chat']);
     await comes('Two');
+    // Nothing changes before the end of the 30 seconds
+    await passes(25_000);
+    expect(saysNew()).toEqual(['1 new message in the chat']);
     const heard: string[][] = [];
-    for (let at = 0; at < 620; at += 1) {
+    for (let at = 0; at < 120; at += 1) {
       await passes(50);
       heard.push(saysNew() as string[]);
     }
     // Empty for a moment, and there again
     expect(heard.some((one) => one.length === 0)).toBe(true);
     expect(heard.at(-1)).toEqual(['1 new message in the chat']);
-  }, 60_000);
+  });
 
   it('has a sound for the person who shares, and for the others when they turn it on. The card shows the last three', async () => {
     const sounds = vi.fn();
@@ -571,12 +592,16 @@ describe('the chat of a live room (#1935)', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Not sent. Not now.');
   });
 
-  it('keeps the last messages of a long session, with each number, and what a person writes', async () => {
-    // Ten and five, and not 150 and 100, which take minutes here
+  const articles = () => within(log()).getAllByRole('article').length;
+  const manyCame = (count: number) => Array.from({ length: count }, (_, at) => writes(`Message ${at}`));
+  // Ten and five, and not 150 and 100, which take minutes here
+  const keepsFew = async () => {
     const { leavingCount: rule } = await vi.importActual<typeof MessageList>('@/Components/Chat/message-list');
     vi.mocked(leavingCount).mockImplementation((messages, isInUse) => rule(messages, isInUse, { showsAtMost: 10, keeps: 5 }));
-    const articles = () => within(log()).getAllByRole('article').length;
-    const manyCame = (count: number) => Array.from({ length: count }, (_, at) => writes(`Message ${at}`));
+  };
+
+  it('keeps the last messages of a long session, with each number', async () => {
+    await keepsFew();
     manyCame(8);
     writes('How long are your titles?', 'u3', { reply_count: 1 });
     await goIn();
@@ -595,12 +620,13 @@ describe('the chat of a live room (#1935)', () => {
     expect(within(log()).getByRole('separator', { name: '8 new messages' })).toBeVisible();
     expect(log()).toHaveTextContent('The next one 7');
     expect(within(log()).getByRole('button', { name: 'Load older messages' })).toBeInTheDocument();
+  });
 
-    // The message that a person edits stays
-    await press('Close the chat');
-    written = [];
+  it('keeps the message that a person edits in a long session', async () => {
+    await keepsFew();
     writes('Mine', 'u1');
     manyCame(9);
+    await goIn();
     await press(/^Chat/);
     fireEvent.keyDown(field(), { key: 'ArrowUp' });
     await passes(100);

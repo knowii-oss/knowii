@@ -268,6 +268,8 @@ test('a kept message never takes the place of a newer one', function () {
 });
 
 test('a session whose time ends while a request runs goes on with that request', function () {
+    // One second is left: a slow machine takes none of it
+    $this->freezeTime();
     sessionHolds(['account' => 'ada']);
     $this->travel(config()->integer('session.lifetime') * 60 - 1)->seconds();
     $request = sessionOfARequest();

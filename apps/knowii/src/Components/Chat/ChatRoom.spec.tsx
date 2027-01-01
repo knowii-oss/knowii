@@ -13,6 +13,7 @@ import { ROOM_HEIGHT } from './use-room-top';
 import { ChatRoom } from './ChatRoom';
 import type { ChatRoomProps } from './ChatRoom';
 import { chooseInMenu, menuButton } from '@/test-utils/content-menu';
+import { write } from '@/test-utils/write';
 
 // The room writes the open thread in the address (use-thread-address.ts)
 vi.mock('@inertiajs/react', async (original) => ({
@@ -176,8 +177,8 @@ describe('the right to write ends while the page is open (#1582)', () => {
 
   it('keeps the text of the message field and of the edit for when the right comes back', async () => {
     const { rerender } = render(room());
-    await userEvent.type(messageField(), 'A draft');
-    await userEvent.type(await startEdit('message-m1'), ', and more');
+    await write(messageField(), 'A draft');
+    await write(await startEdit('message-m1'), ', and more');
 
     rerender(room(readOnly));
     rerender(room());
@@ -208,7 +209,7 @@ describe('the right to write ends while the page is open (#1582)', () => {
     const { rerender } = render(room(withThread));
     const panel = await openThread([reply('r1', 'An answer')]);
     const field = within(panel).getByRole('textbox', { name: 'Reply in the thread' });
-    await userEvent.type(field, 'A reply');
+    await write(field, 'A reply');
 
     rerender(room({ ...withThread, ...readOnly }));
     expect(within(panel).queryByRole('textbox')).not.toBeInTheDocument();
@@ -220,12 +221,17 @@ describe('the right to write ends while the page is open (#1582)', () => {
 });
 
 describe('the text of an edit is never lost (#1582)', () => {
-  it('is there again when the member comes back from the edit of another message, and gone after "Cancel"', async () => {
+  it('is there again when the member comes back from the edit of another message', async () => {
     render(room());
-    await userEvent.type(await startEdit('message-m1'), ', and more');
+    await write(await startEdit('message-m1'), ', and more');
     expect(await startEdit('message-m2')).toHaveValue('Mine too');
 
     expect(await startEdit('message-m1')).toHaveValue('Mine, and more');
+  });
+
+  it('is gone after "Cancel"', async () => {
+    render(room());
+    await write(await startEdit('message-m1'), ', and more');
 
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Discard' }));
@@ -271,7 +277,7 @@ describe('the text of an edit is never lost (#1582)', () => {
     const update = vi.spyOn(chat, 'update').mockResolvedValue(ok(reply('r2', 'Second!')));
     render(room(withThread));
     const panel = await openThread([reply('r1', 'First'), reply('r2', 'Second')]);
-    await userEvent.type(await startEdit('thread-message-r1'), ' changed');
+    await write(await startEdit('thread-message-r1'), ' changed');
 
     const field = await startEdit('thread-message-r2');
     expect(field).toHaveValue('Second');
@@ -339,7 +345,7 @@ describe('an image that waits in a thread or in an edit (#1581)', () => {
     render(room(withThread));
     await openThread([reply('r1', 'First')]);
     const field = screen.getByRole('textbox', { name: 'Reply in the thread' });
-    await userEvent.type(field, 'Hello');
+    await write(field, 'Hello');
     await addImage(field);
     await userEvent.click(image() as HTMLElement);
     await userEvent.click(screen.getByRole('button', { name: 'Close the thread' }));
@@ -370,7 +376,7 @@ describe('an image that waits in a thread or in an edit (#1581)', () => {
         await openThread([reply('r1', 'Mine')]);
       }
       const field = await startEdit(place === 'a thread' ? 'thread-message-r1' : 'message-m1');
-      await userEvent.type(field, ', and more');
+      await write(field, ', and more');
       await addImage(field);
       const description = document.activeElement;
 
@@ -402,7 +408,7 @@ describe('an image that waits in a thread or in an edit (#1581)', () => {
     render(room(withThread));
     await openThread([reply('r1', 'First')]);
     const field = screen.getByRole('textbox', { name: 'Reply in the thread' });
-    await userEvent.type(field, 'Hello');
+    await write(field, 'Hello');
     await addImage(field);
 
     await comes(message('m1', '', 'me', { deleted_at: new Date() }));
@@ -427,7 +433,7 @@ describe('an image that waits in a thread or in an edit (#1581)', () => {
     const update = vi.spyOn(chat, 'update');
     render(room({ readers: { who: 'accounts', community: 'Tests', anyoneCanJoin: false, free: null } }));
     const field = await startEdit('message-m1');
-    await userEvent.type(field, ', and more');
+    await write(field, ', and more');
     await addImage(field);
     expect(field).toHaveAccessibleDescription(/^Anyone with an account can read this/);
     expect(screen.getByText(/, then save\.$/)).toBeInTheDocument();
@@ -463,7 +469,7 @@ describe('a message that is deleted while its author edits it', () => {
     const user = userEvent.setup();
     const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
     render(room());
-    await userEvent.type(await startEdit('message-m1'), ', and more');
+    await write(await startEdit('message-m1'), ', and more');
 
     await comes(deletedMessage('m1'));
 
@@ -486,7 +492,7 @@ describe('a message that is deleted while its author edits it', () => {
 
   it('keeps them for a member who was on another page', async () => {
     const { unmount } = render(room());
-    await userEvent.type(await startEdit('message-m1'), ', and more');
+    await write(await startEdit('message-m1'), ', and more');
     unmount();
 
     render(room({ initialMessages: [deletedMessage('m1'), message('m2', 'Mine too')] }));
@@ -498,7 +504,7 @@ describe('a message that is deleted while its author edits it', () => {
   it('keeps them in the thread of the message', async () => {
     render(room(withThread));
     const panel = await openThread([reply('r1', 'First')]);
-    await userEvent.type(await startEdit('thread-message-r1'), ' changed');
+    await write(await startEdit('thread-message-r1'), ' changed');
 
     await comes(deletedMessage('r1', { parent_cuid: 'm1' }));
 
@@ -507,7 +513,7 @@ describe('a message that is deleted while its author edits it', () => {
 
   it('shows them one time when the message starts the open thread', async () => {
     render(room({ initialMessages: [message('m1', 'Mine', 'me', { reply_count: 1 })] }));
-    await userEvent.type(await startEdit('message-m1'), ', and more');
+    await write(await startEdit('message-m1'), ', and more');
     const panel = await openThread([reply('r1', 'First')]);
 
     await comes(deletedMessage('m1', { reply_count: 1 }));

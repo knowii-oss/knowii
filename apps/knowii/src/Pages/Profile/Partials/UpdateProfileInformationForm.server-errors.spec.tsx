@@ -6,6 +6,7 @@ import type * as Common from '@knowii/common';
 import type { CurrentUser } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import UpdateProfileInformationForm from './UpdateProfileInformationForm';
+import { write } from '@/test-utils/write';
 
 /*
  * The errors of the server in the profile form (#1688), with the real form of Inertia: only the network is replaced. The
@@ -108,7 +109,7 @@ describe('the errors of the server in the profile form (#1688)', () => {
     expect(headlineField()).not.toHaveAttribute('aria-invalid');
     expect(headlineField()).toHaveAttribute('aria-describedby', 'headline-hint');
 
-    await userEvent.type(headlineField(), 'Product designer');
+    await write(headlineField(), 'Product designer');
     await userEvent.click(saveButton());
 
     const error = await screen.findByRole('alert');
@@ -150,13 +151,13 @@ describe('the errors of the server in the profile form (#1688)', () => {
     server.errors = { updateProfileInformation: { headline: HEADLINE_ERROR } };
     renderForm();
 
-    await userEvent.type(headlineField(), 'Product designer');
+    await write(headlineField(), 'Product designer');
     await userEvent.click(saveButton());
     expect(await screen.findByRole('alert')).toHaveTextContent(HEADLINE_ERROR);
     expect(saveIsOff()).toBe(false);
 
     // The change of another field keeps the error of the headline
-    await userEvent.type(screen.getByRole('textbox', { name: 'Bio' }), 'I write');
+    await write(screen.getByRole('textbox', { name: 'Bio' }), 'I write');
     expect(screen.getByRole('alert')).toHaveTextContent(HEADLINE_ERROR);
 
     await userEvent.type(headlineField(), '!');
@@ -179,16 +180,16 @@ describe('the errors of the server in the profile form (#1688)', () => {
     const email = screen.getByRole('textbox', { name: 'Email' });
 
     await userEvent.clear(email);
-    await userEvent.type(email, 'taken@example.com');
+    await write(email, 'taken@example.com');
     // A change of the address asks for the current password (#1706)
-    await userEvent.type(screen.getByLabelText('Current password'), 'the-password');
+    await write(screen.getByLabelText('Current password'), 'the-password');
     await userEvent.click(saveButton());
     expect(await screen.findByRole('alert')).toHaveTextContent(EMAIL_ERROR);
     await waitFor(() => expect(email).toHaveFocus());
 
     await userEvent.clear(email);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    await userEvent.type(email, 'free@example.com');
+    await write(email, 'free@example.com');
     expect(saveIsOff()).toBe(false);
 
     server.errors = {};
@@ -206,7 +207,7 @@ describe('the errors of the server in the profile form (#1688)', () => {
     // The member still types: the focus stays in the field, and "Save" stays usable
     expect(usernameField()).toHaveFocus();
     expect(saveIsOff()).toBe(false);
-    await userEvent.type(usernameField(), 'ada lovelace');
+    await write(usernameField(), 'ada lovelace');
     expect(screen.getByRole('alert')).toHaveTextContent('Use only the letters a to z, numbers and dashes for the username.');
     expect(server.requests).toHaveLength(0);
   });
@@ -222,7 +223,7 @@ describe('the errors of the server in the profile form (#1688)', () => {
     const check = vi.spyOn(knowiiApiClient.users, 'isUsernameAvailable').mockResolvedValue(answer);
     renderForm();
 
-    await userEvent.type(usernameField(), '-lovelace');
+    await write(usernameField(), '-lovelace');
     await waitFor(() => expect(check).toHaveBeenCalled());
     // "Save" waits for the check
     await waitFor(() => expect(saveIsOff()).toBe(false), { timeout: 3000 });
@@ -235,7 +236,7 @@ describe('the errors of the server in the profile form (#1688)', () => {
     server.errors = { updateProfileInformation: { headline: HEADLINE_ERROR, email: EMAIL_ERROR } };
     renderForm();
 
-    await userEvent.type(headlineField(), 'Product designer');
+    await write(headlineField(), 'Product designer');
     await userEvent.click(saveButton());
     expect(await screen.findAllByRole('alert')).toHaveLength(2);
 

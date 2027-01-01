@@ -1,7 +1,7 @@
 import './zod-setup'; // First, as in main.tsx: the tests parse with the same Zod setting as the application (#1777)
 import '@testing-library/jest-dom/vitest';
 import { cleanup, configure } from '@testing-library/react';
-import { afterEach } from 'vitest';
+import { afterEach, vi } from 'vitest';
 // Only this module: importing all of @knowii/common here would load Inertia before the specs mock it
 import { leaveAllPresenceChannels } from '../../../libs/common/src/lib/hooks/use-presence';
 import { fakeEcho, resetFakeEcho } from './test-utils/fake-echo';
@@ -45,6 +45,8 @@ if (!('Echo' in window)) {
 }
 
 afterEach(() => {
+  // A test that ends in the middle does not give its clock to the next ones
+  vi.useRealTimers();
   cleanup();
   forgetTypedTexts();
   // The presence channels stay joined a little after a page leaves them (#1187): never between two tests

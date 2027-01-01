@@ -18,6 +18,7 @@ import { THREAD_COLUMN_QUERY } from './thread-column';
 import { forgetTextsOfClosedSpaces, forgetTextsOfCommunity } from '@/typed-texts';
 import { ROOM_HEIGHT } from './use-room-top';
 import { chooseInMenu } from '@/test-utils/content-menu';
+import { write } from '@/test-utils/write';
 
 /*
  * The thread of a chat (#1582): a column beside the room on a large screen, else a drawer, with the address that follows it
@@ -149,7 +150,8 @@ describe('the place of the thread (#1582)', () => {
     expect(column()).toHaveTextContent('First question');
     expect(column()).toHaveTextContent('Answer to the first');
     expect(screen.getByRole('region', { name: 'Chat of General' })).not.toContainElement(column());
-    await userEvent.type(roomField(), 'Hello{Enter}');
+    await write(roomField(), 'Hello');
+    await userEvent.keyboard('{Enter}');
     expect(create).toHaveBeenCalledExactlyOnceWith('c1', 's1', { body: 'Hello' });
     expect(column()).toBeInTheDocument();
   });
@@ -249,7 +251,7 @@ describe('the address follows the open thread (#1582)', () => {
   it('"Back" closes the thread and "Forward" opens it again: the page does not start again', async () => {
     render(room());
     const log = screen.getByRole('log', { name: 'Messages' });
-    await userEvent.type(roomField(), 'A draft');
+    await write(roomField(), 'A draft');
     await open('m1');
     const forOthers = vi.fn();
     window.addEventListener('popstate', forOthers);
@@ -539,7 +541,7 @@ describe('a thread that cannot show (#1582)', () => {
     await userEvent.click(opener('m1'));
     expect(await within(column()).findByRole('alert')).toHaveTextContent('The thread did not load.');
     expect(column()).not.toHaveTextContent('Loading');
-    await userEvent.type(replyField(), 'A reply');
+    await write(replyField(), 'A reply');
 
     await userEvent.click(within(column()).getByRole('button', { name: 'Try again' }));
 
@@ -563,7 +565,7 @@ describe('a thread that cannot show (#1582)', () => {
     render(room());
     await open('m1');
     expect(screen.queryByLabelText(/^Your reply was not sent/)).toBeNull();
-    await userEvent.type(replyField(), 'Long words');
+    await write(replyField(), 'Long words');
     vi.spyOn(chat, 'get').mockResolvedValue(
       ok({ ...first, body: null, body_html: null, deleted_at: new Date() } as unknown as ChatMessage),
     );
@@ -604,11 +606,11 @@ describe('the text of a reply belongs to its thread, and is never lost (#1582)',
   it('is not in another thread, and is back in its own one', async () => {
     render(room());
     await open('m1');
-    await userEvent.type(replyField(), 'For the first');
+    await write(replyField(), 'For the first');
 
     await open('m2');
     expect(replyField()).toHaveValue('');
-    await userEvent.type(replyField(), 'For the second');
+    await write(replyField(), 'For the second');
 
     await open('m1');
     expect(replyField()).toHaveValue('For the first');
@@ -620,7 +622,7 @@ describe('the text of a reply belongs to its thread, and is never lost (#1582)',
   it('stays, with the focus, when the window crosses the width of the column, both ways', async () => {
     render(room());
     await open('m1');
-    await userEvent.type(replyField(), 'A reply');
+    await write(replyField(), 'A reply');
 
     changeScreen({ width: 1279 });
     expect(within(drawer()).getByRole('textbox', { name: 'Reply in the thread' })).toHaveValue('A reply');
@@ -656,7 +658,7 @@ describe('the text of a reply belongs to its thread, and is never lost (#1582)',
     const edit = () => screen.getByRole('textbox', { name: 'Edit your message' });
     const start = () => chooseInMenu('the message by Me', 'Edit', within(document.getElementById('thread-message-r11') as HTMLElement));
     await start();
-    await userEvent.type(edit(), ', changed');
+    await write(edit(), ', changed');
 
     changeScreen({ width: 1279 });
     expect(edit()).toHaveValue('Answer to the first, changed');
@@ -672,9 +674,9 @@ describe('the text of a reply belongs to its thread, and is never lost (#1582)',
 
   it('of the room, of a thread and of an edit is back when the page comes back', async () => {
     const { unmount } = render(room());
-    await userEvent.type(roomField(), 'A message');
+    await write(roomField(), 'A message');
     await open('m1');
-    await userEvent.type(replyField(), 'A reply');
+    await write(replyField(), 'A reply');
     unmount();
 
     // The address names the thread still
@@ -695,11 +697,12 @@ describe('the text of a reply belongs to its thread, and is never lost (#1582)',
     vi.spyOn(chat, 'get').mockResolvedValue(ok(first));
     render(room());
     await open('m1');
-    await userEvent.type(replyField(), 'One{Enter}');
+    await write(replyField(), 'One');
+    await userEvent.keyboard('{Enter}');
     await open('m2');
-    await userEvent.type(replyField(), 'For the second');
+    await write(replyField(), 'For the second');
     await open('m1');
-    await userEvent.type(replyField(), ' two');
+    await write(replyField(), ' two');
 
     await act(async () => answer());
 
@@ -715,7 +718,7 @@ describe('only the last opened thread shows (#1582)', () => {
     render(room());
     await userEvent.click(opener('m1'));
     await userEvent.click(opener('m2'));
-    await userEvent.type(replyField(), 'For the second');
+    await write(replyField(), 'For the second');
     await answers[1]?.end();
     expect(column()).toHaveTextContent('Answer to the second');
 
@@ -826,7 +829,8 @@ describe('only the last opened thread shows (#1582)', () => {
     render(room({ hasMore: true }));
     await screen.findByRole('log', { name: 'Replies' });
 
-    await userEvent.type(replyField(), 'Hello{Enter}');
+    await write(replyField(), 'Hello');
+    await userEvent.keyboard('{Enter}');
 
     expect(await within(column()).findByText('2 replies')).toBeInTheDocument();
     expect(screen.getByRole('log', { name: 'Messages' })).not.toHaveTextContent('Very old');
@@ -838,7 +842,7 @@ describe('the focus of a thread (#1582)', () => {
     render(room());
     await open('m1');
     expect(replyField()).toHaveFocus();
-    await userEvent.type(replyField(), 'One');
+    await write(replyField(), 'One');
     await userEvent.click(roomField());
 
     // The button of the open thread leads to it again
@@ -1119,12 +1123,14 @@ describe('the room beside a thread (#1582)', () => {
     log.scrollTop = 100;
     fireEvent.scroll(log);
 
-    await userEvent.type(replyField(), 'Hello{Enter}');
+    await write(replyField(), 'Hello');
+    await userEvent.keyboard('{Enter}');
     await waitFor(() => expect(document.getElementById('message-m1')).toHaveTextContent('2 replies'));
     expect(log.scrollTop).toBe(100);
 
     vi.spyOn(chat, 'create').mockResolvedValue(ok(message('m9', 'In the room', 'me')));
-    await userEvent.type(roomField(), 'In the room{Enter}');
+    await write(roomField(), 'In the room');
+    await userEvent.keyboard('{Enter}');
     await waitFor(() => expect(log.scrollTop).toBe(1000));
     layout.restore();
   });
@@ -1187,7 +1193,7 @@ describe('the room beside a thread (#1582)', () => {
     act(() => emitWhisper(presenceChannel, 'typing', { scope: 'm1', typing: true }, 'ada'));
     expect(within(column()).getByText('is typing…')).toBeInTheDocument();
 
-    await userEvent.type(replyField(), 'Hi');
+    await write(replyField(), 'Hi');
     expect(sentWhispers(presenceChannel)).toEqual([{ event: 'typing', data: { scope: 'm1', typing: true } }]);
     await userEvent.click(opener('m2'));
 
@@ -1270,7 +1276,7 @@ describe('what a screen reader hears (#1582)', () => {
 describe('the texts of a room go with its access (#1582)', () => {
   const typeAndLeave = async (props: Partial<ChatRoomProps> = {}) => {
     const { unmount } = render(room(props));
-    await userEvent.type(roomField(), 'Words');
+    await write(roomField(), 'Words');
     unmount();
   };
   const left = (props: Partial<ChatRoomProps> = {}) => {
