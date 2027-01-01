@@ -1,7 +1,12 @@
 import { z } from 'zod';
 
 /**
- * An event where the reader said yes to a recording (#1941, ADR 0104), with what "Take me out" does. Nobody else reads it.
+ * How a request of a person who did not agree to be in a replay ended (#1941). WARNING: aligned with KnowiiReplayAnswer.php
+ */
+const endOfRequest = z.enum(['taken_out', 'not_in_it', 'gone']);
+
+/**
+ * What the reader reads about themselves in the replay of an event (#1941, ADR 0104): their yes with "Take me out", and "I did not agree".
  * WARNING: aligned with UserRecordingResource.php
  */
 export const userRecordingSchema = z.object({
@@ -11,7 +16,7 @@ export const userRecordingSchema = z.object({
   starts_at: z.coerce.date(),
   community: z.object({ cuid: z.string(), name: z.string() }),
   agreed_at: z.coerce.date().nullable(),
-  // Null: their yes counts
+  // Null: their yes counts, or they said none (`agreed_at`)
   taken_out_at: z.coerce.date().nullable(),
   taken_out_by_team: z.boolean(),
   // What the members have. `other`: a link or a film that the people who run the event added, and nobody knows who is in it.
@@ -30,5 +35,11 @@ export const userRecordingSchema = z.object({
   goes_at: z.coerce.date().nullable(),
   // Nothing of them is in the raw files of the recordings
   files_deleted: z.boolean(),
+  // They can say that they are in this replay and did not agree
+  can_ask: z.boolean(),
+  // The last time that they said it. Without an answer the replay goes offline at `due_at`. The reason is of "not in it"
+  request: z
+    .object({ sent_at: z.coerce.date(), due_at: z.coerce.date(), answer: endOfRequest.nullable(), reason: z.string().nullable() })
+    .nullable(),
 });
 export type UserRecording = z.infer<typeof userRecordingSchema>;

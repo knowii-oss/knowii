@@ -158,6 +158,7 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
         // The own yes to a recording and the way out (#1941): also while the recordings are off, and without access to the event
         Route::get(ApiRoutes::USER_RECORDINGS, [UserRecordingApiController::class, 'index'])->middleware('ability:user:read');
         Route::delete(ApiRoutes::USER_RECORDING, [UserRecordingApiController::class, 'destroy'])->middleware('ability:user:write');
+        Route::post(ApiRoutes::USER_RECORDING_REQUESTS, [UserRecordingApiController::class, 'ask'])->middleware('ability:user:write');
         // The provider accounts that the member connected (#1385, ADR 0045). Own rows only: the row of another member gives a
         // 404. The abilities are not in the default set of a new token. A disconnection asks for the proof of the sensitive
         // actions of the account (ADR 0078): a session confirms it, a token of an account without a password is sent to the page
@@ -318,6 +319,7 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
             Route::patch(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY, [EventReplayApiController::class, 'update'])->middleware('ability:events:write');
             Route::delete(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY, [EventReplayApiController::class, 'destroy'])->middleware('ability:events:write');
             Route::delete(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY_PERSON, [EventReplayApiController::class, 'takeOut'])->middleware('ability:events:write');
+            Route::patch(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY_REQUEST, [EventReplayApiController::class, 'answer'])->middleware('ability:events:write');
             // The live room of an event (#1931, ADR 0092 and 0093). `rooms:join` never runs a room, and `rooms:run` gives no place
             Route::middleware('feature:rooms')->group(static function (): void {
                 Route::get(ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM, [EventRoomApiController::class, 'show'])->middleware('ability:events:read');

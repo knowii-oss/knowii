@@ -497,6 +497,8 @@ describe('the calls of events (#1514, ADR 0053)', () => {
         can_manage_replay: false,
         goes_at: null,
         files_deleted: true,
+        can_ask: false,
+        request: { sent_at: '2026-11-20T09:00:00.000Z', due_at: '2026-11-27T09:00:00.000Z', answer: null, reason: null },
       };
       const { recordings } = knowiiApiClient.users;
       let fetchMock = answer({ message: 'You are out', data: own });
@@ -513,6 +515,15 @@ describe('the calls of events (#1514, ADR 0053)', () => {
         url: '/api/v1/communities/c1/spaces/s1/events/e1/replay/people/u2',
         options: { method: 'DELETE' },
       });
+
+      fetchMock = answer({ message: 'Sent', data: own });
+      expect((await recordings.ask('e1', { at_ms: 1000 })).ok).toBe(true);
+      expect(callOf(fetchMock)).toMatchObject({ url: '/api/v1/user/recordings/e1/requests', options: { method: 'POST' } });
+      fetchMock = answer({ message: 'Replay', data: event.replay });
+      const input = { answer: 'not_in_it', reason: 'No' } as const;
+      expect((await knowiiApiClient.communities.events.replay.answer('c1', 's1', 'e1', 'r1', input)).ok).toBe(true);
+      const url = '/api/v1/communities/c1/spaces/s1/events/e1/replay/requests/r1';
+      expect(callOf(fetchMock)).toMatchObject({ url, options: { method: 'PATCH', body: JSON.stringify(input) } });
     });
 
     it('gives the replay of now when a change or a removal is about another one (409), and only then', async () => {
@@ -528,6 +539,7 @@ describe('the calls of events (#1514, ADR 0053)', () => {
           can_try_again: false,
           recording_until: null,
           missing_ms: null,
+          requests: null,
           people: null,
           is_made_again: false,
           has_unwatched_session: false,

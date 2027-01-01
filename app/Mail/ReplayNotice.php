@@ -12,7 +12,8 @@ use Illuminate\Support\Facades\Gate;
 /**
  * A person went out of a replay that cannot be made again (#1941, ADR 0104). To the people who run the event: when it is deleted, and what
  * they can do until then, at once and again near the end. To the person who went out: that it is gone. No email says who went out, or why.
- * Beside it is a line in the application (FilmMessages).
+ * To the people who run the event too: somebody did not agree to be in the replay, and it goes offline without an answer. At once, and to
+ * everybody who runs it near that day. The email does not name them. Beside each one is a line in the application (FilmMessages).
  */
 final class ReplayNotice extends AccountNotice
 {
@@ -22,13 +23,17 @@ final class ReplayNotice extends AccountNotice
 
     public const string GONE = 'gone';
 
+    public const string ASKED = 'asked';
+
+    public const string ASKED_SOON = 'asked_soon';
+
     /**
-     * The person does not run the event any more, or the film is gone, replaced or made again
+     * The person does not run the event any more, the film is gone, replaced or made again, or each request has its answer
      */
     public const string OVER = 'nothing_to_do_any_more';
 
     /**
-     * @param  self::GOES|self::GOES_SOON|self::GONE  $about
+     * @param  self::GOES|self::GOES_SOON|self::GONE|self::ASKED|self::ASKED_SOON  $about
      */
     public function __construct(User $reader, public Event $event, public string $about)
     {
@@ -54,9 +59,28 @@ final class ReplayNotice extends AccountNotice
             );
         }
 
-        $end = $this->event->replay?->goes_at;
+        $isRequest = str_starts_with($this->about, self::ASKED);
+        $end = $isRequest ? $this->event->openReplayRequests()->where('due_at', '>', now())->first()?->due_at : $this->event->replay?->goes_at;
         $day = $end === null ? '' : self::inZoneOf($this->reader, $end)->format('j F Y');
-        $isSoon = $this->about === self::GOES_SOON;
+        $isSoon = in_array($this->about, [self::GOES_SOON, self::ASKED_SOON], true);
+        $url = route('events.show', ['communitySlug' => $this->event->community->slug, 'spaceSlug' => $this->event->space->slug, 'eventSlug' => $this->event->slug]);
+        if ($isRequest) {
+            return $this->page(
+                subject: ($isSoon ? 'Reminder: answer' : 'Answer')." by {$day}: somebody did not agree to be in the replay of {$title}",
+                sentences: [
+                    "Somebody says that they are in the replay of {$title} and did not agree. The page of the event says who, and where in the film when they said it.",
+                    __('You can take a person out whose microphone, camera or screen has them, say that they are not in it, or delete the replay.'),
+                    match (true) {
+                        $this->event->replay?->taken_out_at !== null => __('Members cannot watch it, because another person went out of it.'),
+                        $this->event->replay?->published_at === null => "Members cannot watch it now. From {$day} on, nobody can publish it without your answer.",
+                        default => "Without an answer, no member can watch the replay from {$day}".($end === null ? '' : ' at '.self::inZoneOf($this->reader, $end)->format('H:i (e)')).' on. '.__('We do not delete it. It stays offline until one of you answers and publishes it again.'),
+                    },
+                ],
+                button: __('Open the event'),
+                url: $url,
+                reason: __('You got this email because you run this event.').' '.($isSoon ? __('Everybody who runs it gets this one. It is the last one about this request.') : __('If nobody answers, it comes once more, two days before the end.')),
+            );
+        }
 
         return $this->page(
             subject: ($isSoon ? 'Reminder: the' : 'The')." replay of {$title} will be deleted on {$day}",
@@ -69,15 +93,15 @@ final class ReplayNotice extends AccountNotice
                 __('If you do nothing, we delete the film on that day. It goes earlier when another person in it deletes their account, so download it now.'),
             ],
             button: __('Open the event'),
-            url: route('events.show', ['communitySlug' => $this->event->community->slug, 'spaceSlug' => $this->event->space->slug, 'eventSlug' => $this->event->slug]),
+            url: $url,
             reason: __('You got this email because you run this event.').' '.($isSoon ? __('It is the last one about this replay.') : __('It comes once more, two days before the end.')),
         );
     }
 
     public function refusal(User $reader): ?string
     {
-        $film = $this->event->replay()->first();
-        $isOver = $this->about !== self::GONE && ($film?->goes_at?->isFuture() !== true || Gate::forUser($reader)->denies('manageReplay', $this->event));
+        $end = str_starts_with($this->about, self::ASKED) ? $this->event->openReplayRequests()->where('due_at', '>', now())->first()?->due_at : $this->event->replay()->first()?->goes_at;
+        $isOver = $this->about !== self::GONE && ($end?->isFuture() !== true || Gate::forUser($reader)->denies('manageReplay', $this->event));
 
         return $isOver ? self::OVER : ModerationNotices::mailRefusal($reader);
     }

@@ -16,6 +16,7 @@ use App\Models\Event;
 use App\Models\Replay;
 use App\Models\User;
 use App\Support\Films\FilmResponse;
+use App\Support\Films\ReplayRequests;
 use App\Support\Rooms\OwnRecordings;
 use Closure;
 use Illuminate\Support\Facades\DB;
@@ -31,7 +32,7 @@ use Illuminate\Support\Facades\DB;
  * to nobody else (ReplayChanged). The members who answered Yes or Replay only are told when the
  * event has a published replay for the first time, once (`replay_notified_at`, #1482). The message about a film (#1940) goes with the
  * first change: somebody took care of it. Whoever went out of a film that could not be made again (#1941) is told when that film is gone,
- * whoever takes it away.
+ * whoever takes it away. The open requests of people who did not agree follow the change too (ReplayRequests::follow).
  */
 final readonly class ReplayChange
 {
@@ -86,10 +87,11 @@ final readonly class ReplayChange
     {
         $before = self::whatMembersRead($locked);
         $versionBefore = $locked->replayVersion();
-        $filmBefore = $locked->replay?->path;
+        [$filmBefore, $urlBefore] = [$locked->replay?->path, $locked->replay?->url];
         $out = $locked->replay === null ? [] : OwnRecordings::goneFrom($locked->replay);
         $write($locked, $locked->replay);
         $locked->unsetRelation('replay');
+        ReplayRequests::follow($locked, $urlBefore);
         if ($out !== [] && $locked->replay?->path !== $filmBefore) {
             TellThatAFilmIsGone::dispatch($locked->id, $out, substr(hash('sha256', (string) $filmBefore), 0, 16));
         }

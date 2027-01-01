@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Support\Films\FilmMaking;
 use App\Support\Films\FilmsThatGo;
 use App\Support\Films\FilmWork;
+use App\Support\Films\ReplayRequests;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
@@ -49,6 +50,8 @@ class SaveReplay implements SavesReplays
     public const string NEVER_A_FILM_MESSAGE = 'This recording cannot become a replay.';
 
     public const string TAKEN_OUT_MESSAGE = 'A person took themselves out of this replay, and it cannot be made again without them. It cannot be published any more.';
+
+    public const string ANSWER_FIRST_MESSAGE = 'A person says that they are in this replay and did not agree, and their time is over. Answer them first.';
 
     public const string NO_FILMS_HERE_MESSAGE = 'This server does not make replays at the moment.';
 
@@ -123,6 +126,8 @@ class SaveReplay implements SavesReplays
             if ($isReplaced) {
                 FilmsThatGo::letGo($replay);
             }
+            // Another link is another replay (ReplayRequests::follow)
+            throw_if($published === true && $replay?->url === $url && ReplayRequests::isHeld($locked), new ConflictException(self::ANSWER_FIRST_MESSAGE));
             $isPublished = $published ?? ($isReplaced || $replay?->source === null || $replay->published_at !== null);
             $locked->replay()->updateOrCreate([], [
                 'community_id' => $locked->community_id,
@@ -147,6 +152,7 @@ class SaveReplay implements SavesReplays
             }
             // The film still shows this person (#1941)
             throw_if($replay->taken_out_at !== null, new ConflictException(self::TAKEN_OUT_MESSAGE));
+            throw_if(ReplayRequests::isHeld($locked), new ConflictException(self::ANSWER_FIRST_MESSAGE));
             $replay->update(self::publication($user, $replay, true));
         });
     }

@@ -46,6 +46,7 @@ use App\Models\QuizResult;
 use App\Models\Reaction;
 use App\Models\RecordingPerson;
 use App\Models\Replay;
+use App\Models\ReplayRequest;
 use App\Models\Report;
 use App\Models\RoomSession;
 use App\Models\Space;
@@ -151,6 +152,7 @@ final class ExportUser implements ExportsUsers
                     'event_answers' => $this->eventAnswers($user),
                     'live_sessions' => $this->liveSessions($user),
                     ...(RecordingPerson::query()->exists() ? ['recordings' => $this->recordings($user)] : []),
+                    ...(ReplayRequest::query()->exists() ? ['replay_requests' => $this->replayRequests($user)] : []),
                     'chat_space_read_markers' => $this->chatSpaceReadMarkers($user),
                     'conversation_read_markers' => $this->conversationReadMarkers($user),
                     'blocked_members' => $this->blockedMembers($user),
@@ -1034,6 +1036,25 @@ final class ExportUser implements ExportsUsers
     }
 
     /**
+     * What the member told the people who run an event: that they are in its replay and did not agree (#1941), and the answer
+     *
+     * @return Generator<int, Row>
+     */
+    private function replayRequests(User $user): Generator
+    {
+        foreach (ReplayRequest::query()->where('user_id', $user->id)->with('event.space')->lazyById(self::CHUNK) as $request) {
+            yield [
+                ...$this->place($request->community_id, $request->event->space),
+                'event' => $request->event->cuid, 'event_title' => $request->event->title, 'sent_at' => $this->date($request->created_at),
+                // The time in the film and the sentence are there until the answer
+                ...$request->only(['at_ms', 'sentence']),
+                'offline_without_an_answer_at' => $this->date($request->due_at),
+                'answered_at' => $this->date($request->answered_at), 'answer' => $request->answer?->value, 'reason' => $request->reason,
+            ];
+        }
+    }
+
+    /**
      * The messages of the member in chat spaces and in the chat of live sessions (#1935). The message that they answer shows its cuid only.
      *
      * @return Generator<int, Row>
@@ -1535,7 +1556,7 @@ final class ExportUser implements ExportsUsers
         $descriptions = [
             'account.json' => 'your account and your profile, with the choice of who sees each profile field, and the accounts of other providers that you connected to sign in (the provider, your identifier there and the dates), with the entitlement keys that the provider reported for you and the date of the last check, your time zone, the date of your last visit (a date, no hour), your choice to be in the member lists and your choice of pop-ups, whether the notification emails to your address are stopped after a report of our mail provider (the reason, the date, the address and the count of temporary failures), the groups of notification emails that you stopped (and when, for a stop with the link of an email), the communities whose notification emails you stopped (and when), and when you get notification emails (the rhythm, the quiet hours and the end of a pause)',
             'memberships.json' => 'your communities, your role and the state of your "Getting started" card in each (`getting_started`: open, hidden by you, or done; empty without a card), the communities you own, your access groups and why you have each one (`reasons`: added by a manager, an invitation, an invite link, a group of every new member, or a rule on your account at the sign-in provider, with the dates, the number of days when you got it for a time, and the note, and the ones that ended; `joined_at` is empty for a group that you are not in any more), the tags that the managers of a community put on you (the name, who sees it: the members or the managers only, and the date), the invitations sent to your email address (with the access groups and the member tags that each gives when you join, whether it hides you from the member lists when you join, and whether our mail provider reported that the invitation email could not be delivered), the invitations that you sent and that nobody accepted yet (the address, the role, the access groups with the number of days, the tags and the date), the rows of the imports of invitations from a file with your address (the community, the date, whether the invitation hides you from the member lists, whether the invitation went out and why a row was refused), the communities where a manager removed you and where you cannot join again by yourself, the open questions about a new owner of a community that you asked or that you were asked (`ownership_offers`), and the invite links through which you joined a community (the community, the cuid and the name of the link, and the date)',
-            'activity.json' => 'the lessons you marked as done, your quiz results, the programs that you started (with the step that you opened last and the dates), the steps that you marked as done in them, and the stages whose result you said you have, your answers to events (the event by its identifier and its title, and your answer: yes, replay only or no), the live sessions that you opened (the event by its identifier and its title, the start and the end), what you read in chat spaces and conversations, the members you blocked, where you were mentioned, your notifications (kind, community, the items by identifier, with the report that you sent or the decision about you, only the community for a new report that you could decide on, and the dates, never a text), the threads that you follow or muted and the level that you chose for each space, the date when you last visited each space, your API tokens, your sessions, the invitation emails that you sent in the last days (the community and the time), and the record of each email that we sent you (its kind, its state, its dates, the number that our mail provider gave it and the identifiers of the notifications and the conversations that it held, without its subject or its text)',
+            'activity.json' => 'the lessons you marked as done, your quiz results, the programs that you started (with the step that you opened last and the dates), the steps that you marked as done in them, and the stages whose result you said you have, your answers to events (the event by its identifier and its title, and your answer: yes, replay only or no), the live sessions that you opened (the event by its identifier and its title, the start and the end), what you told the people who run an event about its replay when you did not agree to be in it, with their answer, what you read in chat spaces and conversations, the members you blocked, where you were mentioned, your notifications (kind, community, the items by identifier, with the report that you sent or the decision about you, only the community for a new report that you could decide on, and the dates, never a text), the threads that you follow or muted and the level that you chose for each space, the date when you last visited each space, your API tokens, your sessions, the invitation emails that you sent in the last days (the community and the time), and the record of each email that we sent you (its kind, its state, its dates, the number that our mail provider gave it and the identifiers of the notifications and the conversations that it held, without its subject or its text)',
             'posts.json' => 'your posts (Markdown)',
             'comments.json' => 'your comments (Markdown) on posts, resources, events, lessons and pages, with the cuid and the title of what they answer',
             'pages.json' => 'the pages and lessons you wrote (Markdown)',

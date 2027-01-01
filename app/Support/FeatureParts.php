@@ -29,6 +29,7 @@ use App\Models\ProgramEnrolment;
 use App\Models\ProgramMark;
 use App\Models\Recording;
 use App\Models\Replay;
+use App\Models\ReplayRequest;
 use App\Models\RoomSession;
 use Closure;
 
@@ -129,12 +130,12 @@ final readonly class FeatureParts
             // The recordings of the live rooms (#1939, ADR 0094 and 0095). They use the abilities of the rooms
             KnowiiFeature::Recordings => new self(
                 apiPaths: [ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_RECORDING, ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_ANSWER],
-                apiPathsWhileOff: [ApiRoutes::USER_RECORDINGS, ApiRoutes::USER_RECORDING],
+                apiPathsWhileOff: [ApiRoutes::USER_RECORDINGS, ApiRoutes::USER_RECORDING, ApiRoutes::USER_RECORDING_REQUESTS],
                 alsoWhileOff: [AdvanceRecording::class, CheckRecordingParts::class, FinishFilmsCommand::class, HoldFilmsBack::class, TellAboutFilms::class],
                 notificationKinds: [KnowiiNotificationKind::EventRecording],
                 words: ['recording', 'films'],
                 // A stored film (#1937) shows the people of a session
-                holdsPersonalData: static fn (): bool => Recording::query()->exists() || Replay::query()->whereNotNull('path')->exists(),
+                holdsPersonalData: static fn (): bool => Recording::query()->exists() || Replay::query()->whereNotNull('path')->exists() || ReplayRequest::query()->exists(),
             ),
             // Not built yet: the words find the first part that comes without its line here
             KnowiiFeature::Cohorts => new self(words: ['cohort']),

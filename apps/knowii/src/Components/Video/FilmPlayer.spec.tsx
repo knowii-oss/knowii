@@ -178,6 +178,17 @@ describe('FilmPlayer (#1937)', () => {
       expect(button('Pause')).toHaveFocus();
     });
 
+    it('goes away when the page plays the film from another place (#1941)', () => {
+      keepFilmPlace('ada', 'f1', 1450, LENGTH);
+      mount();
+      fireEvent.play(film.video());
+      expect(screen.queryByRole('button', { name: /^Go on at/ })).toBeNull();
+      expect(document.querySelector('.size-16')).toBeNull(); // The big sign over a film that did not start
+      // The button of the bar does not go to the kept place either: only the still picture was there
+      fireEvent.click(button('Pause'));
+      expect(film.seeks).toEqual([1450]);
+    });
+
     it('goes there also when the person is faster than the film', async () => {
       keepFilmPlace('ada', 'f1', 1450, LENGTH);
       mount({}, false);

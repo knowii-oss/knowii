@@ -1,0 +1,24 @@
+meta {
+  name: Events - Replay - Answer a person who did not agree
+  type: http
+  seq: 352
+}
+
+patch {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of an events space>/events/<cuid of an event>/replay/requests/<cuid of a request of team.requests>
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  { "answer": "not_in_it", "reason": "The voice at 12:40 is the one of Grace" }
+}
+
+docs {
+  Answers a person who says that they are in the replay and did not agree (#1941): the host, the owner and the admins. taken_out needs person, a cuid of team.people, and takes this person out. not_in_it needs a reason, which the person reads. After it, publish a replay again that went offline without an answer. To delete the replay answers everybody. 409 when it has an answer already, with the replay of now in data. Ability events:write.
+}

@@ -31,7 +31,9 @@ const FORMS: Record<string, { way: keyof typeof WAYS } | { way: 'partOf'; forms:
   'Components/Communities/AccessGroupsManager.tsx': { way: 'dialog' },
   'Components/Communities/CreateCommunityDialog.tsx': { way: 'dialog' },
   'Components/Communities/UpdateCommunityForm.tsx': { way: 'asks' },
+  'Components/Events/DidNotAgree.tsx': { way: 'dialog' },
   'Components/Events/EventForm.tsx': { way: 'asks' },
+  'Components/Events/ReplayRequests.tsx': { way: 'dialog' },
   'Components/Messages/NewConversationDialog.tsx': { way: 'dialog' },
   'Components/Moderation/ModerationDecisionForm.tsx': { way: 'asks' },
   'Components/Moderation/RemovalRuleFields.tsx': {

@@ -186,3 +186,8 @@ export const eventReplayRequestSchema = z.union([
   z.strictObject({ state: z.enum(['none', 'waiting']), ...seenReplay }),
 ]);
 export type EventReplayRequest = z.infer<typeof eventReplayRequestSchema>;
+
+/**
+ * The answer to a person who did not agree to be in the replay (#1941): somebody of the film goes out, or the reason why they are not in it
+ */
+export type ReplayAnswer = { answer: 'taken_out'; person: string } | { answer: 'not_in_it'; reason: string };

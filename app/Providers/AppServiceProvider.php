@@ -64,6 +64,7 @@ use App\Actions\Entitlements\ReceiveEntitlementEvent;
 use App\Actions\Entitlements\RefreshEntitlements;
 use App\Actions\Entitlements\SyncEntitlementRules;
 use App\Actions\Events\AnswerEvent;
+use App\Actions\Events\AskAboutReplay;
 use App\Actions\Events\CreateEvent;
 use App\Actions\Events\DeleteEvent;
 use App\Actions\Events\DuplicateEvent;
@@ -248,6 +249,7 @@ use App\Contracts\Entitlements\ReceivesEntitlementEvents;
 use App\Contracts\Entitlements\RefreshesEntitlements;
 use App\Contracts\Entitlements\SyncsEntitlementRules;
 use App\Contracts\Events\AnswersEvents;
+use App\Contracts\Events\AsksAboutReplays;
 use App\Contracts\Events\CreatesEvents;
 use App\Contracts\Events\DeletesEvents;
 use App\Contracts\Events\DuplicatesEvents;
@@ -660,6 +662,7 @@ class AppServiceProvider extends ServiceProvider
         app()->singleton(RecordsRooms::class, RecordRoom::class);
         app()->singleton(RemovesReplays::class, RemoveReplay::class);
         app()->singleton(TakesPeopleOut::class, TakePeopleOut::class);
+        app()->singleton(AsksAboutReplays::class, AskAboutReplay::class);
         // The answers of members to events (#1515, ADR 0053)
         app()->singleton(AnswersEvents::class, AnswerEvent::class);
         // The planner of the notification emails (#1393, ADR 0084)

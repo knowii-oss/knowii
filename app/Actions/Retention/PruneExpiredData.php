@@ -172,6 +172,8 @@ final class PruneExpiredData implements PrunesExpiredData
             'recording_parts' => RecordingParts::prune($dryRun),
             // The films that show somebody who went out, after their last day (#1941, ADR 0104). `rooms:settle` does it each minute
             'replays_taken_out' => FilmsThatGo::prune($dryRun),
+            // Offline, and not deleted: nobody answered a person who did not agree
+            'replays_not_answered' => FilmsThatGo::takeOffline($dryRun),
             'exports' => $this->pruneExports($dryRun),
             'pending_emails' => $this->prunePendingEmails($dryRun),
             'email_pauses' => $this->pruneEmailPauses($dryRun),

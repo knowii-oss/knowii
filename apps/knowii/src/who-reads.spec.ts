@@ -22,6 +22,8 @@ const WITH_THE_SENTENCE = Object.keys(FIELDS);
 // `says`: the words on the readers that the file has itself
 const WITHOUT: Record<string, { reason: string; says?: RegExp }> = {
   'Components/Chat/UnsentWords.tsx': { reason: 'a copy to read of words that cannot go out any more: nobody reads them' },
+  'Components/Events/DidNotAgree.tsx': { reason: 'the description of the dialog says it', says: /WORDS\.reads/ },
+  'Components/Events/ReplayRequests.tsx': { reason: 'the label of the field says it', says: /WORDS\.why/ },
   'Components/Messages/NewConversationDialog.tsx': { reason: 'the description of the dialog says it', says: /WHO_READS_MESSAGES/ },
   'Components/Spaces/LockScreenForm.tsx': { reason: 'the form says it at its start', says: /LOCK_SCREEN_WORDS\.readers/ },
   'Components/Spaces/SpaceDialog.tsx': {

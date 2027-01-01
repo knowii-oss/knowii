@@ -317,6 +317,9 @@ export function FilmPlayer({ account, film, url, durationMs, title, onTryAgain }
             setLoaded(buffered.length > 0 ? buffered.end(buffered.length - 1) : 0);
           }}
           onPlay={() => {
+            // Also when the page starts it (playFilmFrom)
+            setStarted(true);
+            setKept(null);
             setPlaying(true);
             setEnded(false);
             wake();

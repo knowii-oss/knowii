@@ -28,6 +28,7 @@ use App\Support\Films\FilmSettings;
 use App\Support\Films\FilmState;
 use App\Support\Films\FilmWork;
 use App\Support\Films\MediaDisk;
+use App\Support\Films\ReplayRequests;
 use App\Support\StorageUse;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\File;
@@ -200,7 +201,7 @@ class FinishFilms implements FinishesFilms
                     return null;
                 }
 
-                $change = ReplayChange::in($event, static function () use ($now, $state, $new, $order, $accounts, $folders): void {
+                $change = ReplayChange::in($event, static function () use ($event, $now, $state, $new, $order, $accounts, $folders): void {
                     LooseFiles::goingOne($now->disk, $now->path);
                     // A session of the list whose files could not be read before: nobody has watched it, so a person publishes this film
                     $isUnseen = $now->recordings !== null && array_diff_key($state->recordings, array_filter($now->recordings, static fn (?int $from): bool => $from !== null)) !== [];
@@ -214,6 +215,8 @@ class FinishFilms implements FinishesFilms
                         'missing_ms' => $state->missingMs + $order->missingMs,
                         // Its first film has no list yet. A later one is made again without somebody (#1941)
                         'made_again_at' => $now->recordings === null ? null : now(),
+                        // The day of somebody who did not agree is over, and FilmsThatGo::takeOffline did not come yet
+                        ...ReplayRequests::isHeld($event) ? ['published_at' => null, 'published_by_id' => null] : [],
                         // One that is in the order and not in the film stays in the list: its files could not be read
                         'recordings' => [...array_fill_keys($folders, null), ...$state->recordings],
                         'progress' => null, 'failed_reason' => null, 'work_path' => null, 'work_order' => null, 'work_sum' => null,

@@ -13,12 +13,14 @@ use App\Models\Event;
 use App\Models\Notification;
 use App\Models\Recording;
 use App\Models\Replay;
+use App\Models\ReplayRequest;
 use App\Models\User;
 use App\Support\CommunityRoles;
 use App\Support\EventTeam;
 use App\Support\ModerationNotices;
 use App\Support\NotificationEvents;
 use App\Support\SpaceNotificationLevels;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -41,9 +43,15 @@ use Visus\Cuid2\Cuid2;
  * line takes the place of the first one. `replays.goes_told` counts them in the transaction that writes them, so each comes at most once,
  * whatever stops. Neither says who went out. When the film is gone, whoever went out of it hears it too, with a kind of its own:
  * also a person who left the community.
+ *
+ * A person who did not agree to be in the replay (ReplayRequests) has two messages of the same kind: at once to the same people, and two days
+ * before its day to everybody who runs the event. `replay_requests.told` counts them. An event has one line for them, until the last answer.
  */
 final class FilmMessages
 {
+    // The key of a line about the people who did not agree. The id of the event comes after it
+    public const string KEY_OF_REQUESTS = 'event_recording:requests:';
+
     public static function tell(int $replayId): void
     {
         DB::transaction(static function () use ($replayId): void {
@@ -77,7 +85,32 @@ final class FilmMessages
     }
 
     /**
-     * Each minute: the films whose end is near, and the ones whose first message was lost
+     * Each of the two messages at most once, and none about a request that is answered or whose day is over
+     */
+    public static function tellRequest(int $requestId): void
+    {
+        DB::transaction(static function () use ($requestId): void {
+            $of = ReplayRequest::query()->whereKey($requestId)->first(['event_id', 'community_id']);
+            Community::query()->whereKey($of?->community_id)->lock('for key share')->first(['id']);
+            $event = Event::query()->with(['community.owner', 'space', 'host'])->whereKey($of?->event_id)->lockForUpdate()->first();
+            $request = $event?->openReplayRequests()->whereKey($requestId)->where('due_at', '>', now())->first();
+            $message = $request?->due_at->lte(now()->addDays(ReplayRequests::REMINDER_DAYS)) === true ? 2 : 1;
+            if ($event === null || $request === null || $message <= $request->told) {
+                return;
+            }
+            $request->update(['told' => $message]);
+            // The new line has the first of all days. Whoever had one because a day is near keeps it
+            $isNear = $message === 2 || $event->openReplayRequests()->where('told', 2)->exists();
+            app(PrunesNotifications::class)->forEventFilm($event, isAboutRequests: true);
+            $ids = ! $isNear ? self::whoIsTold($event) : array_values(EventTeam::of($event)->map(static fn (User $user): int => $user->id)->all());
+            $people = User::query()->whereKey(array_diff($ids, SpaceNotificationLevels::mutedAmong($event->space, null, $ids)))->orderBy('id')->lock('for key share')->get();
+            self::write($event, $people, KnowiiNotificationKind::EventRecording, 'requests:'.$event->id, $event->space_id);
+            self::mail($event, $people, $message === 1 ? ReplayNotice::ASKED : ReplayNotice::ASKED_SOON);
+        });
+    }
+
+    /**
+     * Each minute: the films whose end is near, and the ones whose first message was lost. And the requests whose day is near
      */
     public static function remind(): void
     {
@@ -87,6 +120,9 @@ final class FilmMessages
         foreach ($films as $film) {
             // At most once, whatever the job of the first moment does now
             rescue(static fn () => self::tell($film->id));
+        }
+        foreach (ReplayRequest::query()->whereNull('answered_at')->where('told', 1)->where('due_at', '>', now())->where('due_at', '<=', now()->addDays(ReplayRequests::REMINDER_DAYS))->orderBy('id')->get(['id']) as $request) {
+            rescue(static fn () => self::tellRequest($request->id));
         }
     }
 
@@ -132,7 +168,7 @@ final class FilmMessages
 
     /**
      * @param  Collection<int, User>  $people
-     * @param  ReplayNotice::GOES|ReplayNotice::GOES_SOON|ReplayNotice::GONE  $about
+     * @param  ReplayNotice::GOES|ReplayNotice::GOES_SOON|ReplayNotice::GONE|ReplayNotice::ASKED|ReplayNotice::ASKED_SOON  $about
      */
     private static function mail(Event $event, Collection $people, string $about): void
     {
@@ -169,6 +205,9 @@ final class FilmMessages
         }
 
         $film = $notification->event->replay;
+        if (self::isAboutRequests($notification)) {
+            return "Somebody did not agree to be in the replay of {$title}. ".(self::dayOf($notification) === null ? 'It is offline now, and they wait for your answer' : 'Without your answer, it goes offline');
+        }
 
         return match (true) {
             // The client writes the day after it, in the zone of the reader (`goes_at`)
@@ -182,6 +221,22 @@ final class FilmMessages
         };
     }
 
+    private static function isAboutRequests(Notification $notification): bool
+    {
+        return $notification->event !== null && $notification->dedupe_key === self::KEY_OF_REQUESTS.$notification->event->id;
+    }
+
+    /**
+     * The day that a line about a replay says: when its film is deleted, or when it goes offline without an answer
+     */
+    public static function dayOf(Notification $notification): ?CarbonInterface
+    {
+        $event = $notification->kind === KnowiiNotificationKind::EventRecording ? $notification->event : null;
+        $day = self::isAboutRequests($notification) && $event?->replay?->published_at !== null ? $event->openReplayRequests->first()?->due_at : null;
+
+        return self::isAboutRequests($notification) ? ($day?->isFuture() === true ? $day : null) : $event?->replay?->goes_at;
+    }
+
     /**
      * What the lines about a film need, with the same number of queries for one as for many
      *
@@ -189,7 +244,7 @@ final class FilmMessages
      */
     public static function load(Collection $rows): void
     {
-        self::among($rows)->loadMissing('event.replay');
+        self::among($rows)->loadMissing(['event.replay', 'event.openReplayRequests']);
     }
 
     /**
@@ -201,14 +256,15 @@ final class FilmMessages
      */
     public static function standing(Collection $rows, Collection $users): array
     {
-        $rows = self::among($rows)->loadMissing(['event.replay', 'event.community', 'event.space']);
+        $rows = self::among($rows)->loadMissing(['event.replay', 'event.openReplayRequests', 'event.community', 'event.space']);
         $communities = $rows->map(static fn (Notification $row): ?Community => $row->event?->community)->filter()->unique('id')->values()->all();
 
         return CommunityRoles::withKnownAdminsIn($communities, array_values($rows->map(static fn (Notification $row): int => $row->user_id)->unique()->all()), static function () use ($rows, $users): array {
             $standing = [];
             foreach ($rows as $row) {
                 $user = $users->get($row->user_id);
-                if ($user !== null && $row->event !== null && self::waitsForTheTeam($row->event) && Gate::forUser($user)->allows('manageReplay', $row->event)) {
+                $waits = $row->event !== null && (self::isAboutRequests($row) ? $row->event->openReplayRequests->isNotEmpty() : self::waitsForTheTeam($row->event));
+                if ($user !== null && $waits && Gate::forUser($user)->allows('manageReplay', $row->event)) {
                     $standing[$row->id] = true;
                 }
             }

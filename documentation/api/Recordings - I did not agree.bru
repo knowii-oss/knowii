@@ -1,0 +1,24 @@
+meta {
+  name: Recordings - I did not agree
+  type: http
+  seq: 351
+}
+
+post {
+  url: {{BASE_URL}}/api/v1/user/recordings/<cuid of an event>/requests
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  { "at_ms": 760000, "sentence": "I walk behind Ada" }
+}
+
+docs {
+  Tells the people who run the event that you are in its replay and did not agree (#1941), when can_ask of your row is true. Both fields are optional. The replay stays online, and without an answer it goes offline at request.due_at, 7 days later. A second call while it is open gives the same. 404 for an event whose replay you cannot see, 409 when there is nothing to ask about or you sent too many. Ability user:write.
+}

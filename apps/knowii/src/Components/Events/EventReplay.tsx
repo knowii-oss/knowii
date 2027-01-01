@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
-import type { ApiReplaceResult, EventReplay as EventReplayData, EventReplayRequest } from '@knowii/common';
+import type { ApiReplaceResult, EventReplay as EventReplayData, EventReplayRequest, ReplayAnswer } from '@knowii/common';
 import {
   accessEndInWords,
   bytesInWords,
@@ -32,10 +32,11 @@ import {
 import { filmLength } from '@/Components/Video/film-words';
 import { REPLAY_BADGES } from './event-state-badges';
 import { EVENT_WORDS } from './event-words';
-import { dayInWords, filmInWords, lastWholeDay, missingInWords } from './replay-film';
+import { dayInWords, filmInWords, isDue, lastWholeDay, missingInWords } from './replay-film';
 import { ReplayMedia } from './ReplayMedia';
 import type { PersonInReplay } from './ReplayPeople';
 import { ReplayPeople } from './ReplayPeople';
+import { ReplayRequests } from './ReplayRequests';
 
 export interface EventReplayProps {
   ids: readonly [string, string, string];
@@ -340,19 +341,23 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
     focusAfterRender(() => field.current);
   };
 
-  const askOut = ({ cuid, name }: PersonInReplay) => {
+  const whatFollows = ({ cuid, name }: PersonInReplay): string => {
     // A deleted account that stayed is somebody, and whoever is out is not
     const isLast = (team.people ?? []).every((person) => person.cuid === cuid || person.is_out);
     const canCome = team.can_be_made_again === true;
     // The replay of a cancelled event comes back with its event: there is no "Publish" for it
     const later = notYet === null ? `${OUT.comes(name)} ${OUT.afterPublish}` : OUT.comes(name);
-    const follows = !canCome
+    return !canCome
       ? OUT.staysOffline(name, goes, isPublished, isLast)
       : isLast
         ? OUT.isLast
         : isPublished
           ? [OUT.comesBack(name, team.has_unwatched_session), team.has_unwatched_session ? OUT.unwatched : null].filter(Boolean).join(' ')
           : later;
+  };
+  const askOut = ({ cuid, name }: PersonInReplay) => {
+    const canCome = team.can_be_made_again === true;
+    const follows = whatFollows({ cuid, name });
     setQuestion({
       act: 'take-out',
       version,
@@ -369,6 +374,21 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
     setIsAsking(true);
   };
 
+  const answerRequest = async (request: { cuid: string }, input: ReplayAnswer): Promise<string | null> => {
+    const result = await knowiiApiClient.communities.events.replay.answer(...ids, request.cuid, input);
+    if (!result.ok) {
+      const words = Object.values(result.errors)[0]?.[0] ?? result.message;
+      if (!refused(result, words)) {
+        return words;
+      }
+      // Somebody else answered
+      setError({ words, isOfField: false });
+    } else {
+      done(EVENT_WORDS.replayRequests.done, result.data);
+    }
+    return null;
+  };
+
   const until = replay.planned_until?.toString();
   const membersRead =
     replay.state === 'absent'
@@ -376,7 +396,7 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
       : EVENT_WORDS.replayMembersRead(
           { again: EVENT_WORDS.replayAgain, planned: EVENT_WORDS.replayPlanned }[replay.state as string] ?? EVENT_WORDS.replayUnavailable,
         );
-  const canPublish = status === 'unpublished' && !isKept;
+  const canPublish = status === 'unpublished' && !isKept && !(team.requests ?? []).some(isDue);
   const says = [
     isMadeAgain ? OUT.madeAgain : null,
     filmSays,
@@ -445,6 +465,14 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
         // The names of who is out can be long
         <p className="text-sm wrap-anywhere">{[...says, ...readsNow].join(' ')}</p>
       )}
+      <ReplayRequests
+        team={team}
+        isPublished={isPublished}
+        hasFilm={film !== null && !changing}
+        whatFollows={whatFollows}
+        onAnswer={answerRequest}
+        onAfterClose={focusAfterRemoval.onAfterClose}
+      />
       {team.state === 'ready' && !isOver && !changing && (
         <div className="flex flex-col gap-2">
           <ReplayMedia ids={ids} media={team} title={title} onChanged={onChanged} />

@@ -1128,7 +1128,7 @@ final class ExportCommunity implements ExportsCommunities
         $lines[] = '2. The internal numeric identifiers, the password hashes, the tokens, the two-factor secrets and the HTML that Knowii derives from the Markdown.';
         $lines[] = '3. The data of other communities, the avatars and profile fields of the members (a reported profile has its copy in moderation.json), the mentions and the read markers.';
         $lines[] = '4. The reports about the content and the profile of the owner: an author never reads who reported them. The owner gets the reports about their content in the export of their own data.';
-        $lines[] = '5. The lessons that the members marked as done and their quiz results: each member finds their own in the export of their own data.';
+        $lines[] = '5. The lessons that the members marked as done and their quiz results: each member finds their own in the export of their own data. The same for a person who said that they did not agree to be in a replay: who it was and what they wrote.';
         if (! $this->withFilms) {
             $lines[] = '6. The stored films of the replays: events.json has the size of each one. The people who run an event can save its film from the page of the event, and the operator of the instance can make an export with the films.';
         }

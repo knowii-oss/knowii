@@ -3,16 +3,17 @@
 namespace App\Support\Rooms;
 
 use App\Models\Event;
+use App\Models\ReplayRequest;
 use Carbon\CarbonInterface;
 
 /**
- * One event where a person said yes to a recording, for this person alone (OwnRecordings)
+ * What one person reads about themselves in the recordings and the replay of one event (OwnRecordings)
  */
 final readonly class OwnRecording
 {
     /**
-     * @param  CarbonInterface|null  $agreedAt  The last yes
-     * @param  CarbonInterface|null  $takenOutAt  Null: a yes of them counts
+     * @param  CarbonInterface|null  $agreedAt  The last yes. Null: they said none
+     * @param  CarbonInterface|null  $takenOutAt  Null: a yes of them counts, or there is none
      * @param  bool  $isInReplay  The replay of now shows them. False also when they went out of one that cannot be made again
      * @param  'published'|'other'|'not_published'|'none'  $replay  What the members have. `other`: a link or a film that the people who run the event added, and nobody
      *                                                              knows who is in it. `not_published`: also one that is made again, or that failed
@@ -22,6 +23,8 @@ final readonly class OwnRecording
      * @param  bool  $canManageReplay  They run the event themselves, so they can take the replay back and delete it (EventPolicy::manageReplay)
      * @param  CarbonInterface|null  $goesAt  When that film is deleted, at the latest
      * @param  bool  $areFilesDeleted  Nothing of them is in the raw files
+     * @param  bool  $canAsk  Whether they can say now that they are in the replay and did not agree (ReplayRequests::mayAsk)
+     * @param  ReplayRequest|null  $request  The last time that they said it
      */
     public function __construct(
         public Event $event,
@@ -36,5 +39,7 @@ final readonly class OwnRecording
         public bool $canManageReplay,
         public ?CarbonInterface $goesAt,
         public bool $areFilesDeleted,
+        public bool $canAsk,
+        public ?ReplayRequest $request,
     ) {}
 }
