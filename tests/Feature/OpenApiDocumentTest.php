@@ -124,8 +124,9 @@ test('every write operation documents its request body', function () {
         'POST /v1/communities/{community}/spaces/{space}/events/{event}/room/sessions',
         'POST /v1/communities/{community}/spaces/{space}/events/{event}/room/end',
         'POST /v1/communities/{community}/spaces/{space}/events/{event}/room/place',
-        // Record the live room (#1939): the event is in the path
+        // Record the live room, or "Not this time" (#1939): the event is in the path
         'POST /v1/communities/{community}/spaces/{space}/events/{event}/room/recording',
+        'POST /v1/communities/{community}/spaces/{space}/events/{event}/room/recording/skip',
         // Send the link of a change of the email address again (#1706): the change waits on the account
         'POST /v1/user/email-change/resend',
         // Send a preview of invitations from a file (#1390): the import is in the path
@@ -633,7 +634,7 @@ test('each route of a feature says that it answers 404 when the instance has the
         }
     }
 
-    expect($says)->toEqualCanonicalizing($routes)->toHaveCount(41)
+    expect($says)->toEqualCanonicalizing($routes)->toHaveCount(42)
         ->and($paths['/v1/features']['get']['responses'])->toHaveKey(200);
 });
 
