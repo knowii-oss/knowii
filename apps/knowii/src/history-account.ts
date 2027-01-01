@@ -101,7 +101,18 @@ function forgetTheAccount(): void {
 export function startHistoryOfOneAccount(initialProps: unknown): () => void {
   forgetHistoryOfAnotherAccount(initialProps, forgetTheAccount);
 
-  return router.on('beforeUpdate', (event) => {
-    forgetHistoryOfAnotherAccount(event.detail.page.props, forgetTheAccount);
-  });
+  const stops = [
+    router.on('beforeUpdate', (event) => {
+      forgetHistoryOfAnotherAccount(event.detail.page.props, forgetTheAccount);
+    }),
+    // "Back" shows a page again without `beforeUpdate`. A page that this tab read before the sign-in names nobody
+    router.on('navigate', (event) => {
+      const account = accountOf(event.detail.page.props);
+      if (account !== undefined) {
+        setPageAccount(account);
+      }
+    }),
+  ];
+
+  return () => stops.forEach((stop) => stop());
 }

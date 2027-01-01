@@ -31,6 +31,7 @@ import { inWords } from '@/visit-action';
 // The questions before an action, in the words of their failure
 const ASK_FOR_PASSWORD = 'ask for your password';
 const ASK_FOR_CODE = 'ask for a code of your second factor';
+const ASK_FOR_SIGN_IN = 'ask for a new sign-in';
 
 const EMPTY_PROOF: ActionProofState = { kind: 'password', label: null, proved_until: null, error: null, status: null };
 
@@ -163,12 +164,18 @@ export function useConfirmsPassword({
     }, notStarted(ASK_FOR_CODE));
   };
 
-  // The state of the proof as the server has it: a sign-in link opened in another tab proves this session too
+  // The state of the proof as the server has it: a sign-in link opened in another tab proves this session too. On the page of another
+  // account than the one of now (ADR 0107) there is nothing to prove
   const askProof = (): Promise<boolean> =>
     axios
       .get(route(ACTION_PROOF_STATUS_URL))
       .then((response) => provedNow({ ...(proof ?? EMPTY_PROOF), ...(response.data as Partial<ActionProofState>) }))
-      .catch(() => (proof ? provedNow(proof) : false));
+      .catch((reason: FailedRequest) => {
+        if (accountOfRefusal(reason.response?.data) !== undefined) {
+          throw reason;
+        }
+        return proof ? provedNow(proof) : false;
+      });
 
   // While the dialog waits for a new sign-in, the tab asks the server again when it gets the focus back
   useEffect(() => {
@@ -176,7 +183,10 @@ export function useConfirmsPassword({
       return undefined;
     }
     const onFocus = () => {
-      void askProof().then((proved) => setProvedMeanwhile(proved));
+      void askProof().then(
+        (proved) => setProvedMeanwhile(proved),
+        () => undefined,
+      );
     };
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
@@ -193,7 +203,7 @@ export function useConfirmsPassword({
         } else {
           setStep('sign-in');
         }
-      });
+      }, notStarted(ASK_FOR_SIGN_IN));
       return;
     }
     void axios.get(route(PASSWORD_CONFIRMATION_URL)).then((response) => {

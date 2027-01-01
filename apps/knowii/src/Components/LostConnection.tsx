@@ -2,7 +2,16 @@ import { useEffect } from 'react';
 import type { ActiveVisit, Page } from '@inertiajs/core';
 import { HttpNetworkError } from '@inertiajs/core';
 import { router } from '@inertiajs/react';
-import { actionKey, actionWorked, couldNot, hearPageAccount, HttpStatus, useAppData, wordsOfRefusal } from '@knowii/common';
+import {
+  actionKey,
+  actionWorked,
+  couldNot,
+  hearPageAccount,
+  HttpStatus,
+  pageAccountAnswered,
+  useAppData,
+  wordsOfRefusal,
+} from '@knowii/common';
 import { isServerFailure } from '@/Components/Spaces/refused-reload';
 import { leavesThePage, wordsOfVisit } from '@/visit-action';
 
@@ -118,6 +127,10 @@ export function LostConnection() {
           return onError(errors);
         };
         if (visit.async && !isForm) {
+          visit.onSuccess = (page) => {
+            pageAccountAnswered();
+            return onSuccess(page);
+          };
           // Without a network there is nothing to say, and nothing for the console: the next live update loads it again
           visit.onNetworkError = (error) => (onNetworkError(error) === false || error instanceof HttpNetworkError ? false : undefined);
           // Nobody asked for this load: the page of a limit (429) or of a failure does not take the place of the open page
@@ -138,6 +151,7 @@ export function LostConnection() {
           if (isForm && isRefused) {
             return undefined;
           }
+          pageAccountAnswered();
           if (isForm && page.component === ASKS_FIRST) {
             say({ summary: notYet(wordsOfVisit(visit)) }, openPath);
             return undefined;

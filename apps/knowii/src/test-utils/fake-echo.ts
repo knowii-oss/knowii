@@ -1,3 +1,5 @@
+import { vi } from 'vitest';
+
 type Handler = (payload: unknown) => void;
 type StateHandler = (states: { previous: string; current: string }) => void;
 const stateHandlers = new Set<StateHandler>();
@@ -64,7 +66,21 @@ export const fakeEcho = {
   },
   // The connection of Pusher: useSocketReconnected binds to its state changes (#1484)
   connector: {
-    pusher: { connection: newConnection() },
+    pusher: {
+      connection: newConnection(),
+      // One more channel that the page hears, and one that it left before the server answered
+      allChannels: () => [
+        ...[...refusedHandlers.keys()].map((name) => ({ name, subscribed: false, subscriptionCancelled: false })),
+        { name: 'heard', subscribed: true, subscriptionCancelled: false },
+        { name: 'left', subscribed: false, subscriptionCancelled: true },
+      ],
+      // As Pusher does: without a connection it asks for nothing
+      subscribe(name: string) {
+        if (this.connection.state === 'connected') {
+          subscribedAgain(name);
+        }
+      },
+    },
   },
 };
 
@@ -78,6 +94,11 @@ const subscribedHandlers = new Map<string, Set<() => void>>();
 export function emitChannelRefused(channel: string, status = 403): void {
   refusedHandlers.get(channel)?.forEach((handler) => handler({ type: 'AuthError', error: 'Forbidden', status }));
 }
+
+/**
+ * The channels that the page asked for again, after a refusal
+ */
+export const subscribedAgain = vi.fn((_channel: string) => undefined);
 
 /**
  * The server confirms the subscription of a channel (`pusher:subscription_succeeded`)
@@ -195,6 +216,7 @@ export function resetFakeEcho(): void {
   refusedHandlers.clear();
   subscribedHandlers.clear();
   stateHandlers.clear();
+  subscribedAgain.mockClear();
   fakeEcho.connector.pusher.connection = newConnection();
   presenceChannels.clear();
 }

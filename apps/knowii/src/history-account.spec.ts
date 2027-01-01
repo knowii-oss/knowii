@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { http, router } from '@inertiajs/react';
+import { PAGE_ACCOUNT_HEADER, pageAccountHeaders } from '@knowii/common';
 import { accountOf, HISTORY_ACCOUNT_KEY, startHistoryOfOneAccount } from './history-account';
 
 /*
@@ -28,6 +29,9 @@ const pages = new Map<string, ReturnType<typeof pageAt>>();
 
 // What happened, in its order: a clear of the history, and each page that was shown
 let order: string[] = [];
+// The account that a request of each page names, from the moment that the page shows
+let named: Array<string | undefined> = [];
+const accountNamed = () => pageAccountHeaders()[PAGE_ACCOUNT_HEADER];
 
 let stop: () => void = () => undefined;
 
@@ -68,11 +72,13 @@ beforeAll(async () => {
   });
 
   stop = startHistoryOfOneAccount(propsOf(ADA));
+  named.push(accountNamed());
   router.init({
     initialPage: pageAt('/dashboard', propsOf(ADA)),
     resolveComponent: (name) => Promise.resolve(name),
     swapComponent: ({ page }) => {
       order.push(`show ${page.url}`);
+      named.push(accountNamed());
 
       return Promise.resolve();
     },
@@ -111,6 +117,18 @@ describe('the history of a tab keeps the pages of one account', () => {
     expect(router.clearHistory).not.toHaveBeenCalled();
   });
 
+  it('gives the account of each page to its requests, before the page shows (ADR 0107)', async () => {
+    // Before the application starts, and at its first page
+    expect(named.slice(0, 2)).toEqual([ADA, ADA]);
+    named = [];
+    await visit('/login', null);
+    await visit('/home', GRACE);
+    await visit('/error', undefined);
+    await visit('/dashboard', ADA);
+    expect(named).toEqual([undefined, GRACE, GRACE, ADA]);
+    vi.mocked(router.clearHistory).mockClear();
+  });
+
   it('keeps the history for the next pages of the same account, a partial reload and a page that does not say', async () => {
     await visit('/community/harbour', ADA);
     await router.reload({ only: ['errors'] });
@@ -136,6 +154,19 @@ describe('the history of a tab keeps the pages of one account', () => {
     expect(router.clearHistory).not.toHaveBeenCalled();
     expect(order).toEqual(['show /home']);
     expect(window.sessionStorage.getItem(HISTORY_ACCOUNT_KEY)).toBe(GRACE);
+  });
+
+  it('names nobody on a page that the tab read before the sign-in, when "Back" shows it again', async () => {
+    // The visitor signed in on the page before
+    expect(pageAccountHeaders()).toEqual({ [PAGE_ACCOUNT_HEADER]: GRACE });
+
+    window.history.back();
+    await vi.waitFor(() => expect(order).toContain('show /register'));
+    await vi.waitFor(() => expect(pageAccountHeaders()).toEqual({}));
+    expect(window.sessionStorage.getItem(HISTORY_ACCOUNT_KEY)).toBe(GRACE);
+
+    window.history.forward();
+    await vi.waitFor(() => expect(pageAccountHeaders()).toEqual({ [PAGE_ACCOUNT_HEADER]: GRACE }));
   });
 
   it('clears the history before it shows a page of another account', async () => {

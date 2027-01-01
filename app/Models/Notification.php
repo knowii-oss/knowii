@@ -302,7 +302,7 @@ class Notification extends Model
     }
 
     /**
-     * The item of a line about a question that ended without an answer (#1910): App\Support\OwnershipOffers gives its words
+     * The item of a line about a new owner, after a yes or without an answer (#1910): App\Support\OwnershipOffers gives its words
      *
      * @return BelongsTo<OwnershipOffer, covariant $this>
      */

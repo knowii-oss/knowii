@@ -3,7 +3,7 @@ import { HttpStatus } from '../types/http-status.intf';
 import type { Paginated } from '../types/post.schema';
 import { paginationSchema } from '../types/post.schema';
 import { actionFailed, actionKey, actionWorked } from './failed-actions';
-import { hearPageAccount, pageAccountAnswered, pageAccountHeaders, saysOfPageAccount } from './page-account';
+import { hearPageAccount, pageAccountAnswered, pageAccountHeaders } from './page-account';
 import { planRefusalSchema } from '../types/plan-refusal.schema';
 
 /**
@@ -155,6 +155,17 @@ type ApiAnswer =
   | { ok: true; status: number; message: string; envelope: Record<string, unknown> | null }
   | (Extract<ApiResult<never>, { ok: false }> & { envelope: Record<string, unknown> | null });
 
+interface CallOptions {
+  /**
+   * The request reaches the server also when the page closes at the same moment
+   */
+  keepalive?: boolean;
+  /**
+   * The person asked for it. Default: each change
+   */
+  isPress?: boolean;
+}
+
 /**
  * Call the Knowii API, and say what failed and what worked: a message about a failure goes when the same action works
  */
@@ -164,9 +175,9 @@ async function callApi(
   failureMessage: string,
   body?: unknown,
   signal?: AbortSignal,
-  keepalive = false,
+  options?: CallOptions,
 ): Promise<ApiAnswer> {
-  const answer = await send(method, url, failureMessage, body, signal, keepalive);
+  const answer = await send(method, url, failureMessage, body, signal, options);
   // Nobody reads about a request that the page itself stopped
   if (signal?.aborted !== true) {
     const action = actionKey(method, url);
@@ -189,7 +200,7 @@ async function send(
   failureMessage: string,
   body?: unknown,
   signal?: AbortSignal,
-  keepalive = false,
+  { keepalive = false, isPress = method !== 'get' }: CallOptions = {},
 ): Promise<ApiAnswer> {
   try {
     const response = await fetch(url, {
@@ -219,9 +230,7 @@ async function send(
 
     if (!response.ok) {
       const { message, isRule } = wordsOfRefusal(response.status, envelope, failureMessage);
-      if (hearPageAccount(envelope, method !== 'get')) {
-        saysOfPageAccount(message);
-      }
+      hearPageAccount(envelope, isPress, message);
       return {
         ok: false,
         status: response.status,
@@ -278,7 +287,15 @@ export async function apiLastRequest(
   failureMessage: string,
   body?: unknown,
 ): Promise<ApiResult<undefined>> {
-  return resultOf<undefined>(await callApi(method, url, failureMessage, body, undefined, true), null, failureMessage);
+  return resultOf<undefined>(await callApi(method, url, failureMessage, body, undefined, { keepalive: true }), null, failureMessage);
+}
+
+/**
+ * `apiRequest()` for a change without an answer to read (204) that the page sends by itself, because the person read something: it is no
+ * press, so a refusal says nothing a second time
+ */
+export async function apiOwnRequest(method: ApiMethod, url: string, failureMessage: string, body?: unknown): Promise<ApiResult<undefined>> {
+  return resultOf<undefined>(await callApi(method, url, failureMessage, body, undefined, { isPress: false }), null, failureMessage);
 }
 
 /**

@@ -304,7 +304,7 @@ test('the message comes once and the open pages hear it, also when the job runs 
     expect($heard())->toBe([[$this->c['owner']->cuid, $line->cuid], [$this->c['owner']->cuid, null]]);
 });
 
-test('a new owner has a line about it until they read it, and nobody else has one', function () {
+test('a new owner has a line about it, and nobody else has one', function () {
     ownerQuestion('asks', $this->c['owner'])->assertCreated();
     Event::fake([NotificationsChanged::class]);
     ownerQuestion('accepts', $this->c['member'])->assertSuccessful();
@@ -318,6 +318,7 @@ test('a new owner has a line about it until they read it, and nobody else has on
         ->and($list()[0]['message'])->toBe("You are the owner of \u{2068}Writers Club\u{2069} now. \u{2068}{$this->c['owner']->name}\u{2069} gave it to you.");
 
     // It stays with the days and the jobs, and the owner before reads nothing about a question without an answer
+    expect(OwnershipOffer::query()->sole()->told_at)->not->toBeNull();
     $this->travel(3)->days();
     Artisan::call('ownership:settle');
     expect($list())->toHaveCount(1)->and(unansweredLines($this->c['owner']))->toBe([])
@@ -328,6 +329,23 @@ test('a new owner has a line about it until they read it, and nobody else has on
     ownerQuestion('asks', $this->c['member'], $this->c['admin'])->assertCreated();
     expect(Notification::query()->count())->toBe(0);
 });
+
+test('the line of a new owner goes with its question: when the owner before deletes the account, and with the daily deletion', function (Closure $ends) {
+    ownerQuestion('asks', $this->c['owner'])->assertCreated();
+    ownerQuestion('accepts', $this->c['member'])->assertSuccessful();
+    expect(Notification::query()->count())->toBe(1);
+
+    $ends($this->c['owner']->fresh());
+    newBrowser();
+    $this->actingAs($this->c['member']->fresh())->getJson(ApiRoutes::path(ApiRoutes::NOTIFICATIONS))->assertOk()->assertJsonCount(0, 'data');
+    expect(OwnershipOffer::query()->count())->toBe(0);
+})->with([
+    'the account' => [fn (User $former) => app(DeletesUsers::class)->delete($former)],
+    'the days' => [function () {
+        test()->travel(Constants::OWNERSHIP_ENDS_DAYS + 1)->days();
+        app(PrunesExpiredData::class)->prune();
+    }],
+]);
 
 test('the end of a question is looked at every 5 minutes, on one server', function () {
     $event = collect(app(Schedule::class)->events())->sole(fn (ScheduledEvent $event): bool => str_contains((string) $event->command, 'ownership:settle'));

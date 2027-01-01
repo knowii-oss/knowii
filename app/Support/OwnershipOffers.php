@@ -198,8 +198,9 @@ final class OwnershipOffers
     }
 
     /**
-     * The member said yes: the question is over, and the new owner gets a line, which stays until they read it. In the transaction that
-     * changes the owner. The caller tells the open pages after the commit
+     * The member said yes: the question is over, and the new owner gets a line. It stays as long as the row of the question: until the daily
+     * deletion, their own question to somebody else, or the end of the account before. In the transaction that changes the owner. The caller
+     * tells the open pages after the commit
      */
     public static function answeredYes(OwnershipOffer $offer, User $newOwner): Notification
     {

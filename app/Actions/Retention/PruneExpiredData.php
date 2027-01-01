@@ -53,7 +53,7 @@ use Laravel\Sanctum\PersonalAccessToken;
  * - reports (#1394, ADR 0081): an open case whose content went, that nobody may decide or that waited too long closes,
  *   without its copy; a closed case goes with its reports some days after its close. A case that the operator holds stays
  * - the raw files of the recordings of live rooms (#1939), some days after the end of the recording
- * - a question about a new owner of a community that nobody answered, once it is over (#1910)
+ * - a question about a new owner of a community, some days after it ended, with the message about it (#1910)
  * - the list of what people deleted or took out (#1941), when the oldest backup is younger
  * - community exports (zip files of `php artisan communities:export`, #1353) after their retention period
  * - a new email address that waits for its confirmation (#1706, ADR 0058), some days after the request: the address and

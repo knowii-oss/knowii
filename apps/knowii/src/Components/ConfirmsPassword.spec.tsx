@@ -207,6 +207,33 @@ describe('ConfirmsPassword', () => {
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
+  it('asks for no new sign-in on the page of another account than the one of now, and says why (ADR 0107)', async () => {
+    const proof: ActionProofState = { kind: 'sign_in_link', label: null, proved_until: null, error: null, status: null };
+    axiosGet.mockRejectedValue({ response: { status: 401, data: { message: 'Another account.', metadata: { signed_in_as: 'Cem' } } } });
+    render(
+      <ConfirmsPassword proof={proof} onConfirm={onConfirm}>
+        {(start) => <button onClick={start}>Turn on</button>}
+      </ConfirmsPassword>,
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Turn on' }));
+
+    expect(await screen.findAllByRole('alert')).toHaveLength(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it('stays on the page of another account than the one of now after the password, and sends nobody to the sign-in (ADR 0107)', async () => {
+    axiosPost.mockRejectedValue({ response: { status: 401, data: { message: 'Another account.', metadata: { signed_in_as: 'Cem' } } } });
+    renderDialog();
+
+    await typeThePassword('the-password');
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(routerVisit).not.toHaveBeenCalled();
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
   it('sends a sign-in link to an account without a password and without a provider account, and says so', async () => {
     routerPost.mockImplementation((_url: string, _data: unknown, options: { onSuccess: (page: unknown) => void; onFinish: () => void }) => {
       // The words of the server: here a link went a moment ago

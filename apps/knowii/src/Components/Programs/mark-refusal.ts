@@ -1,5 +1,14 @@
 import type { ApiResult, Community, Program, ProgramStep, ToastMessage } from '@knowii/common';
-import { actionThatFailedWith, HttpStatus, knowiiApiClient, LOGIN_URL, PROGRAM_URL, PROGRAMS_URL, REFUSAL_WORDS } from '@knowii/common';
+import {
+  actionThatFailedWith,
+  HttpStatus,
+  isSaidByPageAccount,
+  knowiiApiClient,
+  LOGIN_URL,
+  PROGRAM_URL,
+  PROGRAMS_URL,
+  REFUSAL_WORDS,
+} from '@knowii/common';
 import { PLAN_REFUSAL_WORDS } from '@/Components/Communities/plan-refusal-words';
 import { FREE_PREVIEW_WORDS } from '@/Components/SpacePages/free-preview-words';
 import { comeBackHereAfterSignIn } from '@/page-account';
@@ -71,9 +80,18 @@ export function markRefusalToast(refusal: Refusal, what: string, step: Pick<Prog
 }
 
 /**
- * Shows the message of a refusal. A link to the sign-in leads back to this page
+ * Shows the message of a refusal. A link to the sign-in leads back to this page. When this page belongs to another account than the one of
+ * now (ADR 0107), the message about the account says it, with its own way on
  */
-export async function showRefusal(showToast: (toast: ToastMessage) => void, { status }: Refusal, toast: ToastMessage): Promise<void> {
+export async function showRefusal(
+  showToast: (toast: ToastMessage) => void,
+  { status, message }: Refusal,
+  toast: ToastMessage,
+): Promise<void> {
+  if (isSaidByPageAccount(message)) {
+    showToast({ severity: 'error', summary: message });
+    return;
+  }
   if (status === HttpStatus.UNAUTHORIZED) {
     await comeBackHereAfterSignIn();
   }

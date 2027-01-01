@@ -1,11 +1,14 @@
 <?php
 
+use App\Constants;
+use App\Contracts\CommunityMembers\RemovesCommunityMembers;
 use App\Contracts\Events\SetsEventStates;
 use App\Enums\KnowiiAccessReasonKind;
 use App\Enums\KnowiiApiResponseCategory;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiEventLocationVisibility;
 use App\Enums\KnowiiEventState;
+use App\Enums\KnowiiFeature;
 use App\Enums\KnowiiMediaSource;
 use App\Enums\KnowiiRoomEndReason;
 use App\Enums\KnowiiSpaceVisibility;
@@ -148,16 +151,48 @@ test('the end of a room is heard once, by the people who may know of it, with th
     roomCall('POST', '/end', 'host');
 
     $channel = "community.{$this->c['community']->cuid}.event.{$this->event->cuid}.room";
-    $heard = Event::dispatched(RoomEnded::class)->flatten(1)->map(fn (RoomEnded $event): array => [$event->broadcastAs(), $event->broadcastWith(), array_map(strval(...), $event->broadcastOn())])->all();
-    expect($heard)->toBe([['room.ended', ['event_cuid' => $this->event->cuid], ["private-{$channel}"]]]);
+    $heard = Event::dispatched(RoomEnded::class)->flatten(1)->map(fn (RoomEnded $event): array => [$event->broadcastAs(), $event->broadcastWith(), array_map(strval(...), $event->broadcastOn()), $event->broadcastQueue()])->all();
+    expect($heard)->toBe([['room.ended', ['event_cuid' => $this->event->cuid], ["private-{$channel}"], Constants::QUEUE_BROADCASTS]]);
 
     // Who may not join reads nothing about a room, here either: the place is for the people who said yes
     $this->event->update(['location_visibility' => KnowiiEventLocationVisibility::Going]);
-    $may = fn (string $who): int => withCheckingBroadcaster(fn () => $this->actingAs($this->c[$who]->fresh())
-        ->postJson('/broadcasting/auth', ['channel_name' => "private-{$channel}", 'socket_id' => '1234.'.$this->c[$who]->id]))->getStatusCode();
+    $may = function (string $who) use (&$channel): int {
+        return withCheckingBroadcaster(fn () => $this->actingAs($this->c[$who]->fresh())
+            ->postJson('/broadcasting/auth', ['channel_name' => "private-{$channel}", 'socket_id' => '1234.'.$this->c[$who]->id]))->getStatusCode();
+    };
     expect(array_map($may, ['host', 'owner', 'member', 'outsider']))->toBe([200, 200, 403, 403]);
     EventAnswer::factory()->to($this->event)->of($this->c['member'])->yes()->create();
     expect($may('member'))->toBe(200);
+
+    // The address names the community of the event, and an access that ended ends here too
+    $channel = 'community.'.communityWithMembers()['community']->cuid.".event.{$this->event->cuid}.room";
+    expect($may('member'))->toBe(403);
+    $channel = "community.{$this->c['community']->cuid}.event.{$this->event->cuid}.room";
+    app(RemovesCommunityMembers::class)->remove($this->c['owner'], $this->c['community'], $this->c['member']->cuid);
+    expect($may('member'))->toBe(403);
+});
+
+test('an end that did not happen is heard by nobody, and an instance without live rooms says nothing', function () {
+    roomOpen();
+    $heard = 0;
+    Event::listen(RoomEnded::class, static function () use (&$heard): void {
+        $heard++;
+    });
+    $ends = fn () => RoomSessions::end(RoomSession::query()->open()->sole(), KnowiiRoomEndReason::Host);
+    try {
+        DB::transaction(static function () use ($ends): void {
+            $ends();
+            throw new RuntimeException('The change after it failed');
+        });
+    } catch (RuntimeException) {
+        // As an action whose last write fails
+    }
+    expect($heard)->toBe(0);
+    $ends();
+    expect($heard)->toBe(1)->and(RoomEnded::of($this->event)->broadcastWhen())->toBeTrue();
+
+    config()->set('features.off', [KnowiiFeature::Rooms->value]);
+    expect(RoomEnded::of($this->event)->broadcastWhen())->toBeFalse();
 });
 
 test('the room opens from an hour before the start until two hours after the end', function (string $now, int $status) {

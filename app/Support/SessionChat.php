@@ -226,7 +226,8 @@ final class SessionChat
     {
         return $ids === [] ? new Collection : ChatMessage::query()->whereIntegerInRaw('id', $ids)
             ->whereExists(RoomSession::query()->open()->whereColumn('room_sessions.event_id', 'chat_messages.event_id')->whereColumn('room_sessions.opened_at', '<=', 'chat_messages.created_at'))
-            ->with('event.space.community')->get();
+            // All that the policy of an event reads, for the events of several spaces at once
+            ->with(['event.community', 'event.space.community', 'event.space.accessGroups', 'event.space.spaceGroup.accessGroups'])->get();
     }
 
     /**

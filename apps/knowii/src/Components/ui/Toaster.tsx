@@ -103,8 +103,13 @@ function ToastItem({ toast, onDismiss, linkComponent: Link }: ToastItemProps) {
         {toast.action && (
           <Link
             href={toast.action.href}
-            onClick={() => onDismiss(toast.id)}
-            className="touch-target mt-1 text-sm font-bold text-primary underline underline-offset-2 hover:no-underline"
+            onClick={(event) => {
+              toast.action?.onPress?.(event);
+              if (toast.action?.staysAfterPress !== true) {
+                onDismiss(toast.id);
+              }
+            }}
+            className="touch-target mt-1 text-sm font-bold wrap-anywhere text-primary underline underline-offset-2 hover:no-underline"
           >
             {toast.action.label}
           </Link>

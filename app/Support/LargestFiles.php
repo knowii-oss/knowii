@@ -57,7 +57,7 @@ final readonly class LargestFiles
     private function films(): array
     {
         return array_values(Replay::query()->whereIn('community_id', $this->communities)->whereNotNull('size_bytes')
-            ->with(['event.space.community'])
+            ->with(['event.community', 'event.space.community'])
             ->orderByDesc('size_bytes')->orderBy('id')->limit(Constants::MAX_LARGEST_FILES)->get()
             ->map(function (Replay $film): array {
                 $event = $film->event;
@@ -118,7 +118,7 @@ final readonly class LargestFiles
 
         return [
             UploadUsage::query()->whereKey(array_filter(array_column($rows, 'first_id')))
-                ->with(['post.space.community', 'comment.post.space.community', 'comment.communityResource.space.community', 'comment.event.space.community', 'comment.page.space.community', 'page.space.community', 'chatMessage.space.community', 'chatMessage.event.space.community', 'chatMessage.parent', 'event.space.community', 'spaceLockScreen.space.community'])
+                ->with(['post.space.community', 'comment.post.space.community', 'comment.communityResource.space.community', 'comment.event.space.community', 'comment.page.space.community', 'page.space.community', 'chatMessage.space.community', 'chatMessage.event.community', 'chatMessage.event.space.community', 'chatMessage.parent', 'event.community', 'event.space.community', 'spaceLockScreen.space.community'])
                 ->get()->keyBy('upload_id'),
             array_column(array_map(static fn (object $row): array => ['id' => $row->upload_id, 'counts' => [max(0, $row->shown - 1), $row->private]], $rows), 'counts', 'id'),
         ];

@@ -46,6 +46,14 @@ class RoomEnded implements ShouldBroadcast, ShouldDispatchAfterCommit
         return ['event_cuid' => $this->eventCuid];
     }
 
+    /**
+     * On the queue that the worker reads first: it goes before the jobs that wait
+     */
+    public function broadcastQueue(): string
+    {
+        return Constants::QUEUE_BROADCASTS;
+    }
+
     public function broadcastAs(): string
     {
         return self::NAME;

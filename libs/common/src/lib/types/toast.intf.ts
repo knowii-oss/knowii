@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 
 export type ToastSeverity = 'success' | 'info' | 'warn' | 'error';
 
@@ -43,6 +43,14 @@ export interface ToastAction {
    * The page that the link opens (an Inertia visit)
    */
   href: string;
+  /**
+   * The toast stays when the person follows the link, until the page is gone: a question about words that are not saved can keep them here
+   */
+  staysAfterPress?: boolean;
+  /**
+   * Before the link opens its page. `preventDefault()`: the callback opens it
+   */
+  onPress?: (event: MouseEvent) => void;
 }
 
 export interface Toast extends ToastMessage {
