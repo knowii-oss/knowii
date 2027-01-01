@@ -28,6 +28,8 @@ use Illuminate\Support\Facades\Gate;
  * - A reason whose end passed reads as ended, also in the minute before `access:settle` writes it.
  * - A person reads their own reasons that hold, with the name of who invited them, and never the name of a manager.
  *
+ * The reasons of a cohort are not here: its pages say who is in it (ADR 0108).
+ *
  * WARNING: aligned with accessReasonSchema (access-group.schema.ts)
  *
  * @phpstan-type ReasonPerson array{cuid: string, name: string}
@@ -103,7 +105,8 @@ final class AccessReasonFor
      */
     public static function openIn(Community $community, User $reader, ?CarbonInterface $endsBefore): Builder
     {
-        $grants = AccessGroupGrant::query()->where('community_id', $community->id);
+        // The group of a cohort is in no list of groups (#2062)
+        $grants = AccessGroupGrant::query()->where('community_id', $community->id)->whereNull('cohort_id');
         AccessGroupGrant::whereOpen($grants);
         if (! self::readsEverything($reader, $community)) {
             $grants->whereIn('kind', self::MODERATOR_KINDS);
@@ -235,7 +238,7 @@ final class AccessReasonFor
     private static function ownAccess(User $person, Community $community, ?array $groupIds = null): array
     {
         $since = now()->subDays(self::ENDED_DAYS);
-        $grants = AccessGroupGrant::query()->where('user_id', $person->id)->where('community_id', $community->id)
+        $grants = AccessGroupGrant::query()->where('user_id', $person->id)->where('community_id', $community->id)->whereNull('cohort_id')
             ->when($groupIds !== null, static fn (Builder $only) => $only->whereIn('access_group_id', $groupIds ?? []))
             ->where(static fn (Builder $which) => $which->whereNull('ended_at')->orWhere('ended_at', '>=', $since)->orWhereNotNull('access_days'))
             ->with(['grantedBy:id,cuid,name', 'accessGroup:id,cuid,name'])->orderBy('starts_at')->orderBy('id')->get()->groupBy('access_group_id');

@@ -38,7 +38,7 @@ final class InvitationImportChecks
      */
     public static function check(User $user, Community $community, array $inputs, KnowiiCommunityMemberRole $defaultRole, iterable $defaultGroups = [], iterable $defaultTags = [], ?int $freeTeam = null): array
     {
-        $groups = AccessGroup::query()->where('community_id', $community->id)->orderBy('id')->get();
+        $groups = AccessGroup::query()->ofPeople()->where('community_id', $community->id)->orderBy('id')->get();
         $tags = MemberTag::query()->where('community_id', $community->id)->orderBy('id')->get();
         $mayGiveGroups = InvitationGrants::mayGiveAccessGroups($user, $community);
         $mayGiveTags = InvitationGrants::mayGiveMemberTags($user, $community);

@@ -133,6 +133,15 @@ class Constants
     // The lessons of the courses of one stage, in the body that takes "I know this already" back
     public const int MAX_LESSONS_TO_TAKE_BACK = self::MAX_COURSES_PER_PROGRAM * self::MAX_PAGES_PER_SPACE;
 
+    // The cohorts of a program (#2062, ADR 0108). WARNING: aligned with libs/common/src/lib/constants.ts
+    public const int MAX_LENGTH_COHORT_TITLE = 100;
+
+    public const int MAX_PLACES_PER_COHORT = 500;
+
+    public const int MAX_HOSTS_PER_COHORT = 10;
+
+    public const int MAX_DAYS_PER_COHORT = 731;
+
     public const int MIN_LENGTH_PROGRAM_TITLE = 3;
 
     public const int MAX_LENGTH_PROGRAM_TITLE = 100;

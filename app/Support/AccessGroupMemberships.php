@@ -36,6 +36,8 @@ use Illuminate\Support\Facades\DB;
  *
  * The caller sends the events, and only when the person came in or went out (ADDED, REMOVED). A change that keeps the row
  * (KEPT) makes no difference for anybody.
+ *
+ * The group of a cohort takes the reason `cohort` of this cohort and no other one, and no other group takes it (ADR 0108).
  */
 final class AccessGroupMemberships
 {
@@ -53,7 +55,7 @@ final class AccessGroupMemberships
 
     /**
      * Give a person one more reason to be in a group. The same kind of reason twice changes nothing: the first one stays, with
-     * its giver and its date, and takes only the end that the giver chose. A reason that starts later lets nobody in now. Null when the person is not a member of the community at this moment, or the group is gone.
+     * its giver and its date, and takes only the end that the giver chose. A reason that starts later lets nobody in now. Null when the person is not a member of the community at this moment, the group is gone, or it does not take a reason of this kind.
      *
      * @return self::ADDED|self::KEPT|self::REMOVED|self::WAITS|null
      */
@@ -62,7 +64,7 @@ final class AccessGroupMemberships
         return DB::transaction(static function () use ($group, $member, $reason): ?string {
             // The giver of an invitation is read under the lock of the invitation, which already holds a deletion of the account
             $byId = $reason->kind === KnowiiAccessReasonKind::Manual ? $reason->grantedById : null;
-            if (! self::lockMember($group->community_id, $member->id, $byId) || self::lockGroups($group->community_id, [$group->id]) === []) {
+            if (! self::lockMember($group->community_id, $member->id, $byId) || self::lockGroups($group->community_id, [$group->id], $reason) === []) {
                 return null;
             }
 
@@ -129,6 +131,17 @@ final class AccessGroupMemberships
     public static function releaseRule(int $groupId, int $userId): ?string
     {
         return self::end($groupId, $userId, [KnowiiAccessReasonKind::Rule]);
+    }
+
+    /**
+     * The person is no host and none of the people of the cohort any more: only the reason `cohort` ends. Null when the person is not in
+     * its group.
+     *
+     * @return self::REMOVED|self::KEPT|null
+     */
+    public static function releaseCohort(int $groupId, int $userId): ?string
+    {
+        return self::end($groupId, $userId, [KnowiiAccessReasonKind::Cohort]);
     }
 
     /**
@@ -378,11 +391,13 @@ final class AccessGroupMemberships
      * The groups that exist, locked before the rows of the person in them: the delete of a group locks them in the same order
      *
      * @param  list<int>  $groupIds
+     * @param  ?AccessReason  $for  A new reason: only the groups that take it
      * @return list<int>
      */
-    private static function lockGroups(int $communityId, array $groupIds): array
+    private static function lockGroups(int $communityId, array $groupIds, ?AccessReason $for = null): array
     {
         return array_values(AccessGroup::query()->where('community_id', $communityId)->whereIn('id', $groupIds)->orderBy('id')
+            ->when($for !== null, static fn (Builder $groups) => $groups->where('cohort_id', $for?->cohortId))
             ->lock('for key share')->get(['id'])->map(static fn (AccessGroup $group): int => $group->id)->all());
     }
 
@@ -414,6 +429,7 @@ final class AccessGroupMemberships
                 'kind' => $reason->kind,
                 'granted_by_id' => $reason->grantedById,
                 'invite_link_id' => $reason->inviteLinkId,
+                'cohort_id' => $reason->cohortId,
                 'starts_at' => $start,
                 'ends_at' => $end,
                 'ends_set_at' => $end === null ? null : $now,

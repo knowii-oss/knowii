@@ -32,7 +32,7 @@ final class NewMemberGrants
      */
     public static function lockDefaults(Community $community, array $givenIds = [], bool $givenByRuleToo = false): Collection
     {
-        return AccessGroup::query()
+        return AccessGroup::query()->ofPeople()
             ->where('community_id', $community->id)
             ->where(static fn (Builder $either) => $either
                 ->where(static fn (Builder $marked) => $marked->where('for_new_members', true)->whereDoesntHave('rules'))

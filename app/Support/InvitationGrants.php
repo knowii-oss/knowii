@@ -112,8 +112,9 @@ final class InvitationGrants
         /** @var Collection<int, AccessGroup> $groups */
         $groups = $groupCuids === []
             ? new Collection
-            : AccessGroup::query()->where('community_id', $community->id)->whereIn('cuid', $groupCuids)->orderByRaw('lower(name)')->orderBy('id')->get();
+            : AccessGroup::query()->ofPeople()->where('community_id', $community->id)->whereIn('cuid', $groupCuids)->orderByRaw('lower(name)')->orderBy('id')->get();
         if ($groups->count() !== count($groupCuids)) {
+            CohortGroups::refuseIn($community, $groupCuids);
             throw ValidationException::withMessages([self::FIELD_ACCESS_GROUPS => self::NO_SUCH_ACCESS_GROUP]);
         }
 

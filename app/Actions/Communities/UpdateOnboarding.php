@@ -13,6 +13,7 @@ use App\Models\AccessGroupRule;
 use App\Models\Community;
 use App\Models\Space;
 use App\Models\User;
+use App\Support\CohortGroups;
 use App\Support\InvitationGrants;
 use App\Support\RightOfNow;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -108,7 +109,7 @@ class UpdateOnboarding implements UpdatesOnboarding
         [$changed, $space] = DB::transaction(static function () use ($user, $community, $requested, $spaceCuid, $expected): array {
             // The row and the right of now
             $locked = RightOfNow::lock($user, 'manageOnboarding', $community, isAlone: true);
-            $groups = AccessGroup::query()->where('community_id', $community->id)->orderBy('id')->lockForUpdate()->get();
+            $groups = AccessGroup::query()->ofPeople()->where('community_id', $community->id)->orderBy('id')->lockForUpdate()->get();
             $byCuid = $groups->keyBy('cuid');
 
             // The stored marks and the request, both as cuids
@@ -130,6 +131,7 @@ class UpdateOnboarding implements UpdatesOnboarding
 
             foreach ($requested as $index => $cuid) {
                 if (! $byCuid->has($cuid)) {
+                    CohortGroups::refuseIn($community, [$cuid]);
                     throw ValidationException::withMessages([self::FIELD_ACCESS_GROUPS.'.'.$index => InvitationGrants::NO_SUCH_ACCESS_GROUP]);
                 }
             }

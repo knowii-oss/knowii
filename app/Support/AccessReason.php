@@ -22,18 +22,20 @@ final readonly class AccessReason
         public bool $choosesTheEnd = false,
         /** A length in days from now. A person gets one length for each group */
         public ?int $days = null,
+        /** The cohort that owns the group, for the reason `cohort` only */
+        public ?int $cohortId = null,
     ) {}
 
     /** Null: now */
     public function startingAt(?CarbonInterface $start): self
     {
-        return new self($this->kind, $this->grantedById, $this->inviteLinkId, self::seconds($start), $this->endsAt, $this->choosesTheEnd, $this->days);
+        return new self($this->kind, $this->grantedById, $this->inviteLinkId, self::seconds($start), $this->endsAt, $this->choosesTheEnd, $this->days, $this->cohortId);
     }
 
     /** Null: no end */
     public function until(?CarbonInterface $end): self
     {
-        return new self($this->kind, $this->grantedById, $this->inviteLinkId, $this->startsAt, self::seconds($end), true);
+        return new self($this->kind, $this->grantedById, $this->inviteLinkId, $this->startsAt, self::seconds($end), true, cohortId: $this->cohortId);
     }
 
     /**
@@ -44,7 +46,7 @@ final readonly class AccessReason
     {
         return $days === null
             ? $this->until(null)
-            : new self($this->kind, $this->grantedById, $this->inviteLinkId, $this->startsAt, days: $days);
+            : new self($this->kind, $this->grantedById, $this->inviteLinkId, $this->startsAt, days: $days, cohortId: $this->cohortId);
     }
 
     /** The columns keep whole seconds, and the database rounds */
@@ -81,5 +83,11 @@ final readonly class AccessReason
     public static function rule(): self
     {
         return new self(KnowiiAccessReasonKind::Rule);
+    }
+
+    /** The person is a host of the cohort, or one of its people (ADR 0108). Only for the group that the cohort owns */
+    public static function cohort(int $cohortId): self
+    {
+        return new self(KnowiiAccessReasonKind::Cohort, cohortId: $cohortId);
     }
 }

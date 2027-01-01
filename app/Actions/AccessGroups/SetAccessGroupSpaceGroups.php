@@ -6,6 +6,7 @@ use App\Constants;
 use App\Contracts\AccessGroups\SetsAccessGroupSpaceGroups;
 use App\Models\AccessGroup;
 use App\Models\User;
+use App\Support\CohortGroups;
 use App\Support\LiveConnections;
 use App\Support\RightOfNow;
 use Illuminate\Support\Facades\DB;
@@ -24,6 +25,7 @@ class SetAccessGroupSpaceGroups implements SetsAccessGroupSpaceGroups
     {
         $community = $group->community;
         Gate::forUser($user)->authorize('manageSpaces', $community);
+        CohortGroups::refuse($group);
 
         $cuids = AccessGroupSpaceGroups::cuids($input, 'space_groups', Constants::MAX_SPACE_GROUPS_PER_COMMUNITY);
         $ids = AccessGroupSpaceGroups::spaceGroupIds($community, $cuids);

@@ -38,7 +38,7 @@ class SpaceResource extends AbstractKnowiiJsonResource
             // only: the names of the groups are not for other members, outsiders and visitors (#1387)
             'access_groups' => $this->when(
                 $this->relationLoaded('accessGroups') && $this->canManageSpaces($request),
-                fn () => $this->accessGroups->map(fn (AccessGroup $group) => ['cuid' => $group->cuid, 'name' => $group->name])->values()->all(),
+                fn () => $this->accessGroups->reject(fn (AccessGroup $group): bool => $group->isOfCohort())->map(fn (AccessGroup $group) => ['cuid' => $group->cuid, 'name' => $group->name])->values()->all(),
             ),
             // What the members who did not choose get (#1475): null means the built-in default. For the people who manage
             // the spaces only

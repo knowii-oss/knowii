@@ -436,7 +436,8 @@ test('after any series of changes, each person has exactly the reasons that were
     $second = AccessGroup::query()->create(['community_id' => $this->community->id, 'name' => 'Qxreason Second']);
     $groups = [$this->group, $second];
     $people = [$this->c['member'], $this->c['moderator']];
-    $kinds = KnowiiAccessReasonKind::toStringArray();
+    // The reason of a cohort is for its own group only (CohortGroupsTest)
+    $kinds = array_values(array_diff(KnowiiAccessReasonKind::toStringArray(), ['cohort']));
     $wanted = [];
 
     foreach (range(1, 40) as $step) {

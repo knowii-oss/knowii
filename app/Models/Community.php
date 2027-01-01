@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\ApiRoutes;
 use App\Contracts\Conversations\LeavesConversations;
 use App\Contracts\Notifications\PrunesNotifications;
 use App\Contracts\Notifications\TracksSpaceVisits;
@@ -374,23 +375,40 @@ class Community extends Model
     }
 
     /**
-     * The access groups of the community (#1241, ADR 0025).
+     * The access groups that the people of the community manage (#1241, ADR 0025): never the one of a cohort (#2062). The API binds one of
+     * them here.
      *
      * @return HasMany<AccessGroup, covariant $this>
      */
     final public function accessGroups(): HasMany
     {
-        return $this->hasMany(AccessGroup::class);
+        return $this->hasMany(AccessGroup::class)->ofPeople();
     }
 
     /**
-     * The reasons of the members for the access groups, the ended ones too (#1452, ADR 0088). The API binds one of them here
+     * The address of the group of a cohort is one of nothing for every read (#2062). An action that changes a group gets it, and refuses it
+     * with its words after it asked for the right (CohortGroups)
+     *
+     * @param  string  $childType
+     * @param  string  $value
+     * @param  string|null  $field
+     */
+    final public function resolveChildRouteBinding($childType, $value, $field): ?Model
+    {
+        return $childType === ApiRoutes::PARAM_ACCESS_GROUP && ! request()->isMethodSafe()
+            ? AccessGroup::query()->where('community_id', $this->id)->where('cuid', $value)->first()
+            : parent::resolveChildRouteBinding($childType, $value, $field);
+    }
+
+    /**
+     * The reasons of the members for the access groups, the ended ones too (#1452, ADR 0088), but for the ones of a cohort. The API binds one
+     * of them here
      *
      * @return HasMany<AccessGroupGrant, covariant $this>
      */
     final public function accessGrants(): HasMany
     {
-        return $this->hasMany(AccessGroupGrant::class);
+        return $this->hasMany(AccessGroupGrant::class)->whereNull('cohort_id');
     }
 
     /**
@@ -559,6 +577,8 @@ class Community extends Model
             // Nor the programs that they started and what they marked in them (#1864, ADR 0085)
             DB::table('program_enrolments')->where('community_id', $this->id)->where('user_id', $user->id)->delete();
             DB::table('program_marks')->where('community_id', $this->id)->where('user_id', $user->id)->delete();
+            // Nor their place as a host of its cohorts (#2062): the access went with the groups above
+            DB::table('cohort_hosts')->where('community_id', $this->id)->where('user_id', $user->id)->delete();
             // Nor their answers to its events (#1515, ADR 0053): a member who comes back starts with none
             DB::table('event_answers')->where('community_id', $this->id)->where('user_id', $user->id)->delete();
             // Nor their notifications (#1474, ADR 0042)
@@ -582,7 +602,7 @@ class Community extends Model
             $this->exists = self::query()->whereKey($this->id)->lockForUpdate()->first(['id']) !== null;
             // Under the lock: the list holds every file, a new one waits for the row of the community
             $files = ContentFiles::ofCommunity($this);
-            $this->accessGroups()->orderBy('id')->lockForUpdate()->get(['id']);
+            AccessGroup::query()->where('community_id', $this->id)->orderBy('id')->lockForUpdate()->get(['id']);
             $this->users()->detach();
             RoomSessions::endWith(Event::query()->where('community_id', $this->id));
             $this->delete();

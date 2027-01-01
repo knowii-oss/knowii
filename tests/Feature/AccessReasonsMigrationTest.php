@@ -25,6 +25,7 @@ const ACCESS_REASONS_MIGRATION = 'migrations/2026_12_30_100000_keep_the_reasons_
 /** The migrations after it that need its table, or the check of the notifications that names it: they go back first, and come again last */
 const AFTER_THE_REASONS_MIGRATION = 'migrations/2026_12_31_200000_add_the_length_and_the_reminder_of_an_access.php';
 const AFTER_THE_DATES_MIGRATION = 'migrations/2027_01_10_100000_tell_the_managers_about_the_members.php';
+const COHORTS_MIGRATION = 'migrations/2027_01_21_100000_create_the_cohorts_of_a_program.php';
 
 beforeEach(function () {
     $this->c = communityWithMembers();
@@ -37,19 +38,21 @@ beforeEach(function () {
     $this->elsewhere = $group('Qxmove Elsewhere', $this->other['community']->id);
     $this->space = Space::factory()->create(['community_id' => $this->community->id, 'type' => KnowiiSpaceType::Discussion, 'visibility' => KnowiiSpaceVisibility::Groups]);
     $this->space->accessGroups()->attach($this->club);
-    $this->migration = new class(require database_path(ACCESS_REASONS_MIGRATION), require database_path(AFTER_THE_REASONS_MIGRATION), require database_path(AFTER_THE_DATES_MIGRATION))
+    $this->migration = new class(require database_path(ACCESS_REASONS_MIGRATION), require database_path(AFTER_THE_REASONS_MIGRATION), require database_path(AFTER_THE_DATES_MIGRATION), require database_path(COHORTS_MIGRATION))
     {
-        public function __construct(public readonly object $reasons, public readonly object $after, public readonly object $last) {}
+        public function __construct(public readonly object $reasons, public readonly object $after, public readonly object $last, public readonly object $cohorts) {}
 
         public function up(): void
         {
             $this->reasons->up();
             $this->after->up();
             $this->last->up();
+            $this->cohorts->up();
         }
 
         public function down(): void
         {
+            $this->cohorts->down();
             $this->last->down();
             $this->after->down();
             $this->reasons->down();

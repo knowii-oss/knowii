@@ -156,7 +156,7 @@ final class InvitationImports
 
         $groupCuids = $list->flatMap(static fn (InvitationImport $import): array => self::strings($import->default_access_groups))->unique()->values()->all();
         $tagCuids = $list->flatMap(static fn (InvitationImport $import): array => self::strings($import->default_member_tags))->unique()->values()->all();
-        $groups = $groupCuids === [] ? new Collection : AccessGroup::query()->where('community_id', $community->id)->whereIn('cuid', $groupCuids)->orderByRaw('lower(name)')->orderBy('id')->get();
+        $groups = $groupCuids === [] ? new Collection : AccessGroup::query()->ofPeople()->where('community_id', $community->id)->whereIn('cuid', $groupCuids)->orderByRaw('lower(name)')->orderBy('id')->get();
         $tags = $tagCuids === [] ? new Collection : MemberTag::query()->where('community_id', $community->id)->whereIn('cuid', $tagCuids)->orderByRaw('lower(name)')->orderBy('id')->get();
         foreach ($list as $import) {
             $chosenGroups = self::strings($import->default_access_groups);

@@ -8,6 +8,7 @@ use App\Events\AccessGroups\AccessGroupsChanged;
 use App\Jobs\SyncCommunityEntitlementRules;
 use App\Models\AccessGroup;
 use App\Models\User;
+use App\Support\CohortGroups;
 use App\Support\OidcEntitlements;
 use App\Support\RightOfNow;
 use Illuminate\Support\Facades\DB;
@@ -28,6 +29,7 @@ class SetAccessGroupRules implements SetsAccessGroupRules
     {
         $community = $group->community;
         Gate::forUser($user)->authorize('manageAccessGroups', $community);
+        CohortGroups::refuse($group);
         // Without the feature, or outside the listed communities, rules do not exist
         abort_unless(OidcEntitlements::allows($community), 404);
 

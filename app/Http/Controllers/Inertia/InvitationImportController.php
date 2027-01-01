@@ -83,7 +83,7 @@ class InvitationImportController extends Controller
             ],
             // The choices of the defaults (InvitationGrantsPicker)
             'accessGroups' => $canGiveGroups
-                ? AccessGroup::query()->where('community_id', $community->id)->orderByRaw('lower(name)')->orderBy('id')->get(['cuid', 'name'])
+                ? AccessGroup::query()->ofPeople()->where('community_id', $community->id)->orderByRaw('lower(name)')->orderBy('id')->get(['cuid', 'name'])
                     ->map(static fn (AccessGroup $group): array => ['cuid' => $group->cuid, 'name' => $group->name])->values()->all()
                 : [],
             'memberTags' => $canGiveTags ? MemberTagsOfMembers::ofCommunity($community, $user)->toResourceCollection() : [],

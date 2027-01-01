@@ -159,6 +159,16 @@ class Program extends Model
     }
 
     /**
+     * Its runs with a group of people (#2062, ADR 0108). A reader gets the ones that they know of: Cohort::knownTo()
+     *
+     * @return HasMany<Cohort, covariant $this>
+     */
+    final public function cohorts(): HasMany
+    {
+        return $this->hasMany(Cohort::class);
+    }
+
+    /**
      * The access groups of the door, by name (#1867). None while every member can start the program
      *
      * @return BelongsToMany<AccessGroup, covariant $this>

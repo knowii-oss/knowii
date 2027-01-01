@@ -6,6 +6,7 @@ use App\Http\Resources\AccessGroupResource;
 use App\Traits\GeneratesCuid;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Attributes\UseResource;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -23,6 +24,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property bool $for_new_members Every new member gets this group (#1398, ADR 0083): never on a group that an entitlement rule feeds
  * @property Carbon $created_at
  * @property Carbon $updated_at
+ * @property-read ?int $cohort_id The cohort that owns the group (#2062, ADR 0108). Null for every group that people manage
  * @property-read Community $community
  * @property-read int|null $members_count
  * @property-read int|null $spaces_count
@@ -38,12 +40,12 @@ class AccessGroup extends Model
     /**
      * @var list<string>
      */
-    protected $fillable = ['cuid', 'community_id', 'name', 'description', 'for_new_members'];
+    protected $fillable = ['cuid', 'community_id', 'name', 'description', 'for_new_members', 'cohort_id'];
 
     /**
      * @var list<string>
      */
-    protected $hidden = ['id', 'community_id'];
+    protected $hidden = ['id', 'community_id', 'cohort_id'];
 
     /**
      * @return array<string, string>
@@ -61,6 +63,25 @@ class AccessGroup extends Model
     final public function isForNewMembers(): bool
     {
         return filter_var($this->getAttributes()['for_new_members'] ?? false, FILTER_VALIDATE_BOOLEAN);
+    }
+
+    /**
+     * The groups that people of the community manage: never the one of a cohort. Each list, form, link, rule, import and export reads
+     * these. What opens a space reads them all
+     *
+     * @param  Builder<covariant AccessGroup>  $groups
+     */
+    final public function scopeOfPeople(Builder $groups): void
+    {
+        $groups->whereNull($groups->qualifyColumn('cohort_id'));
+    }
+
+    /**
+     * The group of a cohort (#2062, ADR 0108). A model built in memory does not hold the column: no
+     */
+    final public function isOfCohort(): bool
+    {
+        return ($this->getAttributes()['cohort_id'] ?? null) !== null;
     }
 
     /**

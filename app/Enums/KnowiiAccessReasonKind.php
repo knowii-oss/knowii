@@ -12,6 +12,8 @@ enum KnowiiAccessReasonKind: string
     case InviteLink = 'invite_link';
     case NewMember = 'new_member';
     case Rule = 'rule';
+    // Only in the group of a cohort (ADR 0108): the cohort gives it and ends it
+    case Cohort = 'cohort';
 
     /**
      * The reasons that people of the community gave: "Remove from the group" ends these, and no other one
