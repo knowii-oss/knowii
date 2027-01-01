@@ -51,6 +51,7 @@ const NO_RECORDING: RoomRecording = {
   is_planned: false,
   is_skipped: false,
   began: false,
+  began_before: false,
   can_start: true,
   notice: RECORDING_NOTICE,
   your_answer: null,

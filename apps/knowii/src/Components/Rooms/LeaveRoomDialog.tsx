@@ -17,30 +17,22 @@ export interface LeaveRoomDialogProps {
    */
   isLastRunner: boolean;
   /**
-   * A replay is planned, and nothing of this session is recorded
+   * A replay is planned, and nothing of this session is recorded: what that means for the replay. Null: nothing to say
    */
-  isNothingRecorded?: boolean;
+  missing?: string | null;
 }
 
 /**
  * "Leave the session?" (#1933, rooms design 3.3): for the people who run it, and for everybody after "Back" of the browser. Each way out
  * says what it does
  */
-export function LeaveRoomDialog({
-  open,
-  onClose,
-  session,
-  canEnd,
-  othersCount,
-  isLastRunner,
-  isNothingRecorded = false,
-}: LeaveRoomDialogProps) {
+export function LeaveRoomDialog({ open, onClose, session, canEnd, othersCount, isLastRunner, missing = null }: LeaveRoomDialogProps) {
   const id = useId();
   const [isEnding, setIsEnding] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
 
   // The words of a way out, for a screen reader: first what is lost with it
-  const wordsOf = (way: 'leave' | 'end') => (isNothingRecorded ? `${id}-nothing ${id}-${way}` : `${id}-${way}`);
+  const wordsOf = (way: 'leave' | 'end') => (missing !== null ? `${id}-nothing ${id}-${way}` : `${id}-${way}`);
 
   const end = async () => {
     setIsEnding(true);
@@ -53,9 +45,9 @@ export function LeaveRoomDialog({
   return (
     <Dialog open={open} onClose={onClose} onAfterClose={() => setRefusal(null)} title={ROOM_WORDS.leaveTitle} size="sm">
       <div className="flex flex-col gap-4">
-        {isNothingRecorded && (
+        {missing !== null && (
           <p id={`${id}-nothing`} className="rounded-lg border border-warning bg-warning/15 px-3 py-2 text-sm font-bold">
-            {ROOM_WORDS.nothingRecorded}
+            {missing}
           </p>
         )}
         <div className="flex flex-col gap-1.5">

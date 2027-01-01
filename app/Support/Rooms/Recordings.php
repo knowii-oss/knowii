@@ -17,6 +17,7 @@ use App\Exceptions\RecordingException;
 use App\Exceptions\RoomRefusedException;
 use App\Jobs\AdvanceRecording;
 use App\Jobs\CheckRecordingParts;
+use App\Models\Community;
 use App\Models\Event;
 use App\Models\Recording;
 use App\Models\RoomSession;
@@ -24,11 +25,14 @@ use App\Models\User;
 use App\Support\Features;
 use App\Support\Films\MediaDisk;
 use App\Support\PlanGate;
+use App\Support\RightOfNow;
 use App\Support\StorageUse;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -151,30 +155,58 @@ final class Recordings
     }
 
     /**
-     * Whether a recording of this session began to store, or the files of an earlier session of the event are there: the film is of both
+     * Whether a recording of this session began to store
      */
-    public static function began(Event $event, ?RoomSession $session): bool
+    public static function began(RoomSession $session): bool
     {
-        return ($session !== null && Recording::query()->where('room_session_id', $session->id)->whereNotNull('started_at')->exists())
-            || $event->recordingsWithSomething()->whereNull('parts_deleted_at')->exists();
+        return Recording::query()->where('room_session_id', $session->id)->whereNotNull('started_at')->exists();
+    }
+
+    /**
+     * Whether the files of an earlier session of the event are there: a test before the start, or the part before a break. The film is of all
+     */
+    public static function beganBefore(Event $event, ?RoomSession $session): bool
+    {
+        return $event->recordingsWithSomething()->whereNull('parts_deleted_at')
+            ->when($session, static fn (Builder $recordings, RoomSession $now): Builder => $recordings->where('room_session_id', '!=', $now->id))->exists();
     }
 
     /**
      * "Not this time": the team does not record this session, and everybody in the room reads it. Nothing happens while a recording runs, and
      * the next "Record" takes it back
+     *
+     * @throws BusinessException|AuthorizationException|ModelNotFoundException<Community>|ModelNotFoundException<Event>
      */
-    public static function skip(RoomSession $session): void
+    public static function skip(User $user, Event $event): void
     {
-        $isNew = DB::transaction(static function () use ($session): bool {
+        $session = RoomSessions::openOf($event) ?? throw new RoomRefusedException(RoomPlaces::NOT_OPEN_MESSAGE);
+        $isNew = DB::transaction(static function () use ($user, $event, $session): bool {
+            // The right of now (RightOfNow). The row of the event is shared: "Record" holds the session, and its new row needs this one
+            $community = RightOfNow::hold($event->community);
+            $now = Event::query()->whereKey($event->id)->lock('for share')->firstOrFail()->setRelation('community', $community);
+            RoomRights::assertRuns(RightOfNow::person($user), $now);
             // The lock of "Record": of two people who press at the same moment, the second one reads what the first one did
             $open = RoomSession::query()->open()->whereKey($session->id)->lockForUpdate()->first();
 
             return $open !== null && $open->recording_skipped_at === null && self::activeOf($open) === null && $open->update(['recording_skipped_at' => now()]);
         });
         if ($isNew) {
-            // The pages ask our server when this text changes. Without it, they ask within a minute
-            rescue(static fn () => app(MediaServer::class)->markRoom($session->room_name, self::SKIPPED_MARK), report: false);
+            self::showSkipped($session);
         }
+    }
+
+    /**
+     * The pages ask our server when this text changes. Without it, they ask within a minute. "Record" of another person waits until the media
+     * server has it, so the mark of a recording always comes after it
+     */
+    private static function showSkipped(RoomSession $session): void
+    {
+        DB::transaction(static function () use ($session): void {
+            $open = RoomSession::query()->open()->whereKey($session->id)->whereNotNull('recording_skipped_at')->lockForUpdate()->first();
+            if ($open !== null) {
+                rescue(static fn () => app(MediaServer::class)->markRoom($open->room_name, self::SKIPPED_MARK), report: false);
+            }
+        });
     }
 
     /**

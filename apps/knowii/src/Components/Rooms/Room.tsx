@@ -58,6 +58,7 @@ import {
 import type { ChatIds } from './RoomChat';
 import { ChatSettings, NewMessagesAloud, NewestMessages, RoomChat, useAloud, useRoomChat } from './RoomChat';
 import type { RoomDeviceKind, RoomDevices } from './room-devices';
+import { isMissing } from './room-recording';
 import { ROOM_DEVICE_KINDS } from './room-devices';
 import { canShareScreen } from './room-screen';
 import type { RoomSession } from './room-session';
@@ -295,7 +296,8 @@ export function Room({ session, connection, title, endsAt, me, hostCuid, backPre
   const people = kept ?? connected;
   const devices = useDevices(session.devices);
   const screen = useSyncExternalStore(session.screen.subscribe, session.screen.getState);
-  const { mark, isCovered, isAsked, pressed } = useRecording(session.recording);
+  const recording = useRecording(session.recording);
+  const { mark, isCovered, isAsked, pressed } = recording;
   const noMark = useNoMark(session);
   const line = useSyncExternalStore(session.line.subscribe, session.line.getState);
   // The people of the stage: while the own screen can be in the recording, it shows names in place of the pictures of the others (#1939)
@@ -935,7 +937,13 @@ export function Room({ session, connection, title, endsAt, me, hostCuid, backPre
         canEnd={canRun}
         othersCount={others.length}
         isLastRunner={canRun && others.length > 0 && !hasOtherRunner}
-        isNothingRecorded={canRecord && noMark !== null && noMark !== 'now' && room.recording?.is_skipped === false}
+        missing={
+          canRecord && isMissing(recording, room)
+            ? room.recording?.began_before
+              ? ROOM_WORDS.nothingOfThisRecorded
+              : ROOM_WORDS.nothingRecorded
+            : null
+        }
       />
     </div>
   );

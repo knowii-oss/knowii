@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { ApiMetadataResult, EventRoom, RecordingNotice } from '@knowii/common';
+import type { ApiMetadataResult, EventRoom, RecordingNotice, RoomRecording as RecordingOfRoom } from '@knowii/common';
 import { knowiiApiClient } from '@knowii/common';
 import type { RoomConnection } from './connection';
 import type { RoomIds } from './room-session';
@@ -45,15 +45,29 @@ export function markOf(text: string): RecordingMark | null {
  */
 export type NoMark = 'yet' | 'now' | 'not';
 
-export function noMarkOf({ mark, hasRun }: Pick<RoomRecordingState, 'mark' | 'hasRun'>, room: EventRoom | null): NoMark | null {
+type Seen = Pick<RoomRecordingState, 'mark' | 'hasRun' | 'over'>;
+
+// Our server can know of a recording before its mark is here. A mark goes only when nothing is stored any more, and our server says it later
+const runs = ({ mark, over }: Seen, { id, state }: RecordingOfRoom): boolean =>
+  mark !== null || (id !== over && (state === 'starting' || state === 'running'));
+
+export function noMarkOf(seen: Seen, room: EventRoom | null): NoMark | null {
   const now = room?.recording;
-  if (now === undefined || mark !== null) {
+  if (now === undefined || runs(seen, now)) {
     return null;
   }
-  if (hasRun || now.began) {
+  if (seen.hasRun || now.began || now.began_before) {
     return 'now';
   }
   return !now.is_planned ? null : now.is_skipped || !now.can_start ? 'not' : 'yet';
+}
+
+/**
+ * A replay is planned, and nothing of this session was recorded. A recording of an earlier session, for example a test, changes nothing of it
+ */
+export function isMissing(seen: Seen, room: EventRoom | null): boolean {
+  const now = room?.recording;
+  return now !== undefined && now.is_planned && !now.is_skipped && !now.began && !seen.hasRun && !runs(seen, now);
 }
 
 export interface RoomRecordingState {
@@ -65,6 +79,10 @@ export interface RoomRecordingState {
    * A recording ran while this person was there. Our server says it too, a moment after the mark went
    */
   hasRun: boolean;
+  /**
+   * The last recording whose mark went
+   */
+  over: string | null;
   /**
    * The session whose reminder this person got: it is there again when they come back to it
    */
@@ -136,6 +154,7 @@ export type RecordingAnswer = { recorded: true; notice_version: string } | { rec
 const NOTHING: RoomRecordingState = {
   mark: null,
   hasRun: false,
+  over: null,
   remindedOf: null,
   beginsAt: null,
   said: null,
@@ -206,7 +225,10 @@ export class RoomRecording extends Watched<RoomRecordingState> {
     return recording !== undefined && (recording.state !== null || (recording.is_planned && !recording.is_skipped));
   };
 
-  readonly noMark = (): NoMark | null => noMarkOf(this.getState(), this.#world.room());
+  /**
+   * Null too while the page is "Connecting again": a recording can begin meanwhile, and the mark does not arrive
+   */
+  readonly noMark = (): NoMark | null => (this.#world.connection() === null ? null : noMarkOf(this.getState(), this.#world.room()));
 
   readonly reminds = (session: string): void => this.set({ remindedOf: session });
 
@@ -283,6 +305,7 @@ export class RoomRecording extends Watched<RoomRecordingState> {
     this.set({
       mark,
       hasRun: this.getState().hasRun || mark?.state === 'running',
+      ...(mark === null && before !== null ? { over: before.id } : {}),
       beginsAt: mark?.state === 'starting' ? (isNew ? Date.now() + COUNTDOWN_SECONDS * SECOND : this.getState().beginsAt) : null,
       ...(isNew ? { isAsked: said === null && step === 'still' } : mark === null ? { isAsked: false } : {}),
     });

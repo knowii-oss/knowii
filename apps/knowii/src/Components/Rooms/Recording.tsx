@@ -9,7 +9,7 @@ import { PlanRefusal } from '@/Components/Communities/PlanRefusal';
 import { Badge, Button, Dialog, cn } from '@/Components/ui';
 import { playNotes } from './DeviceControls';
 import { RECORDING_BADGES } from './recording-state-badges';
-import { COUNTDOWN_SECONDS, type NoMark, type RoomRecording } from './room-recording';
+import { COUNTDOWN_SECONDS, isMissing, noMarkOf, type NoMark, type RoomRecording } from './room-recording';
 import type { RoomSession } from './room-session';
 import { ROOM_WORDS } from './room-words';
 import { useFocusStays } from './use-focus-stays';
@@ -181,9 +181,11 @@ const FIRST_WORDS_AFTER_MS = 1000;
  * the body, beside the room: a dialog makes the room inert, and the question stands there at the start of each recording
  */
 export function RecordingNews({ session }: { session: RoomSession }) {
-  const { mark } = useRecording(session.recording);
-  const noMark = useNoMark(session);
-  const state = mark?.state ?? null;
+  const seen = useRecording(session.recording);
+  const { room } = useSyncExternalStore(session.subscribe, session.getState);
+  // Also while the page is "Connecting again": what was read is not read a second time after it
+  const noMark = noMarkOf(seen, room);
+  const state = seen.mark?.state ?? null;
   const [isThere, setIsThere] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setIsThere(true), FIRST_WORDS_AFTER_MS);
@@ -321,9 +323,8 @@ export function RecordingReminder({
   onRecord: () => void;
   Banner: Line;
 }) {
-  const noMark = useNoMark(session);
-  const { remindedOf } = useRecording(session.recording);
-  const { room } = useSyncExternalStore(session.subscribe, session.getState);
+  const seen = useRecording(session.recording);
+  const { room, isAway } = useSyncExternalStore(session.subscribe, session.getState);
   const [isDue, setIsDue] = useState(false);
   useEffect(() => {
     if (!isTogether) {
@@ -333,8 +334,8 @@ export function RecordingReminder({
     return () => clearTimeout(timer);
   }, [isTogether]);
   const of = room?.session ?? null;
-  const hasCome = of !== null && remindedOf === of;
-  const isTrue = noMark === 'yet' && isForMe && whyEnded(room) === undefined;
+  const hasCome = of !== null && seen.remindedOf === of;
+  const isTrue = !isAway && isForMe && isMissing(seen, room) && room?.recording?.can_start === true && whyEnded(room) === undefined;
   const comes = isTrue && isDue && !waits && !hasCome;
   useEffect(() => {
     if (comes && of !== null) {
@@ -356,7 +357,7 @@ export function RecordingReminder({
             </span>
           }
         >
-          {ROOM_WORDS.nothingYet}
+          {room?.recording?.began_before ? ROOM_WORDS.nothingOfThisYet : ROOM_WORDS.nothingYet}
         </Banner>
       </FocusStays>
     )
@@ -391,7 +392,8 @@ export function RecordingLines({
   Banner: Line;
 }) {
   const { recording } = session;
-  const { mark, step, isLate, isHeld, isCovered, ended, isTakenOut } = useRecording(recording);
+  const seen = useRecording(recording);
+  const { mark, step, isLate, isHeld, isCovered, ended, isTakenOut } = seen;
   const { room } = useSyncExternalStore(session.subscribe, session.getState);
   const now = room?.recording;
   // "Go on without it" counts for this end. The next recording that stops says it again
@@ -464,7 +466,7 @@ export function RecordingLines({
       )}
       {canRun && noMark !== null && why === undefined && now?.cannot_start && !now.is_skipped && (
         <FocusStays>
-          <Banner tone="warning" action={noMark === 'not' && <NotThisTime session={session} />}>
+          <Banner tone="warning" action={isMissing(seen, room) && <NotThisTime session={session} />}>
             {now.cannot_start.message}
           </Banner>
         </FocusStays>
@@ -485,7 +487,7 @@ export function RecordingLines({
                   // The button goes with the line
                   document.getElementById('room-title')?.focus();
                   setIsRead(true);
-                  if (noMark === 'yet') {
+                  if (isMissing(seen, room)) {
                     // Nothing of this session is recorded: it is "Not this time", for the whole team
                     void saysNotThisTime(session);
                   }

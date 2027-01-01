@@ -693,7 +693,7 @@ test('nobody reads the answer of another person, and the host reads no number', 
         expect(array_keys($person))->toEqualCanonicalizing(['author', 'runs_room', 'microphone', 'camera', 'screen', 'hand_raised_at', 'can_remove']);
     }
     $other = roomCall('GET', '', 'other')->assertOk()->json('data.recording');
-    expect(array_keys($other))->toBe(['id', 'state', 'started_by', 'is_planned', 'is_skipped', 'began', 'can_start', 'notice', 'your_answer', 'taken_out_by_team'])
+    expect(array_keys($other))->toBe(['id', 'state', 'started_by', 'is_planned', 'is_skipped', 'began', 'began_before', 'can_start', 'notice', 'your_answer', 'taken_out_by_team'])
         ->and($other['your_answer'])->toBeFalse();
     // And nothing of it is on the media server
     expect(json_encode([$this->media->people($this->session->room_name), $this->media->rooms()]))->not->toMatch('/\byes\b/')->not->toContain('true,"at"');
@@ -1016,6 +1016,7 @@ test('each act on a recording needs its own ability of a token, and has its own 
     }
 })->with([
     'record' => ['POST', '/recording', 'rooms:run', Constants::ROOM_RECORDINGS_PER_MINUTE, 'room-recordings'],
+    '"Not this time"' => ['POST', '/recording/skip', 'rooms:run', Constants::ROOM_RECORDINGS_PER_MINUTE, 'room-recordings'],
     // A stop is never held back
     'stop' => ['DELETE', '/recording', 'rooms:run', null, null],
     'answer' => ['PUT', '/answer', 'rooms:join', Constants::ROOM_ANSWERS_PER_MINUTE, 'room-answers'],
