@@ -1559,6 +1559,7 @@ test('the emails say the day in the zone of the reader, what to do, and never wh
     ['asked', ['Answer by 8 January 2027', 'from 8 January 2027 at 00:30 (Europe/Brussels) on.', 'We do not delete it', 'it comes once more']],
     ['asked', ['Members cannot watch it now. From 8 January 2027 on,'], ['published_at' => null]],
     ['asked', ['Members cannot watch it, because another person went out of it.'], ['published_at' => null, 'taken_out_at' => '2026-11-10 09:00:00', 'goes_at' => '2026-11-17 09:00:00']],
+    ['asked', ['change the link to a video without them, and then say so in your answer', 'or remove the replay'], ['source' => 'link', 'url' => 'https://example.com/cut', 'disk' => null, 'path' => null, 'size_bytes' => null, 'duration_ms' => null, 'recordings' => null]],
     ['asked_soon', ['Reminder: answer by 8 January 2027', 'We do not delete it', 'Everybody who runs it gets this one.']],
     ['gone', ['that you were in is deleted', 'until you went out or the people who run the event took you out', 'we cannot delete that copy', 'You do not have to do anything.', '#recordings']],
 ]);
@@ -1808,6 +1809,17 @@ test('the page of the account names each replay with what going out does', funct
     $props = static fn (string $reader): array => tmoCall('GET', '/user/profile', $reader)->baseResponse->getOriginalContent()->getData()['page']['props'];
     expect(array_map(static fn (array $one): array => [$one['can_be_made_again'], $one['is_alone']], $props('other')['ownReplays']))->toEqualCanonicalizing([[true, false], [false, false]])
         ->and($props('host')['ownReplays'])->toBe([])->and($props('other')['accountDeletion']['replays'])->toBeNull();
+});
+
+test('the page of the account says how many requests have no answer, whatever page of the list they are on', function () {
+    $count = static fn (): int => tmoCall('GET', '/user/profile', 'moderator')->baseResponse->getOriginalContent()->getData()['page']['props']['openReplayRequests'];
+    expect($count())->toBe(0);
+    ($this->stored)();
+    tmoAsk()->assertOk();
+    tmoSecondAsks($this);
+    expect($count())->toBe(1);
+    tmoAnswer('host', request: ReplayRequest::query()->oldest('id')->firstOrFail()->cuid)->assertOk();
+    expect($count())->toBe(0);
 });
 
 test('a film that is stored at the moment of the deletion has the person in no copy', function (bool $isStoredFirst, string $standsAt) {
@@ -2094,13 +2106,9 @@ test('a replay that is gone or replaced ends each request by itself, and a new l
     $mine = tmoReplay()['mine'];
     expect($mine['request']['answer'])->toBe('gone')->and($mine['can_ask'])->toBe($isLink)->and(Notification::query()->where('dedupe_key', 'like', FilmMessages::KEY_OF_REQUESTS.'%')->count())->toBe(0);
     if ($isLink) {
+        // The people who run the event read that it is not the first time
         tmoAsk()->assertOk();
-        // The same address is no change, and another one is
-        tmoSave(['url' => 'https://example.com/cut'])->assertOk()->assertJsonCount(1, 'data.team.requests');
-        $this->travel(7)->days();
-        ($this->minute)();
-        tmoSave(['url' => 'https://example.com/cut', 'published' => true])->assertConflict()->assertJsonPath('message', SaveReplay::ANSWER_FIRST_MESSAGE);
-        tmoSave(['url' => 'https://example.com/other', 'published' => true])->assertOk()->assertJsonCount(0, 'data.team.requests')->assertJsonPath('data.state', 'published');
+        expect(tmoReplay('host')['team']['requests'])->toHaveCount(1)->{0}->toMatchArray(['asked_before' => true, 'is_changed' => false]);
     }
 })->with([
     'the team deletes it' => [static fn ($test) => app(RemovesReplays::class)->remove($test->c['host']->fresh(), $test->event->fresh()), false],
@@ -2108,6 +2116,53 @@ test('a replay that is gone or replaced ends each request by itself, and a new l
     'its last day is over' => [static fn ($test, $film) => [FilmsThatGo::begin($film, now()), $test->travel(7)->days(), ($test->minute)()], false],
     'the next film never comes' => [static fn ($test) => [tmoSelf('other'), $test->recording->update(['parts_deleted_at' => now(), 'size_bytes' => 0]), ($test->minute)(), ($test->minute)()], false],
 ]);
+
+test('another link in the place of a link is no answer: the request keeps its day, and the replay waits for the answer', function () {
+    $film = ($this->stored)();
+    tmoAsk()->assertOk();
+    FilmsThatGo::begin($film, now());
+    tmoSave(['url' => 'https://example.com/cut'])->assertOk()->assertJsonCount(0, 'data.team.requests');
+    tmoAsk()->assertOk();
+    $due = ReplayRequest::query()->whereNull('answered_at')->sole()->due_at;
+    foreach (['https://example.com/cut?1', 'https://example.com/another'] as $url) {
+        $this->travel(2)->days();
+        tmoSave(['url' => $url])->assertOk()->assertJsonCount(1, 'data.team.requests')->assertJsonPath('data.team.requests.0.is_changed', true)->assertJsonPath('data.team.requests.0.due_at', $due->toJSON())->assertJsonPath('data.state', 'published');
+        expect(tmoReplay()['mine'])->toMatchArray(['can_ask' => false])->and(tmoReplay()['mine']['request']['answer'])->toBeNull();
+    }
+    // A link goes from the members with the day itself too, before the minute takes it offline
+    $this->travelTo($due->subSecond());
+    expect(tmoReplay('member'))->toMatchArray(['state' => 'published', 'url' => 'https://example.com/another']);
+    $this->travel(1)->seconds();
+    expect(tmoReplay('member'))->toMatchArray(['state' => 'absent', 'url' => null, 'published_at' => null])->and(tmoReplay('host')['team']['url'])->toBe('https://example.com/another')
+        ->and(Replay::query()->sole()->published_at)->not->toBeNull();
+    ($this->minute)();
+    expect(Replay::query()->sole()->published_at)->toBeNull();
+    // After the day too: a link can come, and nobody publishes one before the answer
+    tmoSave(['url' => 'https://example.com/without', 'published' => true])->assertConflict()->assertJsonPath('message', SaveReplay::ANSWER_FIRST_MESSAGE);
+    tmoSave(['url' => 'https://example.com/without'])->assertOk()->assertJsonPath('data.state', 'absent')->assertJsonCount(1, 'data.team.requests');
+    tmoAnswer('host')->assertOk();
+    tmoSave(['published' => true])->assertOk()->assertJsonPath('data.state', 'published')->assertJsonPath('data.url', 'https://example.com/without');
+    // The answer is about this link, and about no other one
+    expect(tmoReplay()['mine']['can_ask'])->toBeFalse();
+    tmoSave(['url' => 'https://example.com/third'])->assertOk();
+    expect(tmoReplay()['mine']['can_ask'])->toBeTrue();
+});
+
+test('the people who run the event read whether the replay is another one since then, and who asked before', function () {
+    ($this->stored)();
+    tmoAsk()->assertOk();
+    tmoSecondAsks($this);
+    $requests = static fn (): array => array_map(static fn (array $one): array => [$one['username'], $one['is_changed'], $one['asked_before']], tmoReplay('host')['team']['requests']);
+    [$first, $second] = [$this->c['moderator']->username, $this->c['second']->username];
+    expect($requests())->toBe([[$first, false, false], [$second, false, false]]);
+    // `first` has an answer, and the film is made again without `other`
+    tmoAnswer('host', ['answer' => 'taken_out', 'person' => $this->c['other']->cuid], ReplayRequest::query()->oldest('id')->firstOrFail()->cuid)->assertOk();
+    // Nothing else is there yet
+    expect($requests())->toBe([[$second, false, false]]);
+    ($this->stored)();
+    tmoAsk()->assertOk();
+    expect($requests())->toEqualCanonicalizing([[$first, false, true], [$second, true, false]]);
+});
 
 test('from the day itself no member watches it, also when the minute is late, and an error of another film does not hold it back', function () {
     ($this->stored)();
@@ -2119,11 +2174,23 @@ test('from the day itself no member watches it, also when the minute is late, an
     // The line of the host says it too. The team looks at the film to answer
     expect(tmoLines('host')[0])->toMatchArray(['message' => 'Somebody did not agree to be in the replay of X. It is offline now, and they wait for your answer', 'goes_at' => null])
         ->and(tmoWatches('member'))->toBeFalse()->and(tmoWatches('moderator'))->toBeFalse()->and(tmoWatches('host'))->toBeTrue();
-    DB::beforeExecuting(static function (string $query): void {
-        throw_if(str_starts_with($query, 'select distinct') && str_contains($query, '"recordings"'), RuntimeException::class, 'The films that begin');
+    // The steps of the films that are made, and the ones of the recordings before them
+    $failed = [];
+    DB::beforeExecuting(static function (string $query) use (&$failed): void {
+        $step = match (true) {
+            str_starts_with($query, 'select distinct') && str_contains($query, '"recordings"') => 'begin',
+            str_contains($query, '"recordings"."room_session_id"') && str_contains($query, '"ended_at" is not null') => 'end',
+            str_contains($query, '"recordings"."room_session_id"') && str_contains($query, '"ended_at" is null') => 'ask',
+            default => null,
+        };
+        if ($step !== null) {
+            $failed[$step] = true;
+            throw new RuntimeException('This step fails');
+        }
     });
     ($this->minute)();
-    expect(tmoReplay())->toMatchArray(['state' => 'absent', 'film' => null])->and(tmoReplay('host')['published_at'])->toBeNull();
+    expect(array_keys($failed))->toBe(['end', 'ask', 'begin'])
+        ->and(tmoReplay())->toMatchArray(['state' => 'absent', 'film' => null])->and(Replay::query()->sole()->published_at)->toBeNull();
 });
 
 test('a film that was never recorded here has its day too: the minute does not wait for a recording', function () {
@@ -2154,7 +2221,7 @@ test('without an answer the replay goes offline on its day, and stays there unti
     $this->travelTo($request->due_at->subSecond());
     expect($prune(false))->toBe(0)->and(tmoReplay()['state'])->toBe('published');
     $this->travel(1)->seconds();
-    expect($prune(true))->toBe(1)->and(tmoReplay()['state'])->toBe('published')->and($prune(false))->toBe(1)->and($prune(false))->toBe(0);
+    expect($prune(true))->toBe(1)->and(Replay::query()->sole()->published_at)->not->toBeNull()->and($prune(false))->toBe(1)->and($prune(false))->toBe(0);
     foreach ([0, 1, 40] as $days) {
         $this->travel($days)->days();
         ($this->minute)();

@@ -453,8 +453,11 @@ export const EVENT_WORDS = {
     staysOffline: (day: string) =>
       `The members cannot watch it now. If it comes back while you wait, it goes offline on ${day} without an answer.`,
     noAnswer: 'The answer did not come in time, so the members cannot watch it now.',
-    notInIt: (reason: string) =>
-      `They answered that you are not in it: \u201c${reason}\u201d If you do not agree with this, report the event on its page or write to the people who run this site.`,
+    notInIt: (reason: string) => `They answered that you are not in it: \u201c${reason}\u201d`,
+    // Only a person who can open the event can report it, and not every site has an address to write to. "write to us" is a link
+    ifNot: 'If you do not agree with this,',
+    report: 'you can report the event on its page',
+    reportIfOpen: 'you can report the event on its page, if you can open it',
     takenOut: 'They took somebody out of the replay because of it.',
     isGone: 'That replay is not there any more.',
   },
@@ -465,6 +468,8 @@ export const EVENT_WORDS = {
     says: 'says that they are in this replay and did not agree.',
     play: (place: string) => `Play from ${place}`,
     isBefore: 'The film was made again since then, so look whether they are still in it.',
+    isBeforeLink: 'The link was changed since then, so look whether they are still in it.',
+    askedBefore: 'They asked about a replay of this event before.',
     goesOffline: (day: string) => `Members can still watch it. Without your answer, it goes offline on ${day}. It is not deleted then.`,
     staysOffline: (day: string) => `Members cannot watch it now. After ${day}, nobody can publish it before you answer.`,
     isKept: 'Members cannot watch it, whatever you answer.',
@@ -473,6 +478,10 @@ export const EVENT_WORDS = {
     question: (name: string) => `What do you answer ${isolate(name)}?`,
     orDelete: 'You can also delete the replay, with the button on the page. That answers everybody.',
     whenReady: 'You can take somebody out of it once its film is there.',
+    // A link: this site cannot take anybody out of it
+    changeLink: 'If they are in it, change the link to a video without them first. Then say so here.',
+    // Beside the field for another link
+    linkIsNoAnswer: 'A new link is no answer: whoever did not agree still waits for yours.',
     who: (name: string) => `Whose microphone, camera or screen has ${isolate(name)}?`,
     nobody: (name: string) => `Nobody: ${isolate(name)} is not in this replay`,
     nothingBack: 'Nothing puts a person back into a replay.',

@@ -607,7 +607,7 @@ describe('the people who did not agree (#1941)', () => {
   const WORDS = EVENT_WORDS.replayRequests;
   const TIMES = { sent_at: '2027-01-04T10:00Z', due_at: '2027-01-11T10:00Z', at_ms: null, sentence: null };
   const request = (name: string, changes: object = {}) =>
-    ({ cuid: name, name, username: name.toLowerCase(), ...TIMES, ...changes }) as never;
+    ({ cuid: name, name, username: name.toLowerCase(), is_changed: false, asked_before: false, ...TIMES, ...changes }) as never;
   const people = ['Mo', 'Sam'].map((name) => ({ cuid: name, name, is_out: name === 'Sam' }));
   const asked = (changes: Partial<Team>) => ({ ...ready({ people, can_be_made_again: true, ...changes }), state: 'published' as const });
   const answered = asked({ requests: [], version: 'v-2' });
@@ -627,10 +627,13 @@ describe('the people who did not agree (#1941)', () => {
   it('says who and until when, plays the film where they are in it, and takes somebody out for them', async () => {
     const film = stubFilm(3720);
     const answer = answers();
-    const requests = [request('Kim', { at_ms: 760_000, sentence: 'I walk behind Mo' }), request('Lee', { sent_at: '2027-01-04T11:00Z' })];
-    const { container } = mount(asked({ made_again_at: new Date('2027-01-04T10:30Z'), requests }), answered);
+    const requests = [
+      request('Kim', { at_ms: 760_000, sentence: 'I walk behind Mo', is_changed: true }),
+      request('Lee', { asked_before: true }),
+    ];
+    const { container } = mount(asked({ requests }), answered);
     expect(container.querySelector('ul')).toHaveTextContent(
-      `Kim @kim ${WORDS.says}Play from 12:40 ${WORDS.isBefore}I walk behind Mo${WORDS.goesOffline('11 January, 11:00')}Answer: KimLee @lee ${WORDS.says} ${WORDS.goesOffline('11 January, 11:00')}Answer: Lee`,
+      `Kim @kim ${WORDS.says}Play from 12:40 ${WORDS.isBefore}I walk behind Mo${WORDS.goesOffline('11 January, 11:00')}Answer: KimLee @lee ${WORDS.says} ${WORDS.askedBefore}${WORDS.goesOffline('11 January, 11:00')}Answer: Lee`,
     );
     expect(container.querySelector('q')).toHaveAttribute('dir', 'auto');
     expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
@@ -641,7 +644,9 @@ describe('the people who did not agree (#1941)', () => {
     expect(dialog.getByText(WORDS.chooseWho)).toBeInTheDocument();
     await choose(dialog, 'Mo');
     expect(dialog.queryByText(WORDS.chooseWho)).toBeNull();
-    expect(dialog.getByText(/^The replay goes offline now, for everybody\. .* reads that the people who run this event/)).toBeVisible();
+    // Whoever is out already is nobody who stays
+    expect(dialog.getByText(new RegExp(`^${EVENT_WORDS.replayOut.isLast} .* reads that the people who run this event`))).toBeVisible();
+    expect(dialog.getByRole('button', { name: 'Take out' })).toHaveClass('bg-danger');
     await userEvent.click(dialog.getByRole('button', { name: 'Take out' }));
     expect(answer).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'e1', 'Kim', { answer: 'taken_out', person: 'Mo' });
     await waitFor(() => expect(title()).toHaveFocus());
@@ -686,10 +691,35 @@ describe('the people who did not agree (#1941)', () => {
     expect(answer).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['two who ask', [request('Kim'), request('Kim', { cuid: 'k2', username: 'other.kim' })], ['Kim (@kim)', 'Kim (@other.kim)']],
+    ['one who asks and one in the film', [request('Mo'), request('Lee')], ['Mo (@mo)', 'Lee']],
+  ])('tells two people with one name apart for everybody, %s', async (_case, requests, names) => {
+    mount(asked({ requests }), answered);
+    expect(buttons().filter((name) => name?.startsWith('Answer'))).toEqual(names.map((name) => `Answer: ${name}`));
+    const dialog = await open(names[0] as string);
+    await choose(dialog, `Nobody: ${names[0]} is not in this replay`);
+    expect(dialog.getByRole('textbox', { name: `Why is ${names[0]} not in it? They read this` })).toBeInTheDocument();
+  });
+
+  it('says for a link what the host can do, and that another link is no answer', async () => {
+    const link = { source: 'link' as const, url: 'https://example.com/cut', film: null, people: null, can_be_made_again: null };
+    mount(asked({ ...link, requests: [request('Kim', { is_changed: true })] }), answered);
+    expect(screen.getByText(WORDS.isBeforeLink, { exact: false })).toBeInTheDocument();
+    const dialog = await open('Kim');
+    expect(dialog.getByText(WORDS.changeLink)).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await userEvent.click(button('Change the link'));
+    expect(screen.getByRole('textbox', { name: 'Replay link' })).toHaveAccessibleDescription(new RegExp(WORDS.linkIsNoAnswer));
+  });
+
   it('shows the replay of now when somebody else answered, and asks for no person without a film', async () => {
     answers({ ok: false, status: 409, message: 'Too late.', errors: {}, current: answered });
     const kept = mount(asked({ taken_out_at: new Date('2027-01-04T10:30Z'), requests: [request('Lee')] }), answered);
     expect(screen.getByText(WORDS.isKept)).toBeInTheDocument();
+    // Nobody knows here whether the members ever had it
+    expect(WORDS.isKept).not.toMatch(/any more/);
     kept.unmount();
     mount({ ...asked({ state: 'making', people: null, requests: [request('Lee')] }), state: 'again' }, answered);
     expect(screen.getByText(WORDS.staysOffline('11 January, 11:00'))).toBeInTheDocument();

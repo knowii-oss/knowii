@@ -88,11 +88,24 @@ describe('before the press', () => {
     [
       'another replay that the team added, and nobody knows who is in it',
       { ...NO_REPLAY, replay: 'other' },
-      `${WORDS.saidYesOnly} ${WORDS.isOther}, or write to us.`,
+      `${WORDS.saidYesOnly} ${WORDS.isOther} ${WORDS.isOtherTell}, or write to us.`,
       WORDS.questionRecording,
       WORDS.notSeen,
     ],
-    ['the same without files', { ...NO_REPLAY, replay: 'other', files_deleted: true }, `${WORDS.isOther}, or write to us.`, null, ''],
+    [
+      'the same without files',
+      { ...NO_REPLAY, replay: 'other', files_deleted: true },
+      `${WORDS.isOther} ${WORDS.isOtherTell}, or write to us.`,
+      null,
+      '',
+    ],
+    [
+      'the same with the button that tells the host',
+      { ...NO_REPLAY, replay: 'other', files_deleted: true, can_ask: true },
+      `${WORDS.isOther} If you are heard or seen in it and the host cannot help you, write to us.`,
+      null,
+      '',
+    ],
     ['nothing of them is stored: there is nothing to press', { ...NO_REPLAY, files_deleted: true }, WORDS.nothingStored, null, ''],
   ])('%s', async (_case, changes, says, question, follows) => {
     const { container } = mount(changes);
@@ -171,7 +184,7 @@ describe('after the press', () => {
     [
       'the new replay is there',
       { replay: 'published', files_deleted: true },
-      /are deleted\. You do not have to do anything\. You are not in this replay any more\. If you are still heard or seen in it and the host cannot help you, write to us\.$/,
+      /are deleted\. You do not have to do anything\. You are not in this replay any more\. If you are heard or seen in it and the host cannot help you, write to us\.$/,
     ],
     [
       'the people who run the event added another replay: nobody says that they are not in it',
@@ -239,8 +252,14 @@ describe('after the press', () => {
     expect(screen.getByRole('link', { name: 'write to us' })).toHaveAttribute('href', '/contact');
     unmount();
     page.props.instance.contactEmail = '';
-    mount({ ...OUT, replay: 'published', files_deleted: true });
+    mount({ ...OUT, replay: 'published', files_deleted: true }).unmount();
+    mount({ ...OUT, replay: 'other', files_deleted: true }).unmount();
+    const without = mount({ ...OUT, replay: 'published', files_deleted: true });
     expect(screen.getByText(/You are not in this replay any more\.$/)).toBeInTheDocument();
+    expect(screen.queryByRole('link')).toBeNull();
+    without.unmount();
+    mount({ ...OUT, replay: 'other', files_deleted: true });
+    expect(screen.getByText(/do not want that, tell the host\.$/)).toBeInTheDocument();
     expect(screen.queryByRole('link')).toBeNull();
   });
 });
@@ -486,13 +505,57 @@ describe('under a replay', () => {
   it.each<[string, Partial<Record<keyof UserRecording, unknown>>, object, string]>([
     ['while the replay is made again', { replay: 'not_published' }, {}, DISAGREE.staysOffline('25 November')],
     ['after the day', { replay: 'not_published' }, { due_at: '2026-11-18T12:00:00Z' }, DISAGREE.noAnswer],
-    ['"not in it", with the reason', {}, { answer: 'not_in_it', reason: 'It is Grace' }, DISAGREE.notInIt('It is Grace')],
+    ['under a link, which the members watch too', { replay: 'other' }, {}, DISAGREE.goesOffline('25 November')],
+    [
+      '"not in it", with the reason',
+      {},
+      { answer: 'not_in_it', reason: 'It is Grace' },
+      `${DISAGREE.notInIt('It is Grace')} If you do not agree with this, you can report the event on its page, or write to us.`,
+    ],
     ['the replay is gone', { replay: 'none' }, { answer: 'gone' }, DISAGREE.isGone],
   ])('says to a member who did not agree what followed: %s', (_case, changes, request, words) => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-18T12:00:00Z') });
     const { container } = mount({ ...NO_YES, can_ask: false, ...changes, request: { ...ASKED, ...request } });
     // And nothing about a yes that they never said
     expect(container.textContent).toBe(`${TOLD} ${words}`);
+  });
+
+  it('offers after "not in it" only what this person can do', () => {
+    const answered = { ...NO_YES, can_ask: false, request: { ...ASKED, answer: 'not_in_it', reason: 'It is Grace' } };
+    // In the profile: not everybody can open the event any more
+    mount(answered, undefined, true).unmount();
+    const inList = mount(answered, undefined, true);
+    expect(inList.container).toHaveTextContent(
+      /If you do not agree with this, you can report the event on its page, if you can open it, or write to us\.$/,
+    );
+    expect(screen.getByRole('link', { name: 'write to us' })).toHaveAttribute('href', '/contact');
+    inList.unmount();
+    page.props.instance.contactEmail = '';
+    const { container } = mount(answered);
+    expect(container).toHaveTextContent(/If you do not agree with this, you can report the event on its page\.$/);
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it('keeps the question and the typed words when the replay goes away under it, and the page takes the focus after it', async () => {
+    stubFilm(3720);
+    const message = 'There is no replay here that you can ask about.';
+    vi.spyOn(recordings, 'ask').mockResolvedValue({ ok: false, status: 409, message, errors: {} });
+    const { rerender } = render(at(published(ownRecordingFixture(NO_YES))));
+    await userEvent.click(screen.getByRole('button', { name: 'Tell the host' }));
+    const dialog = await screen.findByRole('dialog', { name: DISAGREE.question });
+    await userEvent.type(within(dialog).getByRole('textbox'), 'I walk by Ada');
+    // The host took it back: for a member without a yes there is no such replay
+    rerender(at(replayFixture({ state: 'planned' })));
+    expect(within(dialog).getByRole('textbox')).toHaveValue('I walk by Ada');
+    expect(dialog).toHaveTextContent(DISAGREE.offline);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Tell the host' }));
+    expect(await within(dialog).findByText(message)).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await userEvent.click(
+      within(await screen.findByRole('dialog', { name: 'Discard your text?' })).getByRole('button', { name: 'Discard' }),
+    );
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Tell the host' })).toBeNull());
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'After the event' })).toHaveFocus());
   });
 
   it('asks a person who went out whether they are still in it, and no time without a film to watch', async () => {

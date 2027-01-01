@@ -69,6 +69,11 @@ class Replay extends Model
     use HasFactory;
 
     /**
+     * With the row of Event::replay only: the days of a person who did not agree are over (ReplayRequests::overOf)
+     */
+    public const string IS_HELD = 'is_held';
+
+    /**
      * @var list<string>
      */
     protected $fillable = [
@@ -144,6 +149,14 @@ class Replay extends Model
     final public function event(): BelongsTo
     {
         return $this->belongsTo(Event::class);
+    }
+
+    /**
+     * When this row was read through its event: nobody answered a person who did not agree, so the members do not have it (#1941)
+     */
+    final public function isHeld(): bool
+    {
+        return ($this->attributes[self::IS_HELD] ?? false) === true;
     }
 
     /**

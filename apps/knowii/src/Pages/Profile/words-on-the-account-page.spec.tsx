@@ -67,7 +67,7 @@ interface Sent {
 }
 const request = vi.fn<(sent: Sent) => Promise<unknown>>();
 // The dialog of the deletion reads the communities of the person again (#1910): this opens no page
-const readsCommunities = ({ headers }: Sent) => headers?.['X-Inertia-Partial-Data'] === 'ownedCommunities,ownReplays';
+const readsCommunities = ({ headers }: Sent) => headers?.['X-Inertia-Partial-Data'] === 'ownedCommunities,ownReplays,openReplayRequests';
 const sent = () =>
   request.mock.calls
     .filter(([one]) => !readsCommunities(one))

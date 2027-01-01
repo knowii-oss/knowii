@@ -19,6 +19,7 @@ import {
 import { clock } from '@/Components/Video/film-words';
 import { EVENT_WORDS } from './event-words';
 import { dayInWords, isDue, placeOfFilm } from './replay-film';
+import { useWriteToUs } from './write-to-us';
 
 const WORDS = EVENT_WORDS.didNotAgree;
 
@@ -79,6 +80,7 @@ export function DidNotAgree({ own, onAsked, onAsking, isInList }: DidNotAgreePro
       {own.request !== null && (
         <p id={`${id}-says`} tabIndex={-1} className={cn('text-sm wrap-anywhere', focusTargetClasses)}>
           {WORDS.told(dayInWords(own.request.sent_at, zone))} {whatFollowed(own.request, isOnline, zone)}
+          {own.request.answer === 'not_in_it' && <IfNot isOnPage={!isInList} />}
         </p>
       )}
       {own.can_ask && (
@@ -135,6 +137,20 @@ export function DidNotAgree({ own, onAsked, onAsking, isInList }: DidNotAgreePro
           <InputError message={error} />
         </form>
       </Dialog>
+    </>
+  );
+}
+
+/**
+ * For a person who does not agree with the answer "not in it": " If you do not agree with this, you can report the event on its page, or write to us."
+ */
+function IfNot({ isOnPage }: { isOnPage: boolean }) {
+  const write = useWriteToUs();
+  return (
+    <>
+      {' '}
+      {WORDS.ifNot} {isOnPage ? WORDS.report : WORDS.reportIfOpen}
+      {write !== null && <>, or {write}</>}.
     </>
   );
 }

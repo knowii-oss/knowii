@@ -126,8 +126,8 @@ class SaveReplay implements SavesReplays
             if ($isReplaced) {
                 FilmsThatGo::letGo($replay);
             }
-            // Another link is another replay (ReplayRequests::follow)
-            throw_if($published === true && $replay?->url === $url && ReplayRequests::isHeld($locked), new ConflictException(self::ANSWER_FIRST_MESSAGE));
+            // Another link is no answer (ReplayRequests::follow)
+            throw_if($published === true && $replay?->source === KnowiiReplaySource::Link && ReplayRequests::isHeld($locked), new ConflictException(self::ANSWER_FIRST_MESSAGE));
             $isPublished = $published ?? ($isReplaced || $replay?->source === null || $replay->published_at !== null);
             $locked->replay()->updateOrCreate([], [
                 'community_id' => $locked->community_id,
