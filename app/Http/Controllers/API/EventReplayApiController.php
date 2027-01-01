@@ -17,6 +17,7 @@ use App\Models\Event;
 use App\Models\Space;
 use App\Support\Films\FilmResponse;
 use App\Support\Films\FilmsThatGo;
+use App\Support\Films\ReplayRequests;
 use App\Traits\ApiResponses;
 use Dedoc\Scramble\Attributes\BodyParameter;
 use Dedoc\Scramble\Attributes\QueryParameter;
@@ -98,7 +99,12 @@ class EventReplayApiController extends Controller
             throw new AuthorizationException;
         }
 
-        $film = $isTeam ? $event->replay : $event->publishedReplay();
+        // Without an answer to a person who did not agree, no member gets it from that day on, also when the minute did not come yet
+        $film = match (true) {
+            $isTeam => $event->replay,
+            ReplayRequests::isHeld($event) => null,
+            default => $event->publishedReplay(),
+        };
         $version = $request->query('film');
         if ($film === null || $film->state !== KnowiiReplayState::Ready || $film->path === null || FilmsThatGo::isOver($film) || ($version !== null && ! (is_string($version) && FilmResponse::isVersion($film, $version)))) {
             abort(404);

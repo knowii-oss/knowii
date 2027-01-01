@@ -78,7 +78,7 @@ final class ReplayNotice extends AccountNotice
                 ],
                 button: __('Open the event'),
                 url: $url,
-                reason: __('You got this email because you run this event.').' '.($isSoon ? __('Everybody who runs it gets this one. It is the last one about this request.') : __('If nobody answers, it comes once more, two days before the end.')),
+                reason: __('You got this email because you run this event.').' '.($isSoon ? __('Everybody who runs it gets this one. Another one comes only when somebody asks later.') : __('If nobody answers, it comes once more, two days before the end.')),
             );
         }
 

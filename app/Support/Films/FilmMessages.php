@@ -45,7 +45,8 @@ use Visus\Cuid2\Cuid2;
  * also a person who left the community.
  *
  * A person who did not agree to be in the replay (ReplayRequests) has two messages of the same kind: at once to the same people, and two days
- * before its day to everybody who runs the event. `replay_requests.told` counts them. An event has one line for them, until the last answer.
+ * before its day to everybody who runs the event. `replay_requests.told` counts them. People whose days are close together share the second one.
+ * An event has one line for them, until the last answer. Who muted the space has no line, and gets the emails.
  */
 final class FilmMessages
 {
@@ -99,12 +100,17 @@ final class FilmMessages
                 return;
             }
             $request->update(['told' => $message]);
+            if ($message === 2) {
+                // Several people ask about one replay: one reminder for the ones whose day is in the next 24 hours after it. It says the first day
+                $event->openReplayRequests()->where('due_at', '>', now())->where('due_at', '<=', now()->addDays(ReplayRequests::REMINDER_DAYS + 1))->update(['told' => $message]);
+            }
             // The new line has the first of all days. Whoever had one because a day is near keeps it
             $isNear = $message === 2 || $event->openReplayRequests()->where('told', 2)->exists();
             app(PrunesNotifications::class)->forEventFilm($event, isAboutRequests: true);
             $ids = ! $isNear ? self::whoIsTold($event) : array_values(EventTeam::of($event)->map(static fn (User $user): int => $user->id)->all());
-            $people = User::query()->whereKey(array_diff($ids, SpaceNotificationLevels::mutedAmong($event->space, null, $ids)))->orderBy('id')->lock('for key share')->get();
-            self::write($event, $people, KnowiiNotificationKind::EventRecording, 'requests:'.$event->id, $event->space_id);
+            $people = User::query()->whereKey($ids)->orderBy('id')->lock('for key share')->get();
+            // No line for who muted the space, but the email: without an answer the replay goes offline
+            self::write($event, $people->except(SpaceNotificationLevels::mutedAmong($event->space, null, $ids)), KnowiiNotificationKind::EventRecording, 'requests:'.$event->id, $event->space_id);
             self::mail($event, $people, $message === 1 ? ReplayNotice::ASKED : ReplayNotice::ASKED_SOON);
         });
     }

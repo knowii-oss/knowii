@@ -250,12 +250,12 @@ test('the operator switches the rooms off: the open sessions end, also without a
     'no settings any more' => [fn () => config()->set('rooms.url'), false],
 ]);
 
-test('an instance without live rooms pays two short queries a minute, and calls nobody', function () {
+test('an instance without live rooms pays three short queries a minute, and calls nobody', function () {
     config()->set('rooms.url');
     DB::enableQueryLog();
     roomSettle();
-    // The open sessions, and whether a recording is there
-    expect(DB::getQueryLog())->toHaveCount(2)->and($this->media->calls)->toBe([]);
+    // The open sessions, whether a recording is there, and whether somebody waits for an answer about a replay
+    expect(DB::getQueryLog())->toHaveCount(3)->and($this->media->calls)->toBe([]);
 });
 
 test('a second run, a job and a run at the same moment give the rows of one', function () {

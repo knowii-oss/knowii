@@ -23,7 +23,8 @@ use Illuminate\Support\Facades\Gate;
  * day (FilmsThatGo). It ends with an answer, when a link takes the place of what the person saw, and when no replay is left.
  *
  * It is a claim and no proof. So the replay stays online for `DAYS`, goes offline then, and is never deleted for it. One person has one open
- * request for an event, none about a film where the answer was "not in it", `OPEN_IN_COMMUNITY` in one community, and `PER_DAY` in a day.
+ * request for an event, none about a film where the answer was "not in it", `OPEN_IN_COMMUNITY` in one community whose days are not over, and
+ * `PER_DAY` in a day. A request over its day does not count: people who never answer do not keep somebody from the next one.
  */
 final class ReplayRequests
 {
@@ -78,7 +79,7 @@ final class ReplayRequests
     }
 
     /**
-     * Whether the days of a request are over without an answer: nobody publishes the replay before it
+     * Whether the days of a request are over without an answer: nobody publishes the replay before it, and no member gets its film
      */
     public static function isHeld(Event $event): bool
     {

@@ -20,7 +20,7 @@ import {
 } from '@/Components/ui';
 import { inWords } from '@/visit-action';
 import { hasOtherMembers, OwnedCommunitiesNotice, peopleOf } from './OwnedCommunitiesNotice';
-import { OwnReplaysNotice, ReplaysQuestion } from './ReplaysQuestion';
+import { openRequestsInWords, OwnReplaysNotice, ReplaysQuestion } from './ReplaysQuestion';
 
 interface DeleteUserFormData {
   password: string;
@@ -45,6 +45,10 @@ interface Props {
    * The replays that show the person (#1941)
    */
   replays?: UserRecording[] | undefined;
+  /**
+   * The first page of the recordings of the person, with what they told a host (#1941)
+   */
+  recordings?: UserRecording[] | undefined;
 }
 
 /**
@@ -66,13 +70,15 @@ interface Props {
  *
  * The choice of the box and this answer go with the round trip to the provider and come back.
  */
-export default function DeleteUserForm({ deletion, communities = [], replays = [] }: Props) {
+export default function DeleteUserForm({ deletion, communities = [], replays = [], recordings = [] }: Props) {
   const route = useRoute();
   const page = useTypedPage();
   const account = page.props.auth.user;
   // Whom to write to: the contact address of the instance, or the operator when the instance gives no address
   const contact = page.props.instance?.contactEmail || 'the operator of this site';
   const zone = useAccountTimeZone();
+
+  const openRequests = openRequestsInWords(recordings);
 
   const proof = deletion?.proof ?? 'password';
   const label = deletion?.label ?? 'your sign-in account';
@@ -314,6 +320,7 @@ export default function DeleteUserForm({ deletion, communities = [], replays = [
         </div>
         <OwnedCommunitiesNotice communities={communities} />
         <OwnReplaysNotice replays={replays} />
+        {openRequests !== null && <p className="mt-4 max-w-xl text-sm">{openRequests}</p>}
 
         {proof === 'unavailable' ? (
           // No password and no way to make the proof (#1521): no button, the operator deletes the account
@@ -336,6 +343,7 @@ export default function DeleteUserForm({ deletion, communities = [], replays = [
           title="Delete your account?"
           description={
             <>
+              {openRequests !== null && <span className="mb-3 block">{openRequests}</span>}
               {communities.length > 0 && (
                 <>
                   {`We delete ${communities.length === 1 ? 'this community' : 'these communities'} with your account${hasOtherMembers(communities) ? ', for every member' : ''}: `}

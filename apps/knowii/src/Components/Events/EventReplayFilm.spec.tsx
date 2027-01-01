@@ -606,7 +606,8 @@ describe('"Take out", for a person who asked for it (#1941)', () => {
 describe('the people who did not agree (#1941)', () => {
   const WORDS = EVENT_WORDS.replayRequests;
   const TIMES = { sent_at: '2027-01-04T10:00Z', due_at: '2027-01-11T10:00Z', at_ms: null, sentence: null };
-  const request = (name: string, changes: object = {}) => ({ cuid: name, name, ...TIMES, ...changes }) as never;
+  const request = (name: string, changes: object = {}) =>
+    ({ cuid: name, name, username: name.toLowerCase(), ...TIMES, ...changes }) as never;
   const people = ['Mo', 'Sam'].map((name) => ({ cuid: name, name, is_out: name === 'Sam' }));
   const asked = (changes: Partial<Team>) => ({ ...ready({ people, can_be_made_again: true, ...changes }), state: 'published' as const });
   const answered = asked({ requests: [], version: 'v-2' });
@@ -629,8 +630,9 @@ describe('the people who did not agree (#1941)', () => {
     const requests = [request('Kim', { at_ms: 760_000, sentence: 'I walk behind Mo' }), request('Lee', { sent_at: '2027-01-04T11:00Z' })];
     const { container } = mount(asked({ made_again_at: new Date('2027-01-04T10:30Z'), requests }), answered);
     expect(container.querySelector('ul')).toHaveTextContent(
-      `Kim ${WORDS.says}Play from 12:40 ${WORDS.isBefore}I walk behind Mo${WORDS.goesOffline('11 January, 11:00')}Answer: KimLee ${WORDS.says} ${WORDS.goesOffline('11 January, 11:00')}Answer: Lee`,
+      `Kim @kim ${WORDS.says}Play from 12:40 ${WORDS.isBefore}I walk behind Mo${WORDS.goesOffline('11 January, 11:00')}Answer: KimLee @lee ${WORDS.says} ${WORDS.goesOffline('11 January, 11:00')}Answer: Lee`,
     );
+    expect(container.querySelector('q')).toHaveAttribute('dir', 'auto');
     expect((await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
     await userEvent.click(button('Play from 12:40'));
     expect(film.seeks).toContain(760);
@@ -660,6 +662,28 @@ describe('the people who did not agree (#1941)', () => {
     expect(answer).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'e1', 'Lee', { answer: 'not_in_it', reason: 'It is Grace' });
     expect(await screen.findByRole('button', { name: 'Publish the replay' })).toBeEnabled();
     expect(showToast).toHaveBeenCalledWith({ severity: 'success', summary: WORDS.done });
+  });
+
+  it('begins each answer empty: what the host chose or wrote for one person is not there for the next one', async () => {
+    const answer = answers();
+    mount(asked({ requests: [request('Kim', { at_ms: 760_000 }), request('Lee')], film: null, video: null }), answered);
+    expect(screen.queryByRole('button', { name: 'Play from 12:40' })).toBeNull();
+    const kim = await open('Kim');
+    await choose(kim, 'Nobody: Kim is not in this replay');
+    await userEvent.type(kim.getByRole('textbox'), 'It is Grace');
+    await userEvent.click(kim.getByRole('button', { name: 'Cancel' }));
+    await userEvent.click(
+      within(await screen.findByRole('dialog', { name: 'Discard your text?' })).getByRole('button', { name: 'Discard' }),
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const lee = await open('Lee');
+    expect(lee.queryByRole('textbox')).toBeNull();
+    await userEvent.click(lee.getByRole('button', { name: 'Send the answer' }));
+    expect(lee.getByText(WORDS.chooseWho)).toBeInTheDocument();
+    await waitFor(() => expect(lee.getByRole('button', { name: /^Whose microphone/ })).toHaveFocus());
+    await choose(lee, 'Nobody: Lee is not in this replay');
+    expect(lee.getByRole('textbox')).toHaveValue('');
+    expect(answer).not.toHaveBeenCalled();
   });
 
   it('shows the replay of now when somebody else answered, and asks for no person without a film', async () => {

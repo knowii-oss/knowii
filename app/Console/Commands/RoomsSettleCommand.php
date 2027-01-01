@@ -8,6 +8,7 @@ use App\Exceptions\MediaServerException;
 use App\Exceptions\MediaServerRejectedException;
 use App\Exceptions\PersonWithoutAnswerException;
 use App\Models\Recording;
+use App\Models\ReplayRequest;
 use App\Models\RoomSession;
 use App\Support\Features;
 use App\Support\Films\FilmMaking;
@@ -40,8 +41,8 @@ class RoomsSettleCommand extends Command
 
     public function handle(): int
     {
-        // The recordings and their files, then the films that are made of them (#1939)
-        if (Recordings::exist() || Recording::query()->exists() || RecordingParts::areThere()) {
+        // The recordings and their files, then the films that are made of them (#1939). A person can ask about a film that was never recorded here
+        if (Recordings::exist() || Recording::query()->exists() || RecordingParts::areThere() || ReplayRequest::query()->whereNull('answered_at')->exists()) {
             Recordings::finishEnded();
             rescue(RecordingParts::tidy(...));
             // A recorder that nobody asks stops after four minutes, so each one is asked before the media server has to answer

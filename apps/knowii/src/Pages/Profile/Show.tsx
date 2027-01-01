@@ -132,7 +132,12 @@ export default function UserProfile(props: Props) {
       <Divider className="my-10" />
 
       {page.props.jetstream.hasAccountDeletionFeatures && (
-        <DeleteUserForm deletion={props.accountDeletion} communities={props.ownedCommunities} replays={props.ownReplays} />
+        <DeleteUserForm
+          deletion={props.accountDeletion}
+          communities={props.ownedCommunities}
+          replays={props.ownReplays}
+          recordings={props.recordings?.items}
+        />
       )}
 
       {/* For the few people who write scripts: the last part, and not in the menu (#1580) */}
