@@ -290,11 +290,11 @@ async function saysNotThisTime(session: RoomSession): Promise<void> {
   }
 }
 
-function NotThisTime({ session, words = ROOM_WORDS.notThisTime }: { session: RoomSession; words?: string }) {
+function NotThisTime({ session }: { session: RoomSession }) {
   const { pressed } = useRecording(session.recording);
   return (
     <Button size="sm" variant="secondary" className={TALL} loading={pressed === 'skip'} onClick={() => void saysNotThisTime(session)}>
-      {words}
+      {ROOM_WORDS.notThisTime}
     </Button>
   );
 }
