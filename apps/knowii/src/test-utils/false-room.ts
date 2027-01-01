@@ -1,5 +1,13 @@
-import type { ClosedBecause, ConnectedPerson, ConnectionPlace, RoomConnection, RoomSource, Stops } from '@/Components/Rooms/connection';
-import { CannotConnect, NotAllowed, STOPS, WatchedConnection } from '@/Components/Rooms/connection';
+import type {
+  ClosedBecause,
+  ConnectedPerson,
+  ConnectionPlace,
+  LineMeasure,
+  RoomConnection,
+  RoomSource,
+  Stops,
+} from '@/Components/Rooms/connection';
+import { CannotConnect, GOOD_LINE, NotAllowed, STOPS, WatchedConnection } from '@/Components/Rooms/connection';
 
 interface FalsePlace {
   room: string;
@@ -174,6 +182,10 @@ export class FalseConnection extends WatchedConnection implements RoomConnection
    * The part of the voices that does not arrive in time. Null: the line is full, and nobody speaks
    */
   misses: number | null = 0;
+  /**
+   * What else a test says about the line of this person
+   */
+  line: Partial<LineMeasure> = {};
   #stops: Stops = 'nothing';
 
   constructor(server: FalseMediaServer) {
@@ -264,7 +276,8 @@ export class FalseConnection extends WatchedConnection implements RoomConnection
     }
   };
 
-  readonly invented = (): Promise<number | null> => Promise.resolve(this.misses);
+  readonly measures = (): Promise<LineMeasure> =>
+    Promise.resolve({ ...GOOD_LINE, invented: this.misses, isFull: this.misses === null, ...this.line });
 
   /**
    * As the real one: the page has no elements with a size here, so the one who spoke last stays when the small pictures stop

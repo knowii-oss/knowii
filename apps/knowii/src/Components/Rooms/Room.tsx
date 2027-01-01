@@ -39,6 +39,7 @@ import {
 } from '@/Components/ui';
 import type { ConnectedPerson, RoomConnection } from './connection';
 import { STOPS } from './connection';
+import type { LineSays } from './line-words';
 import { DeviceControls, DeviceIcon, DeviceStates, useDevices } from './DeviceControls';
 import { LeaveRoomDialog } from './LeaveRoomDialog';
 import { ANY_LENGTH, OwnRecording, RecordDialog, RecordingLines, RecordingMark, RecordingQuestion, TALL, useRecording } from './Recording';
@@ -128,6 +129,36 @@ function Banner({ tone, children, action }: { tone: 'plain' | 'warning'; childre
       <span>{children}</span>
       {action}
     </div>
+  );
+}
+
+/**
+ * What the page says about the line of this person, or about their device
+ */
+function LineBanner({ says, canStop, onStop }: { says: LineSays; canStop: boolean; onStop: () => void }) {
+  return (
+    <Banner
+      tone="warning"
+      action={
+        says === 'busy' &&
+        canStop && (
+          <Button
+            size="sm"
+            variant="secondary"
+            className={TALL}
+            onClick={() => {
+              // The button goes with the message
+              document.getElementById('room-title')?.focus();
+              onStop();
+            }}
+          >
+            {ROOM_WORDS.stopPictures}
+          </Button>
+        )
+      }
+    >
+      {says === 'busy' && !canStop ? ROOM_WORDS.busyWithoutPictures : ROOM_WORDS.lineSays[says]}
+    </Banner>
   );
 }
 
@@ -465,7 +496,13 @@ export function Room({ session, connection, title, endsAt, me, backPresses, chat
           {/* Never over a picture. Always in the page, so that a screen reader reads what comes */}
           <div role="status" aria-live="polite" className="flex flex-col gap-1 empty:sr-only">
             {isAway && <Banner tone="warning">{ROOM_WORDS.again}</Banner>}
-            {line.isWeak && !line.isOff && <Banner tone="warning">{ROOM_WORDS.lineIsWeak}</Banner>}
+            {line.says !== null && !(isAway && line.says !== 'all' && line.says !== 'some') && (
+              <LineBanner
+                says={line.says}
+                canStop={!line.isOff && people.some((one) => one.camera || one.screen)}
+                onStop={() => session.stopPictures(true)}
+              />
+            )}
             {sharer !== null && <p className="sr-only">{sharer.isMe ? ROOM_WORDS.youShare : ROOM_WORDS.shares(nameOf(sharer))}.</p>}
             <RecordingLines {...{ session, canRun, Banner }} onRecord={() => setPanel('record')} />
             {closes !== null && <Banner tone="warning">{closes}</Banner>}

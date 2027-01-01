@@ -15,8 +15,8 @@ import {
   VideoPresets,
   setLogLevel,
 } from 'livekit-client';
-import type { ClosedBecause, ConnectedPerson, ConnectionPlace, NoWay, RoomConnection, RoomSource, Stops } from './connection';
-import { CannotConnect, NotAllowed, STOPS, WatchedConnection } from './connection';
+import type { ClosedBecause, ConnectedPerson, ConnectionPlace, LineMeasure, NoWay, RoomConnection, RoomSource, Stops } from './connection';
+import { CannotConnect, GOOD_LINE, NotAllowed, STOPS, WatchedConnection } from './connection';
 import { BROKEN, Motion } from './room-line';
 import { SpeakerChoice } from './view';
 
@@ -95,6 +95,9 @@ const LOSES_NOTHING = 0.02;
 
 // How long `close` waits for a connection that is on its way
 const CLOSES_WITHIN_MS = 5000;
+
+const NO_PACKETS = { came: 0, lost: 0 };
+const isWhole = ({ came, lost }: { came: number; lost: number }): boolean => lost <= LOSES_NOTHING * (came + lost);
 
 interface ShownPicture {
   cuid: string;
@@ -382,11 +385,14 @@ export class LiveKitConnection extends WatchedConnection implements RoomConnecti
     this.#look();
   };
 
-  readonly invented = async (): Promise<number | null> => {
+  readonly measures = async (): Promise<LineMeasure> => {
     const all = [...this.#room.remoteParticipants.values()].flatMap((one) =>
       [...one.trackPublications.values()].flatMap(({ track }) => (track === undefined ? [] : [{ who: one.identity, track }])),
     );
-    const reports = await Promise.all(all.map(({ track }) => track.getRTCStatsReport().catch(() => undefined)));
+    const [isUnheard, ...reports] = await Promise.all([
+      this.#isUnheard(),
+      ...all.map(({ track }) => track.getRTCStatsReport().catch(() => undefined)),
+    ]);
     const worst = { part: 0, who: '' };
     const packets = new Map<string, { came: number; lost: number }>();
     let way: RTCIceCandidatePairStats | undefined;
@@ -396,7 +402,7 @@ export class LiveKitConnection extends WatchedConnection implements RoomConnecti
           way = one;
         } else if (one.type === 'inbound-rtp') {
           const came = this.#cameOf(track, one as RTCInboundRtpStreamStats);
-          const before = packets.get(who) ?? { came: 0, lost: 0 };
+          const before = packets.get(who) ?? NO_PACKETS;
           packets.set(who, { came: before.came + came.came, lost: before.lost + came.lost });
           if (track.kind === Track.Kind.Audio && came.part > worst.part) {
             Object.assign(worst, { part: came.part, who });
@@ -406,25 +412,42 @@ export class LiveKitConnection extends WatchedConnection implements RoomConnecti
     });
     const usual = new Map([...packets].map(([who, { came, lost }]) => [who, Math.max(came + lost, 0.8 * (this.#usual.get(who) ?? 0))]));
     this.#usual = usual;
-    const isFull = this.#isFull(way);
+    const line = { ...GOOD_LINE, ...this.#lineOf(way), isUnheard };
     const now = performance.now();
     if (worst.part <= BROKEN) {
-      const isSure = isFull && now - this.#unsure.at < MEASURES_WITHIN_MS;
-      return isSure ? this.#unsure.part : isFull ? null : worst.part;
+      const isSure = line.isFull && now - this.#unsure.at < MEASURES_WITHIN_MS;
+      return { ...line, invented: isSure ? this.#unsure.part : line.isFull ? null : worst.part };
     }
-    if (isFull) {
-      return worst.part;
+    if (line.isFull) {
+      return { ...line, invented: worst.part };
     }
+    const isBusy =
+      isWhole(packets.get(worst.who) ?? NO_PACKETS) && this.getState().people.every((one) => one.cuid !== worst.who || !one.weak);
     // Whose line is it? When it is the one of the person who speaks, what the others send is all here. On the own one, it is not
     const others = [...packets].filter(([who]) => who !== worst.who && (usual.get(who) ?? 0) >= ENOUGH_PACKETS);
     if (others.length > 0) {
-      const whole = others.filter(([who, { came, lost }]) => lost <= LOSES_NOTHING * (came + lost) && came >= (usual.get(who) ?? 0) / 4);
-      return whole.length >= others.length / 2 ? 0 : worst.part;
+      const whole = others.filter(([who, one]) => isWhole(one) && one.came >= (usual.get(who) ?? 0) / 4);
+      return whole.length >= others.length / 2 ? { ...line, invented: 0, isBusy } : { ...line, invented: worst.part };
     }
     this.#unsure = { part: worst.part, at: now };
     // A browser that does not measure the line never knows it: the sound comes first then
-    return way?.currentRoundTripTime === undefined ? worst.part : null;
+    return way?.currentRoundTripTime === undefined ? { ...line, invented: worst.part } : { ...line, invented: null, isBusy };
   };
+
+  /**
+   * The media server says how much of the own voice it misses
+   */
+  async #isUnheard(): Promise<boolean> {
+    const voice = this.#room.localParticipant.getTrackPublication(SOURCES.microphone);
+    if (voice === undefined || voice.isMuted) {
+      return false;
+    }
+    let part = 0;
+    (await voice.track?.getRTCStatsReport().catch(() => undefined))?.forEach((one: { type: string; fractionLost?: number }) => {
+      part = one.type === 'remote-inbound-rtp' ? Math.max(part, one.fractionLost ?? 0) : part;
+    });
+    return part > BROKEN;
+  }
 
   /**
    * What came of this track since the last question
@@ -449,18 +472,20 @@ export class LiveKitConnection extends WatchedConnection implements RoomConnecti
   /**
    * The line between this person and the media server brings nothing, or each packet waits in it: fewer pictures make it free
    */
-  #isFull(way: RTCIceCandidatePairStats | undefined): boolean {
+  #lineOf(way: RTCIceCandidatePairStats | undefined): Pick<LineMeasure, 'isFull' | 'isSilent'> {
     if (way === undefined) {
-      return false;
+      return GOOD_LINE;
     }
     const before = this.#way?.id === way.id ? this.#way : null;
-    const came = way.bytesReceived ?? 0;
+    // In a quiet room a small packet comes each three seconds, and an answer to the browser between them. One of them can get lost
+    const came = (way.bytesReceived ?? 0) + (way.responsesReceived ?? 0);
     const takes = way.currentRoundTripTime ?? 0;
     const least = Math.min(before?.least ?? takes, takes);
     const now = performance.now();
     const cameAt = before?.came === came ? before.cameAt : now;
     this.#way = { id: way.id, came, cameAt, least };
-    return now - cameAt >= DEAD_LINE_MS || takes - least > FULL_LINE;
+    const isSilent = now - cameAt >= DEAD_LINE_MS;
+    return { isSilent, isFull: isSilent || takes - least > FULL_LINE };
   }
 
   /**

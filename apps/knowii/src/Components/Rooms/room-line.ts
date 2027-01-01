@@ -1,5 +1,7 @@
 import type { ConnectedPerson, RoomConnection, Stops } from './connection';
 import { STOPS } from './connection';
+import type { LineFacts, LineSays } from './line-words';
+import { LineWords } from './line-words';
 import { ROOM_WORDS } from './room-words';
 import { Watched } from './watched';
 
@@ -159,9 +161,9 @@ export interface RoomLineState {
    */
   stops: Stops;
   /**
-   * The page says that it stopped the pictures. It stays until they are back for sure, so a line that goes up and down says it once
+   * The one message about the line that stands on the page
    */
-  isWeak: boolean;
+  says: LineSays | null;
   /**
    * "Stop the pictures": this person sees no picture and sends none, until they turn it off
    */
@@ -173,20 +175,31 @@ export interface RoomLineState {
  */
 export class RoomLine extends Watched<RoomLineState> {
   #line = new WeakLine();
+  #words = new LineWords();
+  // Something stopped. It stays until everything is back for sure, so a line that goes up and down says it once
+  #isWeak = false;
+  // Other pictures of the others still come. What comes and goes later says nothing about it
+  #isPart = false;
+  // This person read that it stopped
+  #isTold = false;
   #connection: RoomConnection | null = null;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #offSince = 0;
+  #lookedAt = -Infinity;
   readonly #says: (words: string) => void;
 
   constructor(says: (words: string) => void) {
-    super({ stops: 'nothing', isWeak: false, isOff: false });
+    super({ stops: 'nothing', says: null, isOff: false });
     this.#says = says;
   }
 
   readonly connected = (connection: RoomConnection): void => {
     this.#connection = connection;
-    this.#line.connects(performance.now());
+    const now = performance.now();
+    this.#line.connects(now);
     this.#applies();
+    // What the line of before did is over
+    this.#tells({}, now);
     this.#looksLater(connection);
   };
 
@@ -197,7 +210,10 @@ export class RoomLine extends Watched<RoomLineState> {
     clearTimeout(this.#timer);
     this.#connection = null;
     this.#line = new WeakLine();
-    this.set({ stops: 'nothing', isWeak: false, isOff: false });
+    this.#words = new LineWords();
+    this.#isWeak = false;
+    this.#isTold = false;
+    this.set({ stops: 'nothing', says: null, isOff: false });
   };
 
   readonly turnOff = (isOff: boolean): void => {
@@ -208,18 +224,30 @@ export class RoomLine extends Watched<RoomLineState> {
       // Without pictures, the line did not say if it has room for them: what it stopped before comes back one at a time
       if (now - this.#offSince >= FORGETS_MS) {
         this.#line = new WeakLine();
-        this.set({ isWeak: false });
+        this.#isWeak = false;
       }
       this.#line.connects(now);
+      this.#words.forgets();
     }
     this.set({ isOff });
     this.#applies();
+    this.#tells({}, now);
   };
 
   #applies(): void {
     const stops = this.getState().isOff ? 'own' : this.#line.stops;
     this.set({ stops });
     this.#connection?.stops(stops);
+  }
+
+  /**
+   * What the page stopped is known here, and the rest comes from the connection
+   */
+  #tells(facts: LineFacts, now: number): void {
+    const isStopped = this.#isWeak && !this.getState().isOff;
+    const says = this.#words.says({ ...facts, all: isStopped && !this.#isPart, some: isStopped && this.#isPart }, now);
+    this.#isTold ||= says === 'all' || says === 'some';
+    this.set({ says });
   }
 
   #looksLater(connection: RoomConnection): void {
@@ -230,19 +258,33 @@ export class RoomLine extends Watched<RoomLineState> {
   }
 
   async #looks(connection: RoomConnection): Promise<void> {
-    const invented = await connection.invented();
-    if (this.#connection !== connection || connection.getState().status !== 'open' || this.getState().isOff) {
+    const { invented, isFull, isSilent, isUnheard, isBusy } = await connection.measures();
+    if (this.#connection !== connection) {
       return;
     }
     const now = performance.now();
-    const before = this.#line.stops;
-    if (this.#line.hears(invented, connection.getState().people, now) !== before) {
-      this.#applies();
+    const { people } = connection.getState();
+    const facts = { silent: isSilent, unheard: isUnheard, busy: isBusy };
+    if (this.getState().isOff) {
+      this.#tells(facts, now);
+      return;
     }
-    if (this.#line.stops !== 'nothing') {
-      this.set({ isWeak: true });
-    } else if (this.getState().isWeak && this.#line.isGood(now)) {
-      this.set({ isWeak: false });
+    const before = this.#line.stops;
+    if (this.#line.hears(invented, people, now) !== before) {
+      this.#applies();
+      const more = STOPS.slice(STOPS.indexOf(this.#line.stops) + 1, STOPS.indexOf('own'));
+      this.#isPart = more.some((stops) => canStop(stops, people));
+    }
+    const isBack = this.#line.stops === 'nothing' && this.#isWeak && this.#line.isGood(now);
+    this.#isWeak = this.#line.stops !== 'nothing' || (this.#isWeak && !isBack);
+    // A computer that is too busy measures a full line too, and its pictures stand still: it looks late then
+    const isInTime = now - this.#lookedAt < 2 * SECOND;
+    this.#lookedAt = now;
+    // One that is weak itself stands still because of their own line
+    const isFewer = isFull && isInTime && !this.#isWeak && people.some((one) => !one.isMe && one.stopped && !one.weak);
+    this.#tells({ ...facts, fewer: isFewer }, now);
+    if (isBack && this.#isTold) {
+      this.#isTold = false;
       this.#says(ROOM_WORDS.lineIsGood);
     }
   }

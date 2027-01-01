@@ -104,6 +104,36 @@ export interface ConnectionState {
 
 export const NEW_CONNECTION: ConnectionState = { status: 'new', closed: null, people: [], soundWaits: false, mark: '' };
 
+/**
+ * The line between this person and the media server, in the time since the last question
+ */
+export interface LineMeasure {
+  /**
+   * The part of the sound that the browser had to invent, because the line of this person did not bring it in time: from 0 to 1, of the
+   * voice that came worst. 0 also when only the line of somebody else is weak, or when nobody else is there. Null: the line is full or
+   * brings nothing, and no voice says so, or nobody can say whose line it is. It is not good then
+   */
+  invented: number | null;
+  /**
+   * Each packet waits in it, or nothing comes
+   */
+  isFull: boolean;
+  /**
+   * Nothing at all came for some seconds
+   */
+  isSilent: boolean;
+  /**
+   * A part of the own voice does not reach the media server
+   */
+  isUnheard: boolean;
+  /**
+   * A voice breaks here, and each packet of it came over a good line: this computer has too much to do
+   */
+  isBusy: boolean;
+}
+
+export const GOOD_LINE: LineMeasure = { invented: 0, isFull: false, isSilent: false, isUnheard: false, isBusy: false };
+
 export interface RoomConnection {
   getState: () => ConnectionState;
   subscribe: (listener: () => void) => () => void;
@@ -135,11 +165,9 @@ export interface RoomConnection {
    */
   stops: (what: Stops) => void;
   /**
-   * The part of the sound that the browser had to invent since the last question, because the line of this person did not bring it in time:
-   * from 0 to 1, of the voice that came worst. 0 also when only the line of somebody else is weak, or when nobody else is there. Null: the
-   * line is full or brings nothing, and no voice says so, or nobody can say whose line it is. It is not good then
+   * What came over the line since the last question
    */
-  invented: () => Promise<number | null>;
+  measures: () => Promise<LineMeasure>;
   /**
    * Also while `connect` is on its way: it ends then. The media server can hear of it some seconds later, so our server takes the person
    * out (RoomSession)

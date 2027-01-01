@@ -211,6 +211,13 @@ const isWeak = async (api: FalseRoomApi) => {
     throw new Error('Nothing stopped');
   }
 };
+const isBusy = async (api: FalseRoomApi) => {
+  api.connection.line = { isBusy: true };
+  await wait(12_000);
+  if (!document.body.textContent.includes(ROOM_WORDS.lineSays.busy)) {
+    throw new Error('The page does not say it');
+  }
+};
 const BAR = ['Microphone', leave];
 
 function Question() {
@@ -415,6 +422,7 @@ const CASES: Record<string, Case> = {
   '"Leave" of a host': { show: room({ isHost: true, presses: [join, leave] }) },
   'an own shared screen': { show: room({ presses: [join, share(false)] }), stays: BAR },
   'the room, with a weak connection': { show: room({ presses: [join], then: isWeak }), stays: BAR },
+  'the room, on a device that is too busy': { show: room({ presses: [join], then: isBusy }), stays: [...BAR, ROOM_WORDS.stopPictures] },
   'the chat': { show: room({ presses: [join, ROOM_WORDS.chat] }), stays: ['Microphone', ROOM_WORDS.closeChat, 'Send'] },
   'a reaction in the chat': { show: room({ presses: [join, ROOM_WORDS.chat, 'Add a reaction'] }), stays: ['Like', 'More emoji', 'Send'] },
   'a question with a long name': { show: async (render) => render(<Question />) },

@@ -352,7 +352,14 @@ export const ROOM_CONTRACT: ContractCase[] = [
       await reaches(ben, 'Ben sees Ada again', () => person(ben, 'ada')?.camera === true);
       await reaches(ada, 'Ada sees Ben again', () => isStopped('ben') === false && element.srcObject !== null);
       stop();
-      holds(((await ada.invented()) ?? 1) < 0.05, 'nothing of the sound is missing');
+      let line = await ada.measures();
+      for (let more = 0; more < 5 && line.invented === null; more += 1) {
+        await wait(1000);
+        line = await ada.measures();
+      }
+      const { invented, isSilent, isUnheard } = line;
+      // The rest says how busy this computer is
+      holds((invented ?? 1) < 0.05 && !isSilent && !isUnheard, 'nothing of the sound is missing, and both ways are there');
       await ada.close();
       await ben.close();
     },

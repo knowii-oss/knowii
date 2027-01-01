@@ -180,7 +180,15 @@ export const ROOM_WORDS = {
   pictureStopped: 'picture stopped',
 
   // A weak line (#1934)
-  lineIsWeak: 'Your connection is weak. We stopped the pictures to keep the sound.',
+  lineSays: {
+    silent: 'Nothing comes through at the moment. We keep trying.',
+    all: 'Your connection is weak. We stopped the pictures to keep the sound.',
+    some: 'Your connection is weak. We stopped some pictures to keep the sound.',
+    fewer: 'Your connection is weak. Some pictures do not come.',
+    unheard: 'The others may not hear you well.',
+    busy: 'This device is very busy. To help it, stop the pictures or close other programs.',
+  },
+  busyWithoutPictures: 'This device is very busy. To help it, close other programs.',
   lineIsGood: 'Your connection is good again. The pictures are back.',
   stopPictures: 'Stop the pictures',
   stopPicturesWhat:
