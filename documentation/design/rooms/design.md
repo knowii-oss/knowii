@@ -233,17 +233,17 @@ A clickable prototype of the door and the room comes before the build of slice R
 8. **What the others hear** of this person, the page learns from the media server, which counts what does not arrive of the own voice. The browser keeps the own sound before the own pictures by itself, so nothing stops for it. A computer that is very busy breaks the sound too. The page says so, and nothing about the connection. A browser that is so busy that it looks late at its own line does not blame the line either.
 9. **The recording** goes on: [the recorder](../../architecture/recorder.md) says what a weak connection means for the files and the film.
 
-**What was measured** (2026-12-31). A media server 1.14.1 with the settings of `compose.media.yaml`, and Chrome in containers, on one computer that did other work too. The line of one person was made slow in both directions with `tc netem` for about 25 seconds, and was good again after it. In each cell: the part of the voice that the browser had to invent in the first 10 seconds and after them, what stood on the screen for most of the time after these 10 seconds, and how long after the end of the weak line everything was back.
+**What was measured** (2026-12-31). A media server 1.14.1 with the settings of `compose.media.yaml`, and Chrome in containers, on one computer that did other work too. The line of one person was made slow in both directions with `tc netem` for about 25 seconds, and was good again after it. In each cell: the part of the voice that the browser had to invent in the first 10 seconds and after them, what stood on the screen for most of the time after these 10 seconds, and how long after the end of the weak line everything was back. The cells of 6 people on 500, 250 and 100 kbit/s and with 15 % lost, and of 12 people on 500 and 250 kbit/s, are from 2027-01-01, after the page began to count only the own line.
 
-| The line        | 2 people                       | 6 people                         | 12 people                                              |
-| --------------- | ------------------------------ | -------------------------------- | ------------------------------------------------------ |
-| 1,000 kbit/s    | 0.1 %, 0.0 %. All              | 0.1 %, 0.0 %. All                | 8.4 %, 1.3 %. All                                      |
-| 500 kbit/s      | 0.4 %, 0.1 %. All              | 1.6 %, 0.7 %. All, and slow. 4 s | 5.7 %, 0.8 %. Large and own, small half the time. 22 s |
-| 250 kbit/s      | 3.4 %, 0.2 %. All              | 7.6 %, 0.0 %. Large and own      | 16.3 %, 5.4 %. Own. 26 s                               |
-| 100 kbit/s      | 11.2 %, 4.4 %. Own, slow. 16 s | 21.2 %, 4.4 %. None. 23 s        | 22.3 %, 8.8 %. None. 36 s                              |
-| 5 % is lost     | 0.1 %, 0.1 %. All              | 0.2 %, 0.7 %. All                | 1.8 %, 0.6 %. All                                      |
-| 15 % is lost    | 2.2 %, 1.7 %. All              | 2.7 %, 2.2 %. None. 37 s         | 2.2 %, 2.4 %. Own, large half the time. 12 s           |
-| 300 ms of delay | 0.0 %, 0.0 %. All              | 0.3 %, 0.0 %. All                | 2.2 %, 0.3 %. All                                      |
+| The line        | 2 people                       | 6 people                          | 12 people                                              |
+| --------------- | ------------------------------ | --------------------------------- | ------------------------------------------------------ |
+| 1,000 kbit/s    | 0.1 %, 0.0 %. All              | 0.1 %, 0.0 %. All                 | 8.4 %, 1.3 %. All                                      |
+| 500 kbit/s      | 0.4 %, 0.1 %. All              | 2.0 %, 0.2 %. Large and own. 8 s  | 0.8 %, 0.0 %. Large and own, small half the time. 13 s |
+| 250 kbit/s      | 3.4 %, 0.2 %. All              | 2.1 %, 0.0 %. Large and own. 11 s | 2.1 %, 0.0 %. Own. 9 s                                 |
+| 100 kbit/s      | 11.2 %, 4.4 %. Own, slow. 16 s | 5.4 %, 1.4 %. None. 41 s          | 22.3 %, 8.8 %. None. 36 s                              |
+| 5 % is lost     | 0.1 %, 0.1 %. All              | 0.2 %, 0.7 %. All                 | 1.8 %, 0.6 %. All                                      |
+| 15 % is lost    | 2.2 %, 1.7 %. All              | 1.6 %, 1.4 %. Large and own. 8 s  | 2.2 %, 2.4 %. Own, large half the time. 12 s           |
+| 300 ms of delay | 0.0 %, 0.0 %. All              | 0.3 %, 0.0 %. All                 | 2.2 %, 0.3 %. All                                      |
 
 - **The sound is whole down to 250 kbit/s for 6 people, and to 500 for 12.** On 100 kbit/s people understand each other, with holes. The first seconds are the worst: the line is full of pictures until the page stopped them.
 - **What the others hear** of this person: 0.6 % invented at most after the first 10 seconds, on each of these lines, and 1.6 % with 15 % lost.
