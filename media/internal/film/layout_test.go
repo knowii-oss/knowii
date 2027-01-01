@@ -221,16 +221,59 @@ func TestACameraWithoutPictures(t *testing.T) {
 		{"two times, in any order", talks(23, 40, 0, 20, 58, 90), [][]int64{{20000, 24000}, {40000, 58000}}},
 		{"pictures for a moment between two times", talks(0, 20, 25, 28.9, 40, 60), [][]int64{{20000, 40000}}},
 		{"pictures for four seconds", talks(0, 20, 25, 29, 40, 60), [][]int64{{20000, 25000}, {29000, 40000}}},
-		{"pictures for a moment after the card", talks(0, 20, 22.5, 27.9, 40, 60), [][]int64{{20000, 40000}}},
+		{"pictures for a moment after the card", talks(0, 20, 22.5, 27, 40, 60), [][]int64{{20000, 40000}}},
+		{"half of the time around them", talks(0, 20, 22.5, 27.5, 40, 60), [][]int64{{20000, 24000}, {28000, 40000}}},
+		{"less than half, by a moment", talks(0, 20, 22.5, 27.4, 40, 60), [][]int64{{20000, 40000}}},
+		{"the last picture stays until the next one", talks(0, 20, 22.5, 27, 29.5, 60), [][]int64{{20000, 24000}}},
+		{"and for four seconds at most", talks(0, 20, 22.5, 27.5, 31.5, 60), [][]int64{{20000, 24000}}},
+		{"then the card comes once its time is over", talks(0, 20, 22.5, 27.5, 31.6, 60), [][]int64{{20000, 24000}, {28000, 32000}}},
+		{"pictures that are over before the card", talks(0, 20, 22.1, 23.9, 26.1, 60), [][]int64{{20000, 26100}}},
 		{"pictures for a moment at the start", talks(5, 6, 10, 60), [][]int64{{0, 10000}}},
 		{"pictures for a moment at the end", talks(0, 20, 30, 31), [][]int64{{20000, 32000}}},
 		{"the last card has its time", talks(0, 20, 22.1, 22.5), [][]int64{{20000, 24000}}},
 		{"the first card has its time", talks(0, 1, 3.5, 60), [][]int64{{0, 4000}}},
-		{"the first card counts before what follows it", talks(0, 1, 3.5, 7.5, 10, 60), [][]int64{{0, 10000}}},
+		{"the first card counts before what follows it", talks(0, 1, 3.5, 7.5, 14, 60), [][]int64{{0, 14000}}},
+		{"and it is over when enough follows", talks(0, 1, 3.5, 7.5, 10, 60), [][]int64{{0, 4000}}},
 		{"a camera that is on for a moment", talks(5, 6), nil},
 	} {
 		if got := quiet(c.seen); !slices.EqualFunc(got, c.want, slices.Equal) {
 			t.Errorf("%s: %v, want %v", c.what, got, c.want)
+		}
+	}
+}
+
+// A camera that comes and goes is seen about as long as it sends pictures, and neither its picture nor its card is there for a moment only.
+func TestACameraThatComesAndGoes(t *testing.T) {
+	for _, c := range []struct {
+		what         string
+		with, none   float64
+		least, atAll float64 // of its time, in percent
+	}{
+		{"65 percent of the time", 3.9, 2.1, 60, 75},
+		{"70 percent of the time", 5, 2.1, 65, 80},
+		{"more than half of the time", 2.6, 2.2, 50, 75},
+		{"40 percent of the time", 2, 3, 0, 0},
+		{"each three seconds", 3, 3, 0, 0},
+	} {
+		var times []float64
+		end := 0.0
+		for at := 0.0; at < 600; at += c.with + c.none {
+			end = at + c.with
+			times = append(times, at, end)
+		}
+		off := quiet(talks(times...))
+		seen, last := int64(0), int64(0)
+		for i, o := range off {
+			if picture := o[0] - last; i > 0 && picture < 4000 || o[1]-o[0] < 4000 {
+				t.Errorf("%s: %d ms with the picture, then %d ms with the card", c.what, picture, o[1]-o[0])
+			}
+			seen, last = seen+o[0]-last, o[1]
+		}
+		seen += max(0, int64(end*1000)-last)
+		if got := float64(seen) / end / 10; got < c.least || got > c.atAll {
+			t.Errorf("%s: seen %.0f percent of the time", c.what, got)
+		} else {
+			t.Logf("%s: seen %.0f percent of the time, %d cards", c.what, got, len(off))
 		}
 	}
 }
