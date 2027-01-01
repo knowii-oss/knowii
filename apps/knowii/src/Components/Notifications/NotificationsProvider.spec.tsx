@@ -3,7 +3,7 @@ import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { router } from '@inertiajs/react';
 import { hearPageAccount, pageAccountAnswered, setPageAccount } from '@knowii/common';
-import { emitConnectionState, fakeEcho, joinedPresenceChannels } from '@/test-utils/fake-echo';
+import { emitConnectionState, fakeEcho, joinedPresenceChannels, subscribedAgain } from '@/test-utils/fake-echo';
 import { spyOnNotificationApi } from '@/test-utils/notifications';
 import { forgetHistory, forgetHistoryOfClosedSpaces } from '../../history-spaces';
 import { NotificationsProvider } from './NotificationsProvider';
@@ -50,8 +50,19 @@ describe('the live connection of a signed-in page (ADR 0075)', () => {
       expect(state()).toBe('connected');
     }
 
-    // Only the page of an account has a connection to close
+    // The sign-in page has no connection. The next page of the account opens it, and asks for its own channel again
+    isOfAnother(null);
+    act(() => setPageAccount(null));
     unmount();
+    expect(state()).toBe('disconnected');
+    subscribedAgain.mockClear();
+    setPageAccount('u1');
+    const next = render(<NotificationsProvider userCuid="u1">{null}</NotificationsProvider>);
+    expect(state()).toBe('connected');
+    expect(subscribedAgain.mock.calls).toContainEqual(['presence-user.u1']);
+
+    // Only the page of an account has a connection to close
+    next.unmount();
     isOfAnother('Cem');
     expect(state()).toBe('connected');
     setPageAccount(null);
