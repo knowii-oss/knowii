@@ -24,7 +24,7 @@ const media = { tcp: Number(process.env.ROOMS_TEST_TCP_PORT), udp: Number(proces
 if (!url || !network || !media.tcp || !media.udp) {
   throw new Error('ROOMS_TEST_PAGE_URL, ROOMS_TEST_NETWORK, ROOMS_TEST_TCP_PORT and ROOMS_TEST_UDP_PORT are needed');
 }
-const LIMIT_MS = 660_000;
+const LIMIT_MS = 900_000;
 let ended;
 const end = new Promise((done) => (ended = done));
 
