@@ -212,10 +212,14 @@ const isWeak = async (api: FalseRoomApi) => {
   }
 };
 const isBusy = async (api: FalseRoomApi) => {
+  api.media.allow(api.name, 'u2', ['camera']);
+  await api.others.get('u2')?.send('camera', picture().getVideoTracks()[0] ?? null);
   api.connection.line = { isBusy: true };
-  await wait(12_000);
-  if (!document.body.textContent.includes(ROOM_WORDS.lineSays.busy)) {
-    throw new Error('The page does not say it');
+  for (let looks = 0; !document.body.textContent.includes(ROOM_WORDS.lineSays.busy); looks += 1) {
+    if (looks > 60) {
+      throw new Error('The page does not say it');
+    }
+    await wait(500);
   }
 };
 const BAR = ['Microphone', leave];
