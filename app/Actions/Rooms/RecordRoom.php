@@ -11,7 +11,6 @@ use App\Exceptions\RecorderException;
 use App\Exceptions\RecordingException;
 use App\Exceptions\RecordingNoticeException;
 use App\Exceptions\RoomElsewhereException;
-use App\Exceptions\RoomRefusedException;
 use App\Models\Event;
 use App\Models\RoomSession;
 use App\Models\User;
@@ -20,7 +19,6 @@ use App\Support\Rooms\RecordedScreen;
 use App\Support\Rooms\RecordingNotice;
 use App\Support\Rooms\Recordings;
 use App\Support\Rooms\RoomAnswers;
-use App\Support\Rooms\RoomPlaces;
 use App\Support\Rooms\RoomRights;
 use App\Support\Rooms\RoomSessions;
 use Carbon\CarbonInterface;
@@ -64,8 +62,7 @@ class RecordRoom implements RecordsRooms
     final public function skip(User $user, Event $event): void
     {
         RoomRights::assertRuns($user, $event);
-        $session = RoomSessions::openOf($event) ?? throw new RoomRefusedException(RoomPlaces::NOT_OPEN_MESSAGE);
-        Recordings::skip($session);
+        Recordings::skip($user, $event);
     }
 
     final public function answer(User $user, Event $event, array $input): ?bool

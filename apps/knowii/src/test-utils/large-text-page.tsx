@@ -312,6 +312,13 @@ const onAPage =
 const quizPage = (result: Quiz['result']) =>
   onAPage(<LessonQuiz communityCuid="c1" spaceCuid="s1" pageCuid="p1" quiz={quizOf(result)} canAnswer />);
 
+const reminds = (words: string) => async () => {
+  await wait(1500);
+  if (!document.body.textContent.includes(words)) {
+    throw new Error('The reminder does not come');
+  }
+};
+
 const CASES: Record<string, Case> = {
   'a quiz': { show: quizPage(null) },
   'the result of a quiz': {
@@ -401,19 +408,18 @@ const CASES: Record<string, Case> = {
   },
   'the room of a member, not recorded yet': { show: room({ recording: planned, presses: [joinRecorded] }), stays: BAR },
   'the room of a host, not recorded yet, with the reminder': {
+    show: room({ isHost: true, recording: planned, presses: [joinRecorded], isMinuteShort: true, then: reminds(ROOM_WORDS.nothingYet) }),
+    // "Not this time" comes with a short scroll: the words stand before it
+    stays: [...BAR, ROOM_WORDS.record],
+  },
+  'the room of a host in a later session, with the reminder': {
     show: room({
       isHost: true,
-      recording: planned,
+      recording: { ...planned, began_before: true },
       presses: [joinRecorded],
       isMinuteShort: true,
-      then: async () => {
-        await wait(1500);
-        if (!document.body.textContent.includes(ROOM_WORDS.nothingYet)) {
-          throw new Error('The reminder does not come');
-        }
-      },
+      then: reminds(ROOM_WORDS.nothingOfThisYet),
     }),
-    // "Not this time" comes with a short scroll: the words stand before it
     stays: [...BAR, ROOM_WORDS.record],
   },
   'the room of a host who cannot record': {
@@ -425,6 +431,9 @@ const CASES: Record<string, Case> = {
     stays: [...BAR, ROOM_WORDS.notThisTime],
   },
   '"Leave" of a host, and nothing was recorded': { show: room({ isHost: true, recording: planned, presses: [joinRecorded, leave] }) },
+  '"Leave" of a host in a later session, and it was not recorded': {
+    show: room({ isHost: true, recording: { ...planned, began_before: true }, presses: [joinRecorded, leave] }),
+  },
   'the room of a host whose recording stopped': {
     show: room({ isHost: true, recording: { last_ended_because: 'answer' }, presses: [join] }),
     stays: BAR,

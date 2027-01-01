@@ -270,6 +270,8 @@ export const ROOM_WORDS = {
     not: 'This session is not recorded.',
   },
   nothingYet: 'Nothing is recorded yet, and a replay is planned.',
+  // After a recording of an earlier session, for example a test
+  nothingOfThisYet: 'This session is not recorded yet, and a replay is planned.',
   notThisTime: 'Not this time',
   openOwnRecording: 'Open your part in the recording',
   beginsIn: (seconds: number) => (seconds > 0 ? `The recording begins in ${seconds}` : 'The recording begins'),
@@ -321,6 +323,7 @@ export const ROOM_WORDS = {
 
   // Leaving
   nothingRecorded: 'Nothing was recorded. A replay was planned, and without a recording the members get none, unless you add a link later.',
+  nothingOfThisRecorded: 'This session was not recorded. The replay will have only what you recorded in an earlier session.',
   leaveTitle: 'Leave the session?',
   leaveOnly: 'Nobody else can run this session. It closes 10 minutes after you leave.',
   leaveEmpty: 'The room stays open for 5 minutes without anybody in it.',

@@ -46,6 +46,8 @@ export const roomRecordingSchema = z.object({
   is_skipped: z.boolean(),
   // A recording of the open session began to store. It can be over
   began: z.boolean(),
+  // An earlier session of the event has a recording, and its files are there: the replay is of both
+  began_before: z.boolean(),
   // False: nobody can record now. The people who run the room read why (`cannot_start`)
   can_start: z.boolean(),
   notice: recordingNoticeSchema,

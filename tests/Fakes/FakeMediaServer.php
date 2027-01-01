@@ -13,6 +13,7 @@ use App\Support\Rooms\MediaPlace;
 use App\Support\Rooms\MediaRoom;
 use App\Support\Rooms\MediaTrack;
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Http\Client\Factory;
 use stdClass;
 
@@ -77,6 +78,23 @@ final class FakeMediaServer implements MediaServer
      * @var list<string>
      */
     private array $rejected = [];
+
+    /**
+     * What happens at the moment when a call arrives, one time
+     *
+     * @var array<string, Closure(): void>
+     */
+    private array $before = [];
+
+    /**
+     * Something happens at the moment when the next call of this name arrives
+     *
+     * @param  Closure(): void  $do
+     */
+    public function before(string $call, Closure $do): void
+    {
+        $this->before[$call] = $do;
+    }
 
     /**
      * The next calls get no answer
@@ -378,6 +396,11 @@ final class FakeMediaServer implements MediaServer
      */
     private function answer(string $call): void
     {
+        $do = $this->before[$call] ?? null;
+        unset($this->before[$call]);
+        if ($do !== null) {
+            $do();
+        }
         $this->calls[] = $call;
         if ($this->failures > 0) {
             $this->failures--;
