@@ -26,6 +26,8 @@ export const userRecordingSchema = z.object({
   kept_by_team: z.boolean(),
   // They run the event themselves, so they can take its replay back and delete it
   can_manage_replay: z.boolean(),
+  // That film is deleted then, at the latest
+  goes_at: z.coerce.date().nullable(),
   // Nothing of them is in the raw files of the recordings
   files_deleted: z.boolean(),
 });

@@ -31,6 +31,7 @@ use App\Mail\OwnershipAsked;
 use App\Mail\OwnershipQuestionSent;
 use App\Mail\PlanNotice;
 use App\Mail\ProofLink;
+use App\Mail\ReplayNotice;
 use App\Mail\ReportHandled;
 use App\Mail\SecondFactorLocked;
 use App\Mail\SignUpAccountExists;
@@ -38,6 +39,7 @@ use App\Mail\StorageNotice;
 use App\Models\AccessGroup;
 use App\Models\Community;
 use App\Models\CommunityPlanGrant;
+use App\Models\Event as EventModel;
 use App\Models\MemberAlert;
 use App\Models\ModerationCase;
 use App\Models\Notification;
@@ -174,6 +176,10 @@ function mailQueuedCase(string $class): Closure
             $alert = StorageAlert::query()->create(['community_id' => $full->id, 'percent' => StorageAlert::FULL, 'used_bytes' => 1000, 'limit_bytes' => 1000]);
 
             return $queue((new StorageNotice($manager, $alert, $full))->recordDelivery($manager));
+        case ReplayNotice::class:
+            $person = $account();
+
+            return $queue((new ReplayNotice($person, EventModel::factory()->create(), ReplayNotice::GONE))->recordDelivery($person));
         case MemberPlaces::class:
             $owner = $account();
             plansConfigured();

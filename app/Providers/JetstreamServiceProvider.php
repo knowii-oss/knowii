@@ -12,6 +12,7 @@ use App\Http\Controllers\UserProfileController;
 use App\Http\Middleware\HideInstanceRoutes;
 use App\Http\Middleware\ShareJetstreamData;
 use App\Http\Resources\UserRecordingResource;
+use App\Models\Event;
 use App\Models\User;
 use App\Models\UserEntitlement;
 use App\Support\AccountDeletion;
@@ -73,6 +74,8 @@ class JetstreamServiceProvider extends ServiceProvider
         Jetstream::inertia()->whenRendering('Profile/Show', $this->withAccountDeletion(...));
         // The communities that go with the account (#1910, ADR 0024)
         Jetstream::inertia()->whenRendering('Profile/Show', $this->withOwnedCommunities(...));
+        // The replays that the member decides about before the account goes (#1941, ADR 0104)
+        Jetstream::inertia()->whenRendering('Profile/Show', $this->withOwnReplays(...));
         // The recordings that the member said yes to, and the way out (#1941)
         Jetstream::inertia()->whenRendering('Profile/Show', $this->withRecordings(...));
         // The profile form asks for the current password with a change of the email address when the account has one (#1706)
@@ -99,7 +102,8 @@ class JetstreamServiceProvider extends ServiceProvider
      * The prop `accountDeletion` of the profile page (#1521, ADR 0052): the proof that the deletion needs (`password`,
      * `sign_in` or `unavailable`), the label of the provider, until when a recorded proof holds, whether the account has
      * two-factor authentication, and for one request the result of a proof (`status`: the time until which it holds, or
-     * `error`) with the choice of the box "Also delete my posts, comments and messages" that went with it.
+     * `error`) with the choice of the box "Also delete my posts, comments and messages" and the answer about the replays that went
+     * with it.
      *
      * @param  array<string, bool|string|array<array-key, scalar|array<array-key, scalar|null>|null>|null>  $data
      * @return array<string, bool|string|array<array-key, scalar|array<array-key, scalar|null>|null>|null>
@@ -115,6 +119,7 @@ class JetstreamServiceProvider extends ServiceProvider
         $status = $session?->get(OpenIdConnectController::FLASH_DELETION_STATUS);
         $error = $session?->get(OpenIdConnectController::FLASH_DELETION_ERROR);
         $deleteContent = $session?->get(OpenIdConnectController::FLASH_DELETE_CONTENT);
+        $replays = $session?->get(OpenIdConnectController::FLASH_REPLAYS);
         $proof = AccountDeletion::proofOf($user);
 
         $data['accountDeletion'] = [
@@ -125,6 +130,7 @@ class JetstreamServiceProvider extends ServiceProvider
             'status' => is_string($status) ? $status : null,
             'error' => is_string($error) ? $error : null,
             'delete_content' => is_bool($deleteContent) ? $deleteContent : null,
+            'replays' => is_string($replays) ? $replays : null,
         ];
 
         return $data;
@@ -142,6 +148,30 @@ class JetstreamServiceProvider extends ServiceProvider
         $user = $request->user();
 
         return $user instanceof User ? [...$data, 'ownedCommunities' => OwnedCommunities::listOf($user)] : $data;
+    }
+
+    /**
+     * The prop `ownReplays` of the profile page (#1941, ADR 0104): the replays that show the member, with what "Take me out" does with each one,
+     * for the question before the account goes. Empty for a member who is in none: a page that is open takes the older ones away
+     *
+     * @param  array<string, bool|string|array<array-key, scalar|array<array-key, scalar|null>|null>|null>  $data
+     * @return array<string, bool|string|array<array-key, scalar|array<array-key, scalar|null>|null>|null|list<array<string, scalar|\DateTimeInterface|array<string, string>|null>>>
+     */
+    final public function withOwnReplays(Request $request, array $data): array
+    {
+        $user = $request->user();
+        if (! $user instanceof User) {
+            return $data;
+        }
+        $films = OwnRecordings::filmsWith($user);
+        if ($films->isEmpty()) {
+            return [...$data, 'ownReplays' => []];
+        }
+        $events = Event::query()->whereIn('id', $films->pluck('event_id'))->orderByDesc('starts_at')->orderByDesc('id')->get();
+        /** @var list<array<string, scalar|\DateTimeInterface|array<string, string>|null>> $own */
+        $own = UserRecordingResource::collection(OwnRecordings::load($user, $events))->resolve($request);
+
+        return [...$data, 'ownReplays' => $own];
     }
 
     /**

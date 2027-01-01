@@ -82,7 +82,8 @@ export function NotificationLine(props: NotificationLineProps) {
   const isAboutReport = MODERATION_KINDS.includes(notification.kind);
   const isAboutStorage = notification.kind === 'storage';
   const isAboutAccess = ACCESS_KINDS.includes(notification.kind);
-  const isAboutEvent = EVENT_ANSWER_KINDS.includes(notification.kind) || notification.kind === 'event_recording';
+  const isAboutOwnReplay = notification.kind === 'replay_gone';
+  const isAboutEvent = EVENT_ANSWER_KINDS.includes(notification.kind) || notification.kind === 'event_recording' || isAboutOwnReplay;
   const isAboutMembers = notification.kind === 'member_places';
   const isAboutOwner = notification.kind === 'ownership_unanswered';
   const mark = isAboutReport
@@ -203,8 +204,8 @@ export function NotificationLine(props: NotificationLineProps) {
               className="relative z-10 flex flex-col gap-1 rounded-lg border border-border bg-well px-3 py-2 text-sm outline-none focus:outline-2 focus:outline-solid focus:outline-primary"
             >
               <p>{notificationReasonSentence(notification)}</p>
-              {/* No setting turns off a line about a report (#1480), a storage (#1909) or a question about a new owner (#1910) */}
-              {!isAboutReport && !isAboutStorage && !isAboutOwner && (
+              {/* No setting turns off a line about a report (#1480), a storage (#1909), a question about a new owner (#1910) or an own replay (#1941) */}
+              {!isAboutReport && !isAboutStorage && !isAboutOwner && !isAboutOwnReplay && (
                 <Link
                   href={props.settingsHref}
                   className="w-fit rounded font-bold underline focus-visible:outline-2 focus-visible:outline-primary"

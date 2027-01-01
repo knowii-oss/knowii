@@ -61,6 +61,8 @@ enum KnowiiNotificationKind: string
     case OwnershipUnanswered = 'ownership_unanswered';
     // The film of a recorded session is ready to check, or there is none: for the people who run the event (#1940)
     case EventRecording = 'event_recording';
+    // The film that the person went out of is deleted (#1941, ADR 0104): it could not be made again without them
+    case ReplayGone = 'replay_gone';
 
     /**
      * 0 Account, 1 Needs you, 2 Following, 3 Around you (design 2.1).
@@ -68,7 +70,7 @@ enum KnowiiNotificationKind: string
     final public function level(): int
     {
         return match ($this) {
-            self::ModerationDecision, self::ReportResult, self::Storage => 0,
+            self::ModerationDecision, self::ReportResult, self::Storage, self::ReplayGone => 0,
             self::PostComment, self::CommentReply, self::Mention, self::EventComment, self::LessonComment, self::EventChanged, self::EventReminder24h, self::EventReminder1h, self::EventReplay, self::ReportNew, self::AccessEndsSoon, self::AccessEnded, self::MemberPlaces, self::OwnershipUnanswered, self::EventRecording => 1,
             self::ThreadComment, self::ThreadReply, self::SpacePost, self::SpaceChat, self::LessonNew, self::EventNew, self::EventReplayYes => 2,
         };
@@ -82,6 +84,7 @@ enum KnowiiNotificationKind: string
      * level 0 have no group: their email is account mail, which no choice turns off (App\Mail\AccountNotice). A new report has
      * none either: its email goes at once and has no switch of its own. The same for the reminder of the end of an access (#1452). A
      * community that is nearly full or full (#1910) has an email with a group, which goes at once: no line waits for the planner.
+     * The lines about a replay that has a last day (#1941) have one that goes at once and has no switch.
      */
     final public function emailGroup(): ?KnowiiNotificationEmailGroup
     {
@@ -114,6 +117,16 @@ enum KnowiiNotificationKind: string
     }
 
     /**
+     * The kinds that a person keeps after they left the community: they are about the person, and not about the place
+     *
+     * @return list<self>
+     */
+    final public static function ofFormerMembers(): array
+    {
+        return [...self::ofModeration(), self::ReplayGone];
+    }
+
+    /**
      * The kinds about the end of an access (#1452): their item is the reason that ends
      *
      * @return list<self>
@@ -138,7 +151,7 @@ enum KnowiiNotificationKind: string
             self::Storage, self::MemberPlaces, self::OwnershipUnanswered => 'communities:read',
             self::PostComment, self::CommentReply, self::Mention, self::ThreadComment, self::ThreadReply, self::SpacePost, self::SpaceChat,
             self::LessonNew, self::EventNew, self::EventComment, self::LessonComment, self::EventChanged, self::EventReminder24h, self::EventReminder1h,
-            self::EventReplay, self::EventReplayYes, self::EventRecording, self::AccessEndsSoon, self::AccessEnded => null,
+            self::EventReplay, self::EventReplayYes, self::EventRecording, self::ReplayGone, self::AccessEndsSoon, self::AccessEnded => null,
         };
     }
 
@@ -166,6 +179,7 @@ enum KnowiiNotificationKind: string
             self::Storage, self::MemberPlaces, self::OwnershipUnanswered => KnowiiNotificationReason::ManagesCommunity,
             self::AccessEndsSoon, self::AccessEnded => KnowiiNotificationReason::HasAccess,
             self::EventRecording => KnowiiNotificationReason::RunsEvent,
+            self::ReplayGone => KnowiiNotificationReason::WentOut,
         };
     }
 

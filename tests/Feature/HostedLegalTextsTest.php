@@ -5,6 +5,7 @@ use App\Models\Community;
 use App\Models\CommunityPlanGrant;
 use App\Models\MemberAlert;
 use App\Models\Program;
+use App\Support\Films\FilmsThatGo;
 use App\Support\LegalPages;
 use App\Support\Rooms\RoomNote;
 use Illuminate\Support\Facades\File;
@@ -585,7 +586,10 @@ test('the legal texts tell about the recordings of live sessions, on an instance
             'No voice and no picture is used to recognize a person.',
             'To record a live session: your consent (art. 6(1)(a)), which the community asks for before. You can say no without a disadvantage in the session, and take your yes back at any time.',
             'Recordings of live sessions: the raw files, and the pieces of a film that is not ready yet, 17 days at most after the end of the session, and they are never in a backup.',
-            'The time of your yes: until the event is deleted. When you delete your account, your raw files and these pieces go at once, or when a session that is still recorded ends, and a replay that is ready stays',
+            'The time of your yes: until the event is deleted. When you delete your account, your raw files and these pieces go at once, or when a session that is still recorded ends. When you are in replays that are ready, we ask you before, once for all of them: we take you out, or delete a replay when we cannot, or you stay in them for good.',
+            // The end of a replay that a person went out of (#1941)
+            'the team of the community has '.FilmsThatGo::DAYS.' days to download it and to cut you out, then we delete the replay.',
+            'or '.FilmsThatGo::DAYS.' days after a person went out of it when we cannot make it again.',
             'We answer within one month. For a recording of a session, you do it yourself in the room or on the replay (section 2, point 11).',
             // The link of the notice opens this section (Recording.tsx)
             '<h2 id="the-data-we-collect">',

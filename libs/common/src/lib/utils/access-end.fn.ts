@@ -37,15 +37,22 @@ export function dayIn(at: DateInput, zone: string | null | undefined): string {
 }
 
 /**
+ * The day of a coming moment for the reader: "28 January". The year follows when it is not the current one
+ */
+export function comingDayInWords(at: DateInput, zone: string | null | undefined, now: Date = new Date()): string {
+  const timeZone = zoneOr(zone);
+  const year = dayIn(at, timeZone).slice(0, 4) === dayIn(now, timeZone).slice(0, 4) ? {} : ({ year: 'numeric' } as const);
+  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', ...year, timeZone }).format(toDate(at));
+}
+
+/**
  * An end in words, after "until" or "on": "28 January" when it is the end of a day for the reader, else "29 January, 07:59".
  * The year follows when it is not the current one of the reader.
  */
 export function accessEndInWords(at: DateInput, zone: string | null | undefined, now: Date = new Date()): string {
   const end = toDate(at);
   const timeZone = zoneOr(zone);
-  const day = dayIn(end, timeZone);
-  const year = day.slice(0, 4) === dayIn(now, timeZone).slice(0, 4) ? {} : ({ year: 'numeric' } as const);
-  const words = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', ...year, timeZone }).format(end);
-  const isEndOfDay = dayIn(new Date(end.getTime() + 60_000), timeZone) !== day;
+  const words = comingDayInWords(end, timeZone, now);
+  const isEndOfDay = dayIn(new Date(end.getTime() + 60_000), timeZone) !== dayIn(end, timeZone);
   return isEndOfDay ? words : `${words}, ${instantToZonedDateTime(end, timeZone)?.time ?? ''}`;
 }

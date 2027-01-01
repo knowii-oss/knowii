@@ -125,7 +125,7 @@ final class ExportCommunity implements ExportsCommunities
             if (! $withFilms) {
                 app(ExportRoom::class)->assertRoom($copied);
             } else {
-                $films = Replay::query()->where('community_id', $community->id)->whereNotNull('path');
+                $films = Replay::query()->where('community_id', $community->id)->whereNotNull('path')->whereNull('goes_at');
                 app(ExportRoom::class)->assertRoom($copied, (int) $films->sum('size_bytes'), MediaDisk::MIN_FREE_BYTES);
                 // Each film stays open until the file is written (`zip`)
                 app(OpenFiles::class)->assertRoom($films->count());
@@ -686,6 +686,8 @@ final class ExportCommunity implements ExportsCommunities
                 'replay_size_bytes' => $event->replay?->size_bytes,
                 'replay_duration_ms' => $event->replay?->duration_ms,
                 'replay_file' => $this->collectFilm($event),
+                // The film shows a person who went out, and it is deleted then (#1941): it is not in the export
+                'replay_deleted_at_the_latest' => $this->date($event->replay?->goes_at),
                 'notes' => $event->notes,
                 'cover_upload' => $event->cover?->cuid,
                 'cover_alt' => $event->cover_alt,
@@ -970,14 +972,15 @@ final class ExportCommunity implements ExportsCommunities
     }
 
     /**
-     * The path of a stored film in the zip file, or null: no film, no option, or a film that is not there
+     * The path of a stored film in the zip file, or null: no film, no option, or a film that is not there. Also null for a film that shows somebody
+     * who went out (#1941): it is deleted on its last day, and a copy of it in an export would stay
      *
      * @throws StorageUnavailableException When nobody knows whether it is there
      */
     private function collectFilm(Event $event): ?string
     {
         $film = $event->replay;
-        if (! $this->withFilms || $film?->path === null || $film->disk === null) {
+        if (! $this->withFilms || $film?->path === null || $film->disk === null || $film->goes_at !== null) {
             return null;
         }
         $path = FilePlaces::readablePath($film->disk, $film->path);
@@ -1090,7 +1093,7 @@ final class ExportCommunity implements ExportsCommunities
             'comments.json' => 'the comments on posts, on resources, on events and on lessons and pages (Markdown)',
             'pages.json' => 'the pages and the lessons (Markdown)',
             'programs.json' => 'the programs, the drafts too, with the access groups whose people can start each one by their cuid, the link for the others, the programs that come next by their cuid with the words that say for whom each one is, their stages and their steps in order: what the managers wrote, and the page, the lesson, the course or the space, the event or the resource of each step by its cuid, or its web address; never what a member did in a program',
-            'events.json' => 'the events of the events spaces, with their host and the member who created them, their description (Markdown), times, zone, meeting address, live room and place, their replay (its link, its state and the date of its publication; for a stored film its source, its size in bytes, its length in milliseconds and its file; never who is in it) and their notes (Markdown)',
+            'events.json' => 'the events of the events spaces, with their host and the member who created them, their description (Markdown), times, zone, meeting address, live room and place, their replay (its link, its state and the date of its publication; for a stored film its source, its size in bytes, its length in milliseconds and its file; for a film that shows a person who went out, and that is not in this export, the day on which it is deleted; never who is in it or who went out) and their notes (Markdown)',
             'chat-messages.json' => 'the messages of the chat spaces and of the live sessions (with the event)',
             'reactions.json' => 'the reactions to posts, comments and messages',
             'resources.json' => 'the resources with their address and the saved copy of the page (Markdown)',

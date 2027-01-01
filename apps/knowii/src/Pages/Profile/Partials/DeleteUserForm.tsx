@@ -2,7 +2,7 @@ import { useRoute } from 'ziggy-js';
 import type { FormEventHandler, ReactNode } from 'react';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { router, useForm } from '@inertiajs/react';
-import type { AccountDeletionState, OwnedCommunity } from '@knowii/common';
+import type { AccountDeletionState, OwnedCommunity, ReplaysOfAccount, UserRecording } from '@knowii/common';
 import { DELETE_USER_URL, OIDC_CONFIRM_DELETION_URL, formatFullDateTime, removeWhatIsKeptOfAccount, useTypedPage } from '@knowii/common';
 import { FaLock } from 'react-icons/fa';
 import ActionSection from '@/Components/ActionSection';
@@ -20,11 +20,14 @@ import {
 } from '@/Components/ui';
 import { inWords } from '@/visit-action';
 import { hasOtherMembers, OwnedCommunitiesNotice, peopleOf } from './OwnedCommunitiesNotice';
+import { OwnReplaysNotice, ReplaysQuestion } from './ReplaysQuestion';
 
 interface DeleteUserFormData {
   password: string;
   // Also delete the posts, comments and messages of the member (#1344, ADR 0043)
   delete_content: boolean;
+  // What happens with the replays that show the member (#1941, ADR 0104). Empty: no answer yet
+  replays: ReplaysOfAccount | '';
   // The code of two-factor authentication, for an account without a password (#1521)
   code: string;
 }
@@ -38,6 +41,10 @@ interface Props {
    * The shared communities that go with the account (#1910)
    */
   communities?: OwnedCommunity[] | undefined;
+  /**
+   * The replays that show the person (#1941)
+   */
+  replays?: UserRecording[] | undefined;
 }
 
 /**
@@ -55,9 +62,11 @@ interface Props {
  * The shared communities of the person go with the account (#1910): the section and the dialog name each one with its number of members, and
  * the form sends the ones that it names. When another one came since, nothing is deleted: the answer brings the list of now.
  *
- * The choice of the box goes with the round trip to the provider and comes back.
+ * A person who is in a replay says what happens with it (#1941): the same way, the form sends the replays that it names.
+ *
+ * The choice of the box and this answer go with the round trip to the provider and come back.
  */
-export default function DeleteUserForm({ deletion, communities = [] }: Props) {
+export default function DeleteUserForm({ deletion, communities = [], replays = [] }: Props) {
   const route = useRoute();
   const page = useTypedPage();
   const account = page.props.auth.user;
@@ -78,6 +87,7 @@ export default function DeleteUserForm({ deletion, communities = [] }: Props) {
   const form = useForm<DeleteUserFormData>({
     password: '',
     delete_content: deletion?.delete_content ?? false,
+    replays: deletion?.replays ?? '',
     code: '',
   });
 
@@ -86,8 +96,8 @@ export default function DeleteUserForm({ deletion, communities = [] }: Props) {
 
   const confirmUserDeletion = () => {
     setConfirmingUserDeletion(true);
-    // The page can be older than a new community, a new member or a yes. By name: no question about the words of the profile form
-    router.reload({ only: ['ownedCommunities'], onHttpException: () => false, onNetworkError: () => false });
+    // The page can be older than a new community, a new member, a yes or a replay. By name: no question about the words of the profile form
+    router.reload({ only: ['ownedCommunities', 'ownReplays'], onHttpException: () => false, onNetworkError: () => false });
   };
 
   // The answer of a deletion that worked is a full load of the home page of the site, and `onSuccess` does not run then
@@ -113,11 +123,21 @@ export default function DeleteUserForm({ deletion, communities = [] }: Props) {
     e.preventDefault();
     isDeleting.current = true;
 
-    form.transform((data) => ({ ...data, communities: communities.map(({ cuid }) => cuid) }));
+    form.transform(({ replays: answer, ...data }) => ({
+      ...data,
+      communities: communities.map(({ cuid }) => cuid),
+      ...(replays.length === 0 ? {} : { replays: answer, replay_events: replays.map(({ event }) => event) }),
+    }));
     form.delete(route(DELETE_USER_URL), {
       ...inWords('delete your account', { leavesThePage: true }),
       preserveScroll: true,
-      onError: () => refused(),
+      onError: (refusal) => {
+        // The list is another one now: the person reads it and answers again
+        if (refusal['replays'] !== undefined) {
+          form.setData('replays', '');
+        }
+        refused();
+      },
       onFinish: () => {
         isDeleting.current = false;
         form.reset('password', 'code');
@@ -129,7 +149,7 @@ export default function DeleteUserForm({ deletion, communities = [] }: Props) {
   const startProof = () => {
     router.post(
       route(OIDC_CONFIRM_DELETION_URL),
-      { delete_content: form.data.delete_content },
+      { delete_content: form.data.delete_content, ...(form.data.replays === '' ? {} : { replays: form.data.replays }) },
       {
         ...inWords('start the new sign-in'),
         // Busy once the request goes: the question about the words of the profile form can stop it before that (#1580)
@@ -284,6 +304,7 @@ export default function DeleteUserForm({ deletion, communities = [] }: Props) {
           member&quot; as the author. This cannot be undone.
         </div>
         <OwnedCommunitiesNotice communities={communities} />
+        <OwnReplaysNotice replays={replays} />
 
         {proof === 'unavailable' ? (
           // No password and no way to make the proof (#1521): no button, the operator deletes the account
@@ -334,6 +355,12 @@ export default function DeleteUserForm({ deletion, communities = [] }: Props) {
           }
         >
           <form ref={fields} id="delete-user-form" onSubmit={deleteUser}>
+            <ReplaysQuestion
+              replays={replays}
+              value={form.data.replays}
+              onChoose={(answer) => form.setData('replays', answer)}
+              error={errors['replays']}
+            />
             {body}
             {contentBox}
           </form>

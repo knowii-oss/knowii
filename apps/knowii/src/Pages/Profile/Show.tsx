@@ -21,6 +21,7 @@ import DeleteUserForm from '@/Pages/Profile/Partials/DeleteUserForm';
 import ConnectedAccountsForm from '@/Pages/Profile/Partials/ConnectedAccountsForm';
 import EntitlementsCard from '@/Pages/Profile/Partials/EntitlementsCard';
 import RecordingsList from '@/Pages/Profile/Partials/RecordingsList';
+import { RECORDINGS_ANCHOR } from '@/Components/Notifications/notification-link';
 import ActionProofNotice from '@/Components/ActionProofNotice';
 import ActionSection from '@/Components/ActionSection';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
@@ -48,6 +49,8 @@ interface Props {
   ownedCommunities?: OwnedCommunity[];
   // Only for a person who said yes to a recording (#1941): the first page
   recordings?: Paginated<UserRecording>;
+  // Only for a person who is in a replay (#1941): the question before the account goes
+  ownReplays?: UserRecording[];
   // The proof that the sensitive actions of the page ask for (ADR 0078)
   actionProof?: ActionProofState;
 }
@@ -92,7 +95,9 @@ export default function UserProfile(props: Props) {
 
       {isMember && props.recordings !== undefined && (
         <>
-          <RecordingsList first={props.recordings} />
+          <div id={RECORDINGS_ANCHOR} tabIndex={-1} className="scroll-mt-24 focus:outline-none">
+            <RecordingsList first={props.recordings} />
+          </div>
           <Divider className="my-10" />
         </>
       )}
@@ -127,7 +132,7 @@ export default function UserProfile(props: Props) {
       <Divider className="my-10" />
 
       {page.props.jetstream.hasAccountDeletionFeatures && (
-        <DeleteUserForm deletion={props.accountDeletion} communities={props.ownedCommunities} />
+        <DeleteUserForm deletion={props.accountDeletion} communities={props.ownedCommunities} replays={props.ownReplays} />
       )}
 
       {/* For the few people who write scripts: the last part, and not in the menu (#1580) */}

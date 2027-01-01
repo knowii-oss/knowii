@@ -193,7 +193,16 @@ class UserApiController extends Controller
      * others stays under "Deleted member", unless you send `delete_content`. A shared community that you own goes for every member:
      * to keep it, a member becomes its owner first (`POST /v1/communities/{community}/ownership-offer`, and the yes of the member).
      * Send `communities`, the cuids of the shared communities that you read about, to be sure that no other one goes: a 400 on
-     * `communities` when you own another one by now, and nothing is deleted. You prove the intent with your current password
+     * `communities` when you own another one by now, and nothing is deleted.
+     *
+     * When you are in a replay (`in_the_replay` of `GET /v1/user/recordings`), you say what happens with it, because nobody can take you out
+     * later. `replays` is `take_out` (each one goes offline now and is made again without you, and one that cannot be made again,
+     * `can_be_made_again`, is deleted at once, for everybody) or `leave` (your voice, your picture and your name stay). Neither
+     * can be undone, so there is no default: without `replays` the answer is a 400 on `replays`, and nothing is deleted. Send
+     * `replay_events`, the cuids of the events that you read about, to be asked again when another replay came. What was recorded and is in no
+     * replay yet is deleted in both cases.
+     *
+     * You prove the intent with your current password
      * and, when two-factor authentication is on, with a code or a recovery code (a recovery code that passes is consumed).
      *
      * An account without a password (it signs in only through the sign-in provider of the site, #1521, ADR 0052) sends no
@@ -215,6 +224,8 @@ class UserApiController extends Controller
     #[BodyParameter('password', description: 'Your current password: required when the account has a password, ignored otherwise', required: false, type: 'string')]
     #[BodyParameter('delete_content', description: 'Also delete your posts, comments and messages in every community (they stay under "Deleted member" otherwise)', required: false, type: 'bool')]
     #[BodyParameter('communities', description: 'The cuids of the shared communities that you own, as you read them. The deletion is refused when you own another one by now. Without this field nothing is compared', required: false, type: 'string[]')]
+    #[BodyParameter('replays', description: 'What happens with the replays that show you: `take_out` or `leave`. Required when you are in one', required: false, type: "'take_out'|'leave'")]
+    #[BodyParameter('replay_events', description: 'The cuids of the events of the replays that you read about. The deletion is refused when you are in another one by now', required: false, type: 'string[]')]
     #[BodyParameter('code', description: 'The code of your authenticator app or a recovery code: required when two-factor authentication is turned on', required: false, type: 'string', example: '123456')]
     final public function destroy(Request $request, StatefulGuard $guard): JsonResponse|Response
     {
@@ -234,9 +245,7 @@ class UserApiController extends Controller
 
         $input = Validator::make($request->all(), [
             'password' => $proof === KnowiiAccountDeletionProof::Password ? ['required', 'string'] : ['nullable'],
-            'delete_content' => ['sometimes', 'boolean'],
-            'communities' => ['sometimes', 'array', 'max:1000'],
-            'communities.*' => ['string', 'max:64'],
+            ...AccountDeletion::rulesOfChoices(),
             'code' => ['nullable', 'string', 'max:64'],
         ])->validate();
 
@@ -250,6 +259,11 @@ class UserApiController extends Controller
         /** @var ?array<array-key, string> $read */
         $read = $input['communities'] ?? null;
         AccountDeletion::checkCommunities($user, $read);
+        /** @var ?string $answer */
+        $answer = $input['replays'] ?? null;
+        /** @var ?array<array-key, string> $named */
+        $named = $input['replay_events'] ?? null;
+        AccountDeletion::checkReplays($user, $answer, $named);
 
         // Two-factor authentication is never skipped. A few wrong codes a minute per account, with the page
         $code = $input['code'] ?? null;
@@ -258,11 +272,11 @@ class UserApiController extends Controller
         if ($proof === KnowiiAccountDeletionProof::Password) {
             // The model of the request, whose password was checked: the action compares its version of the sessions with the
             // row that it locks (ADR 0059)
-            app(DeletesAccounts::class)->delete($user, $request->only(['delete_content', 'communities']));
+            app(DeletesAccounts::class)->delete($user, $request->only(AccountDeletion::CHOICES));
         } else {
             // The proof is checked again and used up in the transaction of the deletion: a second request cannot use it
             try {
-                app(DeletesAccounts::class)->deleteAfterSignIn($user->fresh() ?? $user, $request->only(['delete_content', 'communities']));
+                app(DeletesAccounts::class)->deleteAfterSignIn($user->fresh() ?? $user, $request->only(AccountDeletion::CHOICES));
             } catch (BusinessException $e) {
                 return self::businessIssue($e->getMessage(), $e->getErrors(), $e->getMetadata());
             }

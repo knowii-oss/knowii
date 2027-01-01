@@ -216,7 +216,7 @@ test('an account that goes while its film is stored waits for it, or the film is
     withoutTestTransaction(function () use ($isAccountFirst): void {
         ($this->setUpFilm)();
         $film = ($this->made)();
-        $delete = fn () => app(DeletesAccounts::class)->delete($this->c['other']->fresh(), ['password' => 'password']);
+        $delete = fn () => app(DeletesAccounts::class)->delete($this->c['other']->fresh(), ['password' => 'password', 'replays' => 'leave']);
         $store = static fn () => app(FinishesFilms::class)->finish();
         if ($isAccountFirst) {
             filmsAtTheSameMoment($delete, $store, '/"users".* for key share/');

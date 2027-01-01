@@ -351,7 +351,7 @@ test('the export holds the replay link and the notes of an event, the notes in M
         ->and($row['replay_published_at'])->not->toBeNull()
         ->and($row['notes'])->toBe('The **slides**')
         ->and($row)->not->toHaveKey('notes_html')
-        ->and($files['README.txt'])->toContain('their replay (its link, its state and the date of its publication; for a stored film its source, its size in bytes, its length in milliseconds and its file; never who is in it) and their notes (Markdown)');
+        ->and($files['README.txt'])->toContain('their replay (its link, its state and the date of its publication; for a stored film its source, its size in bytes, its length in milliseconds and its file; for a film that shows a person who went out, and that is not in this export, the day on which it is deleted; never who is in it or who went out) and their notes (Markdown)');
 });
 
 /**

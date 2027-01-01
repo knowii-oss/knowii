@@ -56,7 +56,7 @@ export const eventReplaySchema = z.object({
       progress: z.number().nullable(),
       // `empty` is also there without a replay (`state` null), when nobody said yes to the recording.
       // WARNING: aligned with KnowiiFilmProblem.php and EventReplayResource.php
-      reason: z.enum(['incomplete', 'no_space', 'no_answer', 'no_place', 'broken', 'empty', 'expired']).nullable(),
+      reason: z.enum(['incomplete', 'no_space', 'no_answer', 'no_place', 'broken', 'empty', 'expired', 'taken_out']).nullable(),
       can_try_again: z.boolean(),
       // A session was recorded, and its replay comes within minutes if something is in it, or once the link is removed. Only in the read of one event
       is_recorded: z.boolean(),
@@ -75,6 +75,8 @@ export const eventReplaySchema = z.object({
       can_be_made_again: z.boolean().nullable(),
       // Somebody took themselves out, and this film cannot be made again without them: since then only the team sees it, for good (#1941)
       taken_out_at: z.coerce.date().nullable(),
+      // That film is deleted then, by itself. A link takes its place before
+      goes_at: z.coerce.date().nullable(),
       url: z.string().nullable(),
       video: pageVideoSchema.nullable(),
       // Only a film that can be watched, published or not

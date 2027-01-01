@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { router } from '@inertiajs/react';
 import type { Paginated, UserRecording } from '@knowii/common';
 import { knowiiApiClient, useAppData } from '@knowii/common';
 import ActionSection from '@/Components/ActionSection';
@@ -62,6 +63,8 @@ export default function RecordingsList({ first }: { first: Paginated<UserRecordi
             <TakeMeOut
               own={own}
               isInList
+              // The question of "Delete my account", on the same page, is about the replays that still show them
+              onOut={() => router.reload({ only: ['ownReplays'], onHttpException: () => false, onNetworkError: () => false })}
               look={async () => {
                 const result = await knowiiApiClient.users.recordings.list(index, 1);
                 return result.ok ? (result.data.items.find(({ event }) => event === own.event) ?? null) : null;

@@ -2,9 +2,12 @@
 
 namespace App\Support\Films;
 
+use App\Contracts\Notifications\PrunesNotifications;
+use App\Enums\KnowiiFilmProblem;
 use App\Enums\KnowiiNotificationKind;
 use App\Enums\KnowiiReplaySource;
 use App\Enums\KnowiiReplayState;
+use App\Mail\ReplayNotice;
 use App\Models\Community;
 use App\Models\Event;
 use App\Models\Notification;
@@ -13,11 +16,14 @@ use App\Models\Replay;
 use App\Models\User;
 use App\Support\CommunityRoles;
 use App\Support\EventTeam;
+use App\Support\ModerationNotices;
 use App\Support\NotificationEvents;
 use App\Support\SpaceNotificationLevels;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Mail;
 use Visus\Cuid2\Cuid2;
 
 /**
@@ -30,6 +36,11 @@ use Visus\Cuid2\Cuid2;
  * The line waits for a decision, so it stands as long as there is one to make: until the replay is published, removed or tried again. It
  * holds no words: they are the ones of the replay of now. A replay that could not be made again after somebody went out (#1941) waits too:
  * the members cannot watch it, and only the team can try again.
+ *
+ * A film that is deleted on a day (FilmsThatGo) has two messages, each with an email: at once, and again two days before the end. The second
+ * line takes the place of the first one. `replays.goes_told` counts them in the transaction that writes them, so each comes at most once,
+ * whatever stops. Neither says who went out. When the film is gone, whoever went out of it hears it too, with a kind of its own:
+ * also a person who left the community.
  */
 final class FilmMessages
 {
@@ -41,21 +52,107 @@ final class FilmMessages
             Community::query()->whereKey($ofReplay?->community_id)->lock('for key share')->first(['id']);
             $event = Event::query()->with(['community.owner', 'space', 'host'])->whereKey($ofReplay?->event_id)->lockForUpdate()->first();
             $event?->setRelation('replay', $event->replay()->lockForUpdate()->first());
-            if ($event === null || $event->replay?->id !== $replayId || ! self::waitsForTheTeam($event)) {
+            $film = $event?->replay;
+            if ($event === null || $film?->id !== $replayId || ! self::waitsForTheTeam($event)) {
                 return;
+            }
+            $message = self::dueOf($film);
+            if ($film->goes_at !== null) {
+                if ($message <= $film->goes_told) {
+                    return;
+                }
+                // No date of the replay changes: nobody did anything with it
+                Replay::query()->whereKey($film->id)->toBase()->update(['goes_told' => $message]);
+                app(PrunesNotifications::class)->forEventFilm($event);
             }
             $ids = self::whoIsTold($event);
             // An account that is deleted at this moment gets no line
-            $people = User::query()->whereKey(array_diff($ids, SpaceNotificationLevels::mutedAmong($event->space, null, $ids)))->orderBy('id')->lock('for key share')->get(['id']);
-            $rows = $people->map(static fn (User $user): array => [
-                'cuid' => (new Cuid2(24))->toString(), 'user_id' => $user->id, 'community_id' => $event->community_id, 'space_id' => $event->space_id, 'event_id' => $event->id,
-                'kind' => KnowiiNotificationKind::EventRecording->value, 'dedupe_key' => KnowiiNotificationKind::EventRecording->value.':event:'.$event->id,
-                'created_at' => now(), 'updated_at' => now(),
-            ])->all();
+            $people = User::query()->whereKey(array_diff($ids, SpaceNotificationLevels::mutedAmong($event->space, null, $ids)))->orderBy('id')->lock('for key share')->get();
             // One line for a person and an event: the unique index makes a second run harmless
-            Notification::query()->insertOrIgnore($rows);
-            NotificationEvents::changed(Notification::query()->whereIn('cuid', array_column($rows, 'cuid'))->get(['id', 'cuid', 'user_id', 'community_id']));
+            self::write($event, $people, KnowiiNotificationKind::EventRecording, ['event', 'goes', 'goes_soon'][$message].':'.$event->id, $event->space_id);
+            if ($message > 0) {
+                self::mail($event, $people, $message === 1 ? ReplayNotice::GOES : ReplayNotice::GOES_SOON);
+            }
         });
+    }
+
+    /**
+     * Each minute: the films whose end is near, and the ones whose first message was lost
+     */
+    public static function remind(): void
+    {
+        $films = Replay::query()->where('goes_at', '>', now())
+            ->where(static fn (Builder $film): Builder => $film->where('goes_told', 0)->orWhere(static fn (Builder $soon): Builder => $soon->where('goes_told', 1)->where('goes_at', '<=', now()->addDays(FilmsThatGo::REMINDER_DAYS))))
+            ->orderBy('id')->get(['id']);
+        foreach ($films as $film) {
+            // At most once, whatever the job of the first moment does now
+            rescue(static fn () => self::tell($film->id));
+        }
+    }
+
+    /**
+     * The film that this person went out of is deleted, and nobody can watch it here any more. One message about one film
+     *
+     * @param  string  $film  Which film of the event it was
+     */
+    public static function tellGone(int $eventId, int $userId, string $film): void
+    {
+        DB::transaction(static function () use ($eventId, $userId, $film): void {
+            $event = Event::query()->whereKey($eventId)->lock('for key share')->first();
+            $people = User::query()->whereKey($userId)->lock('for no key update')->get();
+            $mine = Notification::query()->where('user_id', $userId)->where('event_id', $eventId)->where('kind', KnowiiNotificationKind::ReplayGone);
+            $key = $film.':'.$eventId;
+            if ($event === null || $people->isEmpty() || $mine->clone()->where('dedupe_key', self::key(KnowiiNotificationKind::ReplayGone, $key))->exists()) {
+                return;
+            }
+            // About the film of before
+            $mine->delete();
+            self::write($event, $people, KnowiiNotificationKind::ReplayGone, $key);
+            self::mail($event, $people, ReplayNotice::GONE);
+        });
+    }
+
+    private static function key(KnowiiNotificationKind $kind, string $key): string
+    {
+        return $kind->value.':'.$key;
+    }
+
+    /**
+     * @param  Collection<int, User>  $people
+     */
+    private static function write(Event $event, Collection $people, KnowiiNotificationKind $kind, string $key, ?int $spaceId = null): void
+    {
+        $rows = $people->map(static fn (User $user): array => [
+            'cuid' => (new Cuid2(24))->toString(), 'user_id' => $user->id, 'community_id' => $event->community_id, 'space_id' => $spaceId, 'event_id' => $event->id,
+            'kind' => $kind->value, 'dedupe_key' => self::key($kind, $key), 'created_at' => now(), 'updated_at' => now(),
+        ])->all();
+        Notification::query()->insertOrIgnore($rows);
+        NotificationEvents::changed(Notification::query()->whereIn('cuid', array_column($rows, 'cuid'))->get(['id', 'cuid', 'user_id', 'community_id']));
+    }
+
+    /**
+     * @param  Collection<int, User>  $people
+     * @param  ReplayNotice::GOES|ReplayNotice::GOES_SOON|ReplayNotice::GONE  $about
+     */
+    private static function mail(Event $event, Collection $people, string $about): void
+    {
+        foreach ($people as $reader) {
+            if (ModerationNotices::mailRefusal($reader) === null) {
+                Mail::queue((new ReplayNotice($reader, $event, $about))->recordDelivery($reader));
+            }
+        }
+    }
+
+    /**
+     * Which message about its last day is due: 1 at once, 2 near the end. 0: this film has no last day, or it is over
+     */
+    private static function dueOf(Replay $film): int
+    {
+        return match (true) {
+            $film->goes_at === null || $film->goes_at->lte(now()) => 0,
+            $film->goes_at->lte(now()->addDays(FilmsThatGo::REMINDER_DAYS)) => 2,
+            default => 1,
+        };
     }
 
     /**
@@ -63,14 +160,20 @@ final class FilmMessages
      */
     public static function ofLine(Notification $notification): ?string
     {
-        if ($notification->kind !== KnowiiNotificationKind::EventRecording || $notification->event === null) {
+        if (! in_array($notification->kind, [KnowiiNotificationKind::EventRecording, KnowiiNotificationKind::ReplayGone], true) || $notification->event === null) {
             return null;
         }
         $title = "\u{2068}{$notification->event->title}\u{2069}";
+        if ($notification->kind === KnowiiNotificationKind::ReplayGone) {
+            return "The replay of {$title} that you went out of is deleted";
+        }
 
         $film = $notification->event->replay;
 
         return match (true) {
+            // The client writes the day after it, in the zone of the reader (`goes_at`)
+            $film?->goes_at !== null => "The replay of {$title} will be deleted",
+            $film?->failed_reason === KnowiiFilmProblem::TakenOut => "The replay of {$title} is deleted, because a person went out of it",
             $film?->state === KnowiiReplayState::Ready && $film->published_at === null && $notification->event->replay_notified_at !== null => "The film of {$title} is ready, and it waits for you to publish it",
             $film?->state !== KnowiiReplayState::Failed => "The film of {$title} is ready",
             // The members had it: it was made again without a person (#1941)
@@ -128,7 +231,7 @@ final class FilmMessages
         $film = $event->replay;
 
         return $film?->source === KnowiiReplaySource::Recording
-            && ($film->state === KnowiiReplayState::Failed || ($film->state === KnowiiReplayState::Ready && $film->published_at === null && $film->taken_out_at === null));
+            && ($film->state === KnowiiReplayState::Failed || ($film->state === KnowiiReplayState::Ready && $film->published_at === null));
     }
 
     /**

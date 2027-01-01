@@ -26,6 +26,7 @@ use App\Mail\OwnershipAsked;
 use App\Mail\OwnershipQuestionSent;
 use App\Mail\PlanNotice;
 use App\Mail\ProofLink;
+use App\Mail\ReplayNotice;
 use App\Mail\ReportHandled;
 use App\Mail\SecondFactorLocked;
 use App\Mail\SignUpAccountExists;
@@ -84,6 +85,8 @@ final class MailKinds
         StorageNotice::class => KnowiiMailKind::Storage,
         // The team of the instance gave a plan to the community by hand, or ended it (#1910)
         PlanNotice::class => KnowiiMailKind::Account,
+        // A person went out of a replay that cannot be made again (#1941)
+        ReplayNotice::class => KnowiiMailKind::Account,
         // To the operator, never to a member
         MailBudgetAlert::class => KnowiiMailKind::Operator,
         BackupAlert::class => KnowiiMailKind::Operator,

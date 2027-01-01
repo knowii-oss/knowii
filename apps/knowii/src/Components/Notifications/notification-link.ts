@@ -10,6 +10,7 @@ import {
   POST_URL,
   RESOURCE_URL,
   SPACE_URL,
+  USER_PROFILE_URL,
   USER_REPORTS_DECISION_QUERY_PARAM,
   USER_REPORTS_REPORT_QUERY_PARAM,
   USER_REPORTS_URL,
@@ -35,6 +36,11 @@ export const messageAnchor = (cuid: string) => `message-${cuid}`;
  * The part "Your access" of the page about a community (#1452). WARNING: aligned with ItemAddress::ofOwnAccess()
  */
 export const YOUR_ACCESS_ANCHOR = 'your-access-title';
+
+/**
+ * "Recordings" in the profile (#1941). WARNING: aligned with ReplayNotice.php
+ */
+export const RECORDINGS_ANCHOR = 'recordings';
 
 /**
  * The query parameter of a chat space that opens the thread of a message: `?thread={cuid}`
@@ -80,6 +86,7 @@ export const messageInAddress = (): string | null => itemInAddress(messageAnchor
  * 12. a question about a new owner without an answer (#1910): the section of the settings, which needs no space
  * 13. a comment of a lesson or a page (#1440): its page with `#comment-{cuid}`
  * 14. a message of a session of an event (#1935): the event page with `#message-{cuid}`, also for a reply
+ * 15. a replay that the person went out of (#1941): "Recordings" in their profile, which needs no space
  *
  * A new lesson (#1475) opens its page. A line that bundles several new lessons opens the course.
  *
@@ -89,10 +96,13 @@ export const messageInAddress = (): string | null => itemInAddress(messageAnchor
  * Null when the notification has no space (it cannot be opened). A line of the "Catch up" card (#1476) has the same target.
  */
 export function notificationHref(
-  notification: Pick<Notification, 'community' | 'space' | 'target'> & Partial<Pick<Notification, 'items_count'>>,
+  notification: Pick<Notification, 'community' | 'space' | 'target'> & Partial<Pick<Notification, 'items_count' | 'kind'>>,
   route: RouteFn,
 ): string | null {
   const { community, space, target } = notification;
+  if (notification.kind === 'replay_gone') {
+    return `${route(USER_PROFILE_URL, {})}#${RECORDINGS_ANCHOR}`;
+  }
   if (target.decision_cuid) {
     const query = { [USER_REPORTS_DECISION_QUERY_PARAM]: target.decision_cuid, [USER_REPORTS_VIEW_QUERY_PARAM]: 'decisions' };
     return `${route(USER_REPORTS_URL, query)}#${decisionAnchor(target.decision_cuid)}`;

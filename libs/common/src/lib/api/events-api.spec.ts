@@ -495,6 +495,7 @@ describe('the calls of events (#1514, ADR 0053)', () => {
         is_alone: false,
         kept_by_team: false,
         can_manage_replay: false,
+        goes_at: null,
         files_deleted: true,
       };
       const { recordings } = knowiiApiClient.users;
@@ -533,6 +534,7 @@ describe('the calls of events (#1514, ADR 0053)', () => {
           made_again_at: null,
           can_be_made_again: null,
           taken_out_at: null,
+          goes_at: null,
           url: 'https://example.com',
           video: null,
           film: null,

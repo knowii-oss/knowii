@@ -56,7 +56,7 @@ function rraEvent(string $case, bool $expected = false, int $days = 1): EventMod
         'a film that is made again' => $replay->create(['source' => 'recording', 'url' => null, 'state' => 'making', 'published_at' => now()]),
         'a film that waits to be made again' => $replay->create(['source' => 'recording', 'url' => null, 'state' => 'waiting', 'published_at' => now()]),
         'a film that could not be made again' => $replay->create(['source' => 'recording', 'url' => null, 'state' => 'failed', 'failed_reason' => 'broken', 'published_at' => now()]),
-        'a film that cannot be made again without somebody' => $replay->film()->unpublished()->create(['taken_out_at' => now()]),
+        'a film that cannot be made again without somebody' => $replay->film()->unpublished()->create(['taken_out_at' => now(), 'goes_at' => now()->addWeek()]),
     };
 
     if (str_ends_with($case, 'of a cancelled event')) {

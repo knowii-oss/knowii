@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { AccountDeletionState, InstancePageProp, OwnedCommunity } from '@knowii/common';
 import { formatFullDateTime, readKeptText, writeKeptText } from '@knowii/common';
 import { useAskBeforeReload } from '@/Components/ui';
+import { ownRecordingFixture } from '@/test-utils/events';
 import DeleteUserForm from './DeleteUserForm';
 
 const send = vi.fn();
@@ -71,6 +72,7 @@ function deletionState(state: Partial<AccountDeletionState> = {}): AccountDeleti
     status: null,
     error: null,
     delete_content: null,
+    replays: null,
     ...state,
   };
 }
@@ -93,6 +95,92 @@ beforeEach(() => {
     footerLinks: [],
     socialLinks: [],
   };
+});
+
+describe('the replays that show the person (#1941)', () => {
+  const [AGAIN, KEPT, ALONE] = [{}, { can_be_made_again: false }, { is_alone: true }];
+  const films = (...changes: object[]) =>
+    changes.map((change, index) => ownRecordingFixture({ event: `e${index}`, title: `Talk ${index}`, ...change }));
+  const answer = (name: string) => dialog().getByRole('radio', { name });
+  const open = async (replays: ReturnType<typeof films>, deletion?: AccountDeletionState) => {
+    const { container } = render(<DeleteUserForm replays={replays} deletion={deletion} />);
+    if (deletion?.status == null) {
+      await userEvent.click(screen.getByRole('button', { name: 'Delete my account' }));
+    }
+    return container;
+  };
+
+  it('asks before anything is sent, with no answer chosen before, and sends the answer with the replays that it names', async () => {
+    const container = await open(films(AGAIN, KEPT, ALONE));
+    expect(within(container).getByText(/^You are in 3 replays\. We ask you once/)).toBeInTheDocument();
+    expect(within(container).getByText('Look at them one by one')).toHaveAttribute('href', '#recordings');
+    expect(dialog().getByRole('radiogroup', { name: 'You are in 3 replays. What happens with them?' })).toHaveTextContent(
+      'Talk 0, 18 November 2026',
+    );
+    expect(dialog().getByText(/^Later, nobody can take you out of them, and nobody can put you back\./)).toBeInTheDocument();
+    expect(answer('Take me out')).not.toBeChecked();
+    expect(answer('Leave me in them')).not.toBeChecked();
+    expect(answer('Take me out')).toBeRequired();
+    expect(answer('Leave me in them')).toHaveAccessibleDescription(/^Your voice, your picture and your name stay in them\./);
+    expect((await axe.run(screen.getByRole('dialog'), { rules: { 'color-contrast': { enabled: false } } })).violations).toEqual([]);
+
+    await userEvent.click(answer('Take me out'));
+    await userEvent.type(screen.getByLabelText(/Enter your password/), 'secret');
+    await userEvent.click(dialog().getByRole('button', { name: 'Delete my account' }));
+    expect(send).toHaveBeenLastCalledWith(
+      '/current-user.destroy',
+      { password: 'secret', delete_content: false, code: '', communities: [], replays: 'take_out', replay_events: ['e0', 'e1', 'e2'] },
+      expect.anything(),
+    );
+    // Another replay came meanwhile: the answer was not about it
+    act(() => send.mock.lastCall?.[2].onError({ replays: 'You are in another replay now.' }));
+    expect(answer('Take me out')).not.toBeChecked();
+  });
+
+  it.each([
+    ['one that comes back', [AGAIN], 'It goes offline now. We make it again without you.'],
+    ['one that cannot', [KEPT], 'It goes offline now. We cannot make it again without you, so it is deleted now, for everybody.'],
+    [
+      'three, one of them alone',
+      [AGAIN, AGAIN, ALONE],
+      'They go offline now. We make 2 of them again without you. We cannot do that with the other one, so it is deleted now, for everybody.',
+    ],
+    [
+      'three, two that cannot',
+      [AGAIN, KEPT, ALONE],
+      'They go offline now. We make 1 of them again without you. We cannot do that with the other 2, so they are deleted now, for everybody.',
+    ],
+  ])('says what "Take me out" does: %s', async (_case, changes, words) => {
+    await open(films(...changes));
+    expect(answer('Take me out')).toHaveAccessibleDescription(`${words} A copy that somebody downloaded before stays with them.`);
+  });
+
+  it('stays short with many replays, and is not there for a person who is in none', async () => {
+    await open(films(...Array.from({ length: 60 }, () => AGAIN)));
+    expect(
+      dialog()
+        .getAllByRole('listitem')
+        .map((item) => item.textContent)
+        .at(-1),
+    ).toBe('55 more');
+    expect(dialog().getAllByRole('listitem')).toHaveLength(6);
+    await userEvent.click(dialog().getByRole('button', { name: 'Cancel' }));
+  });
+
+  it('takes the answer to the provider and back, and shows a refusal that comes without a replay on the page', async () => {
+    await open(films(AGAIN), deletionState());
+    expect(screen.getByRole('link', { name: 'Look at it' })).toBeInTheDocument();
+    await userEvent.click(answer('Leave me in it'));
+    await userEvent.click(dialog().getByRole('button', { name: 'Confirm with Example account' }));
+    expect(post).toHaveBeenLastCalledWith('/oidc.confirm-deletion', { delete_content: false, replays: 'leave' }, expect.anything());
+    cleanup();
+    await open(films(AGAIN), deletionState({ confirmed_until: UNTIL, status: UNTIL, replays: 'leave' }));
+    expect(answer('Leave me in it')).toBeChecked();
+    cleanup();
+    formErrors.now = { replays: 'You are in a replay. Choose first.' };
+    await open([]);
+    expect(dialog().getByRole('alert')).toHaveTextContent('You are in a replay. Choose first.');
+  });
 });
 
 describe('the communities that go with the account (#1910)', () => {
@@ -170,7 +258,7 @@ describe('the communities that go with the account (#1910)', () => {
     reload.mockClear();
     const { rerender } = render(<DeleteUserForm communities={[garden]} />);
     await userEvent.click(screen.getByRole('button', { name: 'Delete my account' }));
-    expect(reload).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ only: ['ownedCommunities'] }));
+    expect(reload).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ only: ['ownedCommunities', 'ownReplays'] }));
 
     const names = /^We delete this community with your account, for every member: The Note Garden \(312 members\)\. Your posts, comments/;
     expect(screen.getByRole('dialog', { name: 'Delete your account?' })).toHaveAccessibleDescription(names);

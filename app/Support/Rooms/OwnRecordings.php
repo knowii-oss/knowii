@@ -55,6 +55,19 @@ final class OwnRecordings
     }
 
     /**
+     * The stored films that show this person, and that they did not go out of. Without the ones of a community that they own: these go with
+     * the account in any case
+     *
+     * @return Collection<int, Replay>
+     */
+    public static function filmsWith(User $user): Collection
+    {
+        return Replay::query()->whereNotNull('path')->whereHas('people', static fn (Builder $people): Builder => $people->where('user_id', $user->id))
+            ->whereHas('event.community', static fn (Builder $community): Builder => $community->where('owner_id', '!=', $user->id))
+            ->with('event.community')->get()->reject(static fn (Replay $film): bool => in_array($user->id, self::goneFrom($film), true))->values();
+    }
+
+    /**
      * @param  Collection<int, Event>  $events
      * @return list<OwnRecording>
      */
@@ -84,13 +97,15 @@ final class OwnRecordings
                 replay: match (true) {
                     // The people who run the event added a link or a film of their own: nobody knows who is in it
                     $event->hasPublishedReplay() => $event->replay?->source === KnowiiReplaySource::Recording ? 'published' : 'other',
-                    $event->replay?->source === KnowiiReplaySource::Recording && $event->replay->failed_reason !== KnowiiFilmProblem::Empty => 'not_published',
+                    $event->replay?->source === KnowiiReplaySource::Recording && ! in_array($event->replay->failed_reason, [KnowiiFilmProblem::Empty, KnowiiFilmProblem::TakenOut], true) => 'not_published',
                     default => 'none',
                 },
                 canBeMadeAgain: $film === null ? null : FilmMaking::canMakeAgain($film),
-                isAlone: $film?->people()->where('user_id', '!=', $user->id)->doesntExist() === true,
+                // A deleted account that stays in it is somebody too
+                isAlone: $film?->people()->count() === 1,
                 isKeptByTeam: $isKeptByTeam,
                 canManageReplay: Gate::forUser($user)->check('manageReplay', $event),
+                goesAt: $isKeptByTeam ? $event->replay->goes_at : null,
                 areFilesDeleted: $mine->every(static fn (RecordingPerson $yes): bool => ! isset($withFiles[$yes->recording_id])
                     && ($yes->recording->parts_deleted_at !== null || ($yes->recording->ended_at !== null && $yes->recording->parts_checked_at !== null))),
             );

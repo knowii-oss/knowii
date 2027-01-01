@@ -44,6 +44,8 @@ class UserRecordingResource extends AbstractKnowiiJsonResource
             'kept_by_team' => $own->isKeptByTeam,
             // You run this event, so you can take its replay back and delete it yourself
             'can_manage_replay' => $own->canManageReplay,
+            // That film is deleted then, at the latest. Null: there is none
+            'goes_at' => $own->goesAt,
             // Nothing of you is in the raw files of the recordings
             'files_deleted' => $own->areFilesDeleted,
         ];

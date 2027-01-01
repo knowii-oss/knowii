@@ -132,7 +132,7 @@ final class NotificationBundles
             $host = $row->event?->host_id;
             if ($row->kind === KnowiiNotificationKind::EventNew && $row->event !== null) {
                 $bundles[$row->id] = ['authors' => $host === null || $host === $user->id || in_array($host, $blocked, true) ? [] : [$host], 'count' => 1];
-            } elseif ($row->event !== null && in_array($row->kind, [...KnowiiNotificationKind::ofEventAnswers(), KnowiiNotificationKind::EventRecording], true)) {
+            } elseif ($row->event !== null && in_array($row->kind, [...KnowiiNotificationKind::ofEventAnswers(), KnowiiNotificationKind::EventRecording, KnowiiNotificationKind::ReplayGone], true)) {
                 $bundles[$row->id] = ['authors' => [], 'count' => 1];
             }
         }

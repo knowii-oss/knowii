@@ -29,7 +29,7 @@ class UserRecordingApiController extends Controller
     /**
      * The events where you said yes to a recording, the newest first, also of a community that you left. `replay` is `published`,
      * `other` (a link or a film that the people who run the event added: nobody knows who is in it), `not_published` or `none`, and `in_the_replay` says whether its film shows you now. `taken_out_at` is null while your yes counts.
-     * `can_be_made_again` says what "Take me out" does with a replay that shows you: it is made again without you, or it stays offline.
+     * `can_be_made_again` says what "Take me out" does with a replay that shows you: it is made again without you, or it stays offline and is deleted 7 days later.
      * `is_alone` says that nobody else is in it, so nothing is made again after you. `files_deleted` says that nothing of you is in the raw files any more, and `kept_by_team` that the people who run the event still have
      * the replay that shows you, because it could not be made again.
      * `can_manage_replay` says that you run the event, so you can take its replay back and delete it yourself. Offset pagination (ADR 0011).
@@ -50,7 +50,7 @@ class UserRecordingApiController extends Controller
     /**
      * Take yourself out of every recording and of the replay of an event. It needs your own yes and no access to the event. A replay that
      * shows you goes at once: no member can open it any more, and no later film has you. A published replay goes offline: it is made
-     * again without your microphone, your camera and your shared screen when its recording is there and this server makes films. Else it stays offline. What
+     * again without your microphone, your camera and your shared screen when its recording is there and this server makes films. Else it stays offline and is deleted at `goes_at`. What
      * others said or showed of you can stay. Nobody can undo it. A second call changes nothing and gives the same answer.
      *
      * @throws AuthenticationException

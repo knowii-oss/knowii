@@ -65,6 +65,8 @@ test('only these classes see the row of a replay', function () {
     expect(replayFilesThatHold(REPLAY_WAYS))->toBe([
         // The export of a community holds the row as it is, published or not: it is for the owner
         'app/Actions/Communities/ExportCommunity.php',
+        // What a person says about the replays that show them, before their account goes (#1941): the word is the one of the table
+        'app/Actions/DeleteUser.php',
         // The writers
         'app/Actions/Events/RemoveReplay.php',
         'app/Actions/Events/ReplayChange.php',
@@ -85,15 +87,26 @@ test('only these classes see the row of a replay', function () {
         'app/Enums/KnowiiStorageKind.php',
         // The film for the people who run the event, before it is published
         'app/Http/Controllers/API/EventReplayApiController.php',
+        // The same answer about the replays of an account, from the API, the page and the provider
+        'app/Http/Controllers/API/UserApiController.php',
+        'app/Http/Controllers/Inertia/DeleteAccountController.php',
+        'app/Http/Controllers/Inertia/OpenIdConnectController.php',
         // What the people who run the event get beside the answer for the members
         'app/Http/Resources/EventReplayResource.php',
+        // The last day of a film, for the people who run the event
+        'app/Http/Resources/NotificationResource.php',
         // What a person reads about the recordings that they said yes to (#1941), with OwnRecordings
         'app/Http/Resources/UserRecordingResource.php',
+        // The same day, in an email
+        'app/Mail/ReplayNotice.php',
         // The one place
         'app/Models/Event.php',
         // Who is in a film (#1941)
         'app/Models/Replay.php',
         'app/Models/ReplayPerson.php',
+        // The question about the replays before an account goes
+        'app/Providers/JetstreamServiceProvider.php',
+        'app/Support/AccountDeletion.php',
         // The films that go with their replay, their event, their space or their community
         'app/Support/ContentFiles.php',
         // Whether the instance stores a film: the legal texts then say so
@@ -113,6 +126,8 @@ test('only these classes see the row of a replay', function () {
         // The disk of the films, their sizes and their place
         'app/Support/Films/FilmResponse.php',
         'app/Support/Films/FilmWork.php',
+        // The films that somebody went out of, and their last day (#1941)
+        'app/Support/Films/FilmsThatGo.php',
         'app/Support/Films/MediaDisk.php',
         'app/Support/LargestFiles.php',
         // When the files that a film is made from go (#1939)

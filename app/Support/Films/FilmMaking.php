@@ -88,7 +88,8 @@ final class FilmMaking
     /**
      * Whether this stored film can be made again without somebody (#1941): this server makes films now, and each recording of the film has
      * all its files on the disk at this moment, for a day more at least. With one recording gone, the film would lose that session. One where
-     * nothing is stored any more loses nothing (FilmWork::recordingsWithFiles): its last day does not count
+     * nothing is stored any more loses nothing (FilmWork::recordingsWithFiles): its last day does not count. Whoever deleted their account and
+     * stays in it has no files any more: a new film would lose them, and they stay for good (AccountDeletion::checkReplays)
      */
     public static function canMakeAgain(Replay $film): bool
     {
@@ -97,7 +98,8 @@ final class FilmMaking
         return self::isOn() && $names !== []
             && FilmWork::recordingsOf($film)->whereNotNull('ended_at')->count() === count($names)
             && RecordingParts::lastDayOf($film)?->gt(now()->addDay()) === true
-            && array_all($names, RecordingParts::isWhole(...));
+            && array_all($names, RecordingParts::isWhole(...))
+            && $film->people()->whereNull('user_id')->doesntExist();
     }
 
     /**
@@ -138,6 +140,8 @@ final class FilmMaking
     {
         self::begin();
         self::expire();
+        FilmsThatGo::prune(false);
+        FilmMessages::remind();
         if (! FilmSettings::areSet()) {
             self::letGo();
 

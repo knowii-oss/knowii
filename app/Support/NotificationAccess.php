@@ -207,6 +207,10 @@ final class NotificationAccess
             if ($user === null || $community === null) {
                 return false;
             }
+            if ($row->kind === KnowiiNotificationKind::ReplayGone) {
+                // About their own picture and voice: it needs no access to the event, as their list of recordings
+                return false;
+            }
             if ($row->storage_alert_id !== null) {
                 return ! StorageAlerts::isFor($user, $community);
             }
