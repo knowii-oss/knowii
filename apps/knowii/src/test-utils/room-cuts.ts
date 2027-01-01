@@ -43,21 +43,53 @@ const SILENCE = 1e-4;
 
 const COMES_ON_WITHIN_MS = 25_000;
 
+const LAST_LOOKS = 20;
+const lastOf = ({ looks }: PersonPage, what: Exclude<keyof PersonLook, 'from' | 'at'>): number =>
+  looks.slice(-LAST_LOOKS).reduce((all, one) => all + one[what], 0);
+
 /**
  * What a page knows, for the words of a failure
  */
-function knows({ session, looks, said }: PersonPage): string {
+function knows(page: PersonPage): string {
+  const { session, looks, said } = page;
   const { step, isAway, connection, refusal } = session.getState();
   const people = connection?.getState().people.map((one) => `${one.cuid} ${one.microphone ? 'm' : '-'}${one.camera ? 'c' : '-'}`);
-  const last = looks.slice(-5).map((one) => `${one.soundOut.toExponential(0)} ${one.picturesOut} ${one.soundIn} ${one.picturesIn}`);
-  return `${step}${isAway ? ' away' : ''}, ${refusal?.text ?? 'no refusal'}, sees ${people?.join(' ') ?? 'nobody'}, looks (sound out, pictures out, sound in, pictures in) ${last.join(' | ')}, said ${said.length}`;
+  const me = connection?.getState().people.find((one) => one.isMe)?.cuid ?? 'somebody';
+  const last = (what: Parameters<typeof lastOf>[1]) => lastOf(page, what);
+  return (
+    `${me}: ${step}${isAway ? ' away' : ''}, ${refusal?.text ?? 'no refusal'}, sees ${people?.join(' ') ?? 'nobody'}, said ${said.length}. ` +
+    `In the last ${Math.min(LAST_LOOKS, looks.length)} looks the microphone gave ${last('soundOut').toExponential(0)} and sent ${last('soundSent')} packets, ` +
+    `the camera gave ${last('picturesMade')} pictures and sent ${last('picturesOut')}, and ${last('soundIn')} packets of sound and ${last('picturesIn')} pictures came`
+  );
 }
 
-async function within(ms: number, what: string, isTrue: () => boolean, pages: readonly PersonPage[] = []): Promise<void> {
+/**
+ * Nothing of Ada arrives: is it this trial or the page? A person with a fault of the page talks, and nobody hears it
+ */
+function whose(what: 'soundIn' | 'picturesIn', ada: PersonPage): string {
+  const isSound = what === 'soundIn';
+  if (lastOf(ada, isSound ? 'voices' : 'cameras') === 0) {
+    return `the PAGE: it gives no ${isSound ? 'microphone' : 'camera'} of Ada to the browser`;
+  }
+  if (lastOf(ada, isSound ? 'soundOut' : 'picturesMade') === 0) {
+    return `the TRIAL: the false ${isSound ? 'microphone' : 'camera'} of Ada gives nothing`;
+  }
+  return lastOf(ada, isSound ? 'soundSent' : 'picturesOut') === 0
+    ? `the PAGE: the ${isSound ? 'microphone' : 'camera'} of Ada gives something, and nothing of it goes out`
+    : 'the WAY: it goes out of the page of Ada, and does not arrive';
+}
+
+async function within(
+  ms: number,
+  what: string,
+  isTrue: () => boolean,
+  pages: readonly PersonPage[] = [],
+  why: () => string = () => '',
+): Promise<void> {
   const end = Date.now() + ms;
   while (!isTrue()) {
     if (Date.now() > end) {
-      throw new Error(`It did not happen: ${what}${pages.map((page) => ` | ${knows(page)}`).join('')}`);
+      throw new Error(`It did not happen: ${what}${why()}${pages.map((page) => ` | ${knows(page)}`).join('')}`);
     }
     await wait(20);
   }
@@ -80,7 +112,17 @@ async function measures(world: CutWorld, [how, ms]: Cut, isSharing: boolean): Pr
   const ada = await world.person(room, 'ada');
   await ada.page.goesIn(isSharing ? ['microphone', 'camera', 'screen'] : ['microphone', 'camera']);
   const arrives = (what: string, key: 'soundIn' | 'picturesIn') =>
-    within(15_000, `${cut}: the host ${what} Ada before the cut`, () => host.page.looks.some((one) => one[key] > 0), [host.page, ada.page]);
+    within(
+      15_000,
+      `${cut}: the host ${what} Ada before the cut`,
+      () => host.page.looks.some((one) => one[key] > 0),
+      [host.page, ada.page],
+      () => `. It is ${whose(key, ada.page)}`,
+    );
+  if (!host.page.isInSight()) {
+    // Some pictures come all the same, until the browser notices it: without this the case is green or red by chance
+    throw new Error(`${cut}: it is the TRIAL: the page of the host is out of sight, so it asks for no picture`);
+  }
   await arrives('hears', 'soundIn');
   await arrives('sees', 'picturesIn');
   if (isSharing) {
@@ -297,6 +339,37 @@ export const ROOM_CUTS: CutCase[] = [
       await world.clears();
       if (bad.length > 0) {
         throw new Error(bad.join('; '));
+      }
+    },
+  },
+  {
+    name: 'a person whose microphone is on reads it when nothing of the voice goes out (#1934)',
+    run: async (world) => {
+      const room = await world.openRoom();
+      const { page } = await world.person(room, 'ada');
+      await page.goesIn(['microphone']);
+      const says = () => page.session.line.getState().says;
+      await within(15_000, 'the voice goes out', () => lastOf(page, 'soundSent') > 0, [page]);
+      const read: string[] = [];
+      const stop = page.session.line.subscribe(() => read.push(String(says())));
+      await wait(8000);
+      if (read.includes('unsent')) {
+        throw new Error('The page says it of a voice that goes out');
+      }
+      const held = Date.now();
+      await page.holdsVoice(true);
+      await within(15_000, 'the page says that nobody hears Ada', () => says() === 'unsent', [page]);
+      const told = Date.now();
+      await page.holdsVoice(false);
+      await within(10_000, 'the page says it no more', () => says() !== 'unsent', [page]);
+      const seconds = (ms: number) => (ms / 1000).toFixed(1);
+      world.tells(
+        `nothing goes out: the page says it after ${seconds(told - held)} s, and ${seconds(Date.now() - told)} s after it no more`,
+      );
+      stop();
+      await world.clears();
+      if (told - held < 4000) {
+        throw new Error('The page says it too early');
       }
     },
   },

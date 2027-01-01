@@ -357,9 +357,9 @@ export const ROOM_CONTRACT: ContractCase[] = [
         await wait(1000);
         line = await ada.measures();
       }
-      const { invented, isSilent, isUnheard } = line;
+      const { invented, isSilent, isUnheard, isUnsent } = line;
       // The rest says how busy this computer is
-      holds((invented ?? 1) < 0.05 && !isSilent && !isUnheard, 'nothing of the sound is missing, and both ways are there');
+      holds((invented ?? 1) < 0.05 && !isSilent && !isUnheard && !isUnsent, 'nothing of the sound is missing, and both ways are there');
       await ada.close();
       await ben.close();
     },

@@ -41,9 +41,19 @@ export interface PersonLook {
   from: number;
   at: number;
   /**
-   * The energy of the sound that the browser takes in to send it, and the pictures that it sends
+   * What the microphone and the camera give: the energy of the sound, and the pictures
    */
   soundOut: number;
+  picturesMade: number;
+  /**
+   * How many microphones and how many pictures (the camera, the screen) the page gave to the browser to send
+   */
+  voices: number;
+  cameras: number;
+  /**
+   * What the browser sends of it: the packets of the voice, and the pictures
+   */
+  soundSent: number;
   picturesOut: number;
   /**
    * The packets with sound in them, at the moment at which they arrive: a busy browser plays them seconds later. And the pictures
@@ -73,6 +83,14 @@ export interface PersonPage {
    * What the browser knows of its network, at the moment at which the line changes
    */
   lineIs: (state: LineState) => void;
+  /**
+   * A person would see this page. The client asks for no picture that is out of sight
+   */
+  isInSight: () => boolean;
+  /**
+   * The microphone goes on, and the browser sends nothing of it
+   */
+  holdsVoice: (isHeld: boolean) => Promise<void>;
   /**
    * When our server gave this person a place
    */
@@ -226,7 +244,7 @@ function showsPictures(): (connection: RoomConnection | null) => void {
   };
 }
 
-type Counts = Pick<PersonLook, 'soundOut' | 'picturesOut' | 'soundIn' | 'picturesIn'>;
+type Counts = Omit<PersonLook, 'from' | 'at'>;
 
 /**
  * What went through these connections since the last call
@@ -234,7 +252,7 @@ type Counts = Pick<PersonLook, 'soundOut' | 'picturesOut' | 'soundIn' | 'picture
 function counterOf(connections: readonly RTCPeerConnection[]): () => Promise<Counts> {
   const before = new Map<string, number>();
   return async () => {
-    const counts: Counts = { soundOut: 0, picturesOut: 0, soundIn: 0, picturesIn: 0 };
+    const counts: Counts = { soundOut: 0, picturesMade: 0, voices: 0, cameras: 0, soundSent: 0, picturesOut: 0, soundIn: 0, picturesIn: 0 };
     await Promise.all(
       connections.map(async (one, index) => {
         if (one.connectionState === 'closed') {
@@ -250,8 +268,14 @@ function counterOf(connections: readonly RTCPeerConnection[]): () => Promise<Cou
           const isSound = stat['kind'] === 'audio';
           const type: string = stat.type;
           if (type === 'media-source' && isSound) {
+            counts.voices += 1;
             counts.soundOut += more('totalAudioEnergy');
-          } else if (type === 'outbound-rtp' && !isSound) {
+          } else if (type === 'media-source') {
+            counts.cameras += 1;
+            counts.picturesMade += more('frames');
+          } else if (type === 'outbound-rtp' && isSound) {
+            counts.soundSent += more('packetsSent');
+          } else if (type === 'outbound-rtp') {
             counts.picturesOut += more('framesSent');
           } else if (type === 'inbound-rtp' && isSound) {
             const [bytes, packets] = [more('bytesReceived'), more('packetsReceived')];
@@ -332,6 +356,21 @@ export function beginsPerson({ ours, ports, from }: PersonStart): PersonPage {
       if ((state === 'off') !== (was === 'off')) {
         window.dispatchEvent(new Event(state === 'off' ? 'offline' : 'online'));
       }
+    },
+    isInSight: () => {
+      const place = window.frameElement?.getBoundingClientRect();
+      const { innerWidth = 0, innerHeight = 0 } = window.top ?? {};
+      return place !== undefined && place.bottom > 0 && place.right > 0 && place.top < innerHeight && place.left < innerWidth;
+    },
+    holdsVoice: async (isHeld) => {
+      const voices = connections.flatMap((one) => one.getSenders()).filter(({ track }) => track?.kind === 'audio');
+      await Promise.all(
+        voices.map(async (voice) => {
+          const now = voice.getParameters();
+          now.encodings.forEach((one) => (one.active = !isHeld));
+          await voice.setParameters(now);
+        }),
+      );
     },
   };
   const now = Date.now();
