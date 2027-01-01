@@ -120,6 +120,7 @@ final readonly class FeatureParts
                     ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_PERSON,
                     ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_HANDS,
                     ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_RECORDING,
+                    ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_RECORDING_SKIP,
                     ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_ANSWER,
                 ],
                 jobs: [CheckRoomPlaces::class],
@@ -131,7 +132,7 @@ final readonly class FeatureParts
             ),
             // The recordings of the live rooms (#1939, ADR 0094 and 0095). They use the abilities of the rooms
             KnowiiFeature::Recordings => new self(
-                apiPaths: [ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_RECORDING, ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_ANSWER],
+                apiPaths: [ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_RECORDING, ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_RECORDING_SKIP, ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_ANSWER],
                 apiPathsWhileOff: [ApiRoutes::USER_RECORDINGS, ApiRoutes::USER_RECORDING, ApiRoutes::USER_RECORDING_REQUESTS],
                 alsoWhileOff: [AdvanceRecording::class, CheckRecordingParts::class, FinishFilmsCommand::class, HoldFilmsBack::class, TellAboutFilms::class],
                 notificationKinds: [KnowiiNotificationKind::EventRecording],
