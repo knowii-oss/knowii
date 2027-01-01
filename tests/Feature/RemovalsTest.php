@@ -59,6 +59,8 @@ test('a removal that is undone leaves no line, and a line that is there stays as
     $user = User::factory()->withUserProfile()->create();
     rescue(static fn () => DB::transaction(static function () use ($user): void {
         app(DeletesAccounts::class)->delete($user->fresh());
+        // What is gone in the transaction only
+        WriteRemoval::soon(RemovalLine::replay('replayreplay'));
         throw new RuntimeException('Undone');
     }), report: false);
     expect($user->fresh())->not->toBeNull()->and(Storage::disk(RemovalList::DISK)->files())->toBe([]);
@@ -138,6 +140,36 @@ test('a line is there at once after the commit, also when no worker runs, and th
     chmod($folder, 0700);
     expect($undone->fresh())->toBeNull()->and(Storage::disk(RemovalList::DISK)->files())->toHaveCount(1)
         ->and(DB::table('jobs')->where('payload', 'like', '%WriteRemoval%')->count())->toBe(1);
+});
+
+test('the operator hears that lines wait for the disk', function () {
+    config()->set('queue.default', 'database');
+    $user = User::factory()->withUserProfile()->create();
+    $path = Storage::disk(RemovalList::DISK)->path("account-{$user->cuid}.json");
+    $health = static fn (): array => [Artisan::call('app:health', ['--only' => 'removals']), str_contains(Artisan::output(), '1 line(s) of the list of removals wait to be written')];
+    // The disk refuses this file, and the folder can be written
+    mkdir($path);
+    app(DeletesAccounts::class)->delete($user->fresh());
+    $work = function (): void {
+        $this->travel(61)->seconds();
+        // The worker and its jobs of other tests have nothing to do here
+        DB::table('jobs')->where('payload', 'not like', '%WriteRemoval%')->delete();
+        Artisan::call('queue:work', ['--once' => true, '--queue' => 'default']);
+    };
+    $work();
+    // One try says nothing yet
+    expect($health()[1])->toBeFalse();
+    $work();
+    expect($health())->toBe([1, true]);
+    config()->set('queue.default', 'sync');
+    expect($health()[1])->toBeFalse();
+
+    config()->set('queue.default', 'database');
+    rmdir($path);
+    $work();
+    // A job of something else that was tried again is not about the list
+    DB::table('jobs')->insert(['queue' => 'default', 'payload' => '{"displayName":"Another"}', 'attempts' => 5, 'available_at' => time(), 'created_at' => time()]);
+    expect($health())->toBe([0, false])->and(is_file($path))->toBeTrue();
 });
 
 test('the operator looks before it happens, and keeps what must come back', function () {

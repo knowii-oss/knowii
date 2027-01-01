@@ -15,7 +15,8 @@ use Illuminate\Support\Facades\Storage;
  * without its removal. A line goes when no backup can hold what it is about any more.
  *
  * An operator who restores to get something back puts an empty file with the same name and the ending `.keep` beside its line: then nothing
- * does this line (SELF_HOSTING.md, "What stays deleted after a restore"). A new removal ends it.
+ * does this line (SELF_HOSTING.md, "What stays deleted after a restore"). `community-<identifier>.keep` says that a community stays with its
+ * owner of before. A new removal ends both.
  */
 final class RemovalList
 {
@@ -35,7 +36,7 @@ final class RemovalList
         $keep = self::keepOf($path);
         if (! is_file($path) || is_file($keep) || RemovalLine::read((string) file_get_contents($path)) === null) {
             File::replace($path, $line->json(), 0600);
-            File::delete($keep);
+            File::delete([$keep, ...array_map(static fn (string $community): string => Storage::disk(self::DISK)->path(self::communityKeep($community)), $line->communities)]);
         }
     }
 
@@ -57,6 +58,14 @@ final class RemovalList
         usort($lines, static fn (RemovalLine $one, RemovalLine $other): int => [$one->at, $one->name()] <=> [$other->at, $other->name()]);
 
         return [$lines, $broken];
+    }
+
+    /**
+     * Whether the operator said that this community stays, although it went with an account (ApplyRemovals::problem)
+     */
+    public static function keepsCommunity(string $community): bool
+    {
+        return Storage::disk(self::DISK)->exists(self::communityKeep($community));
     }
 
     public static function prune(bool $isDryRun): int
@@ -107,6 +116,11 @@ final class RemovalList
     private static function files(): ?array
     {
         return rescue(static fn (): array => Storage::disk(self::DISK)->files(), null, false);
+    }
+
+    private static function communityKeep(string $community): string
+    {
+        return "community-{$community}".self::KEEP;
     }
 
     private static function keepOf(string $file): string

@@ -2769,6 +2769,35 @@ test('a community that did not go with the account stays, without the person, un
     expect($nobody->fresh())->toBeNull()->and($another->fresh())->not->toBeNull()->and($given->fresh())->not->toBeNull()->and(Artisan::call('app:health', ['--only' => 'removals']))->toBe(0);
 });
 
+test('a community that went with the account of its next owner is named, and stays until the operator says what becomes of it', function (bool $isOwnerGone) {
+    [$owner, $given] = [$this->c['owner'], $this->c['community']];
+    tmoRestored(function () use ($owner, $given, $isOwnerGone): void {
+        $given->update(['owner_id' => $this->c['admin']->id]);
+        $isOwnerGone ? app(DeletesAccounts::class)->delete($owner->fresh()) : null;
+        $this->travel(1)->seconds();
+        app(DeletesAccounts::class)->delete($this->c['admin']->fresh(), ['communities' => [$given->cuid]]);
+    });
+    $says = function () use ($given): array {
+        $code = Artisan::call('app:health', ['--only' => 'removals']);
+        $said = Artisan::output();
+
+        return [$code, substr_count($said, $given->cuid), str_contains($said, 'they are there again with an owner of before: '.$given->cuid), str_contains($said, 'Say whose they are')];
+    };
+    // Before the start, the line of the account says it all
+    expect($says())->toBe([1, 0, false, false]);
+    tmoStarts();
+    expect($this->c['admin']->fresh())->toBeNull()->and($given->refresh()->owner->is($owner))->toBe(! $isOwnerGone)->and($says())->toBe([1, 1, true, false]);
+
+    // It stays, and then it needs an owner when it has none
+    Storage::disk(RemovalList::DISK)->put("community-{$given->cuid}.keep", '');
+    tmoStarts();
+    expect($given->fresh())->not->toBeNull()->and($says())->toBe($isOwnerGone ? [1, 1, false, true] : [0, 0, false, false]);
+
+    // The next account that takes it along ends this
+    app(DeletesAccounts::class)->delete($given->owner->fresh(), ['communities' => [$given->cuid]]);
+    expect($given->fresh())->toBeNull()->and(Storage::disk(RemovalList::DISK)->exists("community-{$given->cuid}.keep"))->toBeFalse()->and($says())->toBe([0, 0, false, false]);
+})->with(['the owner of before is there' => false, 'the owner of before went too' => true]);
+
 test('a request with an answer does not take the replay offline after a restore', function () {
     ($this->stored)();
     tmoAsk()->assertOk();
