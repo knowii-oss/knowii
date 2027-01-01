@@ -12,6 +12,7 @@ use App\Models\Event;
 use App\Models\ReplayRequest;
 use App\Models\User;
 use App\Support\Films\FilmMessages;
+use App\Support\Films\FilmsThatGo;
 use App\Support\Films\ReplayRequests;
 use App\Support\Rooms\OwnRecordings;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -25,7 +26,8 @@ use Illuminate\Validation\Rule;
  * "I am in this replay and did not agree" (#1941, ADR 0104, point 11).
  *
  * The request and the message about it are in one transaction, so nobody waits for an answer to something that no one read. An answer counts
- * after the day too: both wait for each other. To delete the replay answers each request (RemoveReplay).
+ * after the day too: both wait for each other, and then a person publishes the replay again. To delete the replay answers each request
+ * (RemoveReplay).
  */
 class AskAboutReplay implements AsksAboutReplays
 {
@@ -57,7 +59,7 @@ class AskAboutReplay implements AsksAboutReplays
             $locked = Event::query()->whereKey($found->id)->lockForUpdate()->firstOrFail();
             $own = OwnRecordings::of($user, $locked);
             if ($own->request !== null && $own->request->answered_at === null) {
-                return $own->request;
+                return $own->request->setRelation('event', $locked);
             }
             throw_unless($own->canAsk, new ConflictException(self::NOTHING_TO_ASK_MESSAGE));
             $mine = ReplayRequest::query()->where('user_id', $user->id);
@@ -70,7 +72,7 @@ class AskAboutReplay implements AsksAboutReplays
             FilmMessages::tellRequest($request->id);
             event(ReplayChanged::for($locked));
 
-            return $request;
+            return $request->setRelation('event', $locked);
         }, 3);
     }
 
@@ -88,6 +90,8 @@ class AskAboutReplay implements AsksAboutReplays
             'reason' => ['required_if:answer,'.$not, 'prohibited_unless:answer,'.$not, 'string', 'max:'.ReplayRequests::MAX_LENGTH],
         ])->validate();
         self::assertOpen($asked);
+        // The minute can be late: the day goes first, so an answer after it publishes nothing by itself
+        FilmsThatGo::takeOfflineOf($event);
         if (isset($validated['person'])) {
             return app(TakesPeopleOut::class)->takeOut($user, $event, $validated['person'], $asked);
         }

@@ -8,6 +8,15 @@ type Team = NonNullable<EventReplay['team']>;
 // Whether the time of somebody who did not agree is over (#1941)
 export const isDue = (request: { due_at: Date | string }): boolean => toDate(request.due_at).getTime() <= Date.now();
 
+/**
+ * The name of somebody who is in the replay or asks about it. Two of them can have the same one, and nothing puts the wrong person back: the
+ * username tells them apart
+ */
+export const nameIn = (team: Team, one: { name: string | null; username: string | null }): string =>
+  [...(team.people ?? []), ...(team.requests ?? [])].some((other) => other.username !== one.username && other.name === one.name)
+    ? `${one.name ?? ''} (@${one.username ?? ''})`
+    : (one.name ?? '');
+
 // The film of this page: there is one at most. What stands beside it reads its place, or plays it from a place. FilmPlayer follows its element
 const filmOfPage = () => document.querySelector<HTMLVideoElement>('figure video');
 export const placeOfFilm = (): number => Math.floor(filmOfPage()?.currentTime ?? 0);

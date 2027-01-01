@@ -1525,7 +1525,7 @@ test('the email offers a link only where one can be added, and says only what is
     'moved to a later day' => [['starts_at' => '2026-12-10 10:00:00', 'ends_at' => '2026-12-10 11:00:00'], false],
 ]);
 
-test('the emails say the day in the zone of the reader, what to do, and never who went out or did not agree', function (string $about, array $words, array $film = []) {
+test('the emails say the day in the zone of the reader, what to do, and never who went out or did not agree', function (string $about, array $words, array $film = [], array $event = []) {
     if (str_starts_with($about, 'asked')) {
         ($this->stored)();
         tmoAsk(input: ['sentence' => 'My secret'])->assertOk();
@@ -1534,6 +1534,7 @@ test('the emails say the day in the zone of the reader, what to do, and never wh
         tmoSecondAsks($this);
         ReplayRequest::query()->latest('id')->first()->update(['due_at' => now()->subDay()]);
         Replay::query()->update($film);
+        $this->event->update($event);
     } else {
         tmoGoing($this)->update(['goes_at' => '2027-01-07 23:30:00']);
     }
@@ -1560,7 +1561,8 @@ test('the emails say the day in the zone of the reader, what to do, and never wh
     ['asked', ['Members cannot watch it now. From 8 January 2027 on,'], ['published_at' => null]],
     ['asked', ['Members cannot watch it, because another person went out of it.'], ['published_at' => null, 'taken_out_at' => '2026-11-10 09:00:00', 'goes_at' => '2026-11-17 09:00:00']],
     ['asked', ['change the link to a video without them, and then say so in your answer', 'or remove the replay'], ['source' => 'link', 'url' => 'https://example.com/cut', 'disk' => null, 'path' => null, 'size_bytes' => null, 'duration_ms' => null, 'recordings' => null]],
-    ['asked_soon', ['Reminder: answer by 8 January 2027', 'We do not delete it', 'Everybody who runs it gets this one.']],
+    ['asked', ['Members cannot watch it now. From 8 January 2027 on,', 'remove the replay: you can change its link only when the event is published and over.'], ['source' => 'link', 'url' => 'https://example.com/cut', 'disk' => null, 'path' => null, 'size_bytes' => null, 'duration_ms' => null, 'recordings' => null], ['state' => 'cancelled']],
+    ['asked_soon', ['Reminder: answer by 8 January 2027', 'We do not delete it', 'You got this email because you run this event. Everybody who runs it gets this one.']],
     ['gone', ['that you were in is deleted', 'until you went out or the people who run the event took you out', 'we cannot delete that copy', 'You do not have to do anything.', '#recordings']],
 ]);
 
@@ -2193,6 +2195,39 @@ test('from the day itself no member watches it, also when the minute is late, an
         ->and(tmoReplay())->toMatchArray(['state' => 'absent', 'film' => null])->and(Replay::query()->sole()->published_at)->toBeNull();
 });
 
+test('an answer after the day publishes nothing by itself, also when the minute is late', function (array $answer, string $state) {
+    ($this->stored)();
+    tmoAsk()->assertOk();
+    $this->travelTo(ReplayRequest::query()->sole()->due_at);
+    Event::fake([SpaceContentChanged::class]);
+    tmoAnswer('host', [...$answer, ...isset($answer['person']) ? ['person' => $this->c['other']->cuid] : []])->assertOk()->assertJsonPath('data.state', 'absent')->assertJsonPath('data.team.state', $state)->assertJsonPath('data.team.requests', []);
+    // The pages that are open still showed it
+    Event::assertDispatched(SpaceContentChanged::class);
+    expect(Replay::query()->sole()->published_at)->toBeNull()->and(tmoWatches('member'))->toBeFalse();
+    $answer === TMO_NOT_IN_IT ? null : ($this->stored)(false);
+    tmoSave(['published' => true])->assertOk()->assertJsonPath('data.state', 'published');
+    expect(tmoWatches('member'))->toBeTrue();
+})->with(['not in it' => [TMO_NOT_IN_IT, 'ready'], 'somebody is taken out' => [['answer' => 'taken_out', 'person' => ''], 'waiting']]);
+
+test('a link that takes the place of the film after the day of a request is there at once, and the members are told', function () {
+    $film = ($this->stored)();
+    tmoAsk()->assertOk();
+    $this->event->update(['replay_notified_at' => null]);
+    $this->travel(3)->days();
+    FilmsThatGo::begin($film, now());
+    $this->travelTo(ReplayRequest::query()->sole()->due_at);
+    tmoSave(['url' => 'https://example.com/cut'])->assertOk()->assertJsonPath('data.state', 'published')->assertJsonPath('data.url', 'https://example.com/cut')
+        ->assertJsonPath('data.team.requests', [])->assertJsonPath('data.team.members_told', true);
+});
+
+test('whoever asks a second time gets the request that is open, also after an answer to another one', function () {
+    ($this->stored)();
+    tmoAsk()->assertOk();
+    ReplayRequest::query()->update(['answered_at' => now(), 'answer' => 'gone']);
+    $first = tmoAsk(input: ['sentence' => 'I wear a hat'])->assertOk()->json('data.request');
+    expect(tmoAsk(input: ['sentence' => 'Another one'])->assertOk()->json('data.request'))->toBe($first)->and(ReplayRequest::query()->whereNull('answered_at')->sole()->sentence)->toBe('I wear a hat');
+});
+
 test('a film that was never recorded here has its day too: the minute does not wait for a recording', function () {
     $this->recording->delete();
     RoomSession::query()->delete();
@@ -2494,8 +2529,8 @@ test('an answer, the day and another person at the same moment: one after the ot
         NewFileWriters::together($acts[$first], $standsAt, $acts[$second]);
         $now = ReplayRequest::query()->sole();
         expect([$now->answer?->value, $now->reason, $film->refresh()->published_at !== null, $film->state->value])->toBe(match (true) {
-            // Before the day it stays online. After it, somebody publishes it again
-            in_array('not in it', [$first, $second], true) => [...array_values(TMO_NOT_IN_IT), $first !== 'the day', 'ready'],
+            // After the day somebody publishes it again, whether the minute or the answer was first
+            in_array('not in it', [$first, $second], true) => [...array_values(TMO_NOT_IN_IT), false, 'ready'],
             // The film is made again, and it does not come back by itself
             $second === 'other goes out' => [null, null, false, 'waiting'],
             default => [null, null, true, 'ready'],

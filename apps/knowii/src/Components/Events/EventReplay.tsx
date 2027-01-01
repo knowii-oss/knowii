@@ -32,7 +32,7 @@ import {
 import { filmLength } from '@/Components/Video/film-words';
 import { REPLAY_BADGES } from './event-state-badges';
 import { EVENT_WORDS } from './event-words';
-import { dayInWords, filmInWords, isDue, lastWholeDay, missingInWords } from './replay-film';
+import { dayInWords, filmInWords, isDue, lastWholeDay, missingInWords, nameIn } from './replay-film';
 import { ReplayMedia } from './ReplayMedia';
 import type { PersonInReplay } from './ReplayPeople';
 import { ReplayPeople } from './ReplayPeople';
@@ -150,7 +150,9 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
   const isGone = team.reason === 'taken_out';
   const goes = team.goes_at === null ? null : accessEndInWords(team.goes_at, zone);
   const isSomebodyOut = team.is_made_again || isKept;
-  const out = (team.people ?? []).filter((person) => person.is_out).map(({ name }) => (name === null ? OUT.somebody : isolate(name)));
+  // Two people in it can have the same name
+  const people = team.people?.map((person) => (person.name === null ? person : { ...person, name: nameIn(team, person) })) ?? null;
+  const out = (people ?? []).filter((person) => person.is_out).map(({ name }) => (name === null ? OUT.somebody : isolate(name)));
   const badge = isMadeAgain ? 'again' : isKept ? 'kept' : isGone ? 'none' : status;
 
   // The last control of the block that had the focus
@@ -343,12 +345,12 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
 
   const whatFollows = ({ cuid, name }: PersonInReplay): string => {
     // A deleted account that stayed is somebody, and whoever is out is not
-    const isLast = (team.people ?? []).every((person) => person.cuid === cuid || person.is_out);
+    const isLast = (people ?? []).every((person) => person.cuid === cuid || person.is_out);
     const canCome = team.can_be_made_again === true;
     // The replay of a cancelled event comes back with its event: there is no "Publish" for it
     const later = notYet === null ? `${OUT.comes(name)} ${OUT.afterPublish}` : OUT.comes(name);
     return !canCome
-      ? OUT.staysOffline(name, goes, isPublished, isLast)
+      ? [OUT.staysOffline(name, goes, isPublished, isLast), notYet === null ? null : OUT.linkLater].filter(Boolean).join(' ')
       : isLast
         ? OUT.isLast
         : isPublished
@@ -363,7 +365,7 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
       version,
       person: cuid,
       title: OUT.question(name),
-      words: [OUT.asked(name), follows, ...(canCome || notYet === null ? [] : [OUT.linkLater]), OUT.reads(name)].map((words) => (
+      words: [OUT.asked(name), follows, OUT.reads(name)].map((words) => (
         <span key={words} className="mt-3 block first:mt-0">
           {words}
         </span>
@@ -406,7 +408,7 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
       ? OUT.isOver
       : goes === null
         ? null
-        : (team.people ?? []).some((person) => !person.is_out)
+        : (people ?? []).some((person) => !person.is_out)
           ? OUT.keptWhat(goes)
           : OUT.keptNobody(goes),
     (isKept || isGone) && notYet !== null ? OUT.linkLater : null,
@@ -470,6 +472,8 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
         team={team}
         isPublished={isPublished}
         hasFilm={film !== null && !changing}
+        people={people}
+        canChangeLink={notYet === null}
         whatFollows={whatFollows}
         onAnswer={answerRequest}
         onAfterClose={focusAfterRemoval.onAfterClose}
@@ -484,7 +488,7 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
             </p>
           )}
           {missing !== null && <p className="text-sm">{missing}</p>}
-          <ReplayPeople people={team.people} onAsk={askOut} />
+          <ReplayPeople people={people} onAsk={askOut} />
         </div>
       )}
 
@@ -632,7 +636,7 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
                     {EVENT_WORDS.replayDownload}
                   </a>
                 )}
-                {film === null && (
+                {film === null && notYet === null && (
                   <Button variant="secondary" className="h-11 md:h-10" onClick={() => writeLink(team.url ?? '')}>
                     {EVENT_WORDS.replayChangeLink}
                   </Button>

@@ -328,6 +328,8 @@ export const EVENT_WORDS = {
   replayPublishFrom: (time: string) => `You can publish it when the event is over: ${time}.`,
   replayPublishNever: 'You can publish it when the event is published and over.',
   replayUntilRestored: 'The event is cancelled, so members do not see it. When the event is published again, the replay is as it was.',
+  // Somebody waits for an answer, so the replay can change meanwhile
+  replayCancelled: 'The event is cancelled, so members do not see it.',
   replayTryAgain: 'Try again',
   replayTryAgainQuestion: 'Try to make the replay again?',
   replayTryAgainExplanation: 'We try up to three more times. You do not have to wait here.',
@@ -392,7 +394,7 @@ export const EVENT_WORDS = {
   takeMeOut: {
     title: 'Recordings',
     description:
-      'The events where you said yes to a recording, or told the host that you did not agree. You can take yourself out of each recording, at any time.',
+      'The events where you said yes to a recording, or told the host that you did not agree. Where you said yes, you can take yourself out at any time.',
     list: 'Your recordings',
     isIn: 'You are in this replay.',
     isInUnseen: 'You are in this replay. Members cannot watch it now.',
@@ -441,6 +443,9 @@ export const EVENT_WORDS = {
     questionOut: 'Can you still be heard or seen in this replay?',
     tell: 'Tell the host',
     what: 'The people who run this event have 7 days to answer. They can take somebody out whose microphone, camera or screen has you, delete the replay, or tell you why you are not in it.',
+    // A link, or a film that they added: nobody can be taken out of it here
+    whatOther:
+      'The people who run this event have 7 days to answer. They can put a video without you in its place, remove it, or tell you why you are not in it.',
     online: 'Until then the members can still watch it. Without an answer, it goes offline.',
     offline: 'The members cannot watch it now. If it comes back while you wait, it goes offline after the 7 days without an answer.',
     reads: 'They read your name and what you write here, and no other member does. What you write is deleted when they answer.',
@@ -480,6 +485,7 @@ export const EVENT_WORDS = {
     whenReady: 'You can take somebody out of it once its film is there.',
     // A link: this site cannot take anybody out of it
     changeLink: 'If they are in it, change the link to a video without them first. Then say so here.',
+    changeLinkLater: 'If they are in it, remove the replay. You can change its link only when the event is published and over.',
     // Beside the field for another link
     linkIsNoAnswer: 'A new link is no answer: whoever did not agree still waits for yours.',
     who: (name: string) => `Whose microphone, camera or screen has ${isolate(name)}?`,

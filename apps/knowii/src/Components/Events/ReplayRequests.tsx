@@ -15,7 +15,7 @@ import {
 } from '@/Components/ui';
 import { clock } from '@/Components/Video/film-words';
 import { EVENT_WORDS } from './event-words';
-import { isDue, playFilmFrom } from './replay-film';
+import { isDue, nameIn, playFilmFrom } from './replay-film';
 import type { PersonInReplay } from './ReplayPeople';
 
 const WORDS = EVENT_WORDS.replayRequests;
@@ -29,6 +29,10 @@ export interface ReplayRequestsProps {
   team: NonNullable<EventReplay['team']>;
   isPublished: boolean;
   hasFilm: boolean;
+  // Who is in the film, with the names as the block has them
+  people: NonNullable<EventReplay['team']>['people'];
+  // A link changes only when the event is published and over
+  canChangeLink: boolean;
   whatFollows: (person: PersonInReplay) => string;
   // Gives the words of a refusal that belongs beside the form. Null: it is done, or another replay is there now
   onAnswer: (request: Request, answer: ReplayAnswer) => Promise<string | null>;
@@ -39,25 +43,32 @@ export interface ReplayRequestsProps {
  * The people who say that they are in the replay and did not agree (#1941), for the people who run the event, and the answer to each one. To
  * delete the replay is a button of EventReplay. This stays without a request too: its dialog gives the focus back after the last answer.
  */
-export function ReplayRequests({ team, isPublished, hasFilm, whatFollows, onAnswer, onAfterClose }: ReplayRequestsProps) {
+export function ReplayRequests({
+  team,
+  isPublished,
+  hasFilm,
+  people: all,
+  canChangeLink,
+  whatFollows,
+  onAnswer,
+  onAfterClose,
+}: ReplayRequestsProps) {
   const id = useId();
   const zone = useAccountTimeZone();
   // Also while its dialog closes
   const [asked, setAsked] = useState<Request | null>(null);
   const [isOpen, setIsOpen] = useState(false);
-  const [who, setWho] = useState<string | null>(null);
+  const [pressed, setWho] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | undefined>();
   const [sending, setSending] = useState(false);
   const { fields, refused } = useFocusOnRefusal<HTMLFormElement>();
   const requests = team.requests ?? [];
-  const people = (team.people ?? []).filter((one) => one.cuid !== null && !one.is_out) as PersonInReplay[];
-  const chosen = people.find(({ cuid }) => cuid === who);
-  // Two people can have the same name, also one who asks and one who is in the film: the username tells them apart
-  const nameOf = (one: Request) =>
-    requests.some((other) => other.cuid !== one.cuid && other.name === one.name) || people.some((other) => other.name === one.name)
-      ? `${one.name} (@${one.username})`
-      : one.name;
+  const people = (all ?? []).filter((one) => one.cuid !== null && !one.is_out) as PersonInReplay[];
+  const chosen = people.find(({ cuid }) => cuid === pressed);
+  // The film can go, or a person in it, while the dialog is open. Without people there is one answer left
+  const who = people.length === 0 || pressed === NOBODY ? NOBODY : (chosen?.cuid ?? null);
+  const nameOf = (one: Request) => nameIn(team, one);
   const name = asked === null ? '' : nameOf(asked);
 
   const send = async (event: SyntheticEvent) => {
@@ -114,7 +125,7 @@ export function ReplayRequests({ team, isPublished, hasFilm, whatFollows, onAnsw
                     className="h-11 md:h-10"
                     onClick={() => {
                       setAsked(request);
-                      setWho(people.length === 0 ? NOBODY : null);
+                      setWho(null);
                       setReason('');
                       setError(undefined);
                       setIsOpen(true);
@@ -148,7 +159,7 @@ export function ReplayRequests({ team, isPublished, hasFilm, whatFollows, onAnsw
       >
         <form ref={fields} id={`${id}-form`} noValidate className="flex flex-col gap-3" onSubmit={(event) => void send(event)}>
           {team.source === 'recording' && team.state !== 'ready' && <p className="text-sm">{WORDS.whenReady}</p>}
-          {team.source === 'link' && <p className="text-sm">{WORDS.changeLink}</p>}
+          {team.source === 'link' && <p className="text-sm">{canChangeLink ? WORDS.changeLink : WORDS.changeLinkLater}</p>}
           {people.length > 0 && (
             <FormField
               label={WORDS.who(name)}

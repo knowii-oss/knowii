@@ -27,7 +27,9 @@ vi.mock('./Partials/RecordingsList', () => part('Recordings'));
 vi.mock('./Partials/UpdatePasswordForm', () => part('Password'));
 vi.mock('./Partials/TwoFactorAuthenticationForm', () => part('Two factors'));
 vi.mock('./Partials/LogoutOtherBrowserSessionsForm', () => part('Sessions'));
-vi.mock('./Partials/DeleteUserForm', () => part('Delete the account'));
+vi.mock('./Partials/DeleteUserForm', () => ({
+  default: ({ openRequests }: { openRequests?: number }) => <section aria-label="Delete the account">{openRequests}</section>,
+}));
 
 interface LayoutProps {
   browserPageTitle: string;
@@ -66,6 +68,11 @@ describe('the page "Account settings" (#1580)', () => {
     const first = { items: [], pagination: eventsPagination(null, 0) };
     const { container: withYes } = render(<UserProfile confirmsTwoFactorAuthentication={false} sessions={[]} recordings={first} />);
     expect(withYes.querySelector('#recordings')).toHaveAttribute('tabindex', '-1');
+  });
+
+  it('gives the last part the number of requests without an answer: they go with the account (#1941)', () => {
+    render(<UserProfile confirmsTwoFactorAuthentication={false} sessions={[]} openReplayRequests={2} />);
+    expect(screen.getByRole('region', { name: 'Delete the account' })).toHaveTextContent('2');
   });
 
   it('leads to the API tokens from its last part', () => {

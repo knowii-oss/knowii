@@ -55,10 +55,12 @@ export function EventAfter({ communityCuid, spaceCuid, event, canUpdate, editHre
   // The people who run the event find it here then, and nothing else of the section
   const team = replay?.team ?? null;
   const hasFilm = team !== null && (team.source === 'recording' || (team.source === null && team.is_recorded));
+  // Somebody waits for an answer (#1941): it is given here whatever happened with the event meanwhile
+  const isAsked = (team?.requests ?? []).length > 0;
   // A link of a cancelled event is only shown. A film can be downloaded and deleted there too (EventReplay)
-  const isOfCancelled = isOver && event.state === 'cancelled' && team?.state === 'ready' && !hasFilm;
+  const isOfCancelled = isOver && event.state === 'cancelled' && team?.state === 'ready' && !hasFilm && !isAsked;
   // The block of the people who run the event (EventReplay) says its changes itself
-  const isTeamBlock = team !== null && ((isOver && event.state === 'published') || hasFilm);
+  const isTeamBlock = team !== null && ((isOver && event.state === 'published') || hasFilm || isAsked);
   // Whoever took themselves out does not see it for one moment more: the page brings the state of now a moment later
   const [leftOf, setLeftOf] = useState<EventReplayData | null>(null);
   const media = isOfCancelled
@@ -179,7 +181,9 @@ export function EventAfter({ communityCuid, spaceCuid, event, canUpdate, editHre
       event.state === 'published'
         ? EVENT_WORDS.replayPublishFrom(formatShortStart(event.ends_at, zone, now))
         : event.state === 'cancelled'
-          ? EVENT_WORDS.replayUntilRestored
+          ? isAsked
+            ? EVENT_WORDS.replayCancelled
+            : EVENT_WORDS.replayUntilRestored
           : EVENT_WORDS.replayPublishNever;
     return (
       <section

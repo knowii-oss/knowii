@@ -92,10 +92,13 @@ final class FilmsThatGo
         $over = Event::query()->whereHas('openReplayRequests', static fn (Builder $asked): Builder => $asked->where('due_at', '<=', now()))
             ->whereHas('replay', static fn (Builder $replay): Builder => $replay->whereNotNull('published_at'))->orderBy('id');
 
-        return $isDryRun ? $over->count() : $over->get()->filter(static fn (Event $event): bool => rescue(static fn (): bool => self::holdOne($event), false) === true)->count();
+        return $isDryRun ? $over->count() : $over->get()->filter(static fn (Event $event): bool => rescue(static fn (): bool => self::takeOfflineOf($event), false) === true)->count();
     }
 
-    private static function holdOne(Event $event): bool
+    /**
+     * @return bool False: nobody has to answer first, or the members do not have it in any case
+     */
+    public static function takeOfflineOf(Event $event): bool
     {
         $change = DB::transaction(static function () use ($event): ?ReplayChange {
             $locked = Event::query()->whereKey($event->id)->lockForUpdate()->first();

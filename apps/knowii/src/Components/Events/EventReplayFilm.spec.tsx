@@ -260,7 +260,8 @@ it('says once that nothing is in the recording, also without a row of a replay',
 });
 
 describe('who is in the film', () => {
-  const people = (...names: (string | null)[]) => names.map((name, at) => ({ cuid: name === null ? null : `p${at}`, name, is_out: false }));
+  const people = (...names: (string | null)[]) =>
+    names.map((name, at) => ({ cuid: name === null ? null : `p${at}`, name, username: name, is_out: false }));
 
   it.each<[string, Team['people'], string | null]>([
     ['a list of events, or a link', null, null],
@@ -300,9 +301,9 @@ describe('who is in the film', () => {
 });
 
 describe('"Take out", for a person who asked for it (#1941)', () => {
-  const ADA = { cuid: 'ada', name: 'Ada', is_out: false };
-  const BOB = { cuid: 'bob', name: 'Bob', is_out: false };
-  const GONE = { cuid: null, name: null, is_out: false };
+  const ADA = { cuid: 'ada', name: 'Ada', username: 'ada', is_out: false };
+  const BOB = { cuid: 'bob', name: 'Bob', username: 'bob', is_out: false };
+  const GONE = { cuid: null, name: null, username: null, is_out: false };
   const { replay } = knowiiApiClient.communities.events;
   const open = async (name: string) => {
     await userEvent.click(screen.getByText('Take somebody out'));
@@ -365,7 +366,7 @@ describe('"Take out", for a person who asked for it (#1941)', () => {
 
   it('has no button for the reader themselves, for an account that is gone, and for who is out already', async () => {
     stubFilm(3720);
-    mount(ready({ people: [ADA, BOB, { cuid: 'cleo', name: 'Cleo', is_out: true }, GONE] }));
+    mount(ready({ people: [ADA, BOB, { cuid: 'cleo', name: 'Cleo', username: 'cleo', is_out: true }, GONE] }));
     await userEvent.click(screen.getByText('Take somebody out'));
     expect(screen.getAllByRole('listitem').map((one) => one.textContent)).toEqual([
       'AdaThis is you. \u201cTake me out\u201d is under this block.',
@@ -461,7 +462,7 @@ describe('"Take out", for a person who asked for it (#1941)', () => {
       ready({
         taken_out_at: new Date('2026-12-31T10:00:00Z'),
         goes_at: new Date('2027-01-07T10:00:00Z'),
-        people: [ADA, { ...BOB, is_out: true }, { ...BOB, cuid: 'cleo', name: 'Cleo' }],
+        people: [ADA, { ...BOB, is_out: true }, { ...BOB, cuid: 'cleo', name: 'Cleo', username: 'cleo' }],
       }),
       undefined,
       'Not yet.',
@@ -608,7 +609,7 @@ describe('the people who did not agree (#1941)', () => {
   const TIMES = { sent_at: '2027-01-04T10:00Z', due_at: '2027-01-11T10:00Z', at_ms: null, sentence: null };
   const request = (name: string, changes: object = {}) =>
     ({ cuid: name, name, username: name.toLowerCase(), is_changed: false, asked_before: false, ...TIMES, ...changes }) as never;
-  const people = ['Mo', 'Sam'].map((name) => ({ cuid: name, name, is_out: name === 'Sam' }));
+  const people = ['Mo', 'Sam'].map((name) => ({ cuid: name, name, username: name.toLowerCase(), is_out: name === 'Sam' }));
   const asked = (changes: Partial<Team>) => ({ ...ready({ people, can_be_made_again: true, ...changes }), state: 'published' as const });
   const answered = asked({ requests: [], version: 'v-2' });
   const answers = (result: object = { ok: true, data: answered }) =>
@@ -617,10 +618,10 @@ describe('the people who did not agree (#1941)', () => {
     await userEvent.click(button(`Answer: ${name}`));
     return within(await screen.findByRole('dialog', { name: `What do you answer ${name}?` }));
   };
-  const choose = async (dialog: ReturnType<typeof within>, name: string) => {
+  const choose = async (dialog: ReturnType<typeof within>, name: string, mo = 'Mo') => {
     await userEvent.click(dialog.getByRole('button', { name: /^Whose microphone/ }));
     // Nobody who is out already
-    expect(screen.getAllByRole('option').map((one) => one.textContent)).toEqual(['Mo', expect.stringMatching(/^Nobody: /)]);
+    expect(screen.getAllByRole('option').map((one) => one.textContent)).toEqual([mo, expect.stringMatching(/^Nobody: /)]);
     await userEvent.click(screen.getByRole('option', { name }));
   };
 
@@ -692,14 +693,47 @@ describe('the people who did not agree (#1941)', () => {
   });
 
   it.each([
-    ['two who ask', [request('Kim'), request('Kim', { cuid: 'k2', username: 'other.kim' })], ['Kim (@kim)', 'Kim (@other.kim)']],
-    ['one who asks and one in the film', [request('Mo'), request('Lee')], ['Mo (@mo)', 'Lee']],
-  ])('tells two people with one name apart for everybody, %s', async (_case, requests, names) => {
+    ['two who ask', [request('Kim'), request('Kim', { cuid: 'k2', username: 'other.kim' })], ['Kim (@kim)', 'Kim (@other.kim)'], 'Mo'],
+    ['one who asks and one in the film', [request('Mo', { username: 'mo.2' }), request('Lee')], ['Mo (@mo.2)', 'Lee'], 'Mo (@mo)'],
+  ])('tells two people with one name apart for everybody, %s', async (_case, requests, names, mo) => {
     mount(asked({ requests }), answered);
     expect(buttons().filter((name) => name?.startsWith('Answer'))).toEqual(names.map((name) => `Answer: ${name}`));
     const dialog = await open(names[0] as string);
-    await choose(dialog, `Nobody: ${names[0]} is not in this replay`);
+    await choose(dialog, `Nobody: ${names[0]} is not in this replay`, mo);
     expect(dialog.getByRole('textbox', { name: `Why is ${names[0]} not in it? They read this` })).toBeInTheDocument();
+  });
+
+  it('tells two people with one name in the film apart where one of them is taken out, for good', async () => {
+    const twins = ['mo', 'other.mo'].map((username) => ({ cuid: username, name: 'Mo', username, is_out: false }));
+    const answer = answers();
+    mount(asked({ people: twins, requests: [request('Kim')] }), answered);
+    expect(screen.getByText(/Mo \(@mo\).* and .*Mo \(@other\.mo\)/)).toBeInTheDocument();
+    await userEvent.click(screen.getByText('Take somebody out'));
+    expect(buttons().filter((name) => name?.startsWith('Take out'))).toEqual(['Take out: Mo (@mo)', 'Take out: Mo (@other.mo)']);
+    const dialog = await open('Kim');
+    await userEvent.click(dialog.getByRole('button', { name: /^Whose microphone/ }));
+    await userEvent.click(screen.getByRole('option', { name: 'Mo (@other.mo)' }));
+    expect(dialog.getByText(/Mo \(@other\.mo\).* reads that the people who run this event/)).toBeVisible();
+    await userEvent.click(dialog.getByRole('button', { name: 'Take out' }));
+    expect(answer).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'e1', 'Kim', { answer: 'taken_out', person: 'other.mo' });
+  });
+
+  it('asks for the reason when the film goes away while the host answers, and for another person when the chosen one is out', async () => {
+    const answer = answers();
+    const all = asked({ people: [...people, { cuid: 'Ann', name: 'Ann', username: 'ann', is_out: false }], requests: [request('Kim')] });
+    const { come } = mount(all, answered);
+    const dialog = await open('Kim');
+    await userEvent.click(dialog.getByRole('button', { name: /^Whose microphone/ }));
+    await userEvent.click(screen.getByRole('option', { name: 'Ann' }));
+    come(asked({ requests: [request('Kim')], version: 'v-3' }));
+    await userEvent.click(dialog.getByRole('button', { name: 'Send the answer' }));
+    expect(dialog.getByText(WORDS.chooseWho)).toBeInTheDocument();
+    come(asked({ state: 'making', film: null, people: null, requests: [request('Kim')], version: 'v-4' }));
+    await userEvent.click(dialog.getByRole('button', { name: 'Send the answer' }));
+    expect(dialog.getByText(WORDS.sayWhy)).toBeInTheDocument();
+    await userEvent.type(dialog.getByRole('textbox'), 'It is Grace');
+    await userEvent.click(dialog.getByRole('button', { name: 'Send the answer' }));
+    expect(answer).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'e1', 'Kim', { answer: 'not_in_it', reason: 'It is Grace' });
   });
 
   it('says for a link what the host can do, and that another link is no answer', async () => {

@@ -144,7 +144,7 @@ class EventReplayResource extends AbstractKnowiiJsonResource
     /**
      * What happens with the film of a recording. Everything is null for a link
      *
-     * @return array{progress: ?int, reason: ?string, is_recorded: bool, can_try_again: bool, recording_until: ?\DateTimeInterface, missing_ms: ?int, is_made_again: bool, made_again_at: ?\DateTimeInterface, has_unwatched_session: bool, taken_out_at: ?\DateTimeInterface, goes_at: ?\DateTimeInterface, can_be_made_again: ?bool, people: list<array{cuid: ?string, name: ?string, is_out: bool}>|null}
+     * @return array{progress: ?int, reason: ?string, is_recorded: bool, can_try_again: bool, recording_until: ?\DateTimeInterface, missing_ms: ?int, is_made_again: bool, made_again_at: ?\DateTimeInterface, has_unwatched_session: bool, taken_out_at: ?\DateTimeInterface, goes_at: ?\DateTimeInterface, can_be_made_again: ?bool, people: list<array{cuid: ?string, name: ?string, username: ?string, is_out: bool}>|null}
      */
     private function making(?Replay $replay, int $eventId, bool $readsNames): array
     {
@@ -192,17 +192,18 @@ class EventReplayResource extends AbstractKnowiiJsonResource
     }
 
     /**
-     * Who is in the film, by name, and last the ones whose account was deleted (both null)
+     * Who is in the film, by name, and last the ones whose account was deleted (null but for `is_out`). The username tells two people with one
+     * name apart: nobody puts the wrong one back
      *
-     * @return list<array{cuid: ?string, name: ?string, is_out: bool}>
+     * @return list<array{cuid: ?string, name: ?string, username: ?string, is_out: bool}>
      */
     private static function peopleIn(Replay $film): array
     {
         $gone = OwnRecordings::goneFrom($film);
 
-        /** @var list<array{cuid: ?string, name: ?string, is_out: bool}> */
+        /** @var list<array{cuid: ?string, name: ?string, username: ?string, is_out: bool}> */
         return $film->people()->leftJoin('users', 'users.id', '=', 'replay_people.user_id')->orderByRaw('lower(users.name) NULLS LAST')->orderBy('replay_people.id')
-            ->toBase()->get(['users.id', 'users.cuid', 'users.name'])->map(static fn (object $person): array => ['cuid' => $person->cuid, 'name' => $person->name, 'is_out' => in_array($person->id, $gone, true)])->all();
+            ->toBase()->get(['users.id', 'users.cuid', 'users.name', 'users.username'])->map(static fn (object $person): array => ['cuid' => $person->cuid, 'name' => $person->name, 'username' => $person->username, 'is_out' => in_array($person->id, $gone, true)])->all();
     }
 
     private static function isFilm(Replay $replay): bool

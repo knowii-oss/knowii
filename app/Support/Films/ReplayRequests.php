@@ -107,6 +107,8 @@ final class ReplayRequests
         $isLinkForAFilm = $locked->replay?->source === KnowiiReplaySource::Link && $sourceBefore !== KnowiiReplaySource::Link;
         if ($isLinkForAFilm || self::about($locked->replay) === null) {
             $locked->openReplayRequests()->get()->each(static fn (ReplayRequest $request) => self::close($request, $locked, KnowiiReplayAnswer::Gone));
+            // The row knows whether a request is over its day, and now none is
+            $locked->unsetRelation('replay');
         }
     }
 

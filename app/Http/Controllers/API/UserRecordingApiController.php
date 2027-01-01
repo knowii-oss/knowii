@@ -77,9 +77,9 @@ class UserRecordingApiController extends Controller
     }
 
     /**
-     * Tell the people who run an event that you are in its replay and did not agree. For a member who can watch its film (a link has none here)
-     * and is not in the list of its people, and for a person who went out and is still heard or seen, also after they left the community
-     * (`can_ask`). The people who run the event read your name, the time and your sentence, and no other member does. The replay stays online
+     * Tell the people who run an event that you are in its replay and did not agree. For a member who can watch its film, or could until it was
+     * made again (a link has none here), and is not in the list of its people, and for a person who went out and is still heard or seen, also
+     * after they left the community (`can_ask`). The people who run the event read your name, the time and your sentence, and no other member does. The replay stays online
      * for 7 days. Without an answer it goes offline at `request.due_at`, until they answer and publish it again. While a request of yours is
      * open, you get that one. The time and the sentence are deleted with the answer, and the rest with the event or your account.
      *

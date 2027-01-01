@@ -520,6 +520,30 @@ describe('under a replay', () => {
     expect(container.textContent).toBe(`${TOLD} ${words}`);
   });
 
+  it('says to a person who went out and waits for an answer no word against the other one', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-18T12:00:00Z') });
+    const out = { ...OUT, files_deleted: true, can_ask: false };
+    // A link that is offline is no replay for everybody else, and this person knows about it
+    const waits = mount({ ...out, replay: 'none', request: ASKED });
+    expect(waits.container).toHaveTextContent(DISAGREE.staysOffline('25 November'));
+    expect(waits.container).not.toHaveTextContent(WORDS.noReplay);
+    waits.unmount();
+    for (const replay of ['published', 'other']) {
+      const { container, unmount } = mount({ ...out, replay, request: { ...ASKED, answer: 'not_in_it', reason: 'It is Grace' } });
+      expect(container).toHaveTextContent('If you do not agree with this, you can report the event on its page, or write to us.');
+      // One way to us, and not two
+      expect(screen.getAllByRole('link', { name: 'write to us' })).toHaveLength(1);
+      unmount();
+    }
+  });
+
+  it('says about a link what the people who run the event can do with a link', async () => {
+    mount({ ...OUT, files_deleted: true, replay: 'other', can_ask: true });
+    await userEvent.click(screen.getByRole('button', { name: 'Tell the host' }));
+    const dialog = await screen.findByRole('dialog', { name: DISAGREE.questionOut });
+    expect(dialog).toHaveTextContent([DISAGREE.whatOther, DISAGREE.online, DISAGREE.reads].join(''));
+  });
+
   it('offers after "not in it" only what this person can do', () => {
     const answered = { ...NO_YES, can_ask: false, request: { ...ASKED, answer: 'not_in_it', reason: 'It is Grace' } };
     // In the profile: not everybody can open the event any more

@@ -168,8 +168,8 @@ describe('eventSchema (#1513)', () => {
           recording_until: null,
           missing_ms: null,
           people: [
-            { cuid: 'ada', name: 'Ada', is_out: true },
-            { cuid: null, name: null, is_out: false },
+            { cuid: 'ada', name: 'Ada', username: 'ada', is_out: true },
+            { cuid: null, name: null, username: null, is_out: false },
           ],
           is_made_again: false,
           has_unwatched_session: false,
