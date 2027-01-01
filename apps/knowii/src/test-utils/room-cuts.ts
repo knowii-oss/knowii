@@ -83,6 +83,10 @@ async function measures(world: CutWorld, [how, ms]: Cut, isSharing: boolean): Pr
     within(15_000, `${cut}: the host ${what} Ada before the cut`, () => host.page.looks.some((one) => one[key] > 0), [host.page, ada.page]);
   await arrives('hears', 'soundIn');
   await arrives('sees', 'picturesIn');
+  if (isSharing) {
+    // One that our server did not allow yet ends with the cut, and the person shares again
+    await within(15_000, `${cut}: the screen of Ada is shared before the cut`, () => ada.page.session.screen.getState().step === 'on');
+  }
   await wait(1500);
 
   const start = Date.now();
