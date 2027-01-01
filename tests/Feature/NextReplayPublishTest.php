@@ -158,7 +158,7 @@ test('the line about a newer film stays for the team as long as that film waits 
     expect(nppLines())->toBe(['event_recording:next']);
 });
 
-test('a replay that begins again takes the line about the newer film that failed', function () {
+test('a replay that begins again takes the newer film that failed and the line about it', function (bool $isFailedLater) {
     app(MakesNextReplays::class)->make(nppUser('host'), $this->event->fresh());
     Replay::query()->where('is_next', true)->sole()->update(['state' => KnowiiReplayState::Waiting, 'tries' => 2]);
     ($this->minute)();
@@ -169,10 +169,11 @@ test('a replay that begins again takes the line about the newer film that failed
     Replay::query()->update(['state' => KnowiiReplayState::Failed, 'failed_reason' => 'broken', 'disk' => null, 'path' => null, 'published_at' => null]);
     $this->travel(5)->minutes();
     recordedSession($this->event, 'member');
+    Replay::query()->where('is_next', true)->toBase()->update(['updated_at' => $isFailedLater ? now() : now()->subHour()]);
     ($this->minute)();
 
     expect(Replay::query()->sole()->is_next)->toBeFalse()->and(nppLines())->toBe([]);
-});
+})->with(['it failed before the session' => false, 'it failed while the session was recorded' => true]);
 
 test('the export of a community with films holds the film of now, and not the newer one', function () {
     Storage::fake('local');

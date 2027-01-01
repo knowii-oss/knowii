@@ -224,6 +224,7 @@ func TestACameraWithoutPictures(t *testing.T) {
 		{"pictures for a moment after the card", talks(0, 20, 22.5, 27, 40, 60), [][]int64{{20000, 40000}}},
 		{"half of the time around them", talks(0, 20, 22.5, 27.5, 40, 60), [][]int64{{20000, 24000}, {28000, 40000}}},
 		{"less than half, by a moment", talks(0, 20, 22.5, 27.4, 40, 60), [][]int64{{20000, 40000}}},
+		{"a moment in a camera that works before and after it", talks(0, 60, 63.5, 66, 69.5, 120), [][]int64{{60000, 64000}}},
 		{"the last picture stays until the next one", talks(0, 20, 22.5, 27, 29.5, 60), [][]int64{{20000, 24000}}},
 		{"and for four seconds at most", talks(0, 20, 22.5, 27.5, 31.5, 60), [][]int64{{20000, 24000}}},
 		{"then the card comes once its time is over", talks(0, 20, 22.5, 27.5, 31.6, 60), [][]int64{{20000, 24000}, {28000, 32000}}},
