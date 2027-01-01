@@ -7,6 +7,7 @@ use App\Contracts\Rooms\ModeratesRooms;
 use App\Enums\KnowiiMediaSource;
 use App\Models\Community;
 use App\Models\Event;
+use App\Models\RoomRound;
 use App\Models\RoomSession;
 use App\Models\RoomSessionRemoval;
 use App\Models\User;
@@ -19,6 +20,8 @@ use App\Support\Rooms\RoomRights;
 use App\Support\Rooms\RoomSessions;
 use App\Support\Rooms\RoomSources;
 use App\Support\Rooms\RoomTurnedOff;
+use App\Support\Rooms\SessionRoom;
+use App\Support\Rooms\SessionRooms;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -55,11 +58,11 @@ class ModerateRoom implements ModeratesRooms
             }
         }
         if (isset($validated['microphone']) && $person->track(KnowiiMediaSource::Microphone)?->isMuted === false) {
-            app(MediaServer::class)->mute($session->room_name, $person->identity, KnowiiMediaSource::Microphone);
+            app(MediaServer::class)->mute($person->room, $person->identity, KnowiiMediaSource::Microphone);
         }
         // The right goes too: the place is free for somebody else, and the person asks our server again
         if (isset($validated['screen']) && $person->maySend(KnowiiMediaSource::Screen)) {
-            RoomSources::endScreen($session, $person->identity);
+            RoomSources::endScreen($session, $person->identity, array_find(SessionRooms::of($session), static fn (SessionRoom $room): bool => $room->name() === $person->room)?->group);
         }
         if (isset($validated['hand'])) {
             RoomHands::lower($session, $person->identity);
@@ -100,6 +103,7 @@ class ModerateRoom implements ModeratesRooms
                 throw RoomRights::notFound($event);
             }
             RoomSessionRemoval::query()->createOrFirst(['room_session_id' => $session->id, 'user_id' => $person->id], ['community_id' => $event->community_id]);
+            DB::table('room_group_people')->where('user_id', $person->id)->whereIn('room_round_id', RoomRound::query()->where('room_session_id', $session->id)->select('id'))->delete();
             RoomPlaces::checkOf($event, $person);
         });
         // Nothing of them is recorded from now on, whatever they said before (#1941). After the commit: the lock of an answer can be a row
@@ -109,6 +113,6 @@ class ModerateRoom implements ModeratesRooms
 
     private static function personIn(RoomSession $session, string $cuid): ?MediaPerson
     {
-        return array_find(app(MediaServer::class)->people($session->room_name), static fn (MediaPerson $person): bool => $person->identity === $cuid);
+        return array_find(SessionRooms::once(SessionRooms::connections(SessionRooms::of($session))), static fn (MediaPerson $person): bool => $person->identity === $cuid);
     }
 }

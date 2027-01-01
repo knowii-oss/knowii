@@ -23,6 +23,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Sleep;
@@ -39,6 +40,11 @@ use Laravel\Sanctum\PersonalAccessToken;
  * The order when a place is given: the right, the note, the signature, then the right again. A loss that is stored before the
  * second question refuses the place. One that is stored after it finds the note, and the removal covers the moment of the
  * signature.
+ *
+ * A session can have small groups, each with a room of its own (ADR 0106). The place in a group comes from here too, and a person who goes out
+ * goes out of every room of the session.
+ *
+ * @phpstan-import-type Entry from RoomNote
  */
 final class RoomPlaces
 {
@@ -54,7 +60,12 @@ final class RoomPlaces
      */
     private const array LOOKS_AFTER_REMOVAL_MS = [0, 50, 150];
 
+    /** A person who changes the room is in two of them for a moment. After this time they are out of the older one */
+    public const int TWO_ROOMS_SECONDS = 10;
+
     public const string TRY_AGAIN_MESSAGE = 'Your sign-in changed meanwhile. Try again.';
+
+    public const string ROOM_CHANGED_MESSAGE = 'The room changed meanwhile. Try again.';
 
     /**
      * What everybody can send. Each of them starts with nothing on. The camera and the shared screen are not here: RoomSources gives
@@ -68,6 +79,7 @@ final class RoomPlaces
      * @param  string  $device  A word of the device that asks, to know it again. "" when it gives none
      * @param  bool  $isAgain  The device comes back by itself after a lost connection: it never pushes out another device of the person
      * @param  bool|null  $isRecorded  What the person said about the recording (#1939). Null: nothing
+     * @param  string|false|null  $group  The cuid of a small group. Null: the session itself. False: the request names neither
      *
      * @throws ModelNotFoundException<Event> The person may not join, or not any more
      * @throws RoomRefusedException The room is not open, or it is full
@@ -75,25 +87,29 @@ final class RoomPlaces
      * @throws RoomElsewhereException The person went on with another device
      * @throws MediaServerException|LockTimeoutException
      */
-    public static function give(User $user, Event $event, string $device = '', bool $isAgain = false, ?bool $isRecorded = null): RoomPlace
+    public static function give(User $user, Event $event, string $device = '', bool $isAgain = false, ?bool $isRecorded = null, string|false|null $group = false): RoomPlace
     {
         $askedAt = self::askedAt();
         $token = self::tokenId($user);
         RoomRights::assertJoins($user, $event);
         $session = RoomSessions::openOf($event) ?? throw new RoomRefusedException(self::NOT_OPEN_MESSAGE);
-        $session = RoomSessions::withRoom($session);
-        $people = app(MediaServer::class)->people($session->room_name);
+        $before = RoomNote::read($session)[$user->cuid] ?? null;
+        $isMove = $group !== false && self::isMove($session, $user, $device);
+        $room = SessionRooms::withRoom(new SessionRoom($session, RoomRounds::groupFor($user, $event, $session, $group, $isAgain)));
+        $session = $room->session;
+        $people = SessionRooms::people($session);
         $there = MediaPerson::counted($people);
-        // A place that was given and not used yet counts as a person
-        $assertFree = static fn (string ...$holders) => RoomSize::assertFree($user, $event, array_values(array_diff(array_unique([...$there, ...$holders]), [$user->cuid])));
+        $here = array_find($people, static fn (MediaPerson $person): bool => $person->identity === $user->cuid && ! $person->isHidden);
+        // A place that was given and not used yet counts as a person. Somebody who is in the session and changes the room has their place
+        $assertFree = static fn (string ...$holders) => $isMove && $here !== null ? null : RoomSize::assertFree($user, $event, array_values(array_diff(array_unique([...$there, ...$holders]), [$user->cuid])));
 
-        if (! RoomNote::give($session, $user->cuid, $askedAt, $token, $assertFree, $device, $isAgain)) {
+        if (! RoomNote::give($session, $user->cuid, $askedAt, $token, $assertFree, $room->name(), $device, $isAgain)) {
             throw new RoomChangedException(self::TRY_AGAIN_MESSAGE);
         }
-        $here = array_find($people, static fn (MediaPerson $person): bool => $person->identity === $user->cuid && ! $person->isHidden);
-        $id = Recordings::exist() ? self::beginAnswer($session, $user->cuid, $here?->place, $isAgain, $isRecorded, $askedAt) : '';
-        $hand = RoomHands::bring($session, $user->cuid, $isAgain || $here !== null, $here?->hand);
-        $signed = app(MediaServer::class)->signPlace(new MediaPlace($session->room_name, $user->cuid, self::SOURCES, $id, $hand));
+        $id = Recordings::exist() ? self::beginAnswer($session, $user->cuid, $here?->place, $isAgain, $isRecorded, $askedAt, $isMove) : '';
+        $isSameRoom = ! $isMove || array_key_last($before['rooms'] ?? []) === $room->name();
+        $hand = RoomHands::bring($session, $user->cuid, $isSameRoom && ($isAgain || $here !== null), $here?->hand);
+        $signed = app(MediaServer::class)->signPlace(new MediaPlace($room->name(), $user->cuid, self::SOURCES, $id, $hand));
         $expiresAt = now()->addSeconds(MediaPlace::SECONDS);
 
         // Everything again, from the database and not from what the request loaded
@@ -112,23 +128,36 @@ final class RoomPlaces
             if ($open === null) {
                 RoomNote::forget($session);
             }
-            throw $open === null ? new RoomRefusedException(self::NOT_OPEN_MESSAGE) : new RoomChangedException('The room changed meanwhile. Try again.');
+            throw $open === null ? new RoomRefusedException(self::NOT_OPEN_MESSAGE) : new RoomChangedException(self::ROOM_CHANGED_MESSAGE);
         }
+        $isOver = $room->group !== null && ! RoomRounds::goesTo($user, $event, RoomRounds::groupWith($session, 'room_name', $room->name()));
+        throw_if($isOver, new RoomChangedException(self::ROOM_CHANGED_MESSAGE));
 
-        return new RoomPlace(RoomsSettings::publicUrl(), $signed, $expiresAt, $id);
+        return new RoomPlace(RoomsSettings::publicUrl(), $signed, $expiresAt, $id, $room->group, $group !== false || $room->group !== null);
+    }
+
+    /**
+     * Whether this person has a place in the session with this device: they go to a small group or come back, and everything that they said stays
+     */
+    public static function isMove(RoomSession $session, User $user, string $device): bool
+    {
+        $entry = RoomNote::read($session)[$user->cuid] ?? null;
+
+        return $device !== '' && $entry !== null && $entry['given'] !== null && $entry['device'] === $device;
     }
 
     /**
      * The new place has an answer of its own, and the one of the place before is over (#1939). RoomAnswers says when a yes stays
      *
      * @param  string|null  $there  The place that the person is in the room with. Null: they are not there
+     * @param  bool  $isMove  They change the room: what they said before counts for the new place too
      * @return string The name of the new place
      *
      * @throws LockTimeoutException
      */
-    private static function beginAnswer(RoomSession $session, string $cuid, ?string $there, bool $isAgain, ?bool $isRecorded, float $askedAt): string
+    private static function beginAnswer(RoomSession $session, string $cuid, ?string $there, bool $isAgain, ?bool $isRecorded, float $askedAt, bool $isMove): string
     {
-        [$id, $before] = RoomAnswers::begin($session, $cuid, $isRecorded, $isAgain, $there);
+        [$id, $before, $isRecorded] = RoomAnswers::begin($session, $cuid, $isRecorded, $isAgain, $there, $isMove);
         if ($there !== null) {
             Recordings::placeEnded($session, $before);
         }
@@ -155,11 +184,14 @@ final class RoomPlaces
         RoomRights::assertJoins($user, $event);
         $session = RoomSessions::openOf($event);
         if ($session !== null && ($device === null || ! RoomNote::wentElsewhere($session, $user->cuid, $device))) {
-            $given = RoomNote::read($session)[$user->cuid]['given'] ?? null;
+            $entry = RoomNote::read($session)[$user->cuid] ?? null;
+            $rooms = SessionRooms::of($session);
             Recordings::placeEnded($session, RoomAnswers::of($session, $user->cuid));
-            app(MediaServer::class)->removePerson($session->room_name, $user->cuid);
-            RoomNote::taken($session, [$user->cuid => $given]);
-            RoomSources::left($session, $user->cuid);
+            self::takeOut($rooms, $user->cuid, $entry);
+            RoomNote::taken($session, [$user->cuid => $entry['given'] ?? null]);
+            foreach ($rooms as $room) {
+                RoomSources::left($room, $user->cuid);
+            }
             RoomHands::left($session, $user->cuid);
         }
     }
@@ -190,12 +222,41 @@ final class RoomPlaces
         if (! self::canOpen($given)) {
             return;
         }
+        $name = array_key_last(RoomNote::read($session)[$user->cuid]['rooms'] ?? []) ?? $session->room_name;
         // The last question before the removal, which would close a connection
-        if (in_array($user->cuid, array_column(app(MediaServer::class)->people($session->room_name), 'identity'), true)) {
+        $there = array_column(array_filter(SessionRooms::connections(SessionRooms::of($session)), static fn (MediaPerson $person): bool => $person->identity === $user->cuid), 'room');
+        if (in_array($name, $there, true)) {
             return;
         }
-        app(MediaServer::class)->removePerson($session->room_name, $user->cuid);
-        RoomNote::taken($session, [$user->cuid => $given]);
+        app(MediaServer::class)->removePerson($name, $user->cuid);
+        // They did not go to the small group, or not back: the place where they are stays
+        $there === [] ? RoomNote::taken($session, [$user->cuid => $given]) : RoomNote::roomEnded($session, $name, $user->cuid);
+    }
+
+    /**
+     * Out of each room of the session that this person is in, or that a place of theirs can still open
+     *
+     * @param  list<SessionRoom>  $rooms
+     * @param  Entry|null  $entry  What the note says about them. Null, or without a room: every room
+     */
+    private static function takeOut(array $rooms, string $cuid, ?array $entry): void
+    {
+        $failure = null;
+        $canBeThere = static fn (SessionRoom $room): bool => ($entry['rooms'] ?? []) === [] || array_key_exists($room->name(), $entry['rooms']);
+        foreach (array_filter($rooms, $canBeThere) as $room) {
+            try {
+                app(MediaServer::class)->removePerson($room->name(), $cuid);
+            } catch (MediaServerUnavailableException $exception) {
+                // No answer about one room keeps nobody in another one
+                $failure = $exception;
+            } catch (MediaServerRejectedException $exception) {
+                throw_if($room->group === null, $exception);
+                SessionRooms::renew($room, true);
+            }
+        }
+        if ($failure !== null) {
+            throw $failure;
+        }
     }
 
     /**
@@ -212,8 +273,9 @@ final class RoomPlaces
      */
     public static function check(RoomSession $session, bool $looksAgain = true): array
     {
+        $rooms = SessionRooms::of($session);
         try {
-            $people = app(MediaServer::class)->people($session->room_name);
+            $people = SessionRooms::connections($rooms);
         } catch (MediaServerException $exception) {
             RoomNote::keep($session);
             throw $exception;
@@ -240,7 +302,7 @@ final class RoomPlaces
                     break;
                 }
                 try {
-                    app(MediaServer::class)->removePerson($session->room_name, $cuid);
+                    self::takeOut($rooms, $cuid, $entries[$cuid]);
                 } catch (MediaServerUnavailableException) {
                     $noAnswers++;
                     if (isset($there[$cuid]) || self::canOpen((float) $entries[$cuid]['given'])) {
@@ -270,12 +332,77 @@ final class RoomPlaces
             CheckRoomPlaces::dispatch($session->cuid, true)->delay(1);
         }
         if ($taken !== []) {
-            self::keepOut($session, $taken);
+            self::keepOut($session, $rooms, $taken);
         }
 
         $stay = array_values(array_filter($people, static fn (MediaPerson $person): bool => ! array_key_exists($person->identity, $taken)));
-        RoomSources::trim($session, $stay);
+        $stay = self::withoutOlder($session, self::withoutVisits($session, $rooms, $entries, $stay));
+        foreach ($rooms as $room) {
+            RoomSources::trim($session, array_values(array_filter($stay, static fn (MediaPerson $person): bool => $person->room === $room->name())), $room->group);
+        }
+        $stay = SessionRooms::once($stay);
         RoomHands::trim($session, $stay);
+
+        return $stay;
+    }
+
+    /**
+     * Who went to a group of others and does not moderate the session any more goes out of that one
+     *
+     * @param  list<SessionRoom>  $rooms
+     * @param  array<string, Entry>  $entries
+     * @param  list<MediaPerson>  $connections
+     * @return list<MediaPerson> The connections that stay
+     */
+    private static function withoutVisits(RoomSession $session, array $rooms, array $entries, array $connections): array
+    {
+        $event = count($rooms) === 1 ? null : Event::query()->whereKey($session->event_id)->first();
+        if ($event === null) {
+            return $connections;
+        }
+        foreach (array_slice($rooms, 1) as $room) {
+            $visitors = array_filter($entries, static fn (array $entry, string $cuid): bool => array_key_exists($room->name(), $entry['rooms']) && $room->group?->people->contains('cuid', $cuid) === false, ARRAY_FILTER_USE_BOTH);
+            foreach ($visitors === [] ? [] : self::accounts(array_keys($visitors)) as $cuid => $user) {
+                if (! RoomRounds::goesTo($user, $event, $room->group)) {
+                    app(MediaServer::class)->removePerson($room->name(), $cuid);
+                    RoomNote::roomEnded($session, $room->name(), $cuid);
+                    $connections = array_values(array_filter($connections, static fn (MediaPerson $one): bool => $one->room !== $room->name() || $one->identity !== $cuid));
+                }
+            }
+        }
+
+        return $connections;
+    }
+
+    /**
+     * Who is in two rooms goes out of the older one: after some seconds, because a page opens the new connection first. At once from another device
+     *
+     * @param  list<MediaPerson>  $connections
+     * @return list<MediaPerson> The connections that stay
+     */
+    private static function withoutOlder(RoomSession $session, array $connections): array
+    {
+        $newest = array_column(SessionRooms::once($connections), null, 'identity');
+        $note = count($newest) === count($connections) ? [] : RoomNote::read($session);
+        $stay = [];
+        $isLater = false;
+        foreach ($connections as $one) {
+            $now = $newest[$one->identity];
+            $devices = $note[$one->identity]['rooms'] ?? [];
+            $since = $one->room === $now->room ? 0 : Cache::remember("rooms:two:{$one->room}:{$one->identity}", self::TWO_ROOMS_SECONDS * 2, static fn (): int => now()->getTimestamp());
+            $isComing = $since > now()->getTimestamp() - self::TWO_ROOMS_SECONDS && ($devices[$one->room] ?? null) === ($devices[$now->room] ?? null);
+            if ($one->room === $now->room || $isComing) {
+                $stay[] = $one;
+                $isLater = $isLater || $isComing;
+
+                continue;
+            }
+            app(MediaServer::class)->removePerson($one->room, $one->identity);
+            RoomNote::roomEnded($session, $one->room, $one->identity);
+        }
+        if ($isLater) {
+            CheckRoomPlaces::dispatch($session->cuid, false, 'rooms')->delay(self::TWO_ROOMS_SECONDS + 1);
+        }
 
         return $stay;
     }
@@ -284,20 +411,21 @@ final class RoomPlaces
      * A place that was taken back opens no room. The media server refuses it from the end of the removal on, and a connection that was on its
      * way at that moment goes as soon as it is there. Without an answer, the second look of the job finds it
      *
+     * @param  list<SessionRoom>  $rooms
      * @param  array<string, ?float>  $taken  By the name of each person who was taken out
      */
-    private static function keepOut(RoomSession $session, array $taken): void
+    private static function keepOut(RoomSession $session, array $rooms, array $taken): void
     {
         try {
             foreach (self::LOOKS_AFTER_REMOVAL_MS as $wait) {
                 Sleep::for($wait)->milliseconds();
                 $back = array_values(array_filter(
-                    app(MediaServer::class)->people($session->room_name), static fn (MediaPerson $person): bool => array_key_exists($person->identity, $taken),
+                    SessionRooms::connections($rooms), static fn (MediaPerson $person): bool => array_key_exists($person->identity, $taken),
                 ));
                 // The right of now: somebody can have a new one meanwhile
                 $entries = $back === [] ? [] : array_intersect_key(RoomNote::seen($session, $back), $taken);
                 foreach (self::withoutRight($session, $entries) as $cuid) {
-                    app(MediaServer::class)->removePerson($session->room_name, $cuid);
+                    self::takeOut($rooms, $cuid, $entries[$cuid]);
                 }
             }
         } catch (MediaServerException|LockTimeoutException) {
@@ -403,7 +531,7 @@ final class RoomPlaces
     }
 
     /**
-     * @param  array<string, array{given: ?float, seen: float, out: ?float, tokens: list<int>, device: ?string}>  $entries
+     * @param  array<string, Entry>  $entries
      * @return list<string>
      */
     private static function withoutRight(RoomSession $session, array $entries): array

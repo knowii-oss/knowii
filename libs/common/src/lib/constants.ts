@@ -486,6 +486,9 @@ export const COMMUNITY_SPACE_EVENT_ROOM_PLACE_API_PATH = `${COMMUNITY_SPACE_EVEN
 export const COMMUNITY_SPACE_EVENT_ROOM_UNUSED_PLACE_API_PATH = `${COMMUNITY_SPACE_EVENT_ROOM_PLACE_API_PATH}/unused`;
 export const COMMUNITY_SPACE_EVENT_ROOM_PERSON_API_PATH = `${COMMUNITY_SPACE_EVENT_ROOM_API_PATH}/people/{userCuid}`;
 export const COMMUNITY_SPACE_EVENT_ROOM_HANDS_API_PATH = `${COMMUNITY_SPACE_EVENT_ROOM_API_PATH}/hands`;
+export const COMMUNITY_SPACE_EVENT_ROOM_GROUPS_API_PATH = `${COMMUNITY_SPACE_EVENT_ROOM_API_PATH}/groups`;
+// The limits of the small groups (#2048). WARNING: aligned with Constants.php
+export const ROOM_GROUPS = { minPeople: 4, maxGroups: 10, maxMinutes: 60, minSize: 2, maxSize: 8 } as const;
 export const COMMUNITY_SPACE_EVENT_ROOM_RECORDING_API_PATH = `${COMMUNITY_SPACE_EVENT_ROOM_API_PATH}/recording`;
 // "Not this time", about the recording that the event plans
 export const COMMUNITY_SPACE_EVENT_ROOM_RECORDING_SKIP_API_PATH = `${COMMUNITY_SPACE_EVENT_ROOM_RECORDING_API_PATH}/skip`;

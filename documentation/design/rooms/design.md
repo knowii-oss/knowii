@@ -703,7 +703,7 @@ One pull request each, in this order. **S** is about one part of a day for one b
 
 ## 18. Small groups
 
-Decided on 2027-01-01 (#2047, [ADR 0106](../../adr/0106-a-small-group-is-a-part-of-a-session.md)). Nothing of it is built. In a session of 20 people, 3 speak. In groups of 4, everybody does.
+Decided on 2027-01-01 (#2047, [ADR 0106](../../adr/0106-a-small-group-is-a-part-of-a-session.md)). Built: the first part of G1 (#2048), a round that opens and closes by the API. What is left of G1: a name, more time and the 30 seconds (`PATCH`), a group for a person who comes late, the recording that starts again by itself, and the list of 18.9, point 2. Until then a host opens the groups again, and presses "Record" again. In a session of 20 people, 3 speak. In groups of 4, everybody does.
 
 The bar: a host who is alone, with a phone, opens the groups in three presses and always knows who is where. A person who never was in a small group always knows where they are, who hears them and when it ends.
 
@@ -766,7 +766,7 @@ The chat stays the chat of the session, and its words stay on the page of the ev
 
 ### 18.6 Who can do what
 
-Everybody who is in the session, and nobody else. A person is in the session when the media server has them in one of its rooms, or when the open round expects them in a group, and `joinRoom` or `runRoom` still holds. So a page that is loaded again can say "Come back to Group 2", and a person who never came in learns nothing. The rows are added to the table of section 4.
+Everybody who is in the session, and nobody else. A person is in the session when the media server has them in one of its rooms, or when the open round expects them in a group, and `joinRoom` or `runRoom` still holds. So a page that is loaded again can say "Come back to Group 2", and a person who never came in learns nothing. One exception: who runs the session and presses "Record" during a round reads "Nothing can be recorded at this moment", also when they are not in it. The rows are added to the table of section 4.
 
 | Act                                                          | Runs the session (`runRoom`) | Moderator in the session | Member in the session | Not in the session |
 | ------------------------------------------------------------ | ---------------------------- | ------------------------ | --------------------- | ------------------ |
@@ -779,7 +779,7 @@ Everybody who is in the session, and nobody else. A person is in the session whe
 | Mute, end a shared screen, remove                            | as in section 4              | as in section 4          | no                    | no                 |
 
 1. **A person who loses the access leaves their group** as fast as the session. `RoomPlaces::check` looks at each room of the session, and a removal is a removal from all of them.
-2. **One person has one place.** They count once, also during a change of room. Who is in two rooms for more than 10 seconds is taken out of the older one.
+2. **One person has one place.** They count once, also during a change of room. Who is in two rooms for more than 10 seconds is taken out of the older one, and at once when they came with another device.
 3. **A member reads the people of the session without their group.** For a person in another room, the answer says nothing of their microphone, their camera and their hand.
 4. **The split keeps two people apart of whom one blocked the other**, when it can. It never says so: not in an answer, not in a log, not to the host. When two people are put together by the host, the wish of the host decides. Each person reads the names before they press.
 
@@ -801,12 +801,12 @@ Each table has `id`, `cuid`, timestamps and `community_id` (cascade).
 
 | Table               | Columns                                                                                                                                                                                                            |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `room_rounds`       | `room_session_id` (cascade), `number`, `opened_at`, `closes_at`, `closed_at`, `ended_because` (`time`, `host`, `session`), `records_again`, `asked_again`, `line`. Unique session where `closed_at` is null        |
+| `room_rounds`       | `room_session_id` (cascade), `closes_at`, `closed_at`. `created_at` is when it opened. Unique session where `closed_at` is null. `records_again` and `asked_again` come with the rest of G1, `line` with G3        |
 | `room_groups`       | `room_round_id` (cascade), `position`, `name` (null: "Group 2"), `room_name` (unique, random), `help_asked_at`                                                                                                     |
-| `room_group_people` | `room_round_id`, `room_group_id`, `user_id` (all cascade). Unique round and user. **The rows of a session are deleted when it ends**, with `line`, by the same action that ends it, and by `rooms:settle` after it |
+| `room_group_people` | `room_round_id`, `room_group_id`, `user_id` (all cascade). Unique round and user. **All rows of the three tables are deleted when the session ends**, in the transaction that ends it: no later step can miss them |
 
 1. `room_group_people` says where a person belongs. Where they are, the media server says, as for the session.
-2. The rows of earlier rounds let the next split bring new people together. They go with the session, so no list says who was with whom.
+2. The rows of earlier rounds let the next split bring new people together. It avoids repeats, and it is no schedule in which everybody meets everybody: each person has somebody whom they do not meet. They go with the session, so no list says who was with whom.
 3. No column of them is in an export: while the session runs they are a state of the room, and after it they do not exist.
 4. Every write takes the row of the session with a lock, then the round. A close is final. Before it, the last change of `closes_at` counts.
 
@@ -817,21 +817,21 @@ Under the address of 12.1. All of them are `rooms:run`, but the last three, whic
 | Route                                                       | What                                                                                                                                                                                                                                                     | Slice |
 | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
 | `POST /room/groups`                                         | Opens a round: `size` or `groups`, `minutes`, `includes_me`, `together` (two people). 201, and 200 with the open round for a second host. 422 with fewer than 4 people                                                                                   | G1    |
-| `PATCH /room/groups`                                        | `add_minutes`, `closes_in` (30), `closes_at` (to take a close back), `records_again`, `ask_again`                                                                                                                                                        | G1    |
+| `PATCH /room/groups`                                        | `add_minutes`, `closes_in` (30), `closes_at` (to take a close back), `records_again`, `ask_again`                                                                                                                                                        | G1, 2 |
 | `DELETE /room/groups`                                       | Closes now. 204, also when none is open                                                                                                                                                                                                                  | G1    |
-| `PATCH /room/groups/{group}`                                | The name, up to 40 characters                                                                                                                                                                                                                            | G1    |
+| `PATCH /room/groups/{group}`                                | The name, up to 40 characters                                                                                                                                                                                                                            | G1, 2 |
 | `POST /room/groups/line`                                    | The line to all groups                                                                                                                                                                                                                                   | G3    |
 | `PUT /room/groups/people/{user}`                            | Puts a person in a group                                                                                                                                                                                                                                 | G3    |
 | `GET /room`                                                 | `groups`, only while a round is open and only for a person in the session: `id`, `opened_at`, `closes_at`, `now`, `yours` (the group and its people), `line`, `has_asked`. For the team also `all`: each group, its people, `is_there`, `asked_at`       | G1    |
 | `POST /room/place` with `group`                             | A place in that group, or in the session with null. With `again`, our server gives the place where the person is expected, and says which. 409 when the round is closed: the page goes to the session. Without a round, the answer is the same as before | G1    |
 | `PUT`, `DELETE /room/groups/help`, `PUT /room/groups/other` | Ask for the host, take it back. Another group for a person who is alone                                                                                                                                                                                  | G3    |
 
-1. **One live message**, `session.groups.changed`, on the channel of the session (ADR 0103, point 8), with identifiers only. It names nobody and no group. Each page then reads `GET /room`, at a moment of its own within 1 second.
-2. `GET /room` asks the media server for the people of up to 11 rooms while a round is open. So our server keeps this list for 1 second, for the whole session.
+1. **One live message**, `session.groups.changed`, on the own channel of each person who is in the session or whom the round expects (`user.{cuid}`), with identifiers only. Not on the channel of the session: a page that left the session can still hear that one. It names nobody and no group. Each page then reads `GET /room`, at a moment of its own within 1 second.
+2. `GET /room` asks the media server for the people of up to 11 rooms while a round is open. So our server keeps this list for 1 second, for the whole session (the rest of G1).
 3. A place in a group comes from the same function as every place (`RoomPlaces::give`), with the same signature, the same 2 minutes and the same rights in it: send and receive.
 4. **The end**: a job with a delay closes the round, and `rooms:settle` does it when the job did not. Both end the rooms of the groups 15 seconds later. A room of a group without an open round ends, as in 4.1, point 5.
 5. The media server drops the room of the session 5 minutes after the last person left it. Our server makes it again, under a new name and one time, with the first place that it gives back (`RoomSessions::withRoom`).
-6. **The legal text** (G1): in the sentence of R1b in the privacy policy, "who is in the room" gets "and in which small group". The periods and the notice of a recording do not change.
+6. **The legal text** (G1): after the sentences of R1b in the privacy policy, "In small groups, we keep who belongs to which group until the session ends." The periods and the notice of a recording do not change.
 
 **The notice is still true word for word** (3.2, ADR 0103). "The voices, cameras and shared screens of the people who say yes": the recorder is in no group. "We keep no list of who came": the rows of the groups go with the session. "What you write in the chat stays on the page of the event, for everybody who can open it": this is said again in a group, above the field.
 

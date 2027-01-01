@@ -38,6 +38,8 @@ use App\Models\Quiz;
 use App\Models\QuizResult;
 use App\Models\Recording;
 use App\Models\RecordingPerson;
+use App\Models\RoomGroup;
+use App\Models\RoomRound;
 use App\Models\RoomSession;
 use App\Models\Space;
 use App\Models\SpaceGroup;
@@ -55,6 +57,7 @@ use App\Support\Rooms\RecordingList;
 use App\Support\Rooms\RecordingNotice;
 use App\Support\Rooms\RecordingParts;
 use App\Support\Rooms\Recordings;
+use App\Support\Rooms\RoomSessions;
 use App\Support\Sessions\SharedSessions;
 use Carbon\CarbonImmutable;
 use Firebase\JWT\JWT;
@@ -1550,6 +1553,47 @@ function roomEnter(User|string $reader, ?EventModel $event = null): string
     expect(test()->media->join($place))->toBe(101);
 
     return $place;
+}
+
+/**
+ * A round of small groups that is open for ten minutes: these people of `$this->c` in each group
+ *
+ * @param  list<string>  ...$groups
+ */
+function roomGroups(RoomSession $session, array ...$groups): RoomRound
+{
+    $round = RoomRound::query()->create(['community_id' => $session->community_id, 'room_session_id' => $session->id, 'closes_at' => now()->addMinutes(10)]);
+    foreach ($groups as $at => $people) {
+        $group = $round->groups()->create(['community_id' => $session->community_id, 'position' => $at + 1, 'room_name' => RoomSessions::newName()]);
+        test()->media->makeRoom($group->room_name, 100);
+        foreach ($people as $person) {
+            $group->people()->attach(test()->c[$person], ['cuid' => (string) new Cuid2, 'community_id' => $session->community_id, 'room_round_id' => $round->id]);
+        }
+    }
+
+    return $round;
+}
+
+/**
+ * This person, on one device, takes a place in the session (null) or in this group, and goes in. The answer is the place
+ *
+ * @param  array<string, bool|string>  $more
+ */
+function roomGoTo(string $person, ?int $group, array $more = []): string
+{
+    $id = $group === null ? null : RoomGroup::query()->where('position', $group)->latest('id')->firstOrFail()->cuid;
+    $place = roomCall('POST', '/place', $person, ['device' => $person, 'group' => $id, ...$more])->assertCreated()->assertJsonPath('data.group.number', $group)->json('data.token');
+    expect(test()->media->join($place))->toBe(101);
+
+    return $place;
+}
+
+/** @return list<int> The rooms of the open session in which this person is: 0 is its own one, 1 is the first small group */
+function roomsWith(string $person): array
+{
+    $rooms = [...RoomSession::query()->open()->pluck('room_name')->mapWithKeys(static fn (string $name): array => [$name => 0]), ...RoomGroup::query()->pluck('position', 'room_name')];
+
+    return array_values(array_filter($rooms, static fn (int $at, string $room): bool => in_array(test()->c[$person]->cuid, array_column(test()->media->peopleIn($room) ?? [], 'identity'), true), ARRAY_FILTER_USE_BOTH));
 }
 
 /**

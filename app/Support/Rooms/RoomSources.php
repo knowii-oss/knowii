@@ -8,6 +8,7 @@ use App\Exceptions\MediaServerException;
 use App\Exceptions\RoomRefusedException;
 use App\Exceptions\RoomScreenTakenException;
 use App\Models\Event;
+use App\Models\RoomGroup;
 use App\Models\RoomSession;
 use App\Models\User;
 use Closure;
@@ -90,23 +91,24 @@ final class RoomSources
      *
      * @throws LockTimeoutException
      */
-    public static function endScreen(RoomSession $session, string $cuid): void
+    public static function endScreen(RoomSession $session, string $cuid, ?RoomGroup $group = null): void
     {
-        self::inOrder($session, static fn () => self::takeBack($session, $cuid, KnowiiMediaSource::Screen));
+        $room = new SessionRoom($session, $group);
+        self::inOrder($room, static fn () => self::takeBack($room, $cuid, KnowiiMediaSource::Screen));
     }
 
     /**
      * This person left: a right of some seconds ago counts no longer, also when they come back at once
      */
-    public static function left(RoomSession $session, string $cuid): void
+    public static function left(SessionRoom $room, string $cuid): void
     {
-        if (! self::isNoted($session, $cuid)) {
+        if (! self::isNoted($room, $cuid)) {
             return;
         }
         try {
-            self::inOrder($session, static function () use ($session, $cuid): void {
+            self::inOrder($room, static function () use ($room, $cuid): void {
                 foreach (self::ASKED as $what) {
-                    self::forget($session, $cuid, $what);
+                    self::forget($room, $cuid, $what);
                 }
             });
         } catch (LockTimeoutException) {
@@ -117,9 +119,9 @@ final class RoomSources
     /**
      * The session ended: nothing says any more who had a camera
      */
-    public static function forgetAll(RoomSession $session): void
+    public static function forgetAll(SessionRoom $room): void
     {
-        Cache::forget(self::key($session));
+        Cache::forget(self::key($room));
     }
 
     /**
@@ -130,17 +132,18 @@ final class RoomSources
      *
      * @throws MediaServerException|LockTimeoutException
      */
-    public static function trim(RoomSession $session, array $people): void
+    public static function trim(RoomSession $session, array $people, ?RoomGroup $group = null): void
     {
+        $room = new SessionRoom($session, $group);
         foreach (self::ASKED as $what) {
             $with = self::withRight($people, $what);
-            $given = self::given($session)[$what->value];
+            $given = self::given($room)[$what->value];
             if (count($with) <= self::most($what) && ! array_any($with, static fn (MediaPerson $person): bool => ! isset($given[$person->identity]))) {
                 continue;
             }
-            self::inOrder($session, static function () use ($session, $what): void {
-                $given = self::given($session)[$what->value];
-                $people = self::withRight(app(MediaServer::class)->people($session->room_name), $what);
+            self::inOrder($room, static function () use ($room, $what): void {
+                $given = self::given($room)[$what->value];
+                $people = self::withRight(app(MediaServer::class)->people($room->name()), $what);
                 usort($people, static fn (MediaPerson $a, MediaPerson $b): int => [self::isOn($b, $what, $given), $a->joinedAt] <=> [self::isOn($a, $what, $given), $b->joinedAt]);
                 $left = self::most($what);
                 foreach ($people as $person) {
@@ -149,12 +152,12 @@ final class RoomSources
 
                         continue;
                     }
-                    self::forget($session, $person->identity, $what);
-                    self::allow($session, $person, $what, false);
+                    self::forget($room, $person->identity, $what);
+                    self::allow($room, $person, $what, false);
                 }
             });
         }
-        self::tidy($session, $people);
+        self::tidy($room, $people);
     }
 
     /**
@@ -162,19 +165,19 @@ final class RoomSources
      *
      * @param  list<MediaPerson>  $people
      */
-    private static function tidy(RoomSession $session, array $people): void
+    private static function tidy(SessionRoom $room, array $people): void
     {
-        if (array_filter(self::given($session)) === []) {
+        if (array_filter(self::given($room)) === []) {
             return;
         }
         try {
-            self::inOrder($session, static function () use ($session, $people): void {
-                $given = self::given($session);
+            self::inOrder($room, static function () use ($room, $people): void {
+                $given = self::given($room);
                 foreach (self::ASKED as $what) {
                     $with = array_flip(array_column(self::withRight($people, $what), 'identity'));
                     $given[$what->value] = array_filter($given[$what->value], static fn (int $at, string $cuid): bool => isset($with[$cuid]) || self::isFresh($at), ARRAY_FILTER_USE_BOTH);
                 }
-                self::keep($session, $given);
+                self::keep($room, $given);
             });
         } catch (LockTimeoutException) {
             // Somebody asks for a right now: that writes the note too
@@ -193,24 +196,25 @@ final class RoomSources
 
             return;
         }
-        self::inOrder($session, static function () use ($session, $user, $event, $what, $isOn, $insteadOf): void {
+        $room = SessionRooms::roomOf($session, $user->cuid);
+        self::inOrder($room, static function () use ($room, $session, $user, $event, $what, $isOn, $insteadOf): void {
             if (! $isOn) {
-                self::takeBack($session, $user->cuid, $what);
+                self::takeBack($room, $user->cuid, $what);
 
                 return;
             }
 
-            $people = app(MediaServer::class)->people($session->room_name);
+            $people = app(MediaServer::class)->people($room->name());
             if (! in_array($user->cuid, MediaPerson::counted($people), true)) {
                 throw RoomRights::notFound($event);
             }
             $person = array_find($people, static fn (MediaPerson $person): bool => $person->identity === $user->cuid);
-            self::makeRoom($session, array_values(array_filter($people, static fn (MediaPerson $person): bool => $person->identity !== $user->cuid)), $what, $insteadOf);
+            self::makeRoom($room, array_values(array_filter($people, static fn (MediaPerson $person): bool => $person->identity !== $user->cuid)), $what, $insteadOf);
 
-            $given = self::given($session);
+            $given = self::given($room);
             $given[$what->value][$user->cuid] = now()->getTimestamp();
-            self::keep($session, $given);
-            if ($person === null || ! self::allow($session, $person, $what, true)) {
+            self::keep($room, $given);
+            if ($person === null || ! self::allow($room, $person, $what, true)) {
                 // They left meanwhile
                 throw RoomRights::notFound($event);
             }
@@ -225,9 +229,9 @@ final class RoomSources
      *
      * @throws RoomRefusedException|RoomScreenTakenException|MediaServerException
      */
-    private static function makeRoom(RoomSession $session, array $others, KnowiiMediaSource $what, ?string $insteadOf): void
+    private static function makeRoom(SessionRoom $room, array $others, KnowiiMediaSource $what, ?string $insteadOf): void
     {
-        $given = self::given($session)[$what->value] ?? [];
+        $given = self::given($room)[$what->value] ?? [];
         $on = [];
         $before = [];
         $unused = [];
@@ -248,8 +252,8 @@ final class RoomSources
         }
         foreach ([...$before, ...array_slice($unused, 0, max(0, count($on) + count($unused) + 1 - $most))] as $person) {
             // Without an answer they keep it, and the caller gets nothing
-            self::allow($session, $person, $what, false);
-            self::forget($session, $person->identity, $what);
+            self::allow($room, $person, $what, false);
+            self::forget($room, $person->identity, $what);
         }
     }
 
@@ -258,12 +262,12 @@ final class RoomSources
      *
      * @throws MediaServerException
      */
-    private static function takeBack(RoomSession $session, string $cuid, KnowiiMediaSource $what): void
+    private static function takeBack(SessionRoom $room, string $cuid, KnowiiMediaSource $what): void
     {
-        self::forget($session, $cuid, $what);
-        $person = array_find(app(MediaServer::class)->people($session->room_name), static fn (MediaPerson $person): bool => $person->identity === $cuid);
+        self::forget($room, $cuid, $what);
+        $person = array_find(app(MediaServer::class)->people($room->name()), static fn (MediaPerson $person): bool => $person->identity === $cuid);
         if ($person?->maySend($what) === true) {
-            self::allow($session, $person, $what, false);
+            self::allow($room, $person, $what, false);
         }
     }
 
@@ -272,9 +276,9 @@ final class RoomSources
      *
      * @throws LockTimeoutException
      */
-    private static function inOrder(RoomSession $session, Closure $change): void
+    private static function inOrder(SessionRoom $room, Closure $change): void
     {
-        Cache::lock(self::key($session).':lock', self::LOCK_SECONDS)->block(self::LOCK_WAIT_SECONDS, $change);
+        Cache::lock(self::key($room).':lock', self::LOCK_SECONDS)->block(self::LOCK_WAIT_SECONDS, $change);
     }
 
     private static function most(KnowiiMediaSource $what): int
@@ -306,9 +310,9 @@ final class RoomSources
         return $givenAt > now()->getTimestamp() - self::SECONDS_TO_START;
     }
 
-    private static function isNoted(RoomSession $session, string $cuid): bool
+    private static function isNoted(SessionRoom $room, string $cuid): bool
     {
-        return array_any(self::given($session), static fn (array $given): bool => isset($given[$cuid]));
+        return array_any(self::given($room), static fn (array $given): bool => isset($given[$cuid]));
     }
 
     /**
@@ -318,10 +322,10 @@ final class RoomSources
      *
      * @throws MediaServerException
      */
-    private static function allow(RoomSession $session, MediaPerson $person, KnowiiMediaSource $what, bool $isAllowed): bool
+    private static function allow(SessionRoom $room, MediaPerson $person, KnowiiMediaSource $what, bool $isAllowed): bool
     {
         $sources = RoomPlaces::SOURCES;
-        $given = self::given($session);
+        $given = self::given($room);
         foreach (self::ASKED as $one) {
             if ($one === $what ? $isAllowed : $person->maySend($one) && isset($given[$one->value][$person->identity])) {
                 // The sound of a shared screen goes with it
@@ -329,7 +333,7 @@ final class RoomSources
             }
         }
 
-        return app(MediaServer::class)->allow(new MediaPlace($session->room_name, $person->identity, $sources));
+        return app(MediaServer::class)->allow(new MediaPlace($room->name(), $person->identity, $sources));
     }
 
     /**
@@ -337,9 +341,9 @@ final class RoomSources
      *
      * @return array{camera: array<string, int>, screen_share: array<string, int>}
      */
-    private static function given(RoomSession $session): array
+    private static function given(SessionRoom $room): array
     {
-        $stored = Cache::get(self::key($session));
+        $stored = Cache::get(self::key($room));
         $given = ['camera' => [], 'screen_share' => []];
         foreach (array_keys($given) as $what) {
             foreach (is_array($stored) && is_array($stored[$what] ?? null) ? $stored[$what] : [] as $cuid => $at) {
@@ -352,32 +356,32 @@ final class RoomSources
         return $given;
     }
 
-    private static function forget(RoomSession $session, string $cuid, KnowiiMediaSource $what): void
+    private static function forget(SessionRoom $room, string $cuid, KnowiiMediaSource $what): void
     {
-        $given = self::given($session);
+        $given = self::given($room);
         if (isset($given[$what->value][$cuid])) {
             unset($given[$what->value][$cuid]);
-            self::keep($session, $given);
+            self::keep($room, $given);
         }
     }
 
     /**
      * @param  array<string, array<string, int>>  $given
      */
-    private static function keep(RoomSession $session, array $given): void
+    private static function keep(SessionRoom $room, array $given): void
     {
         $given = array_filter($given);
         if ($given === []) {
-            Cache::forget(self::key($session));
+            Cache::forget(self::key($room));
         } else {
             // The check of each minute writes it again
-            Cache::put(self::key($session), $given, RoomNote::MINUTES * 60);
+            Cache::put(self::key($room), $given, RoomNote::MINUTES * 60);
         }
     }
 
-    private static function key(RoomSession $session): string
+    private static function key(SessionRoom $room): string
     {
-        return 'rooms:sources:'.$session->cuid;
+        return 'rooms:sources:'.$room->key();
     }
 
     private static function words(int $most): string

@@ -22,7 +22,8 @@ use Illuminate\Support\Facades\Cache;
  *
  * The order is the one of our server: the moment when somebody asked, and not the moment when it was their turn to write. Two hands never
  * have the same one. A hand goes with its person: "Leave", a removal and the end of the access take it away, and the note goes with the
- * session. Of somebody who does not come back it goes with their entry in RoomNote. No log line names a person.
+ * session, and with a change of the room: it asks the people of one room (ADR 0106). Of somebody who does not come back it goes with their
+ * entry in RoomNote. No log line names a person.
  *
  * A session without a note is not one without a hand: a cache can be emptied. So the note of a session whose last hand went down is an
  * empty list, and where there is none, what the media server shows is true.
@@ -58,7 +59,7 @@ final class RoomHands
             $isShown = false;
             try {
                 // Also when the note has it: the person can be here with a place of before. It says whether they are there
-                $isShown = app(MediaServer::class)->showHand($session->room_name, $user->cuid, $raisedAt);
+                $isShown = app(MediaServer::class)->showHand(SessionRooms::roomOf($session, $user->cuid)->name(), $user->cuid, $raisedAt);
             } finally {
                 if (! $isShown) {
                     self::keep($session, $before);
@@ -157,7 +158,7 @@ final class RoomHands
             self::keep($session, $hands);
             foreach ($there as $cuid => $person) {
                 if ($person->hand !== ($hands[$cuid] ?? null)) {
-                    app(MediaServer::class)->showHand($session->room_name, $cuid, $hands[$cuid] ?? null);
+                    app(MediaServer::class)->showHand($person->room, $cuid, $hands[$cuid] ?? null);
                 }
             }
         });
@@ -176,7 +177,7 @@ final class RoomHands
             self::keep($session, array_filter(self::known($session), static fn (int $at, string $cuid): bool => ! $isMeant($cuid, $at), ARRAY_FILTER_USE_BOTH));
             foreach (self::there($session) as $cuid => $person) {
                 if ($person->hand !== null && $isMeant($cuid, $person->hand)) {
-                    app(MediaServer::class)->showHand($session->room_name, $cuid, null);
+                    app(MediaServer::class)->showHand($person->room, $cuid, null);
                 }
             }
         });
@@ -221,7 +222,7 @@ final class RoomHands
     }
 
     /**
-     * The people who are in the room now, by their account
+     * The people who are in the session now, each in their room, by their account
      *
      * @return array<string, MediaPerson>
      *
@@ -229,7 +230,7 @@ final class RoomHands
      */
     private static function there(RoomSession $session): array
     {
-        return array_column(array_filter(app(MediaServer::class)->people($session->room_name), static fn (MediaPerson $person): bool => ! $person->isHidden), null, 'identity');
+        return array_column(array_filter(SessionRooms::once(SessionRooms::connections(SessionRooms::of($session))), static fn (MediaPerson $person): bool => ! $person->isHidden), null, 'identity');
     }
 
     /**

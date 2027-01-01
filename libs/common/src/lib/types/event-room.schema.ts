@@ -60,7 +60,7 @@ export const roomRecordingSchema = z.object({
   is_empty: z.boolean().optional(),
   has_no_answer: z.boolean().optional(),
   last_ended_because: z
-    .enum(['asked', 'session', 'no_host', 'disk', 'too_long', 'connection', 'recorder', 'not_started', 'answer', 'off'])
+    .enum(['asked', 'session', 'no_host', 'disk', 'too_long', 'connection', 'recorder', 'not_started', 'answer', 'off', 'groups'])
     .nullable()
     .optional(),
 });

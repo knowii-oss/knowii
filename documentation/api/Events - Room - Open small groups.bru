@@ -1,0 +1,27 @@
+meta {
+  name: Events - Room - Open small groups
+  type: http
+  seq: 356
+}
+
+post {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of an events space>/events/<cuid of an event with a live room>/room/groups
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "size": 4,
+    "minutes": 10
+  }
+}
+
+docs {
+  Opens small groups in the live room (#2048), while you are in the session: the host, the owner and the admins. size (2 to 8 people in each group) or groups (2 to 10), and minutes (1 to 60): they close 5 minutes before the session at the latest. Our server puts everybody who is in the session in a group, and you only with includes_me true. together takes the cuids of two people who stay together. It avoids repeats: people who were in a group together come together again only when it cannot be otherwise. 201 with the room, whose groups says who is where, and 200 when groups are open already: nothing changes then. Nobody goes by themselves: each person takes a place in their group (Join, with group). A recording stops now, and none starts while groups are open. 422 when you are not in the session, with fewer than 4 people, or when the session closes soon, 503 when the media server does not answer. Ability rooms:run.
+}

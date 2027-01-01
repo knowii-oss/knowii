@@ -2,7 +2,6 @@
 
 namespace App\Actions\Rooms;
 
-use App\Contracts\Rooms\MediaServer;
 use App\Contracts\Rooms\RecordsRooms;
 use App\Enums\KnowiiRecordingEnd;
 use App\Exceptions\ConflictException;
@@ -21,6 +20,7 @@ use App\Support\Rooms\Recordings;
 use App\Support\Rooms\RoomAnswers;
 use App\Support\Rooms\RoomRights;
 use App\Support\Rooms\RoomSessions;
+use App\Support\Rooms\SessionRooms;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
@@ -153,6 +153,6 @@ class RecordRoom implements RecordsRooms
     private static function isThere(RoomSession $session, User $user, string $place): bool
     {
         return RoomAnswers::of($session, $user->cuid)?->place !== $place
-            && array_any(app(MediaServer::class)->people($session->room_name), static fn (MediaPerson $person): bool => $person->identity === $user->cuid && $person->place === $place);
+            && array_any(SessionRooms::connections(SessionRooms::of($session)), static fn (MediaPerson $person): bool => $person->identity === $user->cuid && $person->place === $place);
     }
 }

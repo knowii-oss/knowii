@@ -473,4 +473,6 @@ test('each act on a room needs its own ability of a token', function (string $me
     'turn off' => ['PATCH', '/people/', 'rooms:run'],
     'remove' => ['DELETE', '/people/', 'rooms:run'],
     'lower all hands' => ['DELETE', '/hands', 'rooms:run'],
+    'open small groups' => ['POST', '/groups', 'rooms:run'],
+    'close small groups' => ['DELETE', '/groups', 'rooms:run'],
 ]);
