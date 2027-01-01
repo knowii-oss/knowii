@@ -63,7 +63,7 @@ const refuseVisit = async (name: string | null, options: NonNullable<Parameters<
 it('says who is signed in now, with one way on, and keeps the page', async () => {
   await act(() => apiRequest('post', '/api/words', null, 'Failed', {}));
 
-  expect(screen.getByText('Cem').closest('p')).toHaveTextContent('You are signed in as Cem in this browser now');
+  expect(screen.getByText('Cem').closest('p')).toHaveTextContent('This browser is signed in with another account now: Cem');
   expect(screen.getByRole('link', { name: PAGE_ACCOUNT_WORDS.goOnAs('Cem') })).toHaveAttribute('href', window.location.href);
   expect(screen.getByRole('textbox')).toHaveValue('Words of Ana');
 
@@ -89,7 +89,7 @@ it('says it once when the action has a message of its own, and not the messages 
   fireEvent.click(screen.getByRole('button', { name: 'Say it' }));
 
   expect(screen.getAllByRole('listitem').map((item) => item.querySelector('p')?.textContent)).toEqual([
-    expect.stringContaining('You are signed in as'),
+    expect.stringContaining('This browser is signed in with another account now'),
     'The image is too large',
   ]);
 });

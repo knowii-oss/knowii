@@ -1,5 +1,6 @@
 <?php
 
+use App\Constants;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiNotificationKind;
 use App\Enums\KnowiiProgramStepKind;
@@ -31,6 +32,9 @@ use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\Upload;
 use App\Models\User;
+use App\Support\Films\FilmMessages;
+use App\Support\Films\ReplayRequests;
+use App\Support\Rooms\OwnRecordings;
 use Illuminate\Support\Facades\Event as EventFacade;
 use Illuminate\Support\Facades\Route;
 
@@ -145,7 +149,8 @@ function listsThatFail(array $addresses, ?User $reader): array
 
 /**
  * In each of two communities, three events spaces that everybody reads and three that an access group of the member opens. Each has an event
- * with an open live room, an image in its chat, and a recording to which the member said yes, and a film for the member as the host
+ * with an open live room, an image in its chat, and a recording to which the member said yes, and a film for the member as the host. And a
+ * replay that shows the member, one about which they told the host that they did not agree, and one that is gone
  *
  * @return list<Space>
  */
@@ -179,6 +184,12 @@ function spacesWithLiveRooms(User $owner, User $member): array
             $filmed = Event::factory()->inSpace($space)->hostedBy($member)->past()->create();
             Replay::factory()->of($filmed)->film()->unpublished()->create();
             Notification::factory()->create(['user_id' => $member->id, 'kind' => KnowiiNotificationKind::EventRecording, 'comment_id' => null, 'event_id' => $filmed->id, 'community_id' => $community->id, 'space_id' => $space->id]);
+            $replays = array_map(static fn (): Event => Event::factory()->inSpace($space)->hostedBy($owner)->past()->create(), range(1, 2));
+            [$shown, $asked] = array_map(static fn (Event $one): Replay => Replay::factory()->of($one)->film()->create(['size_bytes' => 1]), $replays);
+            $shown->people()->create(['user_id' => $member->id]);
+            $asked->event->openReplayRequests()->create(['community_id' => $community->id, 'user_id' => $member->id, 'replay' => (string) ReplayRequests::about($asked), 'due_at' => now()->addDays(3)]);
+            Notification::factory()->create(['user_id' => $owner->id, 'kind' => KnowiiNotificationKind::EventRecording, 'comment_id' => null, 'event_id' => $asked->event_id, 'community_id' => $community->id, 'space_id' => $space->id, 'dedupe_key' => FilmMessages::KEY_OF_REQUESTS.$asked->event_id]);
+            Notification::factory()->create(['user_id' => $member->id, 'kind' => KnowiiNotificationKind::ReplayGone, 'comment_id' => null, 'event_id' => $shown->event_id, 'community_id' => $community->id]);
             $spaces[] = $space;
         }
     }
@@ -214,8 +225,15 @@ test('the lists of the live rooms hold rows of each of these spaces', function (
 
     expect($count(null, "/api/v1/communities/{$community->cuid}/events", 'data'))->toBe(3)
         ->and($count($this->member, "/api/v1/communities/{$community->cuid}/events", 'data'))->toBe(6)
-        ->and($count($this->member, '/api/v1/user/recordings', 'data'))->toBe(12)
-        ->and($count($this->owner, "/api/v1/communities/{$community->cuid}/storage", 'data.largest_files'))->toBe(18);
+        // The first page of the 12 yeses and the 12 replays about which they told the host
+        ->and($count($this->member, '/api/v1/user/recordings', 'data'))->toBe(OwnRecordings::PER_PAGE)
+        ->and($count($this->owner, "/api/v1/communities/{$community->cuid}/storage", 'data.largest_files'))->toBe(Constants::MAX_LARGEST_FILES);
+
+    newBrowser();
+    $this->actingAs($this->member->fresh())->get('/user/profile')->assertInertia(fn ($page) => $page->has('ownReplays', 12)->where('openReplayRequests', 12)->etc());
+    newBrowser();
+    $lines = $this->actingAs($this->owner->fresh())->getJson('/api/v1/notifications')->assertOk()->json('data');
+    expect(count(array_filter($lines, static fn (array $line): bool => str_contains((string) $line['message'], 'did not agree'))))->toBe(12);
 });
 
 test('the lists of this test hold rows of each of its spaces', function () {

@@ -6,7 +6,8 @@ import { sentence } from '@/Components/ui';
 import { comeBackHereAfterSignIn } from '@/page-account';
 
 export const PAGE_ACCOUNT_WORDS = {
-  signedInAs: (name: string): ReactNode => sentence`You are signed in as ${name} in this browser now`,
+  // Two accounts of one person can have the same name
+  signedInAs: (name: string): ReactNode => sentence`This browser is signed in with another account now: ${name}`,
   signedOut: 'You are signed out in this browser',
   detail: 'Nothing goes out from this page any more. Copy the words that you want to keep, then go on.',
   goOnAs: (name: string): string => `Go on as \u2068${name}\u2069`,

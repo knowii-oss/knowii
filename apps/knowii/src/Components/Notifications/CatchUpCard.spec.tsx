@@ -102,6 +102,27 @@ describe('the "Catch up" card (#1476, design 5.5 and 9.7)', () => {
     expect(link).toHaveAttribute('href', '/events.show/knowii/news/weekly-review');
   });
 
+  it.each([
+    ['a new owner', 'ownership_received', /^\/communities\.settings\/knowii$/],
+    ['an owner who got no answer', null, /^\/communities\.settings\/knowii#/],
+    ['a person whose replay is gone', 'replay_gone', /^\/profile\.show\/#/],
+  ] as const)('leads %s to the same place as the bell', async (_who, kind, address) => {
+    const target = { ...line('needs_you', null, '').target, post_slug: null, post_cuid: null };
+    catchUp.mockResolvedValue(
+      answer([
+        line('needs_you', null, '', {
+          message: 'What happened',
+          author: null,
+          notification_kind: kind,
+          target: kind === 'replay_gone' ? { ...target, event_cuid: 'e1', event_slug: 'e' } : { ...target, ownership_offer_cuid: 'o1' },
+        }),
+      ]),
+    );
+    render(<CatchUpCard community={community} />);
+
+    expect((await screen.findByRole('link', { name: /What happened/ })).getAttribute('href')).toMatch(address);
+  });
+
   it('shows each line as one link of 2 lines of text, with the title then the excerpt', async () => {
     catchUp.mockResolvedValue(
       answer([

@@ -1610,7 +1610,10 @@ test('a link takes the place of the film, before its last day and after it', fun
     ($this->minute)();
     expect($film->refresh())->source->toBe(KnowiiReplaySource::Link)->state->toBe(KnowiiReplayState::Ready)->published_at->not->toBeNull()->recordings->toBeNull()->path->toBeNull()
         ->and(ReplayPerson::query()->count())->toBe(0)->and(tmoLines('other'))->toHaveCount(1)->and(tmoLines('host'))->toBe([])->and(tmoMine('other'))->toMatchArray(['kept_by_team' => false, 'replay' => 'other'])
-        ->and(array_count_values(tmoMails())['other: gone'])->toBe(1);
+        ->and(array_count_values(tmoMails())['other: gone'])->toBe(1)
+        // The card "Catch up" says which line it is: it leads to their list of recordings
+        ->and(tmoCall('GET', "/api/v1/communities/{$this->c['community']->cuid}/catch-up?since=".now()->subDay()->toDateString(), 'other')->assertOk()->json('data.lines.0'))
+        ->toMatchArray(['notification_kind' => 'replay_gone', 'event_starts_at' => null, 'event_ends_at' => null]);
     // The line stays with the person when they leave the community
     app(RemovesCommunityMembers::class)->remove($this->c['owner']->fresh(), $this->c['community']->fresh(), $this->c['other']->cuid);
     expect(tmoLines('other'))->toHaveCount(1);

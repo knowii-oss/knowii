@@ -174,10 +174,10 @@ describe('the account of the page', () => {
 describe('the sources', () => {
   const sources = import.meta.glob<string>(
     [
-      './**/*.{ts,tsx}',
-      '../../../libs/common/src/**/*.{ts,tsx}',
-      '!./**/*.{spec,stories}.{ts,tsx}',
-      '!../../../libs/common/src/**/*.spec.ts',
+      './**/*.{ts,tsx,js,mjs}',
+      '../../../libs/common/src/**/*.{ts,tsx,js,mjs}',
+      '!./**/*.{spec,stories}.{ts,tsx,js,mjs}',
+      '!../../../libs/common/src/**/*.spec.{ts,tsx,js,mjs}',
       '!./test-utils/**',
     ],
     { query: '?raw', import: 'default', eager: true },
@@ -185,7 +185,7 @@ describe('the sources', () => {
 
   // A way to the server beside the client of the API, Inertia and the instance of axios that names the account
   const OTHER_WAY =
-    /\bfetch\(|\bXMLHttpRequest\(|\bsendBeacon\b|\bEventSource\(|\bWebSocket\(|\bnew (Echo|Pusher)\(|\baxios\.create\b|\bhttp\.setClient\b|\bxhrHttpClient\b|<form\b[^>]*\s(action|method)=/g;
+    /(?<![\w$.'"-])fetch(?![\w$'"-])(?!\s*:)|\b(?:window|globalThis|self)\.fetch\b|\bnew\s+(?:window\.)?(?:XMLHttpRequest|EventSource|WebSocket|WebTransport|Request|Worker|SharedWorker|Echo|Pusher)\b|\bsendBeacon\b|\bserviceWorker\b|\baxios\.create\b|\bhttp\.setClient\b|\bxhrHttpClient\b|\bform[Aa]ction\b|\.(?:submit|requestSubmit)\(\)|<form\b(?:=>|\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}|[^>{])*?\s(?:action|method)=/g;
 
   const PLACES: Record<string, [requests: number, why: string]> = {
     '../../../libs/common/src/lib/api/api-result.ts': [1, 'the client of the API: it names the account'],
@@ -195,11 +195,47 @@ describe('the sources', () => {
     './statistics.ts': [1, 'the statistics of another host: it never gets an account'],
   };
 
+  // A comment opens its line, or a brace of JSX: "image/*" is no comment
+  const requestsIn = (source: string) =>
+    [...source.replaceAll(/^\s*(?:\{\s*)?\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '').matchAll(OTHER_WAY)].length;
+
+  it.each([
+    "fetch('/x')",
+    'const ask = fetch;',
+    "fetch?.('/x')",
+    "void window.fetch('/x')",
+    'new XMLHttpRequest',
+    "navigator.sendBeacon('/x')",
+    "new EventSource('/x')",
+    "new WebSocket('/x')",
+    "new WebTransport('/x')",
+    "new Request('/x')",
+    "new Worker('/x')",
+    "navigator.serviceWorker.register('/x')",
+    'new Echo({})',
+    'axios.create()',
+    'http.setClient(own)',
+    '<form onSubmit={() => send()} action="/x">',
+    '<form className="a" method="post">',
+    '<button formAction="/x">',
+    'form.current?.submit()',
+    'form.requestSubmit()',
+    'const types = "image/*"; fetch(x); /* the end */',
+  ])('have no other way to the server: %s', (source) => {
+    expect(requestsIn(source)).toBe(1);
+  });
+
+  it.each(['prefetch(x)', 'fetchMembers()', "title('fetch')", '<form onSubmit={() => send()}>', '  // fetch(x)', '/**\n * fetch(x)\n */'])(
+    'can have: %s',
+    (source) => {
+      expect(requestsIn(source)).toBe(0);
+    },
+  );
+
   it('send a request only where it names the account of the page, or for a reason', () => {
-    const code = (source: string) => source.replaceAll(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '');
     const found = Object.fromEntries(
       Object.entries(sources)
-        .map(([path, source]) => [path, [...code(source).matchAll(OTHER_WAY)].length] as const)
+        .map(([path, source]) => [path, requestsIn(source)] as const)
         .filter(([, count]) => count > 0),
     );
     expect(found).toEqual(Object.fromEntries(Object.entries(PLACES).map(([path, [count]]) => [path, count])));

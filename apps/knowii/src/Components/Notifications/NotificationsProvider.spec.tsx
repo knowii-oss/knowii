@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { router } from '@inertiajs/react';
-import { emitConnectionState, joinedPresenceChannels } from '@/test-utils/fake-echo';
+import { hearPageAccount, pageAccountAnswered, setPageAccount } from '@knowii/common';
+import { emitConnectionState, fakeEcho, joinedPresenceChannels } from '@/test-utils/fake-echo';
 import { spyOnNotificationApi } from '@/test-utils/notifications';
 import { forgetHistory, forgetHistoryOfClosedSpaces } from '../../history-spaces';
 import { NotificationsProvider } from './NotificationsProvider';
@@ -33,6 +34,27 @@ describe('the live connection of a signed-in page (ADR 0075)', () => {
     const leave = vi.spyOn(window.Echo, 'leaveChannel');
     unmount();
     expect(leave).not.toHaveBeenCalledWith('presence-user.u1');
+  });
+
+  it('closes on the page of another account than the one of now, and comes back with the account of the page (ADR 0107)', () => {
+    spyOnNotificationApi();
+    setPageAccount('u1');
+    const { unmount } = render(<NotificationsProvider userCuid="u1">{null}</NotificationsProvider>);
+    const state = () => fakeEcho.connector.pusher.connection.state;
+    const isOfAnother = (name: string | null) => act(() => void hearPageAccount({ metadata: { signed_in_as: name } }, false));
+
+    for (const name of ['Cem', null]) {
+      isOfAnother(name);
+      expect(state()).toBe('disconnected');
+      act(() => pageAccountAnswered());
+      expect(state()).toBe('connected');
+    }
+
+    // Only the page of an account has a connection to close
+    unmount();
+    isOfAnother('Cem');
+    expect(state()).toBe('connected');
+    setPageAccount(null);
   });
 });
 

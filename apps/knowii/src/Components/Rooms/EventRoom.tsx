@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 import type { Author, SpaceEvent } from '@knowii/common';
-import { toDate, useSocket, useTypedPage } from '@knowii/common';
+import { toDate, useSocket, useSocketHeard, useTypedPage } from '@knowii/common';
 import { FaRegMessage, FaVideo } from 'react-icons/fa6';
 import { PlanRefusal } from '@/Components/Communities/PlanRefusal';
 import { UnsentWords } from '@/Components/Chat/UnsentWords';
@@ -150,13 +150,11 @@ function EventRoomBlock({ session, event, ids, now, isHere, takesFocus, onNow, c
   const isHappening = isOpen ? true : isHere && room !== null ? (hasSessionEnded(room, event) ? false : null) : undefined;
   useEffect(() => onNow?.({ isIn, isOpen, ...(isHappening === undefined ? {} : { isHappening }) }), [isIn, isOpen, isHappening, onNow]);
 
-  // "End for everyone", or the room closed by itself: the page does not say that it is open until its next look
-  useSocket({
-    channel: { type: 'room', communityCuid: ids[0], eventCuid: ids[2] },
-    enabled: isOpen && !isIn,
-    event: 'room.ended',
-    callback: session.lookAtEnd,
-  });
+  // "End for everyone", or the room closed by itself: the page does not say that it is open until its next look. It asks once when it begins
+  // to hear, also after a drop: the room can have closed before
+  const roomChannel = { type: 'room' as const, communityCuid: ids[0], eventCuid: ids[2] };
+  useSocket({ channel: roomChannel, enabled: isOpen && !isIn, event: 'room.ended', callback: session.lookAtEnd });
+  useSocketHeard(roomChannel, session.lookAtEnd, isOpen && !isIn);
 
   // What this account typed in the chat, and no room takes any more. It stays in the memory of the tab, and nobody else reads it
   const [, setClosed] = useState(0);
