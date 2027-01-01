@@ -206,7 +206,7 @@ test('the people who run the event read the names, and nobody else gets a name o
     $film->people()->createMany([['user_id' => $gone->id], ['user_id' => $this->c['zoe']->id], ['user_id' => $this->c['admin']->id]]);
     $gone->delete();
 
-    $names = [['cuid' => $this->c['admin']->cuid, 'name' => 'Ada Quillfeather', 'is_out' => false], ['cuid' => $this->c['zoe']->cuid, 'name' => 'zoë Zebedee-Quill', 'is_out' => false], ['cuid' => null, 'name' => null, 'is_out' => false]];
+    $names = [['cuid' => $this->c['admin']->cuid, 'name' => 'Ada Quillfeather', 'username' => $this->c['admin']->username, 'is_out' => false], ['cuid' => $this->c['zoe']->cuid, 'name' => 'zoë Zebedee-Quill', 'username' => $this->c['zoe']->username, 'is_out' => false], ['cuid' => null, 'name' => null, 'username' => null, 'is_out' => false]];
     foreach (['host', 'owner', 'admin'] as $reader) {
         expect(witGet($reader, ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY)->assertOk()->json('data.team.people'))->toBe($names)
             ->and(witGet($reader, ApiRoutes::COMMUNITY_SPACE_EVENT)->assertOk()->json('data.replay.team.people'))->toBe($names);
@@ -234,7 +234,7 @@ test('the people who run the event read the names, and nobody else gets a name o
 test('a token gets the names with the ability to read events only, also when it writes', function () {
     $film = Replay::factory()->of($this->event)->film()->unpublished()->create();
     $film->people()->create(['user_id' => $this->c['member']->id]);
-    $people = [['cuid' => $this->c['member']->cuid, 'name' => $this->c['member']->name, 'is_out' => false]];
+    $people = [['cuid' => $this->c['member']->cuid, 'name' => $this->c['member']->name, 'username' => $this->c['member']->username, 'is_out' => false]];
     $this->event->update(['starts_at' => now()->subHours(3), 'ends_at' => now()->subHours(2)]);
     $write = function (array $abilities): array {
         app('auth')->forgetGuards();

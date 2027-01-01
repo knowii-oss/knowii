@@ -94,6 +94,35 @@ describe('EventAfter, the section after the event (#1516, design 2.4 and 6.2 poi
     }
   });
 
+  it.each([
+    ['cancelled', { state: 'cancelled' }, AFTER, [EVENT_WORDS.replayCancelled]],
+    ['a draft again', { state: 'draft' }, AFTER, [EVENT_WORDS.replayPublishNever]],
+    ['moved to a later day', {}, BEFORE, ['You can publish it when the event is over']],
+  ])('the people who run an event that is %s still find who did not agree, and answer them', async (_case, changes, now, words) => {
+    const request = { cuid: 'r1', name: 'Kim', username: 'kim', is_changed: false, asked_before: true, at_ms: null, sentence: null };
+    const team = {
+      state: 'ready',
+      source: 'link',
+      url: 'https://example.com/replay',
+      video: null,
+      film: null,
+      version: 'v1',
+      members_told: true,
+      requests: [{ ...request, sent_at: new Date('2126-11-19T10:00:00Z'), due_at: new Date('2126-11-26T10:00:00Z') }],
+    };
+    renderAfter(past({ ...changes, replay: replayFixture({ team } as never) }), { canUpdate: true, now });
+    const section = screen.getByRole('region', { name: EVENT_WORDS.replayBeforeEnd });
+    for (const said of words) {
+      expect(section).toHaveTextContent(said);
+    }
+    expect(section).not.toHaveTextContent(/as it was/);
+    expect(within(section).getByRole('button', { name: 'Remove' })).toBeInTheDocument();
+    // The server takes no other link now
+    expect(within(section).queryByRole('button', { name: EVENT_WORDS.replayChangeLink })).toBeNull();
+    await userEvent.click(within(section).getByRole('button', { name: 'Answer: Kim' }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent(EVENT_WORDS.replayRequests.changeLinkLater);
+  });
+
   it('shows the player of a lesson that loads nothing before Play, then the notes, then the link of the host', async () => {
     const { container } = renderAfter(
       past({ replay: PUBLISHED, notes: 'The **slides**', notes_html: '<p>The <strong>slides</strong></p>' }),

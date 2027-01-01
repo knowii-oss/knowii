@@ -66,22 +66,26 @@ final class ReplayNotice extends AccountNotice
         $isSoon = in_array($this->about, [self::GOES_SOON, self::ASKED_SOON], true);
         $url = route('events.show', ['communitySlug' => $this->event->community->slug, 'spaceSlug' => $this->event->space->slug, 'eventSlug' => $this->event->slug]);
         if ($isRequest) {
+            $isShown = $this->event->state === KnowiiEventState::Published && $this->event->isPast();
+
             return $this->page(
                 subject: ($isSoon ? 'Reminder: answer' : 'Answer')." by {$day}: somebody did not agree to be in the replay of {$title}",
                 sentences: [
                     "Somebody says that they are in the replay of {$title} and did not agree. The page of the event says who, and where in the film when they said it.",
                     $this->event->replay?->source === KnowiiReplaySource::Link
-                        ? __('If they are in it, change the link to a video without them, and then say so in your answer. You can also say that they are not in it, or remove the replay.')
+                        ? ($isShown
+                            ? __('If they are in it, change the link to a video without them, and then say so in your answer. You can also say that they are not in it, or remove the replay.')
+                            : __('If they are in it, remove the replay: you can change its link only when the event is published and over. You can also say that they are not in it.'))
                         : __('You can take a person out whose microphone, camera or screen has them, say that they are not in it, or delete the replay.'),
                     match (true) {
                         $this->event->replay?->taken_out_at !== null => __('Members cannot watch it, because another person went out of it.'),
-                        $this->event->replay?->published_at === null => "Members cannot watch it now. From {$day} on, nobody can publish it without your answer.",
+                        $this->event->replay?->published_at === null || ! $isShown => "Members cannot watch it now. From {$day} on, nobody can publish it without your answer.",
                         default => "Without an answer, no member can watch the replay from {$day}".($end === null ? '' : ' at '.self::inZoneOf($this->reader, $end)->format('H:i (e)')).' on. '.__('We do not delete it. It stays offline until one of you answers and publishes it again.'),
                     },
                 ],
                 button: __('Open the event'),
                 url: $url,
-                reason: __('You got this email because you run this event.').' '.($isSoon ? __('Everybody who runs it gets this one. Another one comes only when somebody asks later.') : __('If nobody answers, it comes once more, two days before the end.')),
+                reason: __('You got this email because you run this event.').' '.($isSoon ? __('Everybody who runs it gets this one.') : __('If nobody answers, it comes once more, two days before the end.')),
             );
         }
 

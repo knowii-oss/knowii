@@ -186,13 +186,16 @@ function WhatIsTrueNow({ own }: { own: UserRecording }) {
             ) : (
               <>
                 {WORDS.notInIt}
-                <OrWrite />
+                <OrWrite own={own} />
               </>
             )
           ) : own.replay === 'other' ? (
             <Another own={own} />
           ) : own.replay === 'none' ? (
-            WORDS.noReplay
+            // Whoever waits for an answer reads about it below
+            own.request !== null && own.request.answer === null ? null : (
+              WORDS.noReplay
+            )
           ) : (
             WORDS.notWatched
           )}
@@ -214,7 +217,7 @@ function Another({ own }: { own: UserRecording }) {
   return own.can_ask || own.request !== null ? (
     <>
       {WORDS.isOther}
-      <OrWrite />
+      <OrWrite own={own} />
     </>
   ) : (
     <>
@@ -226,11 +229,13 @@ function Another({ own }: { own: UserRecording }) {
 
 /**
  * For a person whom the host does not help: " If you are heard or seen in it and the host cannot help you, write to us."
+ * The answer "not in it" says it itself
  */
-function OrWrite() {
+function OrWrite({ own }: { own: UserRecording }) {
   const write = useWriteToUs();
   return (
-    write !== null && (
+    write !== null &&
+    own.request?.answer !== 'not_in_it' && (
       <>
         {' '}
         {WORDS.orWrite} {write}.

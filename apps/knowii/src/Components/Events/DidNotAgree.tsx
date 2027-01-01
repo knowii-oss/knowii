@@ -100,11 +100,13 @@ export function DidNotAgree({ own, onAsked, onAsking, isInList }: DidNotAgreePro
           onAsking?.(false);
         }}
         title={question}
-        description={[WORDS.what, isOnline ? WORDS.online : WORDS.offline, WORDS.reads].map((words) => (
-          <span key={words} className="mt-3 block first:mt-0">
-            {words}
-          </span>
-        ))}
+        description={[own.replay === 'other' ? WORDS.whatOther : WORDS.what, isOnline ? WORDS.online : WORDS.offline, WORDS.reads].map(
+          (words) => (
+            <span key={words} className="mt-3 block first:mt-0">
+              {words}
+            </span>
+          ),
+        )}
         hasUnsavedChanges={sentence.trim() !== '' && !sending}
         sending={sending}
         footer={

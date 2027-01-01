@@ -176,7 +176,8 @@ export const notificationSchema = z.object({
   event_ends_at: z.coerce.date().nullable().optional(),
   // What a line `event_changed` says (#1482); null for the other kinds
   event_change: eventChangeSchema.nullable().optional(),
-  // The last day of the film of a line `event_recording` (#1941); null for the other kinds
+  // The day of a line `event_recording` (#1941): its film is deleted then, or, without an answer to somebody who did not agree, the replay
+  // goes offline; null for the other kinds
   goes_at: z.coerce.date().nullable().optional(),
   // The 1-hour reminder of an event with a meeting address says "Join" (#1482); false for the other kinds
   can_join: z.boolean().optional(),

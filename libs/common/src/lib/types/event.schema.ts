@@ -81,9 +81,11 @@ export const eventReplaySchema = z.object({
           }),
         )
         .nullable(),
-      // Who is in the film (#1941), once it is ready: both are null for an account that was deleted. Null in a list, and for a token that
+      // Who is in the film (#1941), once it is ready: all three are null for an account that was deleted. Null in a list, and for a token that
       // cannot read events. `is_out`: they were taken out, and this film still shows them
-      people: z.array(z.object({ cuid: z.string().nullable(), name: z.string().nullable(), is_out: z.boolean() })).nullable(),
+      people: z
+        .array(z.object({ cuid: z.string().nullable(), name: z.string().nullable(), username: z.string().nullable(), is_out: z.boolean() }))
+        .nullable(),
       // It is made again without somebody who was taken out, or that failed; and when the film of now was stored after it
       is_made_again: z.boolean(),
       made_again_at: z.coerce.date().nullable(),
