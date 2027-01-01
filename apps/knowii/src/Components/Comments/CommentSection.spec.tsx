@@ -7,6 +7,7 @@ import { AppDataProvider, knowiiApiClient, MAX_LENGTH_COMMENT_BODY, REFUSAL_WORD
 import { startHistoryMoves } from '../../history-moves';
 import { forgetTextsOfClosedSpaces, forgetTextsOfCommunity } from '@/typed-texts';
 import { readersOf } from '@/Components/Spaces/readers';
+import { write as paste } from '@/test-utils/write';
 import { CommentSection } from './CommentSection';
 import { Toaster } from '@/Components/ui';
 import { dropAndReconnect, emitSocketEvent } from '@/test-utils/fake-echo';
@@ -2267,7 +2268,7 @@ describe('the words that a member did not send (#1589)', () => {
   const timersRun = () => act(() => new Promise<void>((done) => setTimeout(done, 0)));
   const sendReply = async (cuid: string, words: string) => {
     await userEvent.click(within(document.getElementById(`comment-${cuid}`) as HTMLElement).getByRole('button', { name: 'Reply to Bob' }));
-    await userEvent.type(box('Reply to Bob') as HTMLElement, words);
+    await paste(box('Reply to Bob') as HTMLElement, words);
     await userEvent.click(within(box('Reply to Bob')?.closest('form') as HTMLElement).getByRole('button', { name: 'Reply' }));
   };
   const REFUSED = { ok: false, status: 500, message: 'We could not publish the comment. Try again.', errors: {} };
@@ -2275,7 +2276,7 @@ describe('the words that a member did not send (#1589)', () => {
 
   it('are in the field of a new comment when they come back, under the same item only and for the same account only', async () => {
     renderSection();
-    await userEvent.type(box('Write a comment') as HTMLElement, 'I agree');
+    await paste(box('Write a comment') as HTMLElement, 'I agree');
     comeBack({ subject: { communityCuid: 'community', spaceCuid: 'space', postCuid: 'other' } });
     expect(box('Write a comment')).toHaveValue('');
     comeBack({ currentUserCuid: 'bob' });
@@ -2391,7 +2392,7 @@ describe('the words that a member did not send (#1589)', () => {
       .mockResolvedValue({ ok: true, message: '', data: onePage(after, null, method === 'create' ? 4 : 3) });
     renderSection({ initialComments: own });
     if (method === 'create') {
-      await userEvent.type(box('Write a comment') as HTMLElement, 'Mine too');
+      await paste(box('Write a comment') as HTMLElement, 'Mine too');
       await userEvent.click(screen.getByRole('button', { name: 'Comment' }));
     } else {
       await chooseInMenu('the comment by Ada', 'Edit');
@@ -2414,7 +2415,7 @@ describe('the words that a member did not send (#1589)', () => {
     const both = [...own, comment('c2', ada, 'Two')];
     const edit = async (cuid: string, words: string) => {
       await chooseInMenu('the comment by Ada', 'Edit', within(document.getElementById(`comment-${cuid}`) as HTMLElement));
-      await userEvent.type(box('Edit your comment') as HTMLElement, words);
+      await paste(box('Edit your comment') as HTMLElement, words);
     };
     renderSection({ initialComments: both });
     await sendReply('c1', 'Yes');
@@ -2423,7 +2424,7 @@ describe('the words that a member did not send (#1589)', () => {
 
     comeBack({ initialComments: both });
     await userEvent.click(within(document.getElementById('comment-r1') as HTMLElement).getByRole('button', { name: 'Reply to Bob' }));
-    await userEvent.type(box('Reply to Bob') as HTMLElement, 'Another one');
+    await paste(box('Reply to Bob') as HTMLElement, 'Another one');
     await edit('c2', ' and three');
     await act(async () => answers.forEach((answer) => answer(REFUSED as never)));
     expect(answers).toHaveLength(2);
@@ -2438,9 +2439,9 @@ describe('the words that a member did not send (#1589)', () => {
     await sendReply('c1', 'Yes');
     comeBack({ initialComments: own });
     await userEvent.click(within(document.getElementById('comment-c1') as HTMLElement).getByRole('button', { name: 'Reply to Bob' }));
-    await userEvent.type(box('Reply to Bob') as HTMLElement, 'One more');
+    await paste(box('Reply to Bob') as HTMLElement, 'One more');
     await act(async () => answer({ ok: true, message: '', data: comment('r3', ada, 'Yes', 'c1') } as never));
-    await userEvent.type(box('Reply to Bob') as HTMLElement, ' thing');
+    await paste(box('Reply to Bob') as HTMLElement, ' thing');
 
     comeBack({ initialComments: own });
     expect(box('Reply to Bob')).toHaveValue('One more thing');
@@ -2487,7 +2488,7 @@ describe('the words that a member did not send (#1589)', () => {
     ['the community', () => forgetTextsOfCommunity(memberView.slug)],
   ])('go when the member can open %s no more', async (_what, forget) => {
     renderSection();
-    await userEvent.type(box('Write a comment') as HTMLElement, 'I agree');
+    await paste(box('Write a comment') as HTMLElement, 'I agree');
     view.unmount();
     forget();
 
@@ -2497,7 +2498,7 @@ describe('the words that a member did not send (#1589)', () => {
 
   it('stay in the field, with the note, when the comments closed meanwhile', async () => {
     renderSection();
-    await userEvent.type(box('Write a comment') as HTMLElement, 'I agree');
+    await paste(box('Write a comment') as HTMLElement, 'I agree');
     comeBack({ canComment: false, closed: true, closedNote: <p>The comments are off.</p> });
 
     expect(screen.getByText('The comments are off.')).toBeInTheDocument();
@@ -2657,7 +2658,7 @@ describe('an image that waits in a reply or in an edit (#1581)', () => {
           await userEvent.click(item.getByRole('button', { name: /^Reply/ }));
         }
         const field = screen.getByRole('textbox', { name: /^(Edit your comment|Reply to)/ });
-        await userEvent.type(field, words);
+        await paste(field, words);
         return field;
       };
       const first = await open('c1', ', again');
@@ -2729,7 +2730,7 @@ describe('an image that waits in a reply or in an edit (#1581)', () => {
     );
     renderSection();
     const form = screen.getByRole('form', { name: 'Write a comment' });
-    await userEvent.type(within(form).getByRole('textbox', { name: 'Write a comment' }), 'Hello');
+    await paste(within(form).getByRole('textbox', { name: 'Write a comment' }), 'Hello');
     await userEvent.click(within(form).getByRole('button', { name: 'Comment' }));
     await addImage(form);
     const description = screen.getByRole('textbox', { name: /^Image description/ });
@@ -2770,7 +2771,7 @@ describe('who reads a comment (#1581)', () => {
     expect(reply).not.toHaveAccessibleDescription();
 
     // The space becomes public while the person writes the answer: a screen reader says it once, from the reply
-    await userEvent.type(reply, 'Me too');
+    await paste(reply, 'Me too');
     rerender(props('public'));
     expect(reply).toHaveAccessibleDescription(INTERNET);
     expect(field).toHaveAccessibleDescription(INTERNET);

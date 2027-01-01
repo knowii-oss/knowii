@@ -1,5 +1,8 @@
 import { defineConfig } from 'vitest/config';
 
+// The same zone for every machine, as in apps/knowii/vitest.config.mts. Before the workers start
+process.env['TZ'] = 'UTC';
+
 export default defineConfig({
   resolve: {
     tsconfigPaths: true,

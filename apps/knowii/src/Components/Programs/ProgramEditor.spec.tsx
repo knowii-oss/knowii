@@ -26,6 +26,7 @@ import {
 import { Toaster } from '@/Components/ui';
 import { badgeWith } from '@/test-utils/badges';
 import { closedStepOf, nextProgramOf, programOf, PROGRAM_COMMUNITY, programStageOf, programStepOf, stagedOf } from '@/test-utils/programs';
+import { write } from '@/test-utils/write';
 import { ProgramEditor } from './ProgramEditor';
 import * as samePage from '@/same-page';
 import { draftKey, readDraft } from './stored-draft';
@@ -370,10 +371,11 @@ describe('a first program', () => {
     // Its label stays in view when the browser scrolls to a field
     expect(title()).toHaveClass('scroll-mt-14');
     expect(status()).toHaveTextContent('Not saved yet');
-    await user.keyboard('Notes that work');
+    await user.paste('Notes that work');
     await user.tab();
     expect(outcome()).toHaveFocus();
-    await user.keyboard('ten notes{Tab}{Tab}{Tab}');
+    await user.paste('ten notes');
+    await user.keyboard('{Tab}{Tab}{Tab}');
     expect(button('Add steps')).toHaveFocus();
     await user.keyboard('{Enter}');
 
@@ -388,6 +390,17 @@ describe('a first program', () => {
     for (const call of [calls.create, calls.update, calls.publish]) {
       expect(call).not.toHaveBeenCalled();
     }
+  });
+
+  it('is sent and public with "Publish", and the page is the one of this program then', async () => {
+    const { user } = open(null);
+    await write(title(), 'Notes that work');
+    await write(outcome(), 'ten notes');
+    await user.click(button('Add steps'));
+    const picker = within(await screen.findByRole('dialog', { name: 'Add steps' }));
+    await picker.findByRole('checkbox', { name: /Why notes are lost/ });
+    await user.keyboard('{ArrowDown} {ArrowDown} {ArrowDown} {Enter}');
+    await waitFor(() => expect(rows()).toHaveLength(3));
 
     await user.click(button('Publish'));
     await saysOnly('Published');
@@ -452,7 +465,7 @@ describe('a first program', () => {
     await waitFor(() => expect(status()).toHaveTextContent('Saved'));
     expect(calls.create).toHaveBeenCalledExactlyOnceWith('c1', { title: 'Notes' });
     // The second save changes the program that the first one made
-    await user.type(outcome(), 'ten notes');
+    await write(outcome(), 'ten notes');
     await user.click(button('Save the draft'));
     await waitFor(() => expect(calls.update).toHaveBeenCalledExactlyOnceWith('c1', 'p1', { outcome: 'ten notes', expected_version: 1 }));
   });
@@ -579,13 +592,13 @@ describe('the steps', () => {
     expect(own).toHaveAccessibleDescription(
       expect.stringContaining('Members read this title, also when they cannot open the step. Empty: the title of the lesson.'),
     );
-    await user.type(own, 'Step 2: write');
+    await write(own, 'Step 2: write');
     expect(panel.getByText('Write names, not numbers: the order can change.')).toBeInTheDocument();
     await user.clear(own);
     await user.type(own, 'Write');
     await user.clear(screen.getByRole('textbox', { name: 'Minutes' }));
     await user.click(screen.getByRole('checkbox', { name: 'Optional: members can leave it out' }));
-    await user.type(screen.getByRole('textbox', { name: 'For whom' }), 'On a tablet');
+    await write(screen.getByRole('textbox', { name: 'For whom' }), 'On a tablet');
     expect(screen.getByRole('link', { name: 'Open the lesson in a new tab' })).toHaveAttribute('href', '/pages.show/tests/course/page-b');
     expect(await violations()).toEqual([]);
     await user.keyboard('{Escape}');
@@ -666,14 +679,14 @@ describe('the steps', () => {
     await user.click(row('A film'));
     const address = screen.getByRole('textbox', { name: 'Address' });
     await user.clear(address);
-    await user.type(address, 'javascript:alert(1)');
+    await write(address, 'javascript:alert(1)');
     expect(screen.queryByRole('link', { name: /in a new tab/ })).toBeNull();
     await user.click(button('Save the draft'));
     await waitFor(() => expect(address).toHaveFocus());
     expect(address).toHaveAccessibleDescription(/^Write a web address/);
     expect(calls.update).not.toHaveBeenCalled();
     await user.clear(address);
-    await user.type(address, 'example.com/film');
+    await write(address, 'example.com/film');
     await user.click(button('Save the draft'));
     await waitFor(() =>
       expect(stepsSent(calls.update.mock.calls[0]?.[2])?.[0]?.target).toEqual({ type: 'link', url: 'https://example.com/film' }),
@@ -682,7 +695,7 @@ describe('the steps', () => {
 
   it('shows the page as a member sees it now, before the save', async () => {
     const { user } = open(stored([managed('a'), closed('x', { gone: true })]));
-    await user.type(title(), ' for you');
+    await write(title(), ' for you');
     await user.click(screen.getByRole('radio', { name: 'As a member' }));
     const page = within(screen.getByRole('article', { name: 'Notes that work for you' }));
     // The editor keeps its own title: the page has one h1 (#1598)
@@ -838,7 +851,7 @@ describe('a save that is refused', () => {
     );
     await user.type(title(), '!');
     await user.click(button('Save the draft'));
-    await user.type(outcome(), ' and more');
+    await write(outcome(), ' and more');
     await user.click(button('Move down: Step a'));
     // One save at a time
     await user.keyboard('{Control>}s{/Control}');
@@ -961,7 +974,7 @@ describe('"Start here"', () => {
   it('is a field that the person asks for, and goes with the first save of a new program', async () => {
     const { user } = open(null);
     expect(screen.queryByLabelText('Start here: for whom (optional)')).toBeNull();
-    await user.type(title(), 'Notes that work');
+    await write(title(), 'Notes that work');
     await user.click(button('Mark it "Start here"'));
     await waitFor(() => expect(forWhom()).toHaveFocus());
     expect(forWhom()).toHaveAccessibleDescription(expect.stringContaining('A community has 3 at most, drafts too.'));
@@ -1000,7 +1013,7 @@ describe('"Start here"', () => {
   it('shows the refusal of the server at the field, with the focus', async () => {
     const { user } = open(three());
     await user.click(button('Mark it "Start here"'));
-    await user.type(forWhom(), 'You read a lot');
+    await write(forWhom(), 'You read a lot');
     const words = '"Start here" has 3 programs already. Take one out first';
     calls.update.mockResolvedValueOnce(refusal(422, words, { start_here_for: [words] }));
     await user.click(button('Save the draft'));
@@ -1013,7 +1026,7 @@ describe('"Start here"', () => {
   it('is in the window of a conflict, in the changes that the tab keeps and in the question before the page is left', async () => {
     const before = stored([managed('a')], { start_here_for: 'You are new' });
     const { user, unmount } = open(before);
-    await user.type(forWhom(), ' to notes');
+    await write(forWhom(), ' to notes');
     expect(readDraft(draftKey('u1', PROGRAM_COMMUNITY.cuid, before.cuid))?.draft.words.start_here_for).toBe('You are new to notes');
     server = { ...before, start_here_for: 'You read a lot', version: 5 };
     await user.click(button('Save the draft'));
@@ -1070,7 +1083,7 @@ describe('"What comes next" (#1868)', () => {
     expect(rowOfNext(0).getByText('Members see this program here when it is published.')).toBeInTheDocument();
     await choose(user, 0, 'Letters');
     expect(rowOfNext(0).queryByText(/when it is published/)).toBeNull();
-    await user.type(rowOfNext(0).getByRole('textbox', { name: /^For whom/ }), 'You write to people');
+    await write(rowOfNext(0).getByRole('textbox', { name: /^For whom/ }), 'You write to people');
     await user.click(button('Save'));
 
     await saysOnly('Saved');
@@ -1366,7 +1379,7 @@ describe('a publication', () => {
     });
     await user.click(button('Publish'));
     await waitFor(() => expect(calls.publish).toHaveBeenCalled());
-    await user.type(outcome(), ' and more');
+    await write(outcome(), ' and more');
     await user.click(button('Move down: Step a'));
     await answer();
     expect(await screen.findByText('Members see each change that you save.')).toBeInTheDocument();
@@ -2149,7 +2162,7 @@ describe('the stages (#1865)', () => {
     expect(inStage(2).getByText('No step yet')).toBeInTheDocument();
     expect(field(1, RESULT)).toHaveValue('Ten notes');
     await user.type(field(1, 'Title'), 'Collect');
-    await user.type(field(2, RESULT), 'ten links');
+    await write(field(2, RESULT), 'ten links');
     expect(await violations()).toEqual([]);
     await user.click(button('Save the draft'));
     await saysOnly('Saved');
@@ -2391,7 +2404,7 @@ describe('the stages (#1865)', () => {
       version: 5,
       published_at: null,
     });
-    await user.type(field(2, RESULT), ' and more');
+    await write(field(2, RESULT), ' and more');
     await user.click(button('Save the draft'));
     const dialog = within(await screen.findByRole('dialog', { name: 'This program was changed in another place' }));
     expect(dialog.getByText('1 stage removed')).toBeInTheDocument();
@@ -2520,8 +2533,8 @@ describe('who can start the program', () => {
     expect(choice('Every member')).toBeChecked();
     await user.click(choice(FOR_GROUPS));
     await user.click(await group('Gold'));
-    await user.type(linkWords(), 'See Gold');
-    await user.type(address(), 'example.com/gold');
+    await write(linkWords(), 'See Gold');
+    await write(address(), 'example.com/gold');
     await user.click(button('Save the draft'));
     await saysOnly('Saved');
     expect(calls.update).toHaveBeenLastCalledWith('c1', 'p1', {
@@ -2559,7 +2572,7 @@ describe('who can start the program', () => {
     const program = three();
     const { user, rerender } = open(program);
     await user.click(choice(FOR_GROUPS));
-    await user.type(linkWords(), 'See Gold');
+    await write(linkWords(), 'See Gold');
     await user.click(choice('Every member'));
     await saysOnly('Everything is saved');
     rerender(pageOf({ ...program }));

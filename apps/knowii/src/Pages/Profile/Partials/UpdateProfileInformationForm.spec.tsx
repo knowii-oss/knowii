@@ -7,6 +7,7 @@ import type * as Common from '@knowii/common';
 import type { CurrentUser } from '@knowii/common';
 import { AppDataProvider, MAX_LENGTH_USER_HEADLINE, useToasts } from '@knowii/common';
 import { COMES_BACK_TO_THE_ACCOUNT } from '@/Pages/Profile/page-requests';
+import { write as writeIn } from '@/test-utils/write';
 import UpdateProfileInformationForm from './UpdateProfileInformationForm';
 
 const profile = {
@@ -196,7 +197,7 @@ describe('the headline of the profile form (#1688)', () => {
   it('sends the headline and its choice with the form', async () => {
     renderForm();
 
-    await userEvent.type(screen.getByRole('textbox', { name: 'Headline' }), 'Product designer');
+    await writeIn(screen.getByRole('textbox', { name: 'Headline' }), 'Product designer');
     await userEvent.click(screen.getByRole('checkbox', { name: HEADLINE_SWITCH }));
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
@@ -229,7 +230,7 @@ describe('the headline of the profile form (#1688)', () => {
     renderForm();
     const field = screen.getByRole('textbox', { name: 'Headline' });
 
-    await userEvent.type(field, ' and more');
+    await writeIn(field, ' and more');
     expect(field).toHaveValue('Product designer and more');
     await userEvent.click(screen.getByRole('button', { name: 'Reset' }));
 
@@ -285,13 +286,12 @@ describe('the headline of the profile form (#1688)', () => {
     server.answers = true;
   });
 
-  it('has no automated violation (axe), empty and with an error', async () => {
-    const empty = renderForm();
-    expect((await axe.run(empty.container, { rules: { region: { enabled: false } } })).violations.map((violation) => violation.id)).toEqual(
-      [],
-    );
-    empty.unmount();
+  it('has no automated violation (axe) when it is empty', async () => {
+    const { container } = renderForm();
+    expect((await axe.run(container, { rules: { region: { enabled: false } } })).violations.map((violation) => violation.id)).toEqual([]);
+  });
 
+  it('has no automated violation (axe) with an error', async () => {
     page.props.userProfile = { ...profile, headline: 'Product designer', field_visibility: { headline: false } };
     form.errors = { headline: 'Use at most 80 characters for the headline.' };
     const withError = renderForm();
@@ -354,7 +354,7 @@ describe('a change of the email address (#1706)', () => {
     const email = screen.getByRole('textbox', { name: 'Email' });
 
     await userEvent.clear(email);
-    await userEvent.type(email, 'ada.new@example.com');
+    await writeIn(email, 'ada.new@example.com');
     const password = screen.getByLabelText('Current password');
     expect(password).toHaveAttribute('type', 'password');
     expect(password).toHaveAttribute('autocomplete', 'current-password');
@@ -362,7 +362,7 @@ describe('a change of the email address (#1706)', () => {
     // After the email field
     expect(email.compareDocumentPosition(password) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
-    await userEvent.type(password, 'the-password');
+    await writeIn(password, 'the-password');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     expect(form.put.mock.calls[0]?.[1]).toMatchObject({ email: 'ada.new@example.com', current_password: 'the-password' });
@@ -387,8 +387,8 @@ describe('a change of the email address (#1706)', () => {
     );
     const email = screen.getByRole('textbox', { name: 'Email' });
     await userEvent.clear(email);
-    await userEvent.type(email, 'ada.new@example.com');
-    await userEvent.type(screen.getByLabelText('Current password'), 'the-password');
+    await writeIn(email, 'ada.new@example.com');
+    await writeIn(screen.getByLabelText('Current password'), 'the-password');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     const options = form.put.mock.calls[0]?.[2] as { onSuccess: () => void };
@@ -402,14 +402,14 @@ describe('a change of the email address (#1706)', () => {
     const first = renderForm();
     const email = screen.getByRole('textbox', { name: 'Email' });
     await userEvent.clear(email);
-    await userEvent.type(email, 'ADA@Example.com');
+    await writeIn(email, 'ADA@Example.com');
     expect(screen.queryByLabelText('Current password')).not.toBeInTheDocument();
     first.unmount();
 
     renderForm(user, false);
     const field = screen.getByRole('textbox', { name: 'Email' });
     await userEvent.clear(field);
-    await userEvent.type(field, 'ada.new@example.com');
+    await writeIn(field, 'ada.new@example.com');
     expect(screen.queryByLabelText('Current password')).not.toBeInTheDocument();
   });
 
@@ -419,7 +419,7 @@ describe('a change of the email address (#1706)', () => {
     const email = screen.getByRole('textbox', { name: 'Email' });
 
     await userEvent.clear(email);
-    await userEvent.type(email, 'ada.new@example.com');
+    await writeIn(email, 'ada.new@example.com');
 
     const password = screen.getByLabelText('Current password');
     expect(password).toHaveAttribute('aria-invalid', 'true');
@@ -451,7 +451,7 @@ describe('a change of the email address (#1706)', () => {
     });
     const email = screen.getByRole('textbox', { name: 'Email' });
     await userEvent.clear(email);
-    await userEvent.type(email, 'ada.other@example.com');
+    await writeIn(email, 'ada.other@example.com');
 
     expect(screen.getByLabelText('Current password')).toBeInTheDocument();
     expect((await axe.run(view.container, { rules: { region: { enabled: false } } })).violations.map((violation) => violation.id)).toEqual(
@@ -471,7 +471,7 @@ describe('a change of the email address of an account without a password (ADR 00
     expect(screen.queryByRole('button', { name: 'Confirm it is you' })).not.toBeInTheDocument();
     const email = screen.getByRole('textbox', { name: 'Email' });
     await userEvent.clear(email);
-    await userEvent.type(email, 'ada.new@example.com');
+    await writeIn(email, 'ada.new@example.com');
 
     const button = screen.getByRole('button', { name: 'Confirm it is you' });
     expect(button).toHaveAccessibleDescription(
@@ -490,7 +490,7 @@ describe('a change of the email address of an account without a password (ADR 00
     );
     const field = screen.getByRole('textbox', { name: 'Email' });
     await userEvent.clear(field);
-    await userEvent.type(field, 'ada.new@example.com');
+    await writeIn(field, 'ada.new@example.com');
     expect(screen.queryByRole('button', { name: 'Confirm it is you' })).not.toBeInTheDocument();
   });
 });
@@ -499,7 +499,7 @@ describe('the words of the profile form when a link of the page is pressed (#158
   const write = async (label: string, text: string) => {
     await userEvent.clear(screen.getByLabelText(label));
     if (text !== '') {
-      await userEvent.type(screen.getByLabelText(label), text);
+      await writeIn(screen.getByLabelText(label), text);
     }
   };
   const lastSave = () => form.put.mock.lastCall?.[2] as { onSuccess: () => void };
@@ -536,7 +536,7 @@ describe('the words of the profile form when a link of the page is pressed (#158
   it('are not in question for the password of a new address, once the address of before is back', async () => {
     renderForm();
     await write('Email', 'ada.new@example.com');
-    await userEvent.type(screen.getByLabelText('Current password'), 'a-password');
+    await writeIn(screen.getByLabelText('Current password'), 'a-password');
 
     await write('Email', 'ada@example.com');
 
@@ -598,7 +598,7 @@ describe('the words of the profile form when a link of the page is pressed (#158
   it('do not ask after a save with a new address, which waits for its link', async () => {
     const { rerender } = renderForm();
     await write('Email', 'ada.new@example.com');
-    await userEvent.type(screen.getByLabelText('Current password'), 'a-password');
+    await writeIn(screen.getByLabelText('Current password'), 'a-password');
     await save();
     act(() => lastSave().onSuccess());
     rerender(
