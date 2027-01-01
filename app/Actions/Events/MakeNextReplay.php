@@ -29,6 +29,8 @@ class MakeNextReplay implements MakesNextReplays
 {
     public const string NOTHING_NEW_MESSAGE = 'There is no recording that is not in the replay yet, or it is not ready. Try again once the live session is over.';
 
+    public const string FULL_MESSAGE = 'This replay has as many parts as a replay can have, so a later session cannot get in.';
+
     public const string ONE_IS_THERE_MESSAGE = 'There is a new replay already. Publish it or delete it first.';
 
     public const string NONE_MESSAGE = 'There is no new replay of this event.';
@@ -38,6 +40,7 @@ class MakeNextReplay implements MakesNextReplays
         return self::change($user, $event, $input, [], static function (Event $locked): void {
             throw_if($locked->nextReplay !== null && $locked->nextReplay->state !== KnowiiReplayState::Failed, new BusinessException(self::ONE_IS_THERE_MESSAGE));
             throw_if(! FilmMaking::isOn(), new BusinessException(SaveReplay::NO_FILMS_HERE_MESSAGE));
+            throw_if(FilmMaking::isFull($locked), new BusinessException(self::FULL_MESSAGE));
             $recordings = FilmMaking::nextOf($locked);
             throw_if($recordings->isEmpty(), new BusinessException(self::NOTHING_NEW_MESSAGE));
             $locked->nextReplay?->delete();

@@ -39,6 +39,8 @@ class AskAboutReplay implements AsksAboutReplays
 
     public const string ANSWERED_MEANWHILE_MESSAGE = 'This request has an answer already, and nothing was changed.';
 
+    public const string NO_FILM_YET_MESSAGE = 'You can answer once the film of this replay is there. Nothing was changed.';
+
     final public function ask(User $user, string $event, array $input): ReplayRequest
     {
         $found = Event::query()->where('cuid', $event)->first();
@@ -89,7 +91,7 @@ class AskAboutReplay implements AsksAboutReplays
             'person' => ['required_if:answer,'.$out, 'prohibited_unless:answer,'.$out, 'string'],
             'reason' => ['required_if:answer,'.$not, 'prohibited_unless:answer,'.$not, 'string', 'max:'.ReplayRequests::MAX_LENGTH],
         ])->validate();
-        self::assertOpen($asked);
+        self::assertOpen($asked, $event);
         // The minute can be late: the day goes first, so an answer after it publishes nothing by itself
         FilmsThatGo::takeOfflineOf($event);
         if (isset($validated['person'])) {
@@ -98,7 +100,7 @@ class AskAboutReplay implements AsksAboutReplays
 
         DB::transaction(static function () use ($event, $asked, $validated): void {
             $locked = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
-            self::assertOpen($asked);
+            self::assertOpen($asked, $locked);
             ReplayRequests::close($asked, $locked, KnowiiReplayAnswer::NotInIt, $validated['reason'] ?? '');
         }, 3);
         event(ReplayChanged::for($event));
@@ -107,10 +109,11 @@ class AskAboutReplay implements AsksAboutReplays
     }
 
     /**
-     * @throws ConflictException Another person answered, or the replay is not there any more
+     * @throws ConflictException Another person answered, the replay is not there any more, or its film is made now
      */
-    public static function assertOpen(ReplayRequest $asked): void
+    public static function assertOpen(ReplayRequest $asked, Event $event): void
     {
         throw_if($asked->newQuery()->whereKey($asked->id)->whereNull('answered_at')->doesntExist(), new ConflictException(self::ANSWERED_MEANWHILE_MESSAGE));
+        throw_unless(ReplayRequests::canAnswer($event->replay), new ConflictException(self::NO_FILM_YET_MESSAGE));
     }
 }

@@ -242,6 +242,23 @@ test('a deleted account that stays in both replays is named by no publication, a
     expect(nrpCall('GET', 'host', ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY)->json('data.team.next.deleted_people'))->toBe(2);
 });
 
+test('a publication names each deleted account that only the replay of now has, also beside one that only the newer one has', function () {
+    nrpDelete('other', 'leave');
+    nrpAsk();
+    nrpMake();
+    $deleted = static fn (): int => nrpCall('GET', 'host', ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY)->json('data.team.next.deleted_people');
+    expect($deleted())->toBe(1);
+    nrpDelete('moderator', 'leave');
+    expect($deleted())->toBe(1);
+    // In both: one mark, and another one for each account
+    nrpDelete('member', 'leave');
+    $marks = static fn (bool $isNext): array => nrpFilm($isNext)->people()->whereNull('user_id')->pluck('gone')->sort()->values()->all();
+    expect($deleted())->toBe(1)->and(array_intersect($marks(false), $marks(true)))->toHaveCount(1)
+        ->and(array_unique([...$marks(false), ...$marks(true)]))->toHaveCount(3)->each->toMatch('/^[0-9a-f]{32}$/')
+        // Nobody reads the mark
+        ->and(nrpCall('GET', 'host', ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY)->content())->not->toContain(...array_filter($marks(true)));
+});
+
 // After a restore
 // ---------------------------------------------------------------------------------------------------------------------
 

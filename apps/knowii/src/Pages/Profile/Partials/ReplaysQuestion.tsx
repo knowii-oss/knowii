@@ -26,10 +26,10 @@ export function OwnReplaysNotice({ replays }: { replays: UserRecording[] }) {
 }
 
 /**
- * A replay that the members never had does not go offline
+ * A replay that the members never had does not go offline, and nor does the one of now when the person is only in a newer one
  */
 function goesOffline(replays: UserRecording[]): string {
-  const published = replays.filter(({ replay }) => replay === 'published').length;
+  const published = replays.filter(({ replay, in_a_newer_replay: isInNewer }) => replay === 'published' && !isInNewer).length;
   if (published === 0) {
     return '';
   }

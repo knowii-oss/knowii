@@ -90,6 +90,20 @@ it('says before the team asks for it what the new replay has and has not, and wh
   expect(title()).toHaveTextContent('A new replay is on its way');
 });
 
+it('says in one sentence that a later session cannot get in when this replay has the most parts', () => {
+  mount(on(null, { is_full: true }));
+  const words = 'Another session was recorded, and it cannot get in: this replay has as many parts as a replay can have.';
+  expect(screen.getByText(new RegExp(`${words}$`))).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Make a new replay' })).toBeNull();
+});
+
+it('tells two people with one name apart when each one is in another film', () => {
+  const ada = (username: string) => ({ cuid: username, name: 'Ada', username, is_out: false });
+  mount(on({ ...READY, people: [ada('ada.2')] }, { people: [ada('ada')] }));
+  expect(block()).toHaveTextContent(/In the new replay: .*Ada \(@ada\.2\)/);
+  expect(screen.getByText(/^In this replay: .*Ada \(@ada\)/)).toBeInTheDocument();
+});
+
 it('says it for a replay that members do not watch', () => {
   mount(on({ parts: [...PARTS, { ...PARTS[1], started_at: '2027-01-04T16:00:00Z' }] }, {}, 'absent'));
   expect(title()).toHaveTextContent('2 recordings are not in this replay');
@@ -223,9 +237,12 @@ it('can be published while a person who waits for an answer still has time', () 
   expect(buttons()).toContain('Publish the new replay');
 });
 
-it('says after it that a person of the new replay alone is out of the new one', async () => {
-  vi.spyOn(client, 'takeOut').mockResolvedValue(ok(on(MAKING)));
-  mount(on(READY), on(MAKING));
+it.each([
+  ['the members have the replay of now', {}],
+  ['the replay of now is only for the team, because somebody else went out', { taken_out_at: new Date('2027-01-04T10:30Z') }],
+])('says after it that a person of the new replay alone is out of the new one: %s', async (_case, team) => {
+  vi.spyOn(client, 'takeOut').mockResolvedValue(ok(on(MAKING, team)));
+  mount(on(READY, team), on(MAKING, team));
   await userEvent.click(within(block()).getByText('Take somebody out'));
   await press('Take out: Cleo');
   await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Take out' }));

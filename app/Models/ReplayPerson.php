@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property-read int $id
  * @property int $replay_id
  * @property ?int $user_id Null: the account was deleted
+ * @property ?string $gone A deleted account has the same one in both films of an event (DeleteUser)
  *
  * @method static Builder<static>|ReplayPerson newModelQuery()
  * @method static Builder<static>|ReplayPerson newQuery()
@@ -41,5 +42,6 @@ class ReplayPerson extends Model
         'id',
         'replay_id',
         'user_id',
+        'gone',
     ];
 }

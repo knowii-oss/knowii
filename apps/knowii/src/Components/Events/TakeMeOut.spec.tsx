@@ -188,7 +188,7 @@ describe('after the press', () => {
     [
       'the new replay is there',
       { replay: 'published', files_deleted: true },
-      /are deleted\. You do not have to do anything\. You are not in this replay any more\. If you are heard or seen in it and the host cannot help you, write to us\.$/,
+      /are deleted\. You do not have to do anything\. You are not in this replay\. If you are heard or seen in it and the host cannot help you, write to us\.$/,
     ],
     [
       'the people who run the event added another replay: nobody says that they are not in it',
@@ -229,7 +229,7 @@ describe('after the press', () => {
     [
       'the new replay is there',
       { replay: 'published', files_deleted: true },
-      /You are not in this replay any more\. Can you still be heard or seen in it\? You can take it back or delete it\.$/,
+      /You are not in this replay\. Can you still be heard or seen in it\? You can take it back or delete it\.$/,
     ],
     [
       'another replay is there',
@@ -259,7 +259,7 @@ describe('after the press', () => {
     mount({ ...OUT, replay: 'published', files_deleted: true }).unmount();
     mount({ ...OUT, replay: 'other', files_deleted: true }).unmount();
     const without = mount({ ...OUT, replay: 'published', files_deleted: true });
-    expect(screen.getByText(/You are not in this replay any more\.$/)).toBeInTheDocument();
+    expect(screen.getByText(/You are not in this replay\.$/)).toBeInTheDocument();
     expect(screen.queryByRole('link')).toBeNull();
     without.unmount();
     mount({ ...OUT, replay: 'other', files_deleted: true });

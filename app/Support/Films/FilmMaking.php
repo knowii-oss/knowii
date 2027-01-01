@@ -97,7 +97,7 @@ final class FilmMaking
      */
     public static function canMakeAgain(Replay $film): bool
     {
-        $inFilm = (clone $film)->forceFill(['recordings' => array_filter($film->recordings ?? [], static fn (?int $from): bool => $from !== null)]);
+        $inFilm = (clone $film)->forceFill(['recordings' => self::partsOf($film)]);
         $names = array_keys($inFilm->recordings ?? []);
 
         return self::isOn() && $names !== []
@@ -109,20 +109,51 @@ final class FilmMaking
 
     /**
      * What a newer film of this event would be made from (#1941): each recording with files, for a day more at least, when one of them is not in
-     * the replay of now. Empty: nobody can ask for one. While a session is open or its files are checked, it is not known yet
+     * the replay of now. Empty: nobody can ask for one. While a session is open or its files are checked, it is not known yet. A replay that is
+     * full gets no newer one (`isFull`)
      *
      * @return Collection<int, Recording>
      */
     public static function nextOf(Event $event): Collection
     {
-        $inReplay = $event->replay?->source === KnowiiReplaySource::Recording ? $event->replay->recordings : null;
-        if ($inReplay === null || ! self::isOn() || self::isRecorded(self::firstOf($event->id))) {
+        $recordings = count(self::partsOf($event->replay)) < FilmOrder::MOST_RECORDINGS ? self::usableFor($event) : new Collection;
+
+        return $recordings->contains(static fn (Recording $recording): bool => ! array_key_exists($recording->cuid, $event->replay->recordings ?? [])) ? $recordings : new Collection;
+    }
+
+    /**
+     * Whether a recording with files cannot get in the replay of now, because that one has as many parts as a film can have
+     */
+    public static function isFull(Event $event): bool
+    {
+        $parts = self::partsOf($event->replay);
+
+        return count($parts) >= FilmOrder::MOST_RECORDINGS && self::usableFor($event)->contains(static fn (Recording $recording): bool => ! isset($parts[$recording->cuid]));
+    }
+
+    /**
+     * Each recording that has a place in this film, and where it begins
+     *
+     * @return array<string, int>
+     */
+    private static function partsOf(?Replay $film): array
+    {
+        return array_filter($film->recordings ?? [], static fn (?int $from): bool => $from !== null);
+    }
+
+    /**
+     * Each recording of this event that a film could be made from: with all its files, for a day more at least
+     *
+     * @return Collection<int, Recording>
+     */
+    private static function usableFor(Event $event): Collection
+    {
+        if ($event->replay?->source !== KnowiiReplaySource::Recording || $event->replay->recordings === null || ! self::isOn() || self::isRecorded(self::firstOf($event->id))) {
             return new Collection;
         }
-        $recordings = FilmWork::recordingsWithFiles(self::firstOf($event->id))->where('ended_at', '>', now()->subDays(Retention::recordingPartsDays() - 1))->get()
-            ->filter(static fn (Recording $recording): bool => RecordingParts::isWhole($recording->cuid))->values();
 
-        return $recordings->contains(static fn (Recording $recording): bool => ! array_key_exists($recording->cuid, $inReplay)) ? $recordings : new Collection;
+        return FilmWork::recordingsWithFiles(self::firstOf($event->id))->where('ended_at', '>', now()->subDays(Retention::recordingPartsDays() - 1))->get()
+            ->filter(static fn (Recording $recording): bool => RecordingParts::isWhole($recording->cuid))->values();
     }
 
     /**

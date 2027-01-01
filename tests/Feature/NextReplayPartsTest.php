@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Events\MakeNextReplay;
 use App\ApiRoutes;
 use App\Contracts\Films\FinishesFilms;
 use App\Contracts\Users\DeletesAccounts;
@@ -9,10 +10,9 @@ use App\Models\Recording;
 use App\Models\RecordingTrack;
 use App\Models\Replay;
 use App\Models\User;
+use App\Support\Films\FilmOrder;
 use App\Support\Rooms\RecordingList;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 
@@ -171,17 +171,25 @@ test('no newer replay is offered where this server makes no films', function () 
     expect(npTeam()['next'])->toBeNull();
 });
 
-test('the migration back keeps the replay of now and removes the newer one, and forward again the table holds one of each', function () {
+test('a replay with as many parts as a film can have gets no newer one, and its page says so', function () {
     ($this->stored)();
     npPublish();
-    recordedSession($this->event, 'other');
-    npCall('POST')->assertOk();
-    $now = Replay::query()->where('is_next', false)->sole()->cuid;
-    $migration = require database_path('migrations/2027_01_20_100000_add_the_next_film_to_replays.php');
-    $migration->down();
+    $later = recordedSession($this->event, 'other');
+    $has = static fn (int $count, array $more = []) => Replay::query()->sole()->update(['recordings' => [test()->first->cuid => 0, ...array_fill_keys(array_map(static fn (int $at): string => 'part'.$at, range(2, $count)), 1000), ...$more]]);
 
-    expect(DB::table('replays')->pluck('cuid')->all())->toBe([$now])
-        ->and(Schema::hasColumn('replays', 'is_next'))->toBeFalse();
-    $migration->up();
-    expect(Schema::hasColumn('replays', 'is_next'))->toBeTrue();
+    $has(FilmOrder::MOST_RECORDINGS - 1);
+    expect(npTeam())->toMatchArray(['is_full' => false])->and(npTeam()['next'])->not->toBeNull();
+    // Also when the later one is in the list already, because it did not get in
+    foreach ([[], [$later->cuid => null]] as $more) {
+        $has(FilmOrder::MOST_RECORDINGS, $more);
+        expect(npTeam())->toMatchArray(['is_full' => true, 'next' => null]);
+        npCall('POST')->assertUnprocessable()->assertJsonPath('message', MakeNextReplay::FULL_MESSAGE);
+    }
+    $list = '/'.ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_EVENTS, [ApiRoutes::PARAM_COMMUNITY => $this->event->community->cuid, ApiRoutes::PARAM_SPACE => $this->event->space->cuid]).'?scope=past';
+    expect(Replay::query()->count())->toBe(1)
+        ->and(npCall('GET', path: $list)->assertOk()->json('data.0.replay.team'))->toMatchArray(['state' => 'ready', 'is_full' => false]);
+
+    // Nobody can use it any more, so nothing is said about it
+    $later->update(['size_bytes' => 0, 'parts_deleted_at' => now()]);
+    expect(npTeam())->toMatchArray(['is_full' => false, 'next' => null]);
 });

@@ -157,6 +157,11 @@ describe('the replays that show the person (#1941)', () => {
       'We cannot make it again without you, so it is deleted now, for everybody.',
     ],
     [
+      'one that only a newer replay has: the members keep the one of now',
+      [{ ...AGAIN, in_the_replay: false, in_a_newer_replay: true }],
+      'We make it again without you.',
+    ],
+    [
       'three, one of them is published',
       [AGAIN, { ...AGAIN, replay: 'not_published' }, { ...AGAIN, replay: 'not_published' }],
       'The one that is published goes offline now. We make them again without you.',

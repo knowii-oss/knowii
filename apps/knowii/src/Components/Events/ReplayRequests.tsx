@@ -64,6 +64,8 @@ export function ReplayRequests({
   const [sending, setSending] = useState(false);
   const { fields, refused } = useFocusOnRefusal<HTMLFormElement>();
   const requests = team.requests ?? [];
+  // While the film is made, nobody can look who is in it. It can go while the dialog is open
+  const canAnswer = team.source === 'link' || team.state === 'ready';
   const people = (all ?? []).filter((one) => one.cuid !== null && !one.is_out) as PersonInReplay[];
   const chosen = people.find(({ cuid }) => cuid === pressed);
   // The film can go, or a person in it, while the dialog is open. Without people there is one answer left
@@ -120,20 +122,25 @@ export function ReplayRequests({
                       {request.sentence}
                     </q>
                   )}
-                  <p className="text-sm">{team.taken_out_at === null ? follows : WORDS.isKept}</p>
-                  <Button
-                    className="h-11 md:h-10"
-                    onClick={() => {
-                      setAsked(request);
-                      setWho(null);
-                      setReason('');
-                      setError(undefined);
-                      setIsOpen(true);
-                    }}
-                  >
-                    {WORDS.answer}
-                    <span className="sr-only">: {isolate(nameOf(request))}</span>
-                  </Button>
+                  <p className="text-sm">
+                    {team.taken_out_at === null ? follows : WORDS.isKept}
+                    {!canAnswer && ` ${WORDS.whenReady}`}
+                  </p>
+                  {canAnswer && (
+                    <Button
+                      className="h-11 md:h-10"
+                      onClick={() => {
+                        setAsked(request);
+                        setWho(null);
+                        setReason('');
+                        setError(undefined);
+                        setIsOpen(true);
+                      }}
+                    >
+                      {WORDS.answer}
+                      <span className="sr-only">: {isolate(nameOf(request))}</span>
+                    </Button>
+                  )}
                 </li>
               );
             })}
@@ -151,16 +158,18 @@ export function ReplayRequests({
         footer={
           <>
             <DialogCloseButton>Cancel</DialogCloseButton>
-            <Button type="submit" form={`${id}-form`} loading={sending} variant={chosen === undefined ? 'primary' : 'danger'}>
-              {chosen === undefined ? WORDS.send : WORDS.takeOut}
-            </Button>
+            {canAnswer && (
+              <Button type="submit" form={`${id}-form`} loading={sending} variant={chosen === undefined ? 'primary' : 'danger'}>
+                {chosen === undefined ? WORDS.send : WORDS.takeOut}
+              </Button>
+            )}
           </>
         }
       >
         <form ref={fields} id={`${id}-form`} noValidate className="flex flex-col gap-3" onSubmit={(event) => void send(event)}>
-          {team.source === 'recording' && team.state !== 'ready' && <p className="text-sm">{WORDS.whenReady}</p>}
+          {!canAnswer && <p className="text-sm">{WORDS.whenReady}</p>}
           {team.source === 'link' && <p className="text-sm">{canChangeLink ? WORDS.changeLink : WORDS.changeLinkLater}</p>}
-          {people.length > 0 && (
+          {canAnswer && people.length > 0 && (
             <FormField
               label={WORDS.who(name)}
               hint={chosen !== undefined && `${whatFollows(chosen)} ${EVENT_WORDS.replayOut.reads(chosen.name)} ${WORDS.nothingBack}`}
@@ -179,7 +188,7 @@ export function ReplayRequests({
               )}
             </FormField>
           )}
-          {who === NOBODY && (
+          {canAnswer && who === NOBODY && (
             <FormField label={WORDS.why(name)} error={error}>
               {(field) => (
                 <Textarea

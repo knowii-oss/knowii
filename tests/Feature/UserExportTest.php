@@ -814,6 +814,11 @@ test('the export lists the recordings that the member said yes to, and none with
         ->and($rows[0])->toMatchArray(['cuid' => $yes->cuid, 'event' => $yes->event->cuid, 'you_agreed_at' => '2027-01-12T18:00:05+00:00', 'notice_version' => '1-30', 'in_the_replay' => false, 'taken_out_at' => null, 'taken_out_by_the_team' => false]);
     $film->people()->create(['user_id' => $f['member']->id]);
     expect(json_decode(runUserExport($f['member'])['activity.json'], true)['recordings'][0]['in_the_replay'])->toBeTrue();
+    // A newer one that is not published yet is another answer
+    $film->update(['is_next' => true, 'published_at' => null]);
+    expect(json_decode(runUserExport($f['member'])['activity.json'], true)['recordings'][0])->toMatchArray(['in_the_replay' => false, 'in_a_newer_replay' => true]);
+    $film->update(['is_next' => false]);
+    expect(json_decode(runUserExport($f['member'])['activity.json'], true)['recordings'][0])->toMatchArray(['in_the_replay' => true, 'in_a_newer_replay' => false]);
     // While it is made again, nobody is in it
     $film->update(['state' => KnowiiReplayState::Waiting, 'waiting_since' => now()]);
     expect(json_decode(runUserExport($f['member'])['activity.json'], true)['recordings'][0]['in_the_replay'])->toBeFalse();

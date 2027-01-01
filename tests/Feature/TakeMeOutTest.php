@@ -2576,6 +2576,28 @@ test('an answer, the day and another person at the same moment: one after the ot
     ['they ask twice', '/^insert into "replay_requests"/', 'they ask twice'],
 ]);
 
+test('while the film is made nobody answers a request, and its day goes on', function (bool $isOut) {
+    ($this->stored)();
+    tmoAsk()->assertOk();
+    $due = ReplayRequest::query()->sole()->due_at;
+    $answer = $isOut ? ['answer' => 'taken_out', 'person' => $this->c['member']->cuid] : TMO_NOT_IN_IT;
+    tmoSelf('other')->assertOk();
+    $refused = fn () => tmoAnswer('host', $answer)->assertConflict()->assertJsonPath('message', AskAboutReplay::NO_FILM_YET_MESSAGE)
+        ->assertJsonPath('data.team.state', Replay::query()->sole()->state->value)->assertJsonCount(1, 'data.team.requests');
+    $refused();
+    Replay::query()->update(['state' => KnowiiReplayState::Failed, 'failed_reason' => 'broken']);
+    $refused();
+    expect(ReplayRequest::query()->sole())->answered_at->toBeNull()->due_at->toEqual($due)
+        ->and(tmoMine('member')['taken_out_at'])->toBeNull();
+
+    // It comes back after the day: offline, until the answer
+    Replay::query()->update(['state' => KnowiiReplayState::Waiting, 'failed_reason' => null]);
+    $this->travelTo($due);
+    tmoComesBack($this);
+    expect(tmoReplay('member')['state'])->toBe('absent');
+    tmoAnswer('host', $answer)->assertOk()->assertJsonPath('data.team.requests', []);
+})->with(['"not in it"' => false, 'somebody is taken out' => true]);
+
 test('stopped by force at any step while the film is made again for another person, each part of a request is wholly there or not at all', function () {
     withoutTestTransaction(function (): void {
         tmoSetUp($this);

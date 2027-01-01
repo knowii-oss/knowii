@@ -174,6 +174,7 @@ describe('eventSchema (#1513)', () => {
           ],
           is_made_again: false,
           has_unwatched_session: false,
+          is_full: false,
           made_again_at: null,
           can_be_made_again: false,
           taken_out_at: '2026-11-20T09:00:00.000000Z',
