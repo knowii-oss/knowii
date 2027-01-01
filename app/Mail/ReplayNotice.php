@@ -45,12 +45,12 @@ final class ReplayNotice extends AccountNotice
             return $this->page(
                 subject: "The replay of {$title} is deleted",
                 sentences: [
-                    "The replay of {$title} that you went out of is deleted. Nobody can watch it here any more.",
+                    "The replay of {$title} that you were in is deleted. Nobody can watch it here any more.",
                     __('If somebody downloaded it before, we cannot delete that copy. You do not have to do anything.'),
                 ],
                 button: __('See your recordings'),
                 url: route('profile.show').'#recordings',
-                reason: __('You got this email because you said yes to a recording and went out of its replay later. There is one email for each replay.'),
+                reason: __('You got this email because you said yes to a recording and were in its replay, until you went out or the people who run the event took you out. There is one email for each replay.'),
             );
         }
 

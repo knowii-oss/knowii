@@ -320,13 +320,19 @@ describe('"Take out", for a person who asked for it (#1941)', () => {
       'The replay goes offline now, for everybody. We make it again without the voice, the camera and the screen of Bob. Everybody else stays in it. This time, it can have a session that nobody has watched yet. Then you publish it when it is ready. If not, it is published again by itself.',
     ],
     ['not published', 'planned', { can_be_made_again: true, people: [ADA, BOB] }, `${OUT.comes('Bob')} ${OUT.afterPublish}`],
-    ['the only person who is left', 'published', { can_be_made_again: true, people: [BOB, GONE] }, OUT.isLast],
+    ['the only person who is left', 'published', { can_be_made_again: true, people: [BOB] }, OUT.isLast],
     ['it cannot be made again', 'published', { can_be_made_again: false, people: [ADA, BOB] }, OUT.staysOffline('Bob', null, true, false)],
     [
-      'the same one, and nobody else is in it',
+      'the same one, and everybody else is out already',
       'published',
-      { can_be_made_again: false, people: [BOB] },
+      { can_be_made_again: false, people: [{ ...ADA, is_out: true }, BOB] },
       OUT.staysOffline('Bob', null, true, true),
+    ],
+    [
+      'the same one, and a person who deleted their account stays in it',
+      'published',
+      { can_be_made_again: false, people: [BOB, GONE] },
+      OUT.staysOffline('Bob', null, true, false),
     ],
     [
       'the same one before it is published',
@@ -524,6 +530,25 @@ describe('"Take out", for a person who asked for it (#1941)', () => {
     // The people who run the event uploaded this one: nobody knows who is in it
     come(ready({ source: 'file' }));
     expect(screen.queryByText(/If you download the film/)).toBeNull();
+  });
+
+  it('says that the film goes now after its last day, and has nothing for it any more', async () => {
+    stubFilm(3720);
+    mount(
+      ready({
+        film: null,
+        taken_out_at: new Date('2026-12-31T10:00:00Z'),
+        goes_at: new Date('2027-01-07T10:00:00Z'),
+        people: [ADA, { ...BOB, is_out: true }],
+      }),
+    );
+    expect(title()).toHaveAccessibleName('Replay: Cannot be published');
+    expect(screen.getByText(/^Bob was taken out of this replay/)).toHaveTextContent(OUT.isOver);
+    expect(screen.queryByText(/we delete this film on|Take somebody out/)).toBeNull();
+    expect(screen.getAllByRole('button').map(({ textContent }) => textContent)).toEqual([OUT.addLink]);
+    expect(screen.queryByRole('link')).toBeNull();
+    await userEvent.click(button(OUT.addLink));
+    expect(screen.queryByText(/This film is deleted when/)).toBeNull();
   });
 
   it('has nothing to keep of a film where everybody is out', () => {

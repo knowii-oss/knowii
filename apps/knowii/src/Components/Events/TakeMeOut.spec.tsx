@@ -193,7 +193,7 @@ describe('after the press', () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date(now) });
     const { container } = mount({ ...OUT, kept_by_team: true, goes_at: '2027-01-07T10:00:00Z', files_deleted: true });
     expect(container.querySelector('p')).toHaveTextContent(
-      `You are out. You took yourself out on 31 December 2026. The members cannot watch this replay any more. We cannot make it again without you, so it is deleted, at the latest on ${day}. Until then, only the people who run this event can watch it. You do not have to do anything.`,
+      `You are out. You took yourself out on 31 December 2026. The members cannot watch this replay. We cannot make it again without you, so it is deleted, at the latest on ${day}. Until then, only the people who run this event can watch it. You do not have to do anything.`,
     );
   });
 
@@ -201,8 +201,8 @@ describe('after the press', () => {
   it.each<[string, Partial<Record<keyof UserRecording, unknown>>, RegExp]>([
     [
       'the film is still there',
-      { kept_by_team: true, files_deleted: true },
-      /so everybody who runs this event still has it\. You can delete it\.$/,
+      { kept_by_team: true, goes_at: '2027-01-07T10:00:00Z', files_deleted: true },
+      /so it is deleted, at the latest on 7 January\. Until then, only the people who run this event can watch it\. You can delete it earlier\.$/,
     ],
     [
       'the new replay is there',
@@ -224,7 +224,7 @@ describe('after the press', () => {
     mount({ can_be_made_again: false, can_manage_replay: true });
     await userEvent.click(press() as HTMLElement);
     expect(await screen.findByRole('dialog')).toHaveAccessibleDescription(
-      'It goes offline now, and the members cannot watch it any more. We cannot make it again without you, so everybody who runs this event still has it. You can delete it.' +
+      'It goes offline now, and the members cannot watch it any more. We cannot make it again without you. You and everybody else who runs this event have 7 days at most to cut you out of it with another tool, or to delete it. Then we delete it.' +
         'What others said or showed of you can stay. A copy that somebody downloaded before stays too. Everybody who runs this event can see that you went out. We cannot put you back.',
     );
   });

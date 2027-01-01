@@ -26,6 +26,19 @@ export function OwnReplaysNotice({ replays }: { replays: UserRecording[] }) {
 }
 
 /**
+ * A replay that the members never had does not go offline
+ */
+function goesOffline(replays: UserRecording[]): string {
+  const published = replays.filter(({ replay }) => replay === 'published').length;
+  if (published === 0) {
+    return '';
+  }
+  return published === replays.length
+    ? `${published === 1 ? 'It goes' : 'They go'} offline now. `
+    : `The ${published === 1 ? 'one that is published goes' : `${published} that are published go`} offline now. `;
+}
+
+/**
  * What "Take me out" does: a replay that cannot be made again without the person, or that shows nobody else, goes now
  */
 function whatGoes(replays: UserRecording[]): string {
@@ -56,11 +69,7 @@ export function ReplaysQuestion({ replays, value, onChoose, error }: ReplaysQues
   const zone = useAccountTimeZone();
   const [isOne, more] = [replays.length === 1, replays.length - REPLAYS_IN_THE_QUESTION];
   const answers: [ReplaysOfAccount, string, string][] = [
-    [
-      'take_out',
-      'Take me out',
-      `${isOne ? 'It goes' : 'They go'} offline now. ${whatGoes(replays)} A copy that somebody downloaded before stays with them.`,
-    ],
+    ['take_out', 'Take me out', `${goesOffline(replays)}${whatGoes(replays)} A copy that somebody downloaded before stays with them.`],
     [
       'leave',
       `Leave me in ${isOne ? 'it' : 'them'}`,

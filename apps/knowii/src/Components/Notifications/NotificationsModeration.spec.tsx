@@ -312,7 +312,7 @@ describe('the line about the film of an event, for the people who run it (#1940)
 
 describe('the line about a replay that the person went out of (#1941)', () => {
   it('opens "Recordings" in the profile, also after they left the community, and names no setting', async () => {
-    const text = 'The replay of Harbour walk that you went out of is deleted';
+    const text = 'The replay of Harbour walk that you were in is deleted';
     const line = {
       kind: 'replay_gone',
       reason: 'went_out',
@@ -333,7 +333,7 @@ describe('the line about a replay that the person went out of (#1941)', () => {
     expect(lineOf(text)).not.toHaveTextContent('We walk.');
     await user.click(within(lineOf(text)).getByRole('button', { name: `More for: ${text}` }));
     await user.click(screen.getByRole('menuitem', { name: 'Why did I get this?' }));
-    expect(lineOf(text)).toHaveTextContent('You went out of this replay.');
+    expect(lineOf(text)).toHaveTextContent('You were in this replay.');
     expect(within(lineOf(text)).queryByRole('link', { name: /settings/ })).not.toBeInTheDocument();
     vi.restoreAllMocks();
   });

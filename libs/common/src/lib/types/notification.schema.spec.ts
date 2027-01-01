@@ -295,6 +295,7 @@ describe('notificationSentence (#1484)', () => {
 
     expect(notificationSentence(line)).toBe(message);
     expect(notificationSentence({ ...line, message: null })).toBe('The film of an event');
+    expect(notificationSentence({ ...line, kind: 'replay_gone', message: null })).toBe('A replay that you were in is deleted');
     // The last day (#1941), in the zone of the reader
     expect(
       notificationSentence(

@@ -1,6 +1,6 @@
 ---
 title: Privacy policy
-updated: 2026-12-31
+updated: 2027-01-01
 draft: false
 ---
 
@@ -34,7 +34,7 @@ DeveloPassion SRL is the controller of the data of your account on this site. Fo
     - What we keep: your voice, your camera and your screen from your yes on, with the times at which you speak, the time of your yes and the version of the notice that you read. We do not keep a no after the session, and we do not tell the team who said no. The recording only keeps that somebody was left out, and the time when it ended because of a no. It never says who, or how many. The team sees before the publication who is in the replay.
     - Who watches it: the members who can open the event, also members who join later. Nobody else, unless the community makes the event open to more people.
     - Who is responsible: the community that records. We store the recording for it, as described in the [data processing agreement](/dpa).
-    - How you take your yes back: with "Stop recording me" in the room, at any time. For what was recorded before, use "Take me out" under the replay or in your profile, also when you left the community. From this moment, no member can watch the replay. While the raw files are there, we make it again without your voice, your camera and your shared screen. After that we cannot change it: the team of the community has 7 days to download it and to cut you out, then we delete the replay. What others said or showed of you can stay. A copy that the team downloaded is out of our reach. You can also write to the community or to us.
+    - How you take your yes back: with "Stop recording me" in the room, at any time. For what was recorded before, use "Take me out" under the replay or in your profile, also when you left the community. From this moment, no member can watch the replay. While the raw files of everybody in it are there, we make it again without your voice, your camera and your shared screen. Without them we cannot change it, for example when a person in it deleted their account: the team of the community has 7 days to download it and to cut you out, then we delete the replay. What others said or showed of you can stay. A copy that the team downloaded is out of our reach. You can also write to the community or to us.
     - The limits: when somebody uses loudspeakers, their microphone can pick up your voice, and a person who shares a screen can show something about you. Tell the host, or use "I am in this replay and did not agree" on the replay.
     - No voice and no picture is used to recognize a person.
     {{/feature}}

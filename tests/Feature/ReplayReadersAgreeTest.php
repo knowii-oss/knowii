@@ -57,6 +57,7 @@ function rraEvent(string $case, bool $expected = false, int $days = 1): EventMod
         'a film that waits to be made again' => $replay->create(['source' => 'recording', 'url' => null, 'state' => 'waiting', 'published_at' => now()]),
         'a film that could not be made again' => $replay->create(['source' => 'recording', 'url' => null, 'state' => 'failed', 'failed_reason' => 'broken', 'published_at' => now()]),
         'a film that cannot be made again without somebody' => $replay->film()->unpublished()->create(['taken_out_at' => now(), 'goes_at' => now()->addWeek()]),
+        'a film whose last day is over' => $replay->create(['source' => 'recording', 'url' => null, 'state' => 'failed', 'failed_reason' => 'taken_out', 'published_at' => null]),
     };
 
     if (str_ends_with($case, 'of a cancelled event')) {
@@ -141,6 +142,8 @@ test('the page, the API, a program, a report and the messages agree on the repla
     'a film that could not be made again' => ['a film that could not be made again', false, 1, 'absent'],
     'a film that failed, and a replay was planned' => ['a film that could not be made again', true, 1, 'unavailable'],
     'a film that cannot be made again without somebody' => ['a film that cannot be made again without somebody', true, 8, 'unavailable'],
+    'a film whose last day is over, and a replay was planned' => ['a film whose last day is over', true, 1, 'unavailable'],
+    'a film whose last day is over' => ['a film whose last day is over', false, 1, 'absent'],
 ]);
 
 test('a list of events asks for the replays once, whatever their number and their state', function () {

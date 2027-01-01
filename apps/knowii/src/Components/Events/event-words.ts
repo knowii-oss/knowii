@@ -379,6 +379,7 @@ export const EVENT_WORDS = {
       `You can keep the talk: download the film, cut them out with another tool, and add your new film as a link. Then delete the copy that shows them. If you do nothing, we delete this film on ${goes}, or earlier when another person in it deletes their account.`,
     keptNobody: (goes: string) =>
       `Nobody else is in it. Delete this replay, and each copy that you downloaded. If you do nothing, we delete this film on ${goes}.`,
+    isOver: 'The last day of this film is over, so nobody can watch or download it, and we delete it now.',
     addLink: 'Add your new film as a link',
     // For an event that is cancelled, or not over
     linkLater: 'You can add a link only when the event is published and over.',

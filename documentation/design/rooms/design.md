@@ -496,7 +496,7 @@ Under `/api/v1/communities/{community}/spaces/{space}/events/{event}`. Each act 
 
 1. The reminder of 1 hour (its line, its button "Join" and its email) and the calendar file show a meeting address today. With a room they lead to the page of the event. The room opens: the people who said Yes get one line, once, "Office hour is open", with no email.
 2. The publication uses the kinds that exist, `event_replay` and `event_replay_yes`, once.
-3. New kind `event_recording`, level 1, for the host and the person who recorded: the replay is ready to check, it failed, somebody took themselves out or did not agree, or old replays wait for a look (7.6). No email, except for a film that a person went out of and that has a last day (#1941): at once, and two days before it. Built (#1940): the film is ready, or there is none, one time. When the host does not run the event any more, the owner and the admins get it. It has no switch of its own: a person who mutes the space gets none, and it goes with the decision (published, removed, tried again).
+3. New kind `event_recording`, level 1, for the host and the person who recorded: the replay is ready to check, it failed, somebody took themselves out or did not agree, or old replays wait for a look (7.6). No email, except for a film that a person went out of and that has a last day (#1941): at once, and two days before it. Built (#1940): the film is ready, or there is none, one time. When the host does not run the event any more, the owner and the admins get it. It has no switch of its own: a person who mutes the space gets none (the emails about a last day come all the same), and it goes with the decision (published, removed, tried again).
 
 ### 12.3 Exports
 
