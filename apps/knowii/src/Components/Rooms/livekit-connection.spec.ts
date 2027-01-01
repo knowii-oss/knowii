@@ -411,7 +411,7 @@ describe('the real connection (#1934)', () => {
         // What was before says nothing about now
         expect(await second([])).toBe(0);
         // The rest of the last answer
-        const line = () => (['isFull', 'isSilent', 'isUnheard', 'isBusy'] as const).filter((one) => last[one]);
+        const line = () => (['isFull', 'isSilent', 'isUnheard', 'isUnsent', 'isBusy'] as const).filter((one) => last[one]);
         return { people, second, connection, room, line, way };
       };
 
@@ -522,6 +522,53 @@ describe('the real connection (#1934)', () => {
         });
         await second([]);
         expect(line()).toEqual(says);
+      });
+
+      it('and that nothing of the own voice goes out, while the microphone gives something', async () => {
+        const { second, line, room } = await world('b');
+        const source: { type: string; totalAudioEnergy?: number } = { type: 'media-source', totalAudioEnergy: 1 };
+        const sent = { type: 'outbound-rtp', packetsSent: 50 };
+        const report = new Map<string, object>([
+          ['s', source],
+          ['o', sent],
+        ]);
+        const own = (isMuted = false) => ({ isMuted, track });
+        const track = { getRTCStatsReport: () => Promise.resolve(report) };
+        let publication: object | undefined = own();
+        Object.assign(room.localParticipant, {
+          getTrackPublication: (name: string) => (name === 'microphone' ? publication : undefined),
+        });
+        const after = async (given: number, packets: number) => {
+          source.totalAudioEnergy = (source.totalAudioEnergy ?? 0) + given;
+          sent.packetsSent += packets;
+          await second([]);
+          return line();
+        };
+        // The first question has nothing to compare with
+        expect(await after(0.1, 0)).toEqual([]);
+        expect(await after(0.1, 0)).toEqual(['isUnsent']);
+        // Nobody speaks, and some packets go out all the same
+        expect(await after(0.1, 2)).toEqual([]);
+        // The microphone gives nothing: the line has no part in it
+        expect(await after(0, 0)).toEqual([]);
+        expect(await after(0.1, 0)).toEqual(['isUnsent']);
+        publication = own(true);
+        expect(await after(0.1, 0)).toEqual([]);
+        // What was before the press says nothing about now
+        publication = own();
+        expect(await after(0.1, 0)).toEqual([]);
+        expect(await after(0.1, 0)).toEqual(['isUnsent']);
+        // Another voice in its place counts anew
+        publication = { isMuted: false, track: { ...track } };
+        expect(await after(0.1, 0)).toEqual([]);
+        // A browser that does not measure it
+        expect(await after(0.1, 0)).toEqual(['isUnsent']);
+        delete source.totalAudioEnergy;
+        await second([]);
+        expect(line()).toEqual([]);
+        // It is gone
+        publication = undefined;
+        expect(await after(0.1, 0)).toEqual([]);
       });
 
       it('and does not guess while only one person is there', async () => {

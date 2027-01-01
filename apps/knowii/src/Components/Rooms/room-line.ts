@@ -258,13 +258,13 @@ export class RoomLine extends Watched<RoomLineState> {
   }
 
   async #looks(connection: RoomConnection): Promise<void> {
-    const { invented, isFull, isSilent, isUnheard, isBusy } = await connection.measures();
+    const { invented, isFull, isSilent, isUnheard, isUnsent, isBusy } = await connection.measures();
     if (this.#connection !== connection) {
       return;
     }
     const now = performance.now();
     const { people } = connection.getState();
-    const facts = { silent: isSilent, unheard: isUnheard, busy: isBusy };
+    const facts = { silent: isSilent, unsent: isUnsent, unheard: isUnheard, busy: isBusy };
     if (this.getState().isOff) {
       this.#tells(facts, now);
       return;

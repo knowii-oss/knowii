@@ -186,6 +186,7 @@ export const ROOM_WORDS = {
     some: 'Your connection is weak. We stopped some pictures to keep the sound.',
     fewer: 'Your connection is weak. Some pictures do not come.',
     unheard: 'The others may not hear you well.',
+    unsent: 'The others do not hear you. If this stays, leave and join again.',
     busy: 'This device is very busy. To help it, stop the pictures or close other programs.',
   },
   busyWithoutPictures: 'This device is very busy. To help it, close other programs.',

@@ -20,6 +20,7 @@ function says(facts: (second: number) => LineFacts, seconds: number, words = new
 describe('one message about the line at a time (#1934, rooms design 6.1)', () => {
   it.each([
     ['silent', 1, 21],
+    ['unsent', 6, 23],
     ['all', 1, 21],
     ['some', 1, 21],
     ['fewer', 6, 25],
@@ -38,11 +39,13 @@ describe('one message about the line at a time (#1934, rooms design 6.1)', () =>
       unheard: second < 60,
       fewer: second < 40,
       all: second < 20,
-      silent: second < 5,
+      unsent: second < 10,
+      silent: second < 8,
     });
     expect(says(facts, 100)).toEqual([
       [1, 'silent'],
-      [5, 'all'],
+      [8, 'unsent'],
+      [12, 'all'],
       [20, 'fewer'],
       [44, 'unheard'],
       [69, 'busy'],
