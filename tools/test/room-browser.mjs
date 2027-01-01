@@ -60,22 +60,25 @@ const onNetwork = async (what) => void (await promisify(execFile)(networkCommand
 const lines = [];
 
 const CALLS = ['openRoom', 'allow', 'mute', 'hand', 'people', 'mark', 'remove', 'endRoom'];
-const calls = {
-  ...Object.fromEntries(CALLS.map((name) => [name, (...given) => ask(name, ...given)])),
-  // What a case begins with, and not what it tests. On a busy computer our server waits in vain for a connection now and then
-  openRoom: async (...given) => {
-    for (let more = 2; ; more -= 1) {
-      try {
-        return await ask('openRoom', ...given);
-      } catch (error) {
-        if (more === 0 || !/no connection/.test(String(error))) {
-          throw error;
-        }
-        console.log(`        once more: ${error.message}`);
-        await new Promise((done) => setTimeout(done, 2000));
+/**
+ * On a busy computer our server waits in vain for a connection to the media server now and then. That is not what a case tests, and each of
+ * these calls can come twice
+ */
+const asksAgain = async (name, ...given) => {
+  for (let more = 2; ; more -= 1) {
+    try {
+      return await ask(name, ...given);
+    } catch (error) {
+      if (more === 0 || !/no connection/.test(String(error))) {
+        throw error;
       }
+      console.log(`        ${name}, once more: our server got no connection`);
+      await new Promise((done) => setTimeout(done, 500));
     }
-  },
+  }
+};
+const calls = {
+  ...Object.fromEntries(CALLS.map((name) => [name, (...given) => asksAgain(name, ...given)])),
   sign: async (...given) => ({ url, token: await ask('sign', ...given) }),
   cut: async (ms) => {
     await onNetwork('cut');
