@@ -29,7 +29,7 @@ enum KnowiiCohortRefusal: string
             self::NoHost => 'This cohort has no host. Name one first.',
             self::Changed => 'Another person changed this cohort in the meantime. Nothing was saved.',
             self::ProgramNotPublished => 'The program has to be published first.',
-            self::ProgramHasCohorts => 'This program has cohorts. It cannot be deleted or go back to a draft while they are there.',
+            self::ProgramHasCohorts => 'This program has cohorts, so it cannot be deleted or go back to a draft. You can archive it.',
         };
     }
 

@@ -38,6 +38,8 @@ final class CohortInputRules
 
     public const string ENTRY_AFTER_THE_END = 'The last day of the entry cannot be after the last day of the cohort';
 
+    public const string A_DAY = 'Write a day as 2027-03-01';
+
     /** The entry by the door stays open for this many days after the first day, when nobody says something else */
     public const int DAYS_OF_ENTRY = 7;
 
@@ -58,6 +60,16 @@ final class CohortInputRules
             'entry_until' => ['sometimes', 'nullable', 'bail', ...$day],
             'places' => ['sometimes', 'nullable', 'bail', new WholeNumber, 'integer', 'between:1,'.Constants::MAX_PLACES_PER_COHORT],
         ];
+    }
+
+    /**
+     * The words for a day that is no day. The name of the field is the key of the error
+     *
+     * @return array<string, string>
+     */
+    public static function messages(): array
+    {
+        return array_fill_keys(['starts_on.string', 'ends_on.string', 'entry_until.string', 'date_format', 'after', 'before'], self::A_DAY);
     }
 
     /**

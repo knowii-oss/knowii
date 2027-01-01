@@ -26,7 +26,7 @@ class UpdateCohort implements UpdatesCohorts
 
         PlainText::clean($input, ['title']);
         /** @var array{title?: string, starts_on?: string, ends_on?: string, time_zone?: string, entry?: string, entry_until?: string|null, places?: int|string|null, version_at?: string|null} $validated */
-        $validated = Validator::make($input, [...CohortInputRules::fields(false), ...CohortInputRules::versionAt()])->validate();
+        $validated = Validator::make($input, [...CohortInputRules::fields(false), ...CohortInputRules::versionAt()], CohortInputRules::messages())->validate();
 
         return DB::transaction(static function () use ($user, $cohort, $validated): Cohort {
             [$stored, $gate] = CohortInputRules::lock($user, $cohort);

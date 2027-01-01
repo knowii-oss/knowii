@@ -191,10 +191,10 @@ test('the routes of the programs document their refusals (#1861)', function (str
     'create' => ['', 'post', [400, 403, 422], [400]],
     'read' => ['/{program}', 'get', [403], []],
     'change' => ['/{program}', 'patch', [400, 403, 409, 422], [400, 422]],
-    'delete' => ['/{program}', 'delete', [403], []],
+    'delete' => ['/{program}', 'delete', [403, 409], []],
     'save the path' => ['/{program}/path', 'put', [400, 403, 409, 422], [400, 422]],
     'publish' => ['/{program}/publish', 'post', [400, 403, 409, 422], [400, 422]],
-    'back to draft' => ['/{program}/unpublish', 'post', [403], []],
+    'back to draft' => ['/{program}/unpublish', 'post', [403, 409], []],
 ]);
 
 test('a new space documents the number of the plan and the most of the platform (#1910)', function () {

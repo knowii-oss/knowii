@@ -35,7 +35,7 @@ class CreateCohort implements CreatesCohorts
 
         PlainText::clean($input, ['title']);
         /** @var array{title: string, starts_on: string, ends_on: string, time_zone?: string, entry?: string, entry_until?: string|null, places?: int|string|null, hosts?: list<string>} $validated */
-        $validated = Validator::make($input, [...CohortInputRules::fields(true), ...CohortHosts::rules('sometimes')])->validate();
+        $validated = Validator::make($input, [...CohortInputRules::fields(true), ...CohortHosts::rules('sometimes')], CohortInputRules::messages())->validate();
         $days = CohortInputRules::days($validated);
 
         $cohort = DB::transaction(static function () use ($user, $program, $validated, $days): Cohort {
