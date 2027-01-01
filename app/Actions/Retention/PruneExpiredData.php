@@ -27,6 +27,7 @@ use App\Support\InvitationMailCaps;
 use App\Support\Removals\RemovalList;
 use App\Support\Retention;
 use App\Support\Rooms\RecordingParts;
+use App\Support\TextKey;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -40,6 +41,7 @@ use Laravel\Sanctum\PersonalAccessToken;
  * - imports of invitations from a file (#1390): a preview that nobody sent some hours after the upload, a sent import as
  *   long as an invitation lives after its confirm
  * - the count of the daily caps of the invitation mails (#1390): a row 24 hours after its mail went to the queue
+ * - the keys of the texts that people sent (#1981): 24 hours after the text was saved
  * - personal API tokens, some days after their expiry date
  * - failed background jobs (their payload can hold personal data)
  * - password reset tokens after their validity
@@ -87,6 +89,11 @@ final class PruneExpiredData implements PrunesExpiredData
             // The count of the daily caps of the invitation mails (#1390, ADR 0061): a row that counts no more
             'invitation_mails' => $this->apply(
                 DB::table('invitation_mails')->where('created_at', '<', now()->subHours(InvitationMailCaps::WINDOW_HOURS)),
+                $dryRun
+            ),
+            // The keys of the texts that people sent (#1981): a key that counts no more
+            'sent_texts' => $this->apply(
+                DB::table('sent_texts')->where('created_at', '<=', now()->subHours(TextKey::HOURS)),
                 $dryRun
             ),
             'api_tokens' => $this->apply(

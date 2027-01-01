@@ -196,7 +196,7 @@ describe('ChatSpace', () => {
 
     await userEvent.type(field, '{Enter}');
 
-    expect(create).toHaveBeenCalledWith('c1', 's1', { body: 'Hello\nthere' });
+    expect(create).toHaveBeenCalledWith('c1', 's1', { body: 'Hello\nthere' }, expect.anything());
     await waitFor(() => expect(field).toHaveValue(''));
     expect(screen.getAllByRole('article').at(-1)).toHaveTextContent('Hello');
   });
@@ -240,7 +240,7 @@ describe('ChatSpace', () => {
 
     await userEvent.type(within(panel).getByLabelText('Reply in the thread'), 'Thanks{Enter}');
 
-    expect(create).toHaveBeenCalledWith('c1', 's1', { body: 'Thanks', parent_cuid: 'm1' });
+    expect(create).toHaveBeenCalledWith('c1', 's1', { body: 'Thanks', parent_cuid: 'm1' }, expect.anything());
     expect(await within(panel).findByText('Thanks')).toBeInTheDocument();
     // The field of the thread stays: it keeps the focus for the next reply (#1624)
     const field = within(panel).getByLabelText('Reply in the thread');

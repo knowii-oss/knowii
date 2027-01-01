@@ -15,6 +15,7 @@ use App\Models\Post;
 use App\Models\User;
 use App\Rules\MaxMarkdownImages;
 use App\Support\Search\SearchIndex;
+use App\Support\TextKey;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
@@ -30,7 +31,7 @@ class CreateComment implements CreatesComments
      * not see it, 403 for a person who is not a member, 422 for a draft. The comment then waits for a change of the item that
      * runs (SetEventState holds the lock of the row): a draft never holds a comment.
      */
-    final public function create(User $user, HoldsComments $subject, array $input): Comment
+    final public function create(User $user, HoldsComments $subject, array $input, ?TextKey $key = null): Comment
     {
         CommentRefusals::assertAllowed($user, $subject, true);
         Gate::forUser($user)->authorize('comment', $subject);
@@ -51,9 +52,14 @@ class CreateComment implements CreatesComments
             $parentId = $parent->parent_id ?? $parent->id;
         }
 
-        $comment = DB::transaction(function () use ($subject, $user, $parentId, $validated) {
+        $comment = DB::transaction(function () use ($subject, $user, $parentId, $validated, $key) {
             CommentRefusals::assertStillAllowed($user, $subject);
+            $first = $key?->first($user, $subject, $subject->comments(), $validated);
+            if ($first !== null) {
+                return $first;
+            }
             $comment = Comment::create([
+                'cuid' => $key?->cuid,
                 'community_id' => $subject->community_id,
                 $subject::commentColumn() => $subject->id,
                 'author_id' => $user->id,
@@ -70,6 +76,11 @@ class CreateComment implements CreatesComments
 
             return $comment;
         });
+
+        // A second try: everything below happened at the first one
+        if (! $comment->wasRecentlyCreated) {
+            return $comment;
+        }
 
         // The comment of a post is new content of its space, each other one only a visit (#1476)
         app(TracksSpaceVisits::class)->wroteIn($user, $subject->space, $subject instanceof Post);

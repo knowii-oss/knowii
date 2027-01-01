@@ -850,8 +850,12 @@ export function ChatRoom(props: ChatRoomProps) {
       stick(true);
     }
     setProblem(null);
-    const result = await backend.create(body, parentCuid);
+    const result = await backend.create(body, texts.field(parentCuid ?? null).key, parentCuid);
     if (!result.ok) {
+      if (result.savedCuid !== undefined) {
+        // The first words are saved: the member sees them beside the ones that stay in the field (#1981)
+        void reload(result.savedCuid, parentCuid !== undefined);
+      }
       if (isPage) {
         showToast({ severity: 'error', summary: result.message });
       } else {

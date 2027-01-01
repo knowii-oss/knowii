@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { CommunityResource, NewCommunityResource, ResourceLevel, ResourceType, Space } from '@knowii/common';
@@ -10,6 +10,7 @@ import {
   newCommunityResourceSchema,
   resourceLevelSchemaOptions,
   resourceTypeSchemaOptions,
+  startTextKey,
   useAppData,
 } from '@knowii/common';
 import { PRODUCT_ICONS } from '@/Components/product-icons';
@@ -64,18 +65,24 @@ export function CreateResourceDialog({ open, communityCuid, space, readers, onCl
     mode: 'onTouched',
   });
 
+  const [key] = useState({ value: '' });
+  const startAgain = useCallback(() => {
+    form.reset(EMPTY_FORM);
+    startTextKey(key);
+  }, [form, key]);
+
   useEffect(() => {
     if (open) {
-      form.reset(EMPTY_FORM);
+      startAgain();
     }
-  }, [open, form]);
+  }, [open, startAgain]);
 
   const capture = useWatch({ control: form.control, name: 'capture' }) !== false;
 
   const { fields, refused } = useFocusOnRefusal<HTMLFormElement>();
 
   const onSubmit = form.handleSubmit(async (data) => {
-    const result = await knowiiApiClient.resources.create(communityCuid, space.cuid, data);
+    const result = await knowiiApiClient.resources.create(communityCuid, space.cuid, data, key);
 
     if (result.ok) {
       showToast({
@@ -120,7 +127,7 @@ export function CreateResourceDialog({ open, communityCuid, space, readers, onCl
       }
       footer={
         <>
-          <Button variant="ghost" onClick={() => form.reset(EMPTY_FORM)} disabled={submitting}>
+          <Button variant="ghost" onClick={startAgain} disabled={submitting}>
             Reset
           </Button>
           <DialogCloseButton>Cancel</DialogCloseButton>

@@ -16,6 +16,7 @@ use App\Models\Space;
 use App\Support\AuthorLinks;
 use App\Support\ItemDeleteRights;
 use App\Support\NotificationFollowStates;
+use App\Support\TextKey;
 use App\Traits\ApiResponses;
 use Dedoc\Scramble\Attributes\BodyParameter;
 use Dedoc\Scramble\Attributes\QueryParameter;
@@ -110,9 +111,9 @@ class ChatMessageApiController extends Controller
      */
     #[BodyParameter('body', description: 'Text of the message in Markdown (up to 10 000 characters)', required: true, type: 'string', example: 'Hello everyone!')]
     #[BodyParameter('parent_cuid', description: 'The first message of a thread: the new message is a reply in it', required: false, type: 'string')]
-    final public function store(Request $request, Community $community, Space $space): JsonResponse
+    final public function store(Request $request, TextKey $key, Community $community, Space $space): JsonResponse
     {
-        $message = app(CreatesChatMessages::class)->create($request->user() ?? throw new AuthenticationException, $space, $request->only(['body', 'parent_cuid']));
+        $message = app(CreatesChatMessages::class)->create($request->user() ?? throw new AuthenticationException, $space, $request->only(['body', 'parent_cuid']), $key);
 
         NotificationFollowStates::attach($request->user(), [$message]);
         ItemDeleteRights::attach($request->user(), [$message]);

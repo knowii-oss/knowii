@@ -18,6 +18,7 @@ use App\Models\User;
 use App\Support\Conversations;
 use App\Support\ItemDeleteRights;
 use App\Support\Pagination;
+use App\Support\TextKey;
 use App\Traits\ApiResponses;
 use Dedoc\Scramble\Attributes\BodyParameter;
 use Dedoc\Scramble\Attributes\QueryParameter;
@@ -70,10 +71,10 @@ class ConversationApiController extends Controller
      */
     #[BodyParameter('participant_cuids', description: 'The cuids of 1 to 9 other members of the community', required: true, type: 'array<string>')]
     #[BodyParameter('body', description: 'The first message, in Markdown', required: true, type: 'string')]
-    final public function store(Request $request, Community $community): JsonResponse
+    final public function store(Request $request, TextKey $key, Community $community): JsonResponse
     {
         $user = $request->user() ?? throw new AuthenticationException;
-        $conversation = app(StartsConversations::class)->start($user, $community, $request->only(['participant_cuids', 'body']));
+        $conversation = app(StartsConversations::class)->start($user, $community, $request->only(['participant_cuids', 'body']), $key);
 
         return self::created(self::load($conversation, $user), 'Message sent');
     }
@@ -137,9 +138,9 @@ class ConversationApiController extends Controller
      * @throws AuthenticationException
      */
     #[BodyParameter('body', description: 'Text of the message in Markdown', required: true, type: 'string')]
-    final public function send(Request $request, Community $community, Conversation $conversation): JsonResponse
+    final public function send(Request $request, TextKey $key, Community $community, Conversation $conversation): JsonResponse
     {
-        $message = app(SendsDirectMessages::class)->send($request->user() ?? throw new AuthenticationException, $conversation, $request->only(['body']));
+        $message = app(SendsDirectMessages::class)->send($request->user() ?? throw new AuthenticationException, $conversation, $request->only(['body']), $key);
         ItemDeleteRights::attach($request->user(), [$message]);
 
         return self::created($message->load(['author', 'reactions'])->toResource(), 'Message sent');

@@ -509,3 +509,39 @@ describe('the first post (#1575, #1589)', () => {
     expect(list.querySelector('[data-list-item] a[href]')).toHaveTextContent('Hello');
   });
 });
+
+describe('a post that was sent two times (#1981)', () => {
+  const publish = async () => {
+    await userEvent.click(screen.getByRole('button', { name: 'New post' }));
+    await userEvent.type(await screen.findByLabelText('Title'), 'Mine');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Post' }), 'Hello');
+    await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+  };
+
+  it('shows once when it is there before the answer', async () => {
+    vi.spyOn(knowiiApiClient.communities.posts, 'create').mockResolvedValue({ ok: true, message: '', data: post('p9', 'Mine') });
+    renderList();
+    act(() => emitSocketEvent('community.c1.space.s1', 'space.post.created', { space_cuid: 's1', post_cuid: 'p9' }));
+    expect(await screen.findByRole('button', { name: /1 new post/ })).toBeInTheDocument();
+    await publish();
+
+    expect(await screen.findAllByRole('article', { name: 'Mine' })).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: /new post/ })).toBeNull();
+    vi.restoreAllMocks();
+  });
+
+  it('waits behind the button when its first words are saved', async () => {
+    vi.spyOn(knowiiApiClient.communities.posts, 'create').mockResolvedValue({
+      ok: false,
+      status: 409,
+      message: 'Saved',
+      errors: {},
+      savedCuid: 'p9',
+    });
+    renderList();
+    await publish();
+
+    expect(await screen.findByRole('button', { name: /1 new post/, hidden: true })).toBeInTheDocument();
+    vi.restoreAllMocks();
+  });
+});

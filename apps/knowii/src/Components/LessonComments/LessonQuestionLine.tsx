@@ -112,6 +112,7 @@ export function LessonQuestionLine({
     const result = await knowiiApiClient.communities.comments.create(
       { communityCuid: community.cuid, spaceCuid: space.cuid, pageCuid: page.cuid },
       { body, parent_cuid: isDeleted ? null : comment.cuid },
+      texts.reply(comment.cuid)?.key ?? { value: '' },
     );
     if (!result.ok) {
       setIsRefused(isRefused || result.errors['parent_cuid'] !== undefined);

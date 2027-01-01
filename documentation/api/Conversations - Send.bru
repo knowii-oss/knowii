@@ -13,6 +13,7 @@ post {
 headers {
   Accept: application/json
   Content-Type: application/json
+  Idempotency-Key: {{$guid}}
 }
 
 body:json {
@@ -23,4 +24,6 @@ body:json {
 
 docs {
   Write a message in the conversation (#1186): Markdown, mentions of the participants only, images. 403 while a block exists in a one-to-one conversation or when direct messages are off. It marks nothing as read: a client that shows the messages calls the read route too. Rate limited (messages). Needs messages:write.
+
+  Idempotency-Key (optional): the key of this text. A second try with the same key gives the first result and saves nothing again, for 24 hours. 409 when the key belongs to another text (metadata.saved_cuid) or when what it saved is gone.
 }

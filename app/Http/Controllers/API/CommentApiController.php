@@ -12,6 +12,7 @@ use App\Models\Post;
 use App\Models\Space;
 use App\Support\CommentThread;
 use App\Support\ItemDeleteRights;
+use App\Support\TextKey;
 use App\Support\UnseenOnPage;
 use App\Traits\ApiResponses;
 use Dedoc\Scramble\Attributes\BodyParameter;
@@ -61,9 +62,9 @@ class CommentApiController extends Controller
      */
     #[BodyParameter('body', description: 'Comment in Markdown (up to 10,000 characters). In a public space, anyone on the internet can read it, with the name and picture of the author', required: true, type: 'string', example: 'Great post!')]
     #[BodyParameter('parent_cuid', description: 'The comment to reply to. A reply to a reply goes to its top-level comment (one level only)', required: false, type: 'string')]
-    final public function store(Request $request, Community $community, Space $space, Post $post): JsonResponse
+    final public function store(Request $request, TextKey $key, Community $community, Space $space, Post $post): JsonResponse
     {
-        $comment = app(CreatesComments::class)->create($request->user() ?? throw new AuthenticationException, $post, $request->only(['body', 'parent_cuid']));
+        $comment = app(CreatesComments::class)->create($request->user() ?? throw new AuthenticationException, $post, $request->only(['body', 'parent_cuid']), $key);
         ItemDeleteRights::attachToComments($request->user(), [$comment]);
 
         return self::created($comment->load(['author', 'parent', 'reactions'])->toResource(), 'Comment published');

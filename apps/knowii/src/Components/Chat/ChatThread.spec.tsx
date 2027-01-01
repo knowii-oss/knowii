@@ -152,7 +152,7 @@ describe('the place of the thread (#1582)', () => {
     expect(screen.getByRole('region', { name: 'Chat of General' })).not.toContainElement(column());
     await write(roomField(), 'Hello');
     await userEvent.keyboard('{Enter}');
-    expect(create).toHaveBeenCalledExactlyOnceWith('c1', 's1', { body: 'Hello' });
+    expect(create).toHaveBeenCalledExactlyOnceWith('c1', 's1', { body: 'Hello' }, expect.anything());
     expect(column()).toBeInTheDocument();
   });
 

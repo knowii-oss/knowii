@@ -55,6 +55,7 @@ export function NewConversationDialog({
   const [body, setBody] = useState('');
   const [errors, setErrors] = useState<{ participants?: string | undefined; body?: string | undefined }>({});
   const [sending, setSending] = useState(false);
+  const [key] = useState({ value: '' });
   // An image or a video that waits in the box of the message
   const [waits, setWaits] = useState<string | null>(null);
   const mentions = useMentionSource(communityCuid);
@@ -78,7 +79,7 @@ export function NewConversationDialog({
       return;
     }
     setSending(true);
-    const result = await knowiiApiClient.communities.conversations.start(communityCuid, parsed.data);
+    const result = await knowiiApiClient.communities.conversations.start(communityCuid, parsed.data, key);
     setSending(false);
     if (!result.ok) {
       const atFields: typeof errors = {};

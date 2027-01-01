@@ -43,6 +43,7 @@ export function PostList({ community, space, initialPosts, canContribute, canRea
 
   // Live updates (#1180). New posts wait behind a button, so the list never moves under the reader
   const [newPosts, setNewPosts] = useState<string[]>([]);
+  const waitBehindButton = (cuid: string) => setNewPosts((current) => (current.includes(cuid) ? current : [...current, cuid]));
   const sectionRef = useRef<HTMLElement>(null);
   const channel = useMemo(
     () => ({ type: 'space' as const, communityCuid: community.cuid, spaceCuid: space.cuid }),
@@ -83,7 +84,7 @@ export function PostList({ community, space, initialPosts, canContribute, canRea
       }
       // The own new post of the reader is already in the list: its event does not come back to this page
       if (event === 'space.post.created') {
-        setNewPosts((current) => (current.includes(postCuid) ? current : [...current, postCuid]));
+        waitBehindButton(postCuid);
         return;
       }
       if (event === 'space.post.deleted') {
@@ -170,9 +171,11 @@ export function PostList({ community, space, initialPosts, canContribute, canRea
   const signIn = isVisitor && space.posting_policy === 'members';
 
   const onPublished = (post: Post) => {
+    // An earlier try can be there already: a live update, or the read after a lost connection, brought it (#1981)
+    setNewPosts((current) => current.filter((cuid) => cuid !== post.cuid));
     setPosts((current) => {
       const pinned = current.filter((item) => item.is_pinned);
-      const others = current.filter((item) => !item.is_pinned);
+      const others = current.filter((item) => !item.is_pinned && item.cuid !== post.cuid);
       return [...pinned, post, ...others];
     });
   };
@@ -265,6 +268,7 @@ export function PostList({ community, space, initialPosts, canContribute, canRea
         canModerate={canModerate}
         onClose={() => setComposerOpen(false)}
         onSaved={onPublished}
+        onSavedBefore={waitBehindButton}
       />
     </section>
   );

@@ -4,6 +4,8 @@ import type { Paginated } from '../types/post.schema';
 import { paginationSchema } from '../types/post.schema';
 import { actionFailed, actionKey, actionWorked } from './failed-actions';
 import { hearPageAccount, pageAccountAnswered, pageAccountHeaders } from './page-account';
+import { TEXT_KEY_HEADER, textKeyNow } from './text-key';
+import type { TextKey } from './text-key';
 import { planRefusalSchema } from '../types/plan-refusal.schema';
 
 /**
@@ -31,6 +33,11 @@ export type ApiRemovalResult<T> =
  * Result of a call whose refusal can hold more than a message: `metadata` is not parsed
  */
 export type ApiMetadataResult<T> = Extract<ApiResult<T>, { ok: true }> | (Extract<ApiResult<T>, { ok: false }> & { metadata?: unknown });
+
+/**
+ * Result of a new text (#1981). `savedCuid`: an earlier try of this text is saved with other words, and this is its item
+ */
+export type ApiTextResult<T> = Extract<ApiResult<T>, { ok: true }> | (Extract<ApiResult<T>, { ok: false }> & { savedCuid?: string });
 
 export type ApiMethod = 'get' | 'post' | 'put' | 'patch' | 'delete';
 
@@ -164,6 +171,10 @@ interface CallOptions {
    * The person asked for it. Default: each change
    */
   isPress?: boolean;
+  /**
+   * The key of the text that the request saves
+   */
+  key?: string;
 }
 
 /**
@@ -200,7 +211,7 @@ async function send(
   failureMessage: string,
   body?: unknown,
   signal?: AbortSignal,
-  { keepalive = false, isPress = method !== 'get' }: CallOptions = {},
+  { keepalive = false, isPress = method !== 'get', key }: CallOptions = {},
 ): Promise<ApiAnswer> {
   try {
     const response = await fetch(url, {
@@ -211,6 +222,7 @@ async function send(
         ...(body instanceof FormData ? { Accept: 'application/json' } : jsonHeaders),
         ...socketHeaders(),
         ...pageAccountHeaders(),
+        ...(key === undefined ? {} : { [TEXT_KEY_HEADER]: key }),
       },
       ...(body === undefined ? {} : { body: body instanceof FormData ? body : JSON.stringify(body) }),
       ...(signal === undefined ? {} : { signal }),
@@ -276,6 +288,31 @@ export async function apiRequest<T>(
   signal?: AbortSignal,
 ): Promise<ApiResult<T>> {
   return resultOf(await callApi(method, url, failureMessage, body, signal), schema, failureMessage);
+}
+
+/**
+ * `apiRequest()` for a new text of a person (#1981): a try after a lost answer has the key of the first one, and the text is saved once.
+ * A form keeps one `TextKey` for each text and does nothing more with it.
+ */
+export async function apiTextRequest<T>(
+  url: string,
+  schema: z.ZodType<T>,
+  failureMessage: string,
+  body: unknown,
+  textKey: TextKey,
+): Promise<ApiTextResult<T>> {
+  const key = textKeyNow(textKey);
+  // What the person writes while this try runs is another text, with another key
+  textKey.value = '';
+  const answer = await callApi('post', url, failureMessage, body, undefined, { key });
+  const result = resultOf(answer, schema, failureMessage);
+  // A conflict says that the key has its text: the next press sends a new one. After any other refusal nobody knows whether an earlier try
+  // is saved: the key stays, also when the person changes a word, and the server then says it instead of a second text
+  if (!result.ok && result.status !== HttpStatus.CONFLICT) {
+    textKey.value = key;
+  }
+  const saved = z.object({ saved_cuid: z.string() }).safeParse(answer.envelope?.['metadata']);
+  return !result.ok && saved.success ? { ...result, savedCuid: saved.data.saved_cuid } : result;
 }
 
 /**

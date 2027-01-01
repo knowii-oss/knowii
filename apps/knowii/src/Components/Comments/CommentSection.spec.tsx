@@ -194,6 +194,7 @@ describe('CommentSection', () => {
     expect(create).toHaveBeenCalledWith(
       { communityCuid: 'community', spaceCuid: 'space', postCuid: 'post' },
       { body: '@bob Me too', parent_cuid: 'c1' },
+      expect.anything(),
     );
     expect(await screen.findByText('Me too', { selector: 'p' })).toBeInTheDocument();
     expect(onCountChange).toHaveBeenLastCalledWith(4);
@@ -523,6 +524,7 @@ describe('CommentSection', () => {
     expect(create).toHaveBeenCalledWith(
       { communityCuid: 'community', spaceCuid: 'space', resourceCuid: 'resource' },
       { body: 'Useful', parent_cuid: null },
+      expect.anything(),
     );
   });
 });
@@ -541,14 +543,14 @@ describe('CommentSection on an event (#1516)', () => {
 
     await userEvent.type(screen.getByRole('textbox', { name: 'Write a comment' }), 'See you there');
     await userEvent.click(screen.getByRole('button', { name: 'Comment' }));
-    expect(create).toHaveBeenLastCalledWith(subject, { body: 'See you there', parent_cuid: null });
+    expect(create).toHaveBeenLastCalledWith(subject, { body: 'See you there', parent_cuid: null }, expect.anything());
 
     await userEvent.click(
       within(document.getElementById('comment-c1') as HTMLElement).getAllByRole('button', { name: 'Reply to Ada' })[0] as HTMLElement,
     );
     await userEvent.type(screen.getByRole('textbox', { name: 'Reply to Ada' }), 'Me too');
     await userEvent.click(screen.getByRole('button', { name: 'Reply' }));
-    expect(create).toHaveBeenLastCalledWith(subject, { body: 'Me too', parent_cuid: 'c1' });
+    expect(create).toHaveBeenLastCalledWith(subject, { body: 'Me too', parent_cuid: 'c1' }, expect.anything());
     expect(await screen.findByText('Me too', { selector: 'p' })).toBeInTheDocument();
   });
 
@@ -849,7 +851,7 @@ describe('the person that a reply answers (#1584)', () => {
     await userEvent.keyboard('Thanks');
     await userEvent.click(send());
     // The thread has one level: the answer is a reply of its first comment
-    expect(create).toHaveBeenCalledWith(expect.anything(), { body: '@bob Thanks', parent_cuid: 'c1' });
+    expect(create).toHaveBeenCalledWith(expect.anything(), { body: '@bob Thanks', parent_cuid: 'c1' }, expect.anything());
   });
 
   it('gets no name in the text when it wrote the first comment of the thread, or when it is the reader', async () => {
@@ -1713,7 +1715,7 @@ describe('a comment that goes while a member writes about it', () => {
 
     await userEvent.click(within(field().closest('form') as HTMLElement).getByRole('button', { name: 'Comment' }));
 
-    expect(create).toHaveBeenCalledExactlyOnceWith(expect.anything(), { body: 'Half', parent_cuid: null });
+    expect(create).toHaveBeenCalledExactlyOnceWith(expect.anything(), { body: 'Half', parent_cuid: null }, expect.anything());
     await waitFor(() => expect(document.getElementById('comment-c9')).toHaveFocus());
     expect(document.getElementById('comment-c1')).toBeNull();
     expect(newField()).toHaveValue('');
@@ -1815,7 +1817,7 @@ describe('a comment that goes while a member writes about it', () => {
     expect(field()).toHaveFocus();
     expect(screen.getByRole('alert')).toHaveTextContent('Your comment is gone. You can send your words as a new comment, or copy them.');
     await userEvent.click(within(field().closest('form') as HTMLElement).getByRole('button', { name: 'Comment' }));
-    expect(create).toHaveBeenCalledExactlyOnceWith(expect.anything(), { body: words, parent_cuid: null });
+    expect(create).toHaveBeenCalledExactlyOnceWith(expect.anything(), { body: words, parent_cuid: null }, expect.anything());
     expect(update).not.toHaveBeenCalled();
     await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Edit your comment' })).toBeNull());
   });
@@ -2124,7 +2126,7 @@ describe('a comment that goes while a member writes about it', () => {
       expect(form().getByRole('button', { name: 'Comment' })).toHaveAttribute('aria-keyshortcuts', 'Control+Enter Meta+Enter');
 
       await pressKey();
-      expect(create).toHaveBeenCalledExactlyOnceWith(expect.anything(), { body: words, parent_cuid: null });
+      expect(create).toHaveBeenCalledExactlyOnceWith(expect.anything(), { body: words, parent_cuid: null }, expect.anything());
       expect(update).not.toHaveBeenCalled();
       await waitFor(() => expect(document.getElementById('comment-c9')).toHaveFocus());
       expect(screen.queryByRole('textbox', { name: /^(Reply to|Edit your comment)/ })).toBeNull();
@@ -2172,7 +2174,7 @@ describe('a comment that goes while a member writes about it', () => {
       expect(field()).not.toHaveAccessibleDescription();
 
       await pressKey();
-      expect(create).toHaveBeenCalledExactlyOnceWith(expect.anything(), { body: '@cleo yes', parent_cuid: 'c1' });
+      expect(create).toHaveBeenCalledExactlyOnceWith(expect.anything(), { body: '@cleo yes', parent_cuid: 'c1' }, expect.anything());
     });
 
     it.each(WAYS)('does nothing with words that can only be copied, which nobody reads: %s', async (_way, { gone, write, words }) => {
@@ -2607,7 +2609,9 @@ describe('an image that waits in a reply or in an edit (#1581)', () => {
       await waitFor(() => expect(form.getByRole('button', { name: 'Comment' })).toBeEnabled());
       await userEvent.click(form.getByRole('button', { name: 'Comment' }));
       const body = expect.stringContaining('![A tree](/files/uploads/a.webp)');
-      await waitFor(() => expect(create).toHaveBeenCalledExactlyOnceWith(expect.anything(), { body, parent_cuid: null }));
+      await waitFor(() =>
+        expect(create).toHaveBeenCalledExactlyOnceWith(expect.anything(), { body, parent_cuid: null }, expect.anything()),
+      );
     },
   );
 

@@ -2,6 +2,7 @@
 
 use App\Actions\Programs\ProgramInputRules;
 use App\Support\Landing;
+use App\Support\TextKey;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Route as RouteFacade;
 
@@ -649,3 +650,20 @@ test('a save of a program documents each field that it takes', function (string 
     'a new program' => ['/v1/communities/{community}/programs', 'post', []],
     'a change' => ['/v1/communities/{community}/programs/{program}', 'patch', [ProgramInputRules::FIELD_EXPECTED_VERSION]],
 ]);
+
+test('a route that saves a new text documents the key of the text, and the refusal of a used key (#1981)', function () {
+    $paths = [];
+    foreach (openApiDocument()['paths'] as $path => $operations) {
+        foreach ($operations as $method => $operation) {
+            $header = collect($operation['parameters'] ?? [])->firstWhere('name', TextKey::HEADER);
+            if ($header !== null) {
+                $paths[] = strtoupper($method).' '.$path;
+                expect($header)->toMatchArray(['in' => 'header', 'schema' => ['type' => 'string']])->not->toHaveKey('required')
+                    ->and($operation['responses'])->toHaveKey('409');
+            }
+        }
+    }
+    $routes = array_filter(RouteFacade::getRoutes()->getRoutes(), static fn (Route $route): bool => TextKey::isAmong($route->signatureParameters()));
+
+    expect($paths)->toEqualCanonicalizing(array_map(static fn (Route $route): string => 'POST '.substr($route->uri(), strlen('api')), array_values($routes)))->toHaveCount(10);
+});

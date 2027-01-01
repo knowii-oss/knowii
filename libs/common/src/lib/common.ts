@@ -11,6 +11,7 @@ export * from './api/waitlist/join-waitlist-request.schema';
 export * from './api/api-result';
 export * from './api/failed-actions';
 export * from './api/page-account';
+export * from './api/text-key';
 export * from './api/communities/event-request.schema';
 
 export * from './contexts/app-context';

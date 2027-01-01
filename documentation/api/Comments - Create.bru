@@ -13,6 +13,7 @@ post {
 headers {
   Accept: application/json
   Content-Type: application/json
+  Idempotency-Key: {{$guid}}
 }
 
 body:json {
@@ -23,4 +24,6 @@ body:json {
 
 docs {
   Comments a post (Markdown). Members can comment in every space they can read, also where only moderators post. Rate limited: 10 per minute.
+
+  Idempotency-Key (optional): the key of this text. A second try with the same key gives the first result and saves nothing again, for 24 hours. 409 when the key belongs to another text (metadata.saved_cuid) or when what it saved is gone.
 }

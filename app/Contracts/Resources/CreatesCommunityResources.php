@@ -5,6 +5,7 @@ namespace App\Contracts\Resources;
 use App\Models\CommunityResource;
 use App\Models\Space;
 use App\Models\User;
+use App\Support\TextKey;
 
 interface CreatesCommunityResources
 {
@@ -13,5 +14,5 @@ interface CreatesCommunityResources
      *
      * @param  array<mixed>  $input
      */
-    public function create(User $user, Space $space, array $input): CommunityResource;
+    public function create(User $user, Space $space, array $input, ?TextKey $key = null): CommunityResource;
 }

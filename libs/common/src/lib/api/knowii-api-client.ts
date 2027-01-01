@@ -276,7 +276,8 @@ import {
 } from '../types/program.schema';
 import type { Cohort, CohortChanges, CohortInput } from '../types/cohort.schema';
 import { cohortSchema } from '../types/cohort.schema';
-import type { ApiMetadataResult, ApiRemovalResult, ApiReplaceResult, ApiResult } from './api-result';
+import type { ApiMetadataResult, ApiRemovalResult, ApiReplaceResult, ApiResult, ApiTextResult } from './api-result';
+import type { TextKey } from './text-key';
 import {
   apiLastRequest,
   apiOwnRequest,
@@ -289,6 +290,7 @@ import {
   apiRequest,
   apiRequestWith,
   couldNot,
+  apiTextRequest,
 } from './api-result';
 import type { EventReplayRequest, EventRequest, EventScope, EventUpdateRequest, ReplayAnswer } from './communities/event-request.schema';
 import type { EventReplay, EventState, SpaceEvent } from '../types/event.schema';
@@ -888,8 +890,8 @@ export const knowiiApiClient = {
         ),
       list: (communityCuid: string, spaceCuid: string, limit: number, offset: number): Promise<ApiResult<Paginated<Post>>> =>
         apiPageRequest(`${postsPath(communityCuid, spaceCuid)}?limit=${limit}&offset=${offset}`, postSchema, couldNot('load the posts')),
-      create: (communityCuid: string, spaceCuid: string, input: PostCreateInput): Promise<ApiResult<Post>> =>
-        apiRequest('post', postsPath(communityCuid, spaceCuid), postSchema, couldNot('publish the post'), input),
+      create: (communityCuid: string, spaceCuid: string, input: PostCreateInput, key: TextKey): Promise<ApiTextResult<Post>> =>
+        apiTextRequest(postsPath(communityCuid, spaceCuid), postSchema, couldNot('publish the post'), input, key),
       update: (communityCuid: string, spaceCuid: string, postCuid: string, input: Partial<PostForm>): Promise<ApiResult<Post>> =>
         apiRequest(
           'patch',
@@ -1175,8 +1177,8 @@ export const knowiiApiClient = {
             chatThreadSchema,
             couldNot('load the thread'),
           ),
-        create: (ids: EventIds, input: ChatMessageForm & { parent_cuid?: string }): Promise<ApiResult<ChatMessage>> =>
-          apiRequest('post', sessionMessagesPath(ids), chatMessageSchema, couldNot('send the message'), input),
+        create: (ids: EventIds, input: ChatMessageForm & { parent_cuid?: string }, key: TextKey): Promise<ApiTextResult<ChatMessage>> =>
+          apiTextRequest(sessionMessagesPath(ids), chatMessageSchema, couldNot('send the message'), input, key),
         update: (ids: EventIds, messageCuid: string, input: ChatMessageForm): Promise<ApiResult<ChatMessage>> =>
           apiRequest(
             'patch',
@@ -1482,8 +1484,9 @@ export const knowiiApiClient = {
         communityCuid: string,
         spaceCuid: string,
         input: ChatMessageForm & { parent_cuid?: string },
-      ): Promise<ApiResult<ChatMessage>> =>
-        apiRequest('post', messagesPath(communityCuid, spaceCuid), chatMessageSchema, couldNot('send the message'), input),
+        key: TextKey,
+      ): Promise<ApiTextResult<ChatMessage>> =>
+        apiTextRequest(messagesPath(communityCuid, spaceCuid), chatMessageSchema, couldNot('send the message'), input, key),
       update: (communityCuid: string, spaceCuid: string, messageCuid: string, input: ChatMessageForm): Promise<ApiResult<ChatMessage>> =>
         apiRequest(
           'patch',
@@ -1539,13 +1542,13 @@ export const knowiiApiClient = {
           ? { ok: true, message: result.message, data: { conversations: result.data.data, unreadTotal: result.data.metadata.unread_total } }
           : result;
       },
-      start: (communityCuid: string, input: NewConversationForm): Promise<ApiResult<Conversation>> =>
-        apiRequest(
-          'post',
+      start: (communityCuid: string, input: NewConversationForm, key: TextKey): Promise<ApiTextResult<Conversation>> =>
+        apiTextRequest(
           conversationPath(communityCuid, '', COMMUNITY_CONVERSATIONS_API_PATH),
           conversationSchema,
           couldNot('send the message'),
           input,
+          key,
         ),
       get: (communityCuid: string, conversationCuid: string): Promise<ApiResult<Conversation>> =>
         apiRequest('get', conversationPath(communityCuid, conversationCuid), conversationSchema, couldNot('load the conversation')),
@@ -1569,13 +1572,13 @@ export const knowiiApiClient = {
           chatMessageSchema,
           couldNot('load the message'),
         ),
-      send: (communityCuid: string, conversationCuid: string, input: ChatMessageForm): Promise<ApiResult<ChatMessage>> =>
-        apiRequest(
-          'post',
+      send: (communityCuid: string, conversationCuid: string, input: ChatMessageForm, key: TextKey): Promise<ApiTextResult<ChatMessage>> =>
+        apiTextRequest(
           conversationPath(communityCuid, conversationCuid, COMMUNITY_CONVERSATION_MESSAGES_API_PATH),
           chatMessageSchema,
           couldNot('send the message'),
           input,
+          key,
         ),
       update: (
         communityCuid: string,
@@ -1772,8 +1775,12 @@ export const knowiiApiClient = {
        */
       pageOf: (subject: CommentSubject, commentCuid: string): Promise<ApiResult<CommentPage>> =>
         commentPage(subject, { limit: String(COMMENTS_PER_PAGE), comment: commentCuid }),
-      create: (subject: CommentSubject, input: CommentForm & { parent_cuid?: string | null }): Promise<ApiResult<Comment>> =>
-        apiRequest('post', commentsPath(subject), commentSchema, couldNot('publish the comment'), input),
+      create: (
+        subject: CommentSubject,
+        input: CommentForm & { parent_cuid?: string | null },
+        key: TextKey,
+      ): Promise<ApiTextResult<Comment>> =>
+        apiTextRequest(commentsPath(subject), commentSchema, couldNot('publish the comment'), input, key),
       update: (subject: CommentSubject, commentCuid: string, input: CommentForm): Promise<ApiResult<Comment>> =>
         apiRequest('patch', commentsPath(subject, commentCuid), commentSchema, couldNot('save the comment'), input),
       /**
@@ -2841,8 +2848,13 @@ export const knowiiApiClient = {
      * Add a link to a resources space (ADR 0015). The answer comes at once, "pending": a queued job captures the page
      * (ADR 0018)
      */
-    create: (communityCuid: string, spaceCuid: string, input: NewCommunityResource): Promise<ApiResult<CommunityResource>> =>
-      apiRequest('post', resourcesPath(communityCuid, spaceCuid), communityResourceSchema, couldNot('add the resource'), input),
+    create: (
+      communityCuid: string,
+      spaceCuid: string,
+      input: NewCommunityResource,
+      key: TextKey,
+    ): Promise<ApiTextResult<CommunityResource>> =>
+      apiTextRequest(resourcesPath(communityCuid, spaceCuid), communityResourceSchema, couldNot('add the resource'), input, key),
     /**
      * Delete a resource with its comments, reactions and captured content (#324): the curator, or a moderator of
      * the space who ranks above the curator (#1394). A resource without a curator: a member who manages the spaces too

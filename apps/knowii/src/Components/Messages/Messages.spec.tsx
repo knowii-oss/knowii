@@ -397,7 +397,7 @@ describe('NewConversationDialog (#1186)', () => {
     await userEvent.type(within(dialog).getByLabelText('Message'), 'Hello Ada');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Send' }));
 
-    await waitFor(() => expect(start).toHaveBeenCalledWith('c1', { participant_cuids: ['ada'], body: 'Hello Ada' }));
+    await waitFor(() => expect(start).toHaveBeenCalledWith('c1', { participant_cuids: ['ada'], body: 'Hello Ada' }, expect.anything()));
     expect(onStarted).toHaveBeenCalled();
   });
 });

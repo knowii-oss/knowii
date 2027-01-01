@@ -1,8 +1,18 @@
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect, useMemo, useState } from 'react';
-import type { KeptTextFields, Post, PostForm } from '@knowii/common';
-import { knowiiApiClient, MAX_LENGTH_POST_BODY, MAX_LENGTH_POST_TITLE, POST_EDITOR_ROWS, postFormSchema, useAppData } from '@knowii/common';
+import type { ApiTextResult, KeptTextFields, Post, PostForm } from '@knowii/common';
+import {
+  HttpStatus,
+  knowiiApiClient,
+  MAX_LENGTH_POST_BODY,
+  MAX_LENGTH_POST_TITLE,
+  POST_EDITOR_ROWS,
+  postFormSchema,
+  startTextKey,
+  textKeyNow,
+  useAppData,
+} from '@knowii/common';
 import { useMentionSource } from '@/Components/Members/use-mention-source';
 import { AudienceNotice } from '@/Components/Spaces/AudienceNotice';
 import type { Readers } from '@/Components/Spaces/readers';
@@ -55,6 +65,10 @@ export interface PostComposerProps {
   canModerate?: boolean | undefined;
   onClose: () => void;
   onSaved: (post: Post) => void;
+  /**
+   * An earlier try of a new post is saved with other words (#1981): its cuid. The form stays open with the words of now
+   */
+  onSavedBefore?: (postCuid: string) => void;
 }
 
 export function PostComposer({
@@ -67,6 +81,7 @@ export function PostComposer({
   canModerate = false,
   onClose,
   onSaved,
+  onSavedBefore,
 }: PostComposerProps) {
   const { showToast } = useAppData();
   const mentions = useMentionSource(communityCuid);
@@ -90,6 +105,8 @@ export function PostComposer({
   // The text of a new post stays in the browser until it is published or discarded (#1622)
   const kept = useKeptText({ kind: 'post', place: post ? null : spaceCuid, start: EMPTY_POST });
   const { load: loadKeptText, change: keepText } = kept;
+  // Kept with the text: a try after a reload, or in another tab, is a try of the same post (#1981)
+  const [key] = useState({ value: '' });
   const notifyNow = notifyNowChoice ?? kept.restored?.['notify_now'] === true;
 
   useEffect(() => {
@@ -98,16 +115,18 @@ export function PostComposer({
     }
     form.reset({ title: post?.title ?? '', body: post?.body ?? '' });
     const fields = loadKeptText();
+    startTextKey(key, text(fields?.['key']));
     if (fields) {
       // The start of the form stays the default: the kept text counts as a change, and a close asks first (#1563)
       form.reset({ title: text(fields['title']), body: text(fields['body']) }, { keepDefaultValues: true });
     }
-  }, [open, post, form, loadKeptText]);
+  }, [open, post, form, loadKeptText, key]);
 
   // Only what the person types is kept (the fields call it after their change): a reset of the form is not a change
   const keepForm = (notify = notifyNow) => {
     const { title, body } = form.getValues();
-    keepText({ title, body, notify_now: notify });
+    const isEmpty = title.trim() === '' && body.trim() === '';
+    keepText({ title, body, notify_now: notify, ...(isEmpty ? {} : { key: textKeyNow(key) }) });
   };
 
   const changeNotifyNow = (checked: boolean) => {
@@ -137,18 +156,20 @@ export function PostComposer({
     form.setFocus('title');
     kept.remove();
     form.reset({ title: '', body: '' });
+    startTextKey(key);
     setNotifyNow(null);
   };
 
   const { fields, refused } = useFocusOnRefusal<HTMLFormElement>();
 
   const onSubmit = form.handleSubmit(async (data) => {
-    const result = post
+    const result: ApiTextResult<Post> = post
       ? await knowiiApiClient.communities.posts.update(communityCuid, spaceCuid, post.cuid, data)
       : await knowiiApiClient.communities.posts.create(
           communityCuid,
           spaceCuid,
           canModerate && notifyNow ? { ...data, notify_now: true } : data,
+          key,
         );
 
     if (result.ok) {
@@ -157,6 +178,13 @@ export function PostComposer({
       onSaved(result.data);
       close();
       return;
+    }
+    if (!post && result.status === HttpStatus.CONFLICT) {
+      // The next press sends a second post, with a key of its own
+      keepForm();
+      if (result.savedCuid !== undefined) {
+        onSavedBefore?.(result.savedCuid);
+      }
     }
     const beside = refusalBesideFields(result, ['title', 'body'], form.setError);
     refused();

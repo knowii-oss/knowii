@@ -1613,6 +1613,7 @@ final class ExportUser implements ExportsUsers
         // The instance can have no privacy policy (#1653): then the sentence does not point to one
         $lines[] = '4. Logs and backups, and the list that keeps out what was deleted or taken out of a replay when this site goes back to a backup. The logs hold identifiers at most, and the list holds identifiers, times and the choices that were made. All of them expire'.(LegalPages::exists('privacy-policy') ? ' as the privacy policy says.' : ' after a time.');
         $lines[] = '5. Who reported your content or your profile, and what they wrote. A report whose case is still open is left out. So is a report on an item that few members could read: when the members other than you who could read it, at the time of the report or today, are not more than the people who reported it (for example a direct message between two people). A report on an item whose conversation or space is gone is left out too. Telling these would show who reported.';
+        $lines[] = '6. The codes of the texts that you sent in the last two days, which keep a text from being saved two times. They show no words, and what you wrote is in this file.';
 
         return implode("\n", $lines)."\n";
     }

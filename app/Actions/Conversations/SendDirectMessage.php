@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Support\ChatMessageEvents;
 use App\Support\ChatWrites;
 use App\Support\NotificationMailWaits;
+use App\Support\TextKey;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -23,7 +24,7 @@ use Illuminate\Support\Facades\Validator;
  */
 class SendDirectMessage implements SendsDirectMessages
 {
-    final public function send(User $user, Conversation $conversation, array $input): ChatMessage
+    final public function send(User $user, Conversation $conversation, array $input, ?TextKey $key = null): ChatMessage
     {
         ChatWrites::assertThere($conversation);
         Gate::forUser($user)->authorize('send', $conversation);
@@ -31,13 +32,14 @@ class SendDirectMessage implements SendsDirectMessages
         /** @var array{body: string} $validated */
         $validated = Validator::make($input, CreateChatMessage::rules())->validate();
 
-        $message = DB::transaction(static function () use ($user, $conversation, $validated): ChatMessage {
+        $message = DB::transaction(static function () use ($user, $conversation, $validated, $key): ChatMessage {
             // Every path locks the account rows first, then the row of the conversation (StartConversation, LeaveConversation).
             // The rows of the members who wait for an email take their account rows too
             $participants = $conversation->participants()->get(['users.id'])->map(static fn (User $person): int => $person->id)->all();
             $people = ChatWrites::hold($user, $conversation->community_id, null, array_values($participants));
 
-            return self::write($user, $conversation, $validated['body'], array_values(array_diff($people, [$user->id])));
+            return $key?->first($user, $conversation, $conversation->messages(), $validated)
+                ?? self::write($user, $conversation, $validated['body'], array_values(array_diff($people, [$user->id])), $key?->cuid);
         }, ChatWrites::ATTEMPTS);
 
         Log::info('Direct message sent', ['conversation' => $conversation->cuid, 'message' => $message->cuid]);
@@ -51,8 +53,9 @@ class SendDirectMessage implements SendsDirectMessages
      * message that came before it. The others wait for the email about what they did not read (#1393, ADR 0084)
      *
      * @param  list<int>  $otherIds  the other participants
+     * @param  ?string  $cuid  The one of the key of the message (TextKey)
      */
-    public static function write(User $user, Conversation $conversation, string $body, array $otherIds): ChatMessage
+    public static function write(User $user, Conversation $conversation, string $body, array $otherIds, ?string $cuid = null): ChatMessage
     {
         // Before the message gets its id: the messages of a conversation are stored in the order of their ids, and an email
         // that notes the newest one leaves no older one behind (ADR 0084, point 36)
@@ -61,6 +64,7 @@ class SendDirectMessage implements SendsDirectMessages
         }
 
         $message = ChatMessage::create([
+            'cuid' => $cuid,
             'community_id' => $conversation->community_id,
             'conversation_id' => $conversation->id,
             'author_id' => $user->id,
