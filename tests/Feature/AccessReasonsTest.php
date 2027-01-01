@@ -532,9 +532,8 @@ test('an add and a leave at the same moment: a reason exists only for a member',
             }
         };
 
-        $result = $case === 'the leave first'
-            ? changesAtTheSameMoment($leave, $add, '/^select .* from "community_members" .* for key share$/')
-            : changesAtTheSameMoment($add, $leave, '/^delete from "community_members"/');
+        // Each of the two changes a right, so they come one after the other at the row of the community
+        $result = changesAtTheSameMoment(...[...$case === 'the leave first' ? [$leave, $add] : [$add, $leave], '/^select .* from "communities" .* for no key update$/']);
 
         expect($result)->toBe($case === 'the leave first' ? 'not a member' : null)
             ->and($community->users()->whereKey($memberId)->exists())->toBeFalse()

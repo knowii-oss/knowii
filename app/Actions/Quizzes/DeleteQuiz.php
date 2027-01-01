@@ -7,6 +7,7 @@ use App\Events\Spaces\SpaceContentChanged;
 use App\Models\Page;
 use App\Models\Quiz;
 use App\Models\User;
+use App\Support\RightOfNow;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -26,7 +27,8 @@ class DeleteQuiz implements DeletesQuizzes
         $page = $quiz->page;
         Gate::forUser($user)->authorize('managePages', $page->space);
 
-        DB::transaction(static function () use ($page, $quiz): void {
+        DB::transaction(static function () use ($user, $page, $quiz): void {
+            RightOfNow::lockSpace($user, $page->space, 'managePages');
             // One change at a time per lesson, as in SaveQuiz: an attempt that runs ends first (ADR 0084, point 36)
             Page::query()->whereKey($page->id)->lock('for no key update')->first();
             $quiz->delete();

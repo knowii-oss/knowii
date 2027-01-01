@@ -28,7 +28,7 @@ class PublishProgram implements PublishesPrograms
         $expectedVersion = $validated[ProgramInputRules::FIELD_EXPECTED_VERSION] ?? null;
 
         return DB::transaction(static function () use ($user, $program, $expectedVersion): Program {
-            [$stored, $gate] = ProgramInputRules::lockWithGate($program, $expectedVersion, $program->state === KnowiiProgramState::Archived);
+            [$stored, $gate] = ProgramInputRules::lockWithGate($user, $program, $expectedVersion, $program->state === KnowiiProgramState::Archived);
             if ($stored->state === KnowiiProgramState::Published) {
                 return $stored;
             }

@@ -24,6 +24,7 @@ use App\Support\Features;
 use App\Support\Markdown;
 use App\Support\PlainText;
 use App\Support\PlanGate;
+use App\Support\RightOfNow;
 use App\Support\Rooms\RoomSize;
 use App\Support\Rooms\RoomSlots;
 use App\Support\TimeZones;
@@ -88,8 +89,9 @@ class CreateEvent implements CreatesEvents
 
         // 3 attempts: the end of an account locks the same rows in another order, and the database then stops one of the two
         $event = DB::transaction(function () use ($user, $space, $community, $validated, $times, $host, $coverId, $state, $body, $hasRoom) {
-            if ($hasRoom) {
-                $gate = PlanGate::lockForPlan($community);
+            $gate = $hasRoom ? PlanGate::lockForPlan($community) : null;
+            RightOfNow::lockSpace($user, $space, 'contribute');
+            if ($gate !== null) {
                 $gate->room($user);
                 RoomSize::assertFits(self::capacity($validated['capacity'] ?? null));
             }

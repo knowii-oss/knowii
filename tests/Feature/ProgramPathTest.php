@@ -421,7 +421,7 @@ test('the locks come in one order: the community, the program, the pages by thei
 
     $first = static fn (string $pattern): int => array_key_first(preg_grep($pattern, $statements)) ?? -1;
     $order = [
-        $first('/from "communities".* for key share$/'),
+        $first('/from "communities".* for share$/'),
         $first('/from "programs".* for update$/'),
         $first('/from "pages".*order by "id" asc for key share$/'),
         $first('/^delete from "program_steps"/'),

@@ -195,14 +195,14 @@ test('a token sets the mark with communities:write, and not with pages:write', f
 
 /**
  * Two people act at the same moment, each on a real connection to the database. The first one holds its transaction open; the
- * second one starts, and waits at the lock of the space: it stops there after 300 ms when it is asked to, and else the first
+ * second one starts, and waits at a lock: it stops there after 300 ms when it is asked to, and else the first
  * one ends exactly then. So the second one read everything that comes before the lock as it was
  *
  * @param  Closure(): mixed  $first
  * @param  Closure(): mixed  $second
  * @return array{isStopped: bool, result: string|null}
  */
-function previewAtTheSameMoment(Closure $first, Closure $second): array
+function previewAtTheSameMoment(Closure $first, Closure $second, string $waitsAt): array
 {
     $default = (string) config('database.default');
     config(['database.connections.preview_second' => config('database.connections.'.$default)]);
@@ -233,12 +233,13 @@ function previewAtTheSameMoment(Closure $first, Closure $second): array
         } finally {
             DB::setDefaultConnection($default);
         }
-        $other->statement('SET lock_timeout = 0');
+        // Never without an end: a wait at another lock is an error here
+        $other->statement("SET lock_timeout = '10s'");
 
-        // The same again, and the first one ends when the second one asks for the space
+        // The same again, and the first one ends when the second one asks for that lock
         $isOver = false;
-        $other->beforeExecuting(static function (string $query) use ($default, &$isOver): void {
-            if (! $isOver && str_contains($query, '"spaces"') && str_ends_with($query, 'for update')) {
+        $other->beforeExecuting(static function (string $query) use ($default, $waitsAt, &$isOver): void {
+            if (! $isOver && preg_match($waitsAt, $query) === 1) {
                 $isOver = true;
                 DB::connection($default)->commit();
             }
@@ -248,7 +249,7 @@ function previewAtTheSameMoment(Closure $first, Closure $second): array
         } catch (BusinessException $e) {
             $result = $e->getMessage();
         }
-        expect($isOver)->toBeTrue('the second one asked for the lock of the space');
+        expect($isOver)->toBeTrue('the second one asked for the lock');
     } finally {
         DB::setDefaultConnection($default);
         while (DB::connection($default)->transactionLevel() > 0) {
@@ -288,7 +289,12 @@ test('two people act at the same moment: the second one waits, then sees what th
             ? fn () => previewOpenSpaceNow($admin, $course)
             : fn () => previewMarkNow($admin, $this->last->id);
 
-        $outcome = previewAtTheSameMoment($first, $second);
+        // Who reads a space is a right, so a mark and that change wait for each other at the community. Two marks wait at the space
+        $outcome = previewAtTheSameMoment($first, $second, match ($case) {
+            'the space opens, then a mark' => '/from "communities" .* for share$/',
+            'a mark, then the space opens' => '/from "communities" .* for no key update$/',
+            'two marks, one place left' => '/from "spaces" .* for update$/',
+        });
 
         expect($outcome)->toBe(['isStopped' => true, 'result' => match ($case) {
             'the space opens, then a mark' => 'Every member can open this lesson already.',
@@ -301,13 +307,13 @@ test('two people act at the same moment: the second one waits, then sees what th
 test('the write takes the locks in the order of the other changes of a space: the community, the space, the page', function () {
     $locks = [];
     DB::listen(function ($query) use (&$locks) {
-        if (preg_match('/from "(\w+)".* for (key share|update)$/', $query->sql, $match) === 1) {
+        if (preg_match('/from "(\w+)".* for (share|update)$/', $query->sql, $match) === 1) {
             $locks[] = $match[1].' '.$match[2];
         }
     });
     app(SetsFreePreviews::class)->set($this->c['owner'], $this->closed, true);
 
-    expect($locks)->toBe(['communities key share', 'spaces update', 'pages update']);
+    expect($locks)->toBe(['communities share', 'spaces update', 'pages update']);
 });
 
 test('the numbers of the free previews are for the people who manage the spaces', function () {

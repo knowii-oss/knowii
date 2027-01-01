@@ -8,6 +8,7 @@ use App\Events\Spaces\SpaceTreeChanged;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
+use App\Support\RightOfNow;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -29,8 +30,7 @@ class ReorderSpaces implements ReordersSpaces
     {
         $community = $spaceGroup->community;
 
-        $gate = Gate::forUser($user);
-        $gate->authorize('manageSpaces', $community);
+        Gate::forUser($user)->authorize('manageSpaces', $community);
 
         /** @var array{space_cuids: list<string>} $validated */
         $validated = Validator::make($input, [
@@ -38,18 +38,19 @@ class ReorderSpaces implements ReordersSpaces
             'space_cuids.*' => ['required', 'string', 'distinct'],
         ])->validate();
 
-        $spaces = $spaceGroup->spaces()->with(['accessGroups', 'spaceGroup.accessGroups'])->get()->keyBy('cuid');
         $requested = $validated['space_cuids'];
 
-        $readsEverySpace = $spaces->every(static fn (Space $space): bool => $gate->check('view', $space->setRelation('community', $community)));
+        DB::transaction(static function () use ($user, $community, $spaceGroup, $requested): void {
+            $now = RightOfNow::lock($user, 'manageSpaces', $community);
+            $gate = Gate::forUser(RightOfNow::person($user));
+            $spaces = $spaceGroup->spaces()->with(['accessGroups', 'spaceGroup.accessGroups'])->get()->keyBy('cuid');
+            $readsEverySpace = $spaces->every(static fn (Space $space): bool => $gate->check('view', $space->setRelation('community', $now)));
+            if (! $readsEverySpace || count($requested) !== $spaces->count() || array_diff($requested, $spaces->keys()->all()) !== []) {
+                throw ValidationException::withMessages([
+                    'space_cuids' => self::INCOMPLETE_LIST_MESSAGE,
+                ]);
+            }
 
-        if (! $readsEverySpace || count($requested) !== $spaces->count() || array_diff($requested, $spaces->keys()->all()) !== []) {
-            throw ValidationException::withMessages([
-                'space_cuids' => self::INCOMPLETE_LIST_MESSAGE,
-            ]);
-        }
-
-        DB::transaction(function () use ($requested, $spaces) {
             foreach ($requested as $position => $cuid) {
                 /** @var Space $space */
                 $space = $spaces->get($cuid);

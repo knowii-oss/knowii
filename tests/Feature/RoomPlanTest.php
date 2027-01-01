@@ -22,7 +22,6 @@ use App\Support\Rooms\RoomSessions;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Events\QueryExecuted;
-use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
@@ -687,15 +686,14 @@ test('a save of an event starts again after a deadlock, and nothing is lost or d
     });
 })->with([['create', 'insert into "events"'], ['publish', 'update "events"'], ['move', 'update "events"']]);
 
-test('a save of other words has one attempt: a second one would find nothing left to save', function () {
+test('a save of other words runs again after a deadlock, and the words are stored', function () {
     withoutTestTransaction(function (): void {
         roomsSetUp($this);
         plansConfigured();
         roomPlan('oak');
-        $title = $this->event->fresh()->title;
         $ended = deadlockOnce('update "events"');
-        expect(fn () => app(UpdatesEvents::class)->update($this->c['host'], $this->event->fresh(), ['title' => 'Another title']))->toThrow(QueryException::class);
-        expect(count($ended))->toBe(1)->and($this->event->fresh()->title)->toBe($title);
+        app(UpdatesEvents::class)->update($this->c['host'], $this->event->fresh(), ['title' => 'Another title']);
+        expect(count($ended))->toBe(1)->and($this->event->fresh()->title)->toBe('Another title');
     });
 });
 

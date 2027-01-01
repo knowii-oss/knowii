@@ -17,6 +17,7 @@ use App\Rules\MaxMarkdownImages;
 use App\Support\Markdown;
 use App\Support\PlainText;
 use App\Support\Positions;
+use App\Support\RightOfNow;
 use App\Support\Search\SearchIndex;
 use App\Support\VideoEmbed;
 use Closure;
@@ -47,11 +48,12 @@ class CreatePage implements CreatesPages
         /** @var array{title: string, body?: string|null, video_url?: string|null} $validated */
         $validated = Validator::make($input, self::rules(true, $kind))->validate();
         self::assertVideoAllowed($space, $kind, $validated['video_url'] ?? null);
-        if ($space->pages()->count() >= Constants::MAX_PAGES_PER_SPACE) {
-            throw new BusinessException('A space can have at most '.Constants::MAX_PAGES_PER_SPACE.' pages');
-        }
 
         $page = DB::transaction(function () use ($space, $user, $validated, $kind) {
+            RightOfNow::lockSpace($user, $space, 'managePages');
+            if ($space->pages()->count() >= Constants::MAX_PAGES_PER_SPACE) {
+                throw new BusinessException('A space can have at most '.Constants::MAX_PAGES_PER_SPACE.' pages');
+            }
             // A section is a heading: no text (#1188)
             $body = $kind === KnowiiPageKind::Section ? '' : (string) ($validated['body'] ?? '');
             $page = Page::create([

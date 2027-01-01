@@ -11,6 +11,7 @@ use App\Models\SpaceGroup;
 use App\Models\User;
 use App\Support\PlainText;
 use App\Support\Positions;
+use App\Support\RightOfNow;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -34,11 +35,11 @@ class CreateSpaceGroup implements CreatesSpaceGroups
             'name' => ['required', 'string', 'min:'.Constants::MIN_LENGTH_SPACE_GROUP_NAME, 'max:'.Constants::MAX_LENGTH_SPACE_GROUP_NAME],
         ])->validate();
 
-        if ($community->spaceGroups()->count() >= Constants::MAX_SPACE_GROUPS_PER_COMMUNITY) {
-            throw new BusinessException('A community can have at most '.Constants::MAX_SPACE_GROUPS_PER_COMMUNITY.' space groups');
-        }
-
-        $spaceGroup = DB::transaction(function () use ($community, $validated) {
+        $spaceGroup = DB::transaction(static function () use ($user, $community, $validated) {
+            RightOfNow::lock($user, 'manageSpaces', $community);
+            if ($community->spaceGroups()->count() >= Constants::MAX_SPACE_GROUPS_PER_COMMUNITY) {
+                throw new BusinessException('A community can have at most '.Constants::MAX_SPACE_GROUPS_PER_COMMUNITY.' space groups');
+            }
             $position = Positions::next($community->spaceGroups());
 
             /** @var SpaceGroup */

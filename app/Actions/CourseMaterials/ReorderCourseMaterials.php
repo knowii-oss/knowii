@@ -7,6 +7,7 @@ use App\Contracts\CourseMaterials\ReordersCourseMaterials;
 use App\Models\Space;
 use App\Models\User;
 use App\Support\CourseMaterials;
+use App\Support\RightOfNow;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -36,13 +37,14 @@ class ReorderCourseMaterials implements ReordersCourseMaterials
         ])->validate();
 
         $page = CourseMaterials::target($space, $validated['page'] ?? null);
-        $ids = CourseMaterials::of($space, $page)->pluck('id', 'cuid');
         $order = $validated['materials'];
-        if (count($order) !== $ids->count() || array_diff($order, $ids->keys()->all()) !== []) {
-            throw ValidationException::withMessages(['materials' => 'List every material of this course, section or lesson, once.']);
-        }
 
-        DB::transaction(static function () use ($order, $ids) {
+        DB::transaction(static function () use ($user, $space, $page, $order): void {
+            RightOfNow::lockSpace($user, $space, 'managePages');
+            $ids = CourseMaterials::of($space, $page)->pluck('id', 'cuid');
+            if (count($order) !== $ids->count() || array_diff($order, $ids->keys()->all()) !== []) {
+                throw ValidationException::withMessages(['materials' => 'List every material of this course, section or lesson, once.']);
+            }
             foreach ($order as $position => $cuid) {
                 DB::table('course_materials')->where('id', $ids[$cuid])->update(['position' => $position, 'updated_at' => now()]);
             }

@@ -11,6 +11,7 @@ use App\Models\Community;
 use App\Models\Program;
 use App\Models\User;
 use App\Support\ProgramAccess;
+use App\Support\RightOfNow;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -38,9 +39,9 @@ class ReorderPrograms implements ReordersPrograms
         ])->validate();
         $cuids = $validated['programs'];
 
-        $isSeen = DB::transaction(static function () use ($community, $cuids): bool {
+        $isSeen = DB::transaction(static function () use ($user, $community, $cuids): bool {
             // No other request makes, archives or moves a program meanwhile
-            Community::query()->whereKey($community->id)->lockForUpdate()->firstOrFail(['id']);
+            RightOfNow::lock($user, 'manageSpaces', $community, isAlone: true);
             $programs = $community->programs()->orderBy('position')->orderBy('id')->get(['id', 'cuid', 'state', 'position']);
             [$archived, $others] = $programs->partition(static fn (Program $program): bool => $program->state === KnowiiProgramState::Archived);
             if (count($cuids) !== $others->count() || ! $others->every(static fn (Program $program): bool => in_array($program->cuid, $cuids, true))) {

@@ -7,8 +7,10 @@ use App\Models\AccessGroupGrant;
 use App\Models\User;
 use App\Support\AccessGroupMemberships;
 use App\Support\AccessNews;
+use App\Support\RightOfNow;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
@@ -34,7 +36,11 @@ class ChangeAccessEnd implements ChangesAccessEnds
         $validated = Validator::make($input, ['ends_at' => AccessDateRules::instant('present')])->validate();
         $end = AccessDateRules::end($validated['ends_at'], $grant->starts_at->isFuture() ? $grant->starts_at->toImmutable() : null);
 
-        $outcome = AccessGroupMemberships::changeEnd($grant, $end, $user);
+        $outcome = DB::transaction(static function () use ($user, $community, $grant, $end): ?string {
+            RightOfNow::lock($user, 'manageAccessGroupMembers', $community);
+
+            return AccessGroupMemberships::changeEnd($grant, $end, $user);
+        }, AccessGroupMemberships::ATTEMPTS);
         if ($outcome === null) {
             throw (new ModelNotFoundException)->setModel(AccessGroupGrant::class, [$grant->cuid]);
         }

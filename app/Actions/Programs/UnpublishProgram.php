@@ -22,8 +22,8 @@ class UnpublishProgram implements UnpublishesPrograms
     {
         Gate::forUser($user)->authorize('manage', [Program::class, $program->community]);
 
-        return DB::transaction(static function () use ($program): Program {
-            $stored = ProgramInputRules::lock($program);
+        return DB::transaction(static function () use ($user, $program): Program {
+            $stored = ProgramInputRules::lock($user, $program);
             if ($stored->state !== KnowiiProgramState::Published) {
                 return $stored;
             }

@@ -7,8 +7,10 @@ use App\Models\AccessGroupGrant;
 use App\Models\User;
 use App\Support\AccessGroupMemberships;
 use App\Support\AccessNews;
+use App\Support\RightOfNow;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 
@@ -26,7 +28,11 @@ class EndAccessReason implements EndsAccessReasons
         $community = $grant->accessGroup->community;
         Gate::forUser($user)->authorize('manageAccessGroupMembers', $community);
 
-        $outcome = AccessGroupMemberships::endReason($grant, $user);
+        $outcome = DB::transaction(static function () use ($user, $community, $grant): ?string {
+            RightOfNow::lock($user, 'manageAccessGroupMembers', $community);
+
+            return AccessGroupMemberships::endReason($grant, $user);
+        }, AccessGroupMemberships::ATTEMPTS);
         if ($outcome === null) {
             throw (new ModelNotFoundException)->setModel(AccessGroupGrant::class, [$grant->cuid]);
         }

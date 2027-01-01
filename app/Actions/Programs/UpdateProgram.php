@@ -47,8 +47,8 @@ class UpdateProgram implements UpdatesPrograms
             $holdsPrograms = $startsHere || array_key_exists('next_programs', $validated);
             // Only a path asks the plan, so a correction of the words alone does not wait for one
             [$stored, $gate] = $stages === null
-                ? [ProgramInputRules::lock($program, $expectedVersion, $holdsPrograms), null]
-                : ProgramInputRules::lockWithGate($program, $expectedVersion, $holdsPrograms);
+                ? [ProgramInputRules::lock($user, $program, $expectedVersion, $holdsPrograms), null]
+                : ProgramInputRules::lockWithGate($user, $program, $expectedVersion, $holdsPrograms);
             if ($startsHere && $stored->state === KnowiiProgramState::Archived) {
                 throw new BusinessException(ProgramInputRules::ARCHIVED_STARTS_NOBODY, errors: ['start_here_for' => [ProgramInputRules::ARCHIVED_STARTS_NOBODY]]);
             }

@@ -8,6 +8,7 @@ use App\Models\Page;
 use App\Models\User;
 use App\Support\Markdown;
 use App\Support\PlainText;
+use App\Support\RightOfNow;
 use App\Support\Search\SearchIndex;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -34,6 +35,7 @@ class UpdatePage implements UpdatesPages
         }
 
         DB::transaction(function () use ($page, $user, $validated) {
+            RightOfNow::lockSpace($user, $page->space, 'managePages');
             $changes = ['author_id' => $user->id];
             if (isset($validated['title'])) {
                 $changes['title'] = trim($validated['title']);

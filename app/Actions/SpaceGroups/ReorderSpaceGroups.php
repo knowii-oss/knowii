@@ -8,6 +8,7 @@ use App\Events\Spaces\SpaceTreeChanged;
 use App\Models\Community;
 use App\Models\SpaceGroup;
 use App\Models\User;
+use App\Support\RightOfNow;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -27,8 +28,7 @@ class ReorderSpaceGroups implements ReordersSpaceGroups
      */
     final public function reorder(User $user, Community $community, array $input): Collection
     {
-        $gate = Gate::forUser($user);
-        $gate->authorize('manageSpaces', $community);
+        Gate::forUser($user)->authorize('manageSpaces', $community);
 
         /** @var array{space_group_cuids: list<string>} $validated */
         $validated = Validator::make($input, [
@@ -36,26 +36,28 @@ class ReorderSpaceGroups implements ReordersSpaceGroups
             'space_group_cuids.*' => ['required', 'string', 'distinct'],
         ])->validate();
 
-        $groups = $community->spaceGroups()->get()->keyBy('cuid');
         $requested = $validated['space_group_cuids'];
 
-        if (count($requested) !== $groups->count() || array_diff($requested, $groups->keys()->all()) !== []) {
-            throw ValidationException::withMessages([
-                'space_group_cuids' => 'List every space group of the community exactly once',
-            ]);
-        }
-
-        // A group moves when its place among the groups changes
-        $current = $groups->keys()->all();
-        foreach ($requested as $index => $cuid) {
-            if (($current[$index] ?? null) !== $cuid) {
-                /** @var SpaceGroup $group */
-                $group = $groups->get($cuid);
-                UpdateSpaceGroup::authorizeEverySpace($gate, $group->setRelation('community', $community));
+        DB::transaction(static function () use ($user, $community, $requested): void {
+            $now = RightOfNow::lock($user, 'manageSpaces', $community);
+            $gate = Gate::forUser(RightOfNow::person($user));
+            $groups = $community->spaceGroups()->get()->keyBy('cuid');
+            if (count($requested) !== $groups->count() || array_diff($requested, $groups->keys()->all()) !== []) {
+                throw ValidationException::withMessages([
+                    'space_group_cuids' => 'List every space group of the community exactly once',
+                ]);
             }
-        }
 
-        DB::transaction(function () use ($requested, $groups) {
+            // A group moves when its place among the groups changes
+            $current = $groups->keys()->all();
+            foreach ($requested as $index => $cuid) {
+                if (($current[$index] ?? null) !== $cuid) {
+                    /** @var SpaceGroup $group */
+                    $group = $groups->get($cuid);
+                    UpdateSpaceGroup::authorizeEverySpace($gate, $group->setRelation('community', $now));
+                }
+            }
+
             foreach ($requested as $position => $cuid) {
                 /** @var SpaceGroup $group */
                 $group = $groups->get($cuid);

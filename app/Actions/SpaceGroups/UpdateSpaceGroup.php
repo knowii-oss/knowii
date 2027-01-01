@@ -9,8 +9,10 @@ use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
 use App\Support\PlainText;
+use App\Support\RightOfNow;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Auth\Access\Gate as GateContract;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
@@ -39,7 +41,11 @@ class UpdateSpaceGroup implements UpdatesSpaceGroups
             'name' => ['required', 'string', 'min:'.Constants::MIN_LENGTH_SPACE_GROUP_NAME, 'max:'.Constants::MAX_LENGTH_SPACE_GROUP_NAME],
         ])->validate();
 
-        $spaceGroup->update(['name' => trim($validated['name'])]);
+        DB::transaction(static function () use ($user, $spaceGroup, $validated): void {
+            $spaceGroup->setRelation('community', RightOfNow::lock($user, 'manageSpaces', $spaceGroup->community));
+            self::authorizeEverySpace(Gate::forUser(RightOfNow::person($user)), $spaceGroup);
+            $spaceGroup->update(['name' => trim($validated['name'])]);
+        });
 
         SpaceTreeChanged::dispatch($spaceGroup->community->cuid);
 

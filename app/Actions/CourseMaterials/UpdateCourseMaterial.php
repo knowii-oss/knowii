@@ -7,7 +7,9 @@ use App\Contracts\CourseMaterials\UpdatesCourseMaterials;
 use App\Models\CourseMaterial;
 use App\Models\User;
 use App\Support\PlainText;
+use App\Support\RightOfNow;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
@@ -44,7 +46,10 @@ class UpdateCourseMaterial implements UpdatesCourseMaterials
         if (array_key_exists('url', $validated)) {
             $material->url = trim($validated['url']);
         }
-        $material->save();
+        DB::transaction(static function () use ($user, $material): void {
+            RightOfNow::lockSpace($user, $material->space, 'managePages');
+            $material->save();
+        });
 
         Log::info('Course material updated', ['material' => $material->cuid]);
 

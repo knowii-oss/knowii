@@ -117,7 +117,7 @@ test('a page that the person cannot open and one that does not exist give the sa
 test('a page that somebody deletes between the read and the locks is refused with its place, and nothing is stored', function () {
     $isGone = false;
     DB::listen(function ($query) use (&$isGone): void {
-        if (! $isGone && str_ends_with($query->sql, 'for key share')) {
+        if (! $isGone && str_ends_with($query->sql, 'for share')) {
             $isGone = true;
             DB::table('pages')->where('id', $this->closedPage->id)->delete();
         }
@@ -201,13 +201,13 @@ test('one request takes as many pages as a program has steps', function () {
 test('the locks are in the order of every other change of a space, whatever the order of the request', function () {
     $locks = [];
     DB::listen(function ($query) use (&$locks) {
-        if (preg_match('/from "(\w+)".* for (key share|update)$/', $query->sql, $match) === 1) {
+        if (preg_match('/from "(\w+)".* for (share|update)$/', $query->sql, $match) === 1) {
             $locks[] = $match[1].' '.$match[2].(str_contains($query->sql, 'order by "id" asc') ? ' by id' : '');
         }
     });
     previewsChange($this->c['owner'], [$this->closedPage->cuid => true, $this->closed->cuid => true])->assertOk();
 
-    expect($locks)->toBe(['communities key share', 'spaces update by id', 'pages update by id']);
+    expect($locks)->toBe(['communities share', 'spaces update by id', 'pages update by id']);
 });
 
 test('the number of queries does not grow with the pages', function () {

@@ -14,6 +14,7 @@ use App\Models\QuizQuestion;
 use App\Models\User;
 use App\Support\Markdown;
 use App\Support\Quizzes;
+use App\Support\RightOfNow;
 use App\Support\UploadReferences;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -46,7 +47,8 @@ class SaveQuiz implements SavesQuizzes
         $questions = self::questions($validated['questions']);
         $passMark = (int) ($validated['pass_mark'] ?? Constants::DEFAULT_QUIZ_PASS_MARK);
 
-        $quiz = DB::transaction(static function () use ($page, $questions, $passMark): Quiz {
+        $quiz = DB::transaction(static function () use ($user, $page, $questions, $passMark): Quiz {
+            RightOfNow::lockSpace($user, $page->space, 'managePages');
             // One save at a time per lesson: two managers must not create two quizzes. The lesson stays, so not `for update`
             // (ADR 0084, point 36)
             Page::query()->whereKey($page->id)->lock('for no key update')->firstOrFail(['id']);

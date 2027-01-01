@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Rules\MaxMarkdownImages;
 use App\Support\Markdown;
 use App\Support\PlainText;
+use App\Support\RightOfNow;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -122,7 +123,8 @@ class UpdateSpaceLockScreen implements UpdatesSpaceLockScreens
         ], $validated['ways_in'] ?? []);
 
         /** @var array{0: SpaceLockScreen, 1: bool} $written */
-        $written = DB::transaction(function () use ($space, $community, $validated, $body, $imageId, $waysIn, $showLocked): array {
+        $written = DB::transaction(function () use ($user, $space, $community, $validated, $body, $imageId, $waysIn, $showLocked): array {
+            RightOfNow::lockSpace($user, $space, 'manageLockScreen');
             // The space is read again under the lock of its row: a change of visibility and a write of the lock screen at the
             // same moment both answer, one after the other, and two first writes of the lock screen give one row
             $current = Space::query()->whereKey($space->id)->lockForUpdate()->firstOrFail(['id', 'visibility', 'show_locked']);

@@ -49,7 +49,7 @@ final class AccessGroupMemberships
     public const string WAITS = 'waits';
 
     /** A deadlock or a serialization failure runs the change again, when no caller holds a transaction */
-    private const int ATTEMPTS = 3;
+    public const int ATTEMPTS = 3;
 
     /**
      * Give a person one more reason to be in a group. The same kind of reason twice changes nothing: the first one stays, with

@@ -15,6 +15,7 @@ use App\Models\Event;
 use App\Models\User;
 use App\Support\EventReminders;
 use App\Support\PlanGate;
+use App\Support\RightOfNow;
 use App\Support\Rooms\RoomSessions;
 use App\Support\Rooms\RoomSlots;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -73,8 +74,9 @@ class SetEventState implements SetsEventStates
 
         // 3 attempts: the end of an account locks the same rows in another order, and the database then stops one of the two
         $from = DB::transaction(function () use ($user, $event, $target): ?KnowiiEventState {
-            // The community first, as its deletion and the end of its plan do
+            // The community first, as its deletion, the end of its plan and a change of a right do
             $gate = $target === KnowiiEventState::Published ? PlanGate::lockForPlan($event->community) : null;
+            $community = RightOfNow::hold($event->community);
             // A change of state waits for the answers that are being written, and they wait for it (#1515): an answer
             // never passes a cancel that runs at the same moment. The lock of the row of the event, as in AnswerEvent
             $locked = Event::query()->whereKey($event->id)->lockForUpdate()->first()
@@ -82,7 +84,8 @@ class SetEventState implements SetsEventStates
             // The row as it is now decides, not what the request loaded before the lock: another request may have
             // changed the state or the start since. The model of the request takes the values of the locked row
             $event->setRawAttributes($locked->getAttributes(), true);
-            self::assertMay($user, $event, $target);
+            $event->setRelation('community', $community)->setRelation('space', $event->space()->firstOrFail()->setRelation('community', $community));
+            self::assertMay(RightOfNow::person($user), $event, $target);
 
             $from = $event->state;
             if ($target === $from) {

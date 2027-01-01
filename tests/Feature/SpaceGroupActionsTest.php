@@ -104,7 +104,7 @@ test('a space that comes at the same moment stays, and its group too', function 
 
                 return 'deleted';
             },
-            '/from "space_groups" .* for update$/',
+            '/from "communities" .* for no key update$/',
         );
 
         expect($answer)->toBe('Move or delete the spaces of this group before you delete it')->and($group->spaces()->count())->toBe(1);
@@ -129,7 +129,7 @@ test('a space that moves into a group while it is deleted stays in its own group
 
                 return 'moved';
             },
-            '/from "space_groups" .* for key share$/',
+            '/from "communities" .* for no key update$/',
         );
 
         expect($answer)->toBe('{"space_group_cuid":["The space group does not exist in this community"]}')->and($space->refresh()->space_group_id)->toBe($own->id);

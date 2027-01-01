@@ -13,6 +13,7 @@ use App\Models\Program;
 use App\Models\User;
 use App\Support\PlanGate;
 use App\Support\ProgramAccess;
+use App\Support\RightOfNow;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -45,6 +46,7 @@ class CreateProgram implements CreatesPrograms
         $program = DB::transaction(static function () use ($user, $community, $validated, $stages): Program {
             // Two creates at once cannot pass the limit, take one slug or take one place
             $gate = PlanGate::lockForPlan($community, isAlone: true);
+            Gate::forUser(RightOfNow::person($user))->authorize('manage', [Program::class, $gate->community]);
             if ($community->programs()->count() >= Constants::MAX_PROGRAMS_PER_COMMUNITY) {
                 throw new BusinessException('A community can have at most '.Constants::MAX_PROGRAMS_PER_COMMUNITY.' programs');
             }

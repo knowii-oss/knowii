@@ -42,12 +42,14 @@ final readonly class PlanGate
      *
      * @param  bool  $isAlone  The action also needs that no other one adds a row to the community meanwhile: `for update`. One lock with
      *                         its full strength, because two actions that make theirs stronger later can wait for each other
+     * @param  bool  $asksRight  The action asks for a right on this row: a change of a right waits, also without plans (RightOfNow::hold)
      */
-    public static function lockForPlan(Community $community, bool $isAlone = false): self
+    public static function lockForPlan(Community $community, bool $isAlone = false, bool $asksRight = false): self
     {
         $strength = match (true) {
             $isAlone => 'for update',
             Features::exists(KnowiiFeature::Plans) => 'for no key update',
+            $asksRight => 'for share',
             default => 'for key share',
         };
 
@@ -380,7 +382,7 @@ final readonly class PlanGate
     }
 
     /**
-     * @param  'for update'|'for no key update'|'for key share'  $strength
+     * @param  'for update'|'for no key update'|'for share'|'for key share'  $strength
      */
     private static function lock(Community $community, string $strength): self
     {

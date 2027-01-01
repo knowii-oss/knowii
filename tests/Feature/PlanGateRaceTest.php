@@ -866,7 +866,7 @@ test('"no room" and "a room" on one event at the same moment: the second one ask
 
         // The event that the second request read has its room still, so alone it would change nothing and ask nothing
         expect($save(true))->toBe('done');
-        $answer = changesAtTheSameMoment(fn () => $save(false), fn (): string => $save(true), '/from "events" .* for update$/');
+        $answer = changesAtTheSameMoment(fn () => $save(false), fn (): string => $save(true), PLAN_LOCK);
         expect($answer)->toStartWith('Live rooms are in the plan')->and($event->fresh()->has_room)->toBeFalse();
     });
 })->with(['published' => [KnowiiEventState::Published], 'a draft' => [KnowiiEventState::Draft]]);

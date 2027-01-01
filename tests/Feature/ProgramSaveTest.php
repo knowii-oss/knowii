@@ -218,7 +218,7 @@ test('only the people who write the programs take one back, and an archived one 
 test('the locks of a save of the words and the path come in one order: the community, the program, the pages', function () {
     DB::enableQueryLog();
     editorSave(['title' => 'Another title', 'stages' => editorStages([['target' => ['type' => 'page', 'cuid' => $this->pages[2]->cuid]]])])->assertOk();
-    $locks = array_values(array_filter(array_column(DB::getQueryLog(), 'query'), fn (string $query): bool => preg_match('/for (key share|update)/i', $query) === 1));
+    $locks = array_values(array_filter(array_column(DB::getQueryLog(), 'query'), fn (string $query): bool => preg_match('/for (share|key share|update)/i', $query) === 1));
     DB::disableQueryLog();
 
     expect(array_map(fn (string $query): string => (string) preg_replace('/.*? from "(\w+)".*/s', '$1', $query), $locks))->toBe(['communities', 'programs', 'pages']);
