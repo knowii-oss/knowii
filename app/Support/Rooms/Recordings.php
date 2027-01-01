@@ -91,14 +91,12 @@ final class Recordings
 
     public const string NO_SPACE_MESSAGE = 'The server has too little space to record now.';
 
-    public const string NO_RECORDER_MESSAGE = 'The recorder does not answer at the moment, so this session cannot be recorded. We ask it again each minute.';
+    public const string NO_RECORDER_MESSAGE = 'The recorder does not work at the moment, so this session cannot be recorded. We ask it again each minute.';
 
     /**
      * What the recorder said last, when it cannot record (`askRecorder`)
      */
     private const string RECORDER_KEY = 'rooms:recorder-cannot';
-
-    private const int RECORDER_ASKED_SECONDS = 30;
 
     public const string STORAGE_FULL_MESSAGE = 'Your storage is full. This session cannot be recorded. Free some space first.';
 
@@ -153,11 +151,12 @@ final class Recordings
     }
 
     /**
-     * Whether a recording of this session began to store. It can be over
+     * Whether a recording of this session began to store, or the files of an earlier session of the event are there: the film is of both
      */
-    public static function began(RoomSession $session): bool
+    public static function began(Event $event, ?RoomSession $session): bool
     {
-        return Recording::query()->where('room_session_id', $session->id)->whereNotNull('started_at')->exists();
+        return ($session !== null && Recording::query()->where('room_session_id', $session->id)->whereNotNull('started_at')->exists())
+            || $event->recordingsWithSomething()->whereNull('parts_deleted_at')->exists();
     }
 
     /**
@@ -166,9 +165,12 @@ final class Recordings
      */
     public static function skip(RoomSession $session): void
     {
-        $isNew = RoomSession::query()->open()->whereKey($session->id)->whereNull('recording_skipped_at')
-            ->whereNotExists(Recording::query()->active()->whereColumn('room_session_id', 'room_sessions.id')->toBase())
-            ->update(['recording_skipped_at' => now()]) === 1;
+        $isNew = DB::transaction(static function () use ($session): bool {
+            // The lock of "Record": of two people who press at the same moment, the second one reads what the first one did
+            $open = RoomSession::query()->open()->whereKey($session->id)->lockForUpdate()->first();
+
+            return $open !== null && $open->recording_skipped_at === null && self::activeOf($open) === null && $open->update(['recording_skipped_at' => now()]);
+        });
         if ($isNew) {
             // The pages ask our server when this text changes. Without it, they ask within a minute
             rescue(static fn () => app(MediaServer::class)->markRoom($session->room_name, self::SKIPPED_MARK), report: false);
@@ -390,11 +392,6 @@ final class Recordings
         }
         $recording = self::activeOf($session);
         if ($recording === null) {
-            // The people who run the room read before the press why they cannot record
-            if (self::exist() && Cache::add(self::RECORDER_KEY.':asked', true, self::RECORDER_ASKED_SECONDS)) {
-                self::askRecorder();
-            }
-
             return;
         }
         $stopsAt = $withoutHostSince?->copy()->addSeconds(self::WITHOUT_HOST_SECONDS);
@@ -571,6 +568,16 @@ final class Recordings
         $why = self::askRecorder();
         throw_if($why === self::NO_SPACE_MESSAGE, new BusinessException(self::NO_SPACE_MESSAGE));
         throw_if($why !== null, new RecordingException(self::DID_NOT_START_MESSAGE));
+    }
+
+    /**
+     * Each minute, while a session is open: the people who run the room read before the press why they cannot record
+     */
+    public static function askBefore(): void
+    {
+        if (self::exist() && RoomSession::query()->open()->exists()) {
+            self::askRecorder();
+        }
     }
 
     /**

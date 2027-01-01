@@ -40,7 +40,7 @@ export function markOf(text: string): RecordingMark | null {
 }
 
 /**
- * What everybody reads in the place of the mark while nothing runs: `yet`: a replay is planned, and a person can record. `now`: this session was
+ * What everybody reads in the place of the mark while nothing runs: `yet`: a replay is planned, and a person can record. `now`: this event was
  * recorded, and it is not at the moment. `not`: the team said "Not this time", or nobody can record. Null: nobody speaks of a recording
  */
 export type NoMark = 'yet' | 'now' | 'not';
@@ -65,6 +65,10 @@ export interface RoomRecordingState {
    * A recording ran while this person was there. Our server says it too, a moment after the mark went
    */
   hasRun: boolean;
+  /**
+   * The session whose reminder this person got: it is there again when they come back to it
+   */
+  remindedOf: string | null;
   /**
    * When the countdown ends (milliseconds). Null: none runs
    */
@@ -132,6 +136,7 @@ export type RecordingAnswer = { recorded: true; notice_version: string } | { rec
 const NOTHING: RoomRecordingState = {
   mark: null,
   hasRun: false,
+  remindedOf: null,
   beginsAt: null,
   said: null,
   step: 'still',
@@ -202,6 +207,8 @@ export class RoomRecording extends Watched<RoomRecordingState> {
   };
 
   readonly noMark = (): NoMark | null => noMarkOf(this.getState(), this.#world.room());
+
+  readonly reminds = (session: string): void => this.set({ remindedOf: session });
 
   /**
    * The answer that a new place begins with. Nothing: this person said nothing, and is not in the recording
@@ -440,7 +447,7 @@ export class RoomRecording extends Watched<RoomRecordingState> {
     if (this.#isClosed) {
       this.#gate(false);
     }
-    this.set(NOTHING);
+    this.set({ ...NOTHING, remindedOf: this.getState().remindedOf });
   };
 
   async #press(

@@ -10,7 +10,7 @@ use App\Support\Retention;
  *
  * WARNING: other words need another number (tests/Unit/RecordingNoticeTest.php). The privacy policy says the same.
  *
- * The title alone follows the moment: a recording runs, or the host plans one. Both have one version, because a person says yes to what is
+ * The title alone follows the moment: a recording runs, the host plans one, or none of both. They have one version, because a person says yes to what is
  * stored, who sees it, how long it stays and how they take it back, and all of that is the same. The mark in the room says if it runs.
  */
 final class RecordingNotice
@@ -27,15 +27,20 @@ final class RecordingNotice
 
     /**
      * @param  bool  $isRunning  A recording runs, or begins now
+     * @param  bool  $isPlanned  The event plans a replay, and the team did not say "Not this time"
      * @return array{version: string, title: string, what: string, texts: list<string>, no: string}
      */
-    public static function words(bool $isRunning = true): array
+    public static function words(bool $isRunning = true, bool $isPlanned = false): array
     {
         $days = Retention::recordingPartsDays();
 
         return [
             'version' => self::version(),
-            'title' => $isRunning ? 'This session is recorded:' : 'The host plans to record this session:',
+            'title' => match (true) {
+                $isRunning => 'This session is recorded:',
+                $isPlanned => 'The host plans to record this session:',
+                default => 'A recording of this session holds:',
+            },
             'what' => 'the voices, cameras and shared screens of the people who say yes.',
             'texts' => [
                 'Why: so that members who could not come can watch it.',

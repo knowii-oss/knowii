@@ -137,7 +137,7 @@ class EventRoomResource extends AbstractKnowiiJsonResource
         $answer = $this->place === null ? $ofAllPlaces : $ofAllPlaces?->for($this->place);
         $isPlanned = Recordings::isPlanned($event);
         $isSkipped = $this->session?->recording_skipped_at !== null;
-        $began = $last !== null && ($last->started_at !== null || Recordings::began($last->roomSession));
+        $began = $last?->started_at !== null || Recordings::began($event, $this->session);
         // Only when somebody reads it: the mark of everybody, or "Record"
         $refusal = $active === null && $reader !== null && ($canRun || $isPlanned || $began) ? Recordings::refusal($event, $reader) : null;
 
@@ -149,11 +149,11 @@ class EventRoomResource extends AbstractKnowiiJsonResource
             'is_planned' => $isPlanned,
             // The team said "Not this time" about this session
             'is_skipped' => $isSkipped,
-            // A recording of this session began to store. It can be over
+            // A recording of this session began to store, or an earlier session of the event has one. It can be over
             'began' => $began,
             // False: nobody can record now. Only the people who run the room read why
             'can_start' => $refusal === null,
-            'notice' => RecordingNotice::words(isRunning: $active !== null),
+            'notice' => RecordingNotice::words(isRunning: $active !== null, isPlanned: $isPlanned && ! $isSkipped),
             'your_answer' => $answer?->said(),
             // The people who run the event took the reader out (#1941), on each of their devices. Until they say yes again
             'taken_out_by_team' => $ofAllPlaces?->isByTeam === true,

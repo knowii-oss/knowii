@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { Head } from '@inertiajs/react';
-import type { RecordingNotice as Notice } from '@knowii/common';
+import type { EventRoom, RecordingNotice as Notice } from '@knowii/common';
 import { useTypedPage } from '@knowii/common';
 import { FaCircleDot } from 'react-icons/fa6';
 import { PlanRefusal } from '@/Components/Communities/PlanRefusal';
@@ -281,18 +281,19 @@ export function OwnRecording({ session, onDone }: { session: RoomSession; onDone
 type Line = (props: { tone: 'plain' | 'warning'; children: ReactNode; action?: ReactNode }) => ReactNode;
 
 /**
- * "Not this time", for the whole team. The button goes with its line
+ * "Not this time", for the whole team. A refusal is a word of our server
  */
+async function saysNotThisTime(session: RoomSession): Promise<void> {
+  const refusal = await session.recording.skip();
+  if (refusal !== null) {
+    session.say(refusal);
+  }
+}
+
 function NotThisTime({ session, words = ROOM_WORDS.notThisTime }: { session: RoomSession; words?: string }) {
   const { pressed } = useRecording(session.recording);
   return (
-    <Button
-      size="sm"
-      variant="secondary"
-      className={TALL}
-      loading={pressed === 'skip'}
-      onClick={() => void session.recording.skip().then((refusal) => (refusal === null ? undefined : session.say(refusal)))}
-    >
+    <Button size="sm" variant="secondary" className={TALL} loading={pressed === 'skip'} onClick={() => void saysNotThisTime(session)}>
       {words}
     </Button>
   );
@@ -302,7 +303,8 @@ const TOGETHER_FOR_MS = 60_000;
 
 /**
  * Nobody pressed "Record", one minute after the first two people were together (#1939). One person of the team reads it, one time in a
- * session, and it stays until somebody records or says "Not this time". It does not come while another message waits for an answer
+ * session, and it stays until somebody records or says "Not this time". It does not come while another message waits for an answer, and a
+ * recording that did not begin has its own line with the same question
  */
 export function RecordingReminder({
   session,
@@ -320,8 +322,9 @@ export function RecordingReminder({
   Banner: Line;
 }) {
   const noMark = useNoMark(session);
+  const { remindedOf } = useRecording(session.recording);
+  const { room } = useSyncExternalStore(session.subscribe, session.getState);
   const [isDue, setIsDue] = useState(false);
-  const [hasCome, setHasCome] = useState(false);
   useEffect(() => {
     if (!isTogether) {
       return undefined;
@@ -329,10 +332,15 @@ export function RecordingReminder({
     const timer = setTimeout(() => setIsDue(true), TOGETHER_FOR_MS);
     return () => clearTimeout(timer);
   }, [isTogether]);
-  const isTrue = noMark === 'yet' && isForMe;
-  if (isTrue && isDue && !waits && !hasCome) {
-    setHasCome(true);
-  }
+  const of = room?.session ?? null;
+  const hasCome = of !== null && remindedOf === of;
+  const isTrue = noMark === 'yet' && isForMe && whyEnded(room) === undefined;
+  const comes = isTrue && isDue && !waits && !hasCome;
+  useEffect(() => {
+    if (comes && of !== null) {
+      session.recording.reminds(of);
+    }
+  }, [comes, of, session]);
   return (
     isTrue &&
     hasCome && (
@@ -355,8 +363,18 @@ export function RecordingReminder({
   );
 }
 
-// The buttons go with the line: the title of the room gets the focus then
-const FocusStays = ({ children }: { children: ReactNode }) => <div ref={useFocusStays<HTMLDivElement>('room-title')}>{children}</div>;
+// Its buttons can go under a press of somebody else: the title of the room gets the focus then
+export const FocusStays = ({ children, className }: { children: ReactNode; className?: string }) => (
+  <div ref={useFocusStays<HTMLDivElement>('room-title')} className={className}>
+    {children}
+  </div>
+);
+
+/**
+ * Why the last recording ended by itself, for the people who can record. Undefined: a person stopped it, or there was none
+ */
+const whyEnded = (room: EventRoom | null): string | undefined =>
+  room?.recording?.last_ended_because ? ROOM_WORDS.stoppedBecause[room.recording.last_ended_because] : undefined;
 
 /**
  * What a person must know about the recording now. `Banner` is the line of the room
@@ -396,7 +414,7 @@ export function RecordingLines({
       {ROOM_WORDS.close}
     </Button>
   );
-  const why = canRun && mark === null && !isRead && now?.last_ended_because ? ROOM_WORDS.stoppedBecause[now.last_ended_because] : undefined;
+  const why = canRun && mark === null && !isRead ? whyEnded(room) : undefined;
   return (
     <>
       <RecordingNews session={session} />
@@ -444,9 +462,9 @@ export function RecordingLines({
       {canRun && mark?.state === 'running' && !now?.has_no_answer && now?.is_empty !== undefined && (
         <Banner tone={now.is_empty ? 'warning' : 'plain'}>{now.is_empty ? ROOM_WORDS.nobodyIsIn : ROOM_WORDS.whoIsIn}</Banner>
       )}
-      {canRun && noMark === 'not' && why === undefined && now?.cannot_start && !now.is_skipped && (
+      {canRun && noMark !== null && why === undefined && now?.cannot_start && !now.is_skipped && (
         <FocusStays>
-          <Banner tone="warning" action={<NotThisTime session={session} />}>
+          <Banner tone="warning" action={noMark === 'not' && <NotThisTime session={session} />}>
             {now.cannot_start.message}
           </Banner>
         </FocusStays>
@@ -469,7 +487,7 @@ export function RecordingLines({
                   setIsRead(true);
                   if (noMark === 'yet') {
                     // Nothing of this session is recorded: it is "Not this time", for the whole team
-                    void recording.skip();
+                    void saysNotThisTime(session);
                   }
                 }}
               >

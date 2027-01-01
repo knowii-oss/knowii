@@ -317,13 +317,14 @@ class Event extends Model implements HoldsComments
     }
 
     /**
-     * The recordings of its sessions that a film can come from: they have files, or nobody looked yet
+     * The recordings of its sessions that stored something, also when the files went since, or where nobody looked yet
      *
      * @return HasMany<Recording, covariant $this>
      */
-    final public function recordingsForAFilm(): HasMany
+    final public function recordingsWithSomething(): HasMany
     {
-        return $this->hasMany(Recording::class)->select(['id', 'event_id'])->whereNotNull('started_at')->whereNull('parts_deleted_at')->withSomething();
+        return $this->hasMany(Recording::class)->select(['id', 'event_id'])->whereNotNull('started_at')
+            ->where(static fn (Builder $stored): Builder => $stored->withSomething()->orWhere(static fn (Builder $gone): Builder => $gone->whereNotNull('parts_deleted_at')->whereHas('people')));
     }
 
     /**
@@ -442,7 +443,7 @@ class Event extends Model implements HoldsComments
             // Nobody makes the film of its recording any more, until the people who run the event try again or remove it
             $replay?->source === KnowiiReplaySource::Recording && $replay->state === KnowiiReplayState::Failed => KnowiiEventReplayState::Unavailable,
             // The team said "Not this time", or nobody pressed "Record": then nobody speaks of a replay
-            $this->isWithoutRecording() => $this->roomSessions->sortBy('id')->last()?->recording_skipped_at !== null ? KnowiiEventReplayState::Unavailable : KnowiiEventReplayState::Absent,
+            $this->isWithoutRecording() => $this->roomSessions->contains(fn (RoomSession $session): bool => $session->recording_skipped_at !== null && $this->wasTheTimeOf($session)) ? KnowiiEventReplayState::Unavailable : KnowiiEventReplayState::Absent,
             $this->replayPlannedUntil()->isFuture() => KnowiiEventReplayState::Planned,
             default => KnowiiEventReplayState::Unavailable,
         };
@@ -473,18 +474,26 @@ class Event extends Model implements HoldsComments
     }
 
     /**
-     * A replay was to come from the live room, the session is over, and nothing of it was recorded. Without a link there is none. An event in
-     * another place, or on an instance without a recorder, still waits for its link
+     * A replay was to come from the live room, the session is over, and nothing of it was recorded. Without a published link or video there is
+     * none. An event in another place, or on an instance without a recorder, still waits for its link
      */
     final public function isWithoutRecording(): bool
     {
-        if ($this->replay !== null || ! Recordings::isPlanned($this)) {
+        if ($this->replay?->source === KnowiiReplaySource::Recording || ! Recordings::isPlanned($this)) {
             return false;
         }
         $sessions = $this->roomSessions;
-        $isOver = $this->isPast() || $sessions->contains(fn (RoomSession $session): bool => $session->ended_at !== null && $session->ended_at >= $this->starts_at);
+        $isOver = $this->isPast() || $sessions->contains($this->wasTheTimeOf(...));
 
-        return $isOver && ! $sessions->contains(static fn (RoomSession $session): bool => $session->ended_at === null) && $this->recordingsForAFilm->isEmpty();
+        return $isOver && ! $sessions->contains(static fn (RoomSession $session): bool => $session->ended_at === null) && $this->recordingsWithSomething->isEmpty();
+    }
+
+    /**
+     * The session went on after the planned start: it was no try before it, and not of another day
+     */
+    private function wasTheTimeOf(RoomSession $session): bool
+    {
+        return $session->ended_at !== null && $session->ended_at >= $this->starts_at;
     }
 
     /**

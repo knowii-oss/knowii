@@ -44,6 +44,7 @@ import { DeviceControls, DeviceIcon, DeviceStates, useDevices } from './DeviceCo
 import { LeaveRoomDialog } from './LeaveRoomDialog';
 import {
   ANY_LENGTH,
+  FocusStays,
   OwnRecording,
   RecordDialog,
   RecordingLines,
@@ -488,7 +489,7 @@ export function Room({ session, connection, title, endsAt, me, hostCuid, backPre
             {/* The mark keeps its words whole beside the title. With large text, it goes below, as the buttons do */}
             {isRecordBeside ? (
               // On a phone, below the title and as wide as the room. With large text, the button goes below the mark
-              <div className="flex flex-wrap items-center gap-2 max-sm:order-last max-sm:w-full">
+              <FocusStays className="flex flex-wrap items-center gap-2 max-sm:order-last max-sm:w-full">
                 <RecordingMark session={session} onOpen={openOwn} className="max-sm:max-w-none" />
                 <Button
                   className="h-11 max-sm:grow"
@@ -499,7 +500,7 @@ export function Room({ session, connection, title, endsAt, me, hostCuid, backPre
                 >
                   {ROOM_WORDS.record}
                 </Button>
-              </div>
+              </FocusStays>
             ) : (
               !isCountedBelow && <RecordingMark session={session} onOpen={openOwn} />
             )}
@@ -561,17 +562,7 @@ export function Room({ session, connection, title, endsAt, me, hostCuid, backPre
               {...{ session, Banner }}
               isForMe={reminded === me.cuid && others.length > 0}
               isTogether={hadOthers}
-              waits={
-                isAway ||
-                soundWaits ||
-                isAsked ||
-                panel !== null ||
-                removing.isOpen ||
-                screen.holder !== null ||
-                line.says === 'busy' ||
-                // The line about a recording that did not begin asks the same
-                !!room?.recording?.last_ended_because
-              }
+              waits={isAway || soundWaits || isAsked || panel !== null || removing.isOpen || screen.holder !== null || line.says === 'busy'}
               onRecord={() => setPanel('record')}
             />
             {speaksMuted && <Banner tone="plain">{isTouch ? ROOM_WORDS.mutedTouch : ROOM_WORDS.muted}</Banner>}
