@@ -10,6 +10,7 @@ use App\Events\CommunityMembers\CommunityMembersChanged;
 use App\Events\Spaces\SpaceTreeChanged;
 use App\Http\Controllers\Inertia\InviteLinkController;
 use App\Http\Middleware\AcceptOnlyTheSessionOnPages;
+use App\Http\Middleware\AnswerOnlyTheAccountOfThePage;
 use App\Http\Middleware\EndOutdatedSessions;
 use App\Http\Middleware\KeepAnswersOutOfTheBrowserCache;
 use App\Http\Middleware\LandOnlyOnOwnHostNames;
@@ -474,10 +475,12 @@ test('the session middleware is the one of the application, with the cache that 
         ShareErrorsFromSession::class,
         PreventRequestForgery::class,
         EndOutdatedSessions::class,
+        // A page belongs to the account that opened it: before the sign-in check (ADR 0107)
+        AnswerOnlyTheAccountOfThePage::class,
     ];
     // The check of the email address comes before the bindings of the route (ADR 0022)
     // The pages accept the session only: that check comes right after the sign-in check (ADR 0022)
-    expect(array_slice($router->gatherRouteMiddleware($router->getRoutes()->getByName('dashboard')), 0, 13))->toBe([
+    expect(array_slice($router->gatherRouteMiddleware($router->getRoutes()->getByName('dashboard')), 0, 14))->toBe([
         ...$start,
         Authenticate::class.':sanctum',
         AcceptOnlyTheSessionOnPages::class,
@@ -485,8 +488,8 @@ test('the session middleware is the one of the application, with the cache that 
         EnsureEmailIsVerified::class,
         SubstituteBindings::class,
     ])
-        ->and(array_slice($router->gatherRouteMiddleware($router->getRoutes()->getByName('invite-links.open')), 0, 8))->toBe($start)
-        ->and(array_slice($router->gatherRouteMiddleware($router->getRoutes()->getByName('invite-links.show')), 0, 8))->toBe($start);
+        ->and(array_slice($router->gatherRouteMiddleware($router->getRoutes()->getByName('invite-links.open')), 0, 9))->toBe($start)
+        ->and(array_slice($router->gatherRouteMiddleware($router->getRoutes()->getByName('invite-links.show')), 0, 9))->toBe($start);
 });
 
 test('a member reads the page one time: the session forgets the link', function () {

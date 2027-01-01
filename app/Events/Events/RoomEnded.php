@@ -3,7 +3,9 @@
 namespace App\Events\Events;
 
 use App\Constants;
+use App\Enums\KnowiiFeature;
 use App\Models\Event;
+use App\Support\Features;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 use Illuminate\Contracts\Events\ShouldDispatchAfterCommit;
@@ -26,6 +28,14 @@ class RoomEnded implements ShouldBroadcast, ShouldDispatchAfterCommit
     public static function of(Event $event): self
     {
         return new self($event->community->cuid, $event->cuid);
+    }
+
+    /**
+     * An instance without live rooms tells nobody (#1908): its pages say nothing about a room
+     */
+    public function broadcastWhen(): bool
+    {
+        return Features::exists(KnowiiFeature::Rooms);
     }
 
     /**
