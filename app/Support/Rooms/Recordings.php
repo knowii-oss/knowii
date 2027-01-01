@@ -91,6 +91,15 @@ final class Recordings
 
     public const string NO_SPACE_MESSAGE = 'The server has too little space to record now.';
 
+    public const string NO_RECORDER_MESSAGE = 'The recorder does not answer at the moment, so this session cannot be recorded. We ask it again each minute.';
+
+    /**
+     * What the recorder said last, when it cannot record (`askRecorder`)
+     */
+    private const string RECORDER_KEY = 'rooms:recorder-cannot';
+
+    private const int RECORDER_ASKED_SECONDS = 30;
+
     public const string STORAGE_FULL_MESSAGE = 'Your storage is full. This session cannot be recorded. Free some space first.';
 
     /**
@@ -115,11 +124,12 @@ final class Recordings
     }
 
     /**
-     * Whether the people are asked at the door: a recording runs or begins, or the event says that there will be a replay of it
+     * Whether the people are asked at the door: a recording runs or begins, or the event says that there will be a replay of it, and the
+     * team did not say "Not this time"
      */
     public static function asksAtTheDoor(Event $event, ?RoomSession $session): bool
     {
-        return self::exist() && (self::isPlanned($event) || ($session !== null && self::activeOf($session) !== null));
+        return self::exist() && ((self::isPlanned($event) && $session?->recording_skipped_at === null) || ($session !== null && self::activeOf($session) !== null));
     }
 
     public static function isPlanned(Event $event): bool
@@ -128,14 +138,41 @@ final class Recordings
     }
 
     /**
-     * Why nobody can record this event now, in the words for a person who runs the room. Null: they can
+     * Why nobody can record this event now, in the words for a person who runs the room. Null: they can. The recorder is not asked here:
+     * what it said last counts
      *
      * @return array{message: string, plan_url?: string}|null
      */
     public static function refusal(Event $event, User $reader): ?array
     {
+        $recorder = Cache::get(self::RECORDER_KEY);
+
         return PlanGate::cannotRecord($event->community, $reader)
-            ?? (StorageUse::isFull($event->community) ? ['message' => self::STORAGE_FULL_MESSAGE] : null);
+            ?? (StorageUse::isFull($event->community) ? ['message' => self::STORAGE_FULL_MESSAGE] : null)
+            ?? (is_string($recorder) ? ['message' => $recorder] : null);
+    }
+
+    /**
+     * Whether a recording of this session began to store. It can be over
+     */
+    public static function began(RoomSession $session): bool
+    {
+        return Recording::query()->where('room_session_id', $session->id)->whereNotNull('started_at')->exists();
+    }
+
+    /**
+     * "Not this time": the team does not record this session, and everybody in the room reads it. Nothing happens while a recording runs, and
+     * the next "Record" takes it back
+     */
+    public static function skip(RoomSession $session): void
+    {
+        $isNew = RoomSession::query()->open()->whereKey($session->id)->whereNull('recording_skipped_at')
+            ->whereNotExists(Recording::query()->active()->whereColumn('room_session_id', 'room_sessions.id')->toBase())
+            ->update(['recording_skipped_at' => now()]) === 1;
+        if ($isNew) {
+            // The pages ask our server when this text changes. Without it, they ask within a minute
+            rescue(static fn () => app(MediaServer::class)->markRoom($session->room_name, self::SKIPPED_MARK), report: false);
+        }
     }
 
     /**
@@ -176,7 +213,13 @@ final class Recordings
             // Two people at the same moment, and the end of the session, wait for this lock
             $open = RoomSession::query()->open()->whereKey($session->id)->lockForUpdate()->first() ?? throw new RoomRefusedException(RoomPlaces::NOT_OPEN_MESSAGE);
 
-            return self::activeOf($open) ?? Recording::query()->create([
+            $active = self::activeOf($open);
+            if ($active !== null) {
+                return $active;
+            }
+            $open->update(['recording_skipped_at' => null]);
+
+            return Recording::query()->create([
                 'community_id' => $open->community_id,
                 'event_id' => $open->event_id,
                 'room_session_id' => $open->id,
@@ -347,6 +390,11 @@ final class Recordings
         }
         $recording = self::activeOf($session);
         if ($recording === null) {
+            // The people who run the room read before the press why they cannot record
+            if (self::exist() && Cache::add(self::RECORDER_KEY.':asked', true, self::RECORDER_ASKED_SECONDS)) {
+                self::askRecorder();
+            }
+
             return;
         }
         $stopsAt = $withoutHostSince?->copy()->addSeconds(self::WITHOUT_HOST_SECONDS);
@@ -500,6 +548,11 @@ final class Recordings
     }
 
     /**
+     * In the place of the mark after "Not this time". It is no recording, and the page asks our server what it means
+     */
+    private const string SKIPPED_MARK = '{"recording":null}';
+
+    /**
      * What everybody in the room reads: the name of the recording, and `starting` or `running`. No mark says that it stops: while the
      * recorder can store, the room says "Recorded". Our server says the rest (GET /room)
      */
@@ -515,16 +568,33 @@ final class Recordings
      */
     private static function assertRecorder(): void
     {
+        $why = self::askRecorder();
+        throw_if($why === self::NO_SPACE_MESSAGE, new BusinessException(self::NO_SPACE_MESSAGE));
+        throw_if($why !== null, new RecordingException(self::DID_NOT_START_MESSAGE));
+    }
+
+    /**
+     * Why the recorder cannot record now, for the next minutes. Null: it can
+     */
+    private static function askRecorder(): ?string
+    {
         try {
             $health = app(Recorder::class)->health();
+            $isFitting = version_compare($health->version, RecorderCheck::LEAST_VERSION, '>=') && $health->listVersion === RecordingList::VERSION;
+            $why = match (true) {
+                ! $isFitting => self::NO_RECORDER_MESSAGE,
+                $health->freeBytes < MediaDisk::MIN_FREE_BYTES => self::NO_SPACE_MESSAGE,
+                default => null,
+            };
+            if (! $isFitting && ! Cache::has(self::RECORDER_KEY)) {
+                Log::error('The recorder does not fit this version of the application: run php artisan media:check.', ['recorder' => $health->version]);
+            }
         } catch (RecorderException) {
-            throw new RecordingException(self::DID_NOT_START_MESSAGE);
+            $why = self::NO_RECORDER_MESSAGE;
         }
-        if (version_compare($health->version, RecorderCheck::LEAST_VERSION, '<') || $health->listVersion !== RecordingList::VERSION) {
-            Log::error('The recorder does not fit this version of the application: run php artisan media:check.', ['recorder' => $health->version]);
-            throw new RecordingException(self::DID_NOT_START_MESSAGE);
-        }
-        throw_if($health->freeBytes < MediaDisk::MIN_FREE_BYTES, new BusinessException(self::NO_SPACE_MESSAGE));
+        $why === null ? Cache::forget(self::RECORDER_KEY) : Cache::put(self::RECORDER_KEY, $why, now()->addMinutes(3));
+
+        return $why;
     }
 
     /**

@@ -49,6 +49,9 @@ const NO_RECORDING: RoomRecording = {
   state: null,
   started_by: null,
   is_planned: false,
+  is_skipped: false,
+  began: false,
+  can_start: true,
   notice: RECORDING_NOTICE,
   your_answer: null,
   taken_out_by_team: false,
@@ -88,7 +91,8 @@ export class FalseRoomApi {
       | 'giveBack'
       | 'answer'
       | 'startRecording'
-      | 'stopRecording',
+      | 'stopRecording'
+      | 'skipRecording',
       ApiResult<never>[]
     >
   > = {};
@@ -206,8 +210,17 @@ export class FalseRoomApi {
    * The recording has this state now, and everybody in the room reads it
    */
   recordingIs(state: 'starting' | 'running' | null, id = 'r1', by = 'Ben Host'): void {
-    this.records({ state, id: state === null ? null : id, started_by: state === null ? null : by });
+    const began = state === 'running' || this.room.recording?.began === true;
+    this.records({ state, id: state === null ? null : id, started_by: state === null ? null : by, began, is_skipped: false });
     this.media.mark(this.name, state === null ? '' : JSON.stringify({ recording: { id, state } }));
+  }
+
+  /**
+   * The team says "Not this time", and everybody in the room reads another word of our server
+   */
+  skips(): void {
+    this.records({ is_skipped: true });
+    this.media.mark(this.name, '{"recording":null}');
   }
 
   answer(): EventRoom {
@@ -303,7 +316,7 @@ export class FalseRoomApi {
           return refused(422, 'The room is not open yet.');
         }
         const { recording } = this.room;
-        const isAsked = recording !== undefined && (recording.state !== null || recording.is_planned);
+        const isAsked = recording !== undefined && (recording.state !== null || (recording.is_planned && !recording.is_skipped));
         if (
           recording !== undefined &&
           !again &&
@@ -343,6 +356,12 @@ export class FalseRoomApi {
     vi.spyOn(room, 'startRecording').mockImplementation(() =>
       first('startRecording', () => {
         this.recordingIs('starting', 'r1', 'Ada Lovelace');
+        return worked(this.answer());
+      }),
+    );
+    vi.spyOn(room, 'skipRecording').mockImplementation(() =>
+      first('skipRecording', () => {
+        this.skips();
         return worked(this.answer());
       }),
     );

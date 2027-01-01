@@ -151,6 +151,7 @@ final class OwnRecordings
     {
         // The policy of an event reads the groups of its space, for the events of several spaces at once
         $events->loadMissing(['community', 'space.community', 'space.accessGroups', 'space.spaceGroup.accessGroups', 'replay', 'nextReplay']);
+        RoomSessions::preload($events);
         $requests = ReplayRequest::query()->where('user_id', $user->id)->whereIn('event_id', $events->modelKeys())->orderBy('id')->get()->groupBy('event_id');
         $yeses = RecordingPerson::query()->where('user_id', $user->id)->with('recording')->whereRelation('recording', static fn (Builder $its): Builder => $its->whereIn('event_id', $events->modelKeys()))->orderBy('agreed_at')->get();
         $films = ReplayPerson::query()->where('user_id', $user->id)->get(['replay_id'])->keyBy('replay_id');

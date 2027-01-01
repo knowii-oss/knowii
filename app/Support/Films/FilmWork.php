@@ -51,7 +51,7 @@ final class FilmWork
      */
     public static function recordingsWithFiles(Replay $film): Builder
     {
-        return self::recordingsOf($film)->where(static fn (Builder $files): Builder => $files->whereNull('parts_checked_at')->orWhere('size_bytes', '>', 0));
+        return self::recordingsOf($film)->withSomething();
     }
 
     /**

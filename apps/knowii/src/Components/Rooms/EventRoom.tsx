@@ -378,6 +378,7 @@ function EventRoomBlock({ session, event, ids, now, isHere, takesFocus, onNow, c
           when={doorTime(event.starts_at, zone, now)}
           endsAt={event.ends_at}
           hostName={host}
+          hostCuid={event.host?.cuid ?? null}
         />
       )}
     </section>

@@ -29,6 +29,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property ?KnowiiRoomEndReason $end_reason
  * @property ?Carbon $empty_since Since when nobody is there. Null: somebody was there at the last look
  * @property ?Carbon $without_host_since Since when nobody there can run the room
+ * @property ?Carbon $recording_skipped_at When the team said "Not this time" to the recording that the event plans (#1939). A recording that starts clears it
  * @property ?Carbon $created_at
  * @property ?Carbon $updated_at
  * @property-read Event $event
@@ -64,6 +65,7 @@ class RoomSession extends Model
         'end_reason',
         'empty_since',
         'without_host_since',
+        'recording_skipped_at',
     ];
 
     /**
@@ -88,6 +90,7 @@ class RoomSession extends Model
             'end_reason' => KnowiiRoomEndReason::class,
             'empty_since' => 'datetime',
             'without_host_since' => 'datetime',
+            'recording_skipped_at' => 'datetime',
         ];
     }
 

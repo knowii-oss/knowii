@@ -9,6 +9,9 @@ use App\Support\Retention;
  * or a program shows them and sends the version back with the yes, so a yes to other words counts for nothing.
  *
  * WARNING: other words need another number (tests/Unit/RecordingNoticeTest.php). The privacy policy says the same.
+ *
+ * The title alone follows the moment: a recording runs, or the host plans one. Both have one version, because a person says yes to what is
+ * stored, who sees it, how long it stays and how they take it back, and all of that is the same. The mark in the room says if it runs.
  */
 final class RecordingNotice
 {
@@ -23,15 +26,16 @@ final class RecordingNotice
     }
 
     /**
+     * @param  bool  $isRunning  A recording runs, or begins now
      * @return array{version: string, title: string, what: string, texts: list<string>, no: string}
      */
-    public static function words(): array
+    public static function words(bool $isRunning = true): array
     {
         $days = Retention::recordingPartsDays();
 
         return [
             'version' => self::version(),
-            'title' => 'This session is recorded:',
+            'title' => $isRunning ? 'This session is recorded:' : 'The host plans to record this session:',
             'what' => 'the voices, cameras and shared screens of the people who say yes.',
             'texts' => [
                 'Why: so that members who could not come can watch it.',

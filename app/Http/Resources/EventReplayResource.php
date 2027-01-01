@@ -82,7 +82,7 @@ class EventReplayResource extends AbstractKnowiiJsonResource
                 'state' => $event->replay?->state->value,
                 // recording, file or link. Null: nothing yet, or "there is no replay"
                 'source' => $event->replay?->source?->value,
-                ...$this->making($event->replay, $event->id, $readsNames),
+                ...$this->making($event->replay, $event, $readsNames),
                 ...self::media($event->replay),
                 'film' => self::filmOf($event, $event->replay),
                 // Who says that they are in it and did not agree, and has no answer yet, the first day first. After `due_at` nobody publishes the replay before the answer. Null as `people`
@@ -153,7 +153,7 @@ class EventReplayResource extends AbstractKnowiiJsonResource
      *
      * @return array{progress: ?int, reason: ?string, is_recorded: bool, can_try_again: bool, recording_until: ?\DateTimeInterface, missing_ms: ?int, is_made_again: bool, made_again_at: ?\DateTimeInterface, has_unwatched_session: bool, taken_out_at: ?\DateTimeInterface, goes_at: ?\DateTimeInterface, can_be_made_again: ?bool, people: list<array{cuid: ?string, name: ?string, username: ?string, is_out: bool}>|null}
      */
-    private function making(?Replay $replay, int $eventId, bool $readsNames): array
+    private function making(?Replay $replay, Event $event, bool $readsNames): array
     {
         $film = $replay?->source === KnowiiReplaySource::Recording ? $replay : null;
         $isRead = $readsNames && $this->serializeLargeFields && $film?->state === KnowiiReplayState::Ready;
@@ -163,9 +163,11 @@ class EventReplayResource extends AbstractKnowiiJsonResource
             // In percent, while the film is made. 100: it is made, and not stored yet
             'progress' => $film?->state === KnowiiReplayState::Making ? $film->progress : null,
             // Why it waits: incomplete (something was missing, so it is made once more), no_space, no_answer, no_place or broken. Why there
-            // is no film: broken, empty, expired or taken_out (somebody went out, and it could not be made again). Empty also without a replay, when nobody said yes to the recording: not in a list
+            // is no film: broken, empty, expired or taken_out (somebody went out, and it could not be made again). Empty also without a replay, when nobody said yes to the recording: not in a list. not_recorded: a replay was planned, and the
+            // session went by without a recording
             'reason' => match (true) {
-                $replay === null && $this->serializeLargeFields && FilmMaking::isEmptyFor($eventId) => KnowiiFilmProblem::Empty->value,
+                $replay === null && $this->serializeLargeFields && FilmMaking::isEmptyFor($event->id) => KnowiiFilmProblem::Empty->value,
+                $event->isWithoutRecording() => 'not_recorded',
                 $film === null => null,
                 // Nobody works on it: the recordings are off, or the film maker is not set any more
                 $isOnItsWay && ! FilmMaking::isOn() => KnowiiFilmProblem::NoAnswer->value,
@@ -175,8 +177,8 @@ class EventReplayResource extends AbstractKnowiiJsonResource
             // A session was recorded, and the row of its replay comes with the next steps (FilmMaking), or when the link is gone: then only
             // when something is in it, so that nobody removes a link for nothing. Beside a newer replay the recordings go with the link
             // (RemoveReplay): the team publishes that one in its place. False in a list
-            'is_recorded' => $this->serializeLargeFields && ($replay === null || ($replay->source === KnowiiReplaySource::Link && Replay::query()->where('event_id', $eventId)->where('is_next', true)->doesntExist()))
-                && FilmMaking::comesFor($eventId, isChecked: $replay !== null),
+            'is_recorded' => $this->serializeLargeFields && ($replay === null || ($replay->source === KnowiiReplaySource::Link && Replay::query()->where('event_id', $event->id)->where('is_next', true)->doesntExist()))
+                && FilmMaking::comesFor($event->id, isChecked: $replay !== null),
             'can_try_again' => $film?->state === KnowiiReplayState::Failed && $film->failed_reason === KnowiiFilmProblem::Broken && FilmMaking::isOn(),
             // The recording is deleted then, with a film or without one. Null in a list
             'recording_until' => $this->serializeLargeFields && $film !== null && ($isOnItsWay || $film->state === KnowiiReplayState::Failed) ? RecordingParts::lastDayOf($film) : null,
@@ -227,7 +229,7 @@ class EventReplayResource extends AbstractKnowiiJsonResource
         if ($next === null && $possible->isEmpty()) {
             return null;
         }
-        $making = $this->making($next, $event->id, $readsNames);
+        $making = $this->making($next, $event, $readsNames);
         $inReplay = $event->replay->recordings ?? [];
         // What a new try would have, and not what the one that failed had
         $has = $possible->isEmpty() ? $next->recordings ?? [] : array_fill_keys($possible->map(static fn (Recording $part): string => $part->cuid)->all(), null);

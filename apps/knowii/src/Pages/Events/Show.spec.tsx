@@ -6,7 +6,16 @@ import type { Comment, Community, EventPermissions, Pagination, SpaceEvent } fro
 import { AppDataProvider, keepFilmPlace, knowiiApiClient } from '@knowii/common';
 import { dropAndReconnect, emitSocketEvent } from '@/test-utils/fake-echo';
 import { badgeWith } from '@/test-utils/badges';
-import { EVENT_START, EVENT_TEST_NOW, eventFixture, eventsCommunity, eventsRoute, eventsSpace, replayFixture } from '@/test-utils/events';
+import {
+  EVENT_END,
+  EVENT_START,
+  EVENT_TEST_NOW,
+  eventFixture,
+  eventsCommunity,
+  eventsRoute,
+  eventsSpace,
+  replayFixture,
+} from '@/test-utils/events';
 import { stubFilm } from '@/test-utils/film';
 import { reloadWorked } from '@/Components/Spaces/refused-reload';
 import { Toaster } from '@/Components/ui';
@@ -630,6 +639,19 @@ describe('the page of an event (#1514, design 6.2)', () => {
       renderPage(withBody({ state: 'draft', can_answer: false }), { permissions: ALL });
       expect(screen.queryByRole('link', { name: 'Add to calendar' })).toBeNull();
     });
+  });
+
+  it.each([
+    ['a member', 'member', 1],
+    // Nobody tells a visitor anything about a replay
+    ['a visitor', 'visitor', 0],
+  ] as const)('asks once for the event at its planned end: only our server knows if a replay comes (#1939): %s', (_who, reader, times) => {
+    vi.useFakeTimers({ now: new Date(EVENT_END).getTime() - 90_000 });
+    renderPage(withBody(), { reader });
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(shared.reload).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(10 * 60_000));
+    expect(shared.reload).toHaveBeenCalledTimes(times);
   });
 
   describe('the times (rules 10, 11 and 12)', () => {

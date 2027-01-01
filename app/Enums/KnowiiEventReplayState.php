@@ -14,8 +14,8 @@ enum KnowiiEventReplayState: string
     case Again = 'again';
     // The host said that a replay will exist, and it is not late
     case Planned = 'planned';
-    // The team said that there is none, or the planned one did not come in time, or its film failed
+    // The team said that there is none, also with "Not this time" in the live room, or the planned one did not come in time, or its film failed
     case Unavailable = 'unavailable';
-    // Nobody spoke of a replay
+    // Nobody spoke of a replay, or its session went by without a recording
     case Absent = 'absent';
 }

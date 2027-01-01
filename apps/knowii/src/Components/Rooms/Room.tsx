@@ -42,7 +42,18 @@ import { STOPS } from './connection';
 import type { LineSays } from './line-words';
 import { DeviceControls, DeviceIcon, DeviceStates, useDevices } from './DeviceControls';
 import { LeaveRoomDialog } from './LeaveRoomDialog';
-import { ANY_LENGTH, OwnRecording, RecordDialog, RecordingLines, RecordingMark, RecordingQuestion, TALL, useRecording } from './Recording';
+import {
+  ANY_LENGTH,
+  OwnRecording,
+  RecordDialog,
+  RecordingLines,
+  RecordingMark,
+  RecordingQuestion,
+  RecordingReminder,
+  TALL,
+  useNoMark,
+  useRecording,
+} from './Recording';
 import type { ChatIds } from './RoomChat';
 import { ChatSettings, NewMessagesAloud, NewestMessages, RoomChat, useAloud, useRoomChat } from './RoomChat';
 import type { RoomDeviceKind, RoomDevices } from './room-devices';
@@ -247,8 +258,9 @@ function usePanel(): [Panel | null, (panel: Panel | null) => void] {
     // After the transition of the panel
     const timer = setTimeout(() => {
       const isLost = document.activeElement === null || document.activeElement === document.body;
-      if (isLost && opener.current?.isConnected) {
-        opener.current.focus();
+      if (isLost && opener.current !== null) {
+        // "Record" beside the mark is gone when the recording begins
+        (opener.current.isConnected ? opener.current : document.getElementById('room-title'))?.focus();
       }
     }, 300);
     return () => clearTimeout(timer);
@@ -262,6 +274,7 @@ export interface RoomProps {
   title: string;
   endsAt: DateInput;
   me: Author;
+  hostCuid: string | null;
   /**
    * How many times the person pressed "Back" of the browser: each one asks "Leave the session?"
    */
@@ -274,14 +287,15 @@ export interface RoomProps {
  * A live room (#1933, rooms design 6): the pictures, what a person must know now, and the controls. The names, the rights and the times
  * come from our server, the microphones, the cameras and the speech from the connection. The two meet here
  */
-export function Room({ session, connection, title, endsAt, me, backPresses, chatIds, chatBefore }: RoomProps) {
+export function Room({ session, connection, title, endsAt, me, hostCuid, backPresses, chatIds, chatBefore }: RoomProps) {
   const { room, named, notice, isAway, kept, turnsHand } = useSyncExternalStore(session.subscribe, session.getState);
   const { people: connected, soundWaits } = useSyncExternalStore(connection.subscribe, connection.getState);
   // A connection that closed knows nobody any more, and the people stay on the screen while the page is "Connecting again" (#1934)
   const people = kept ?? connected;
   const devices = useDevices(session.devices);
   const screen = useSyncExternalStore(session.screen.subscribe, session.screen.getState);
-  const { mark, isCovered, pressed } = useRecording(session.recording);
+  const { mark, isCovered, isAsked, pressed } = useRecording(session.recording);
+  const noMark = useNoMark(session);
   const line = useSyncExternalStore(session.line.subscribe, session.line.getState);
   // The people of the stage: while the own screen can be in the recording, it shows names in place of the pictures of the others (#1939)
   const shown = useMemo(
@@ -378,6 +392,11 @@ export function Room({ session, connection, title, endsAt, me, backPresses, chat
   const canRun = room?.can_run === true;
   const canRecord = canRun && room?.recording !== undefined;
   const isRecording = mark !== null;
+  // "Record" stands beside "Not recorded yet", also on a phone. Without such a mark it is in the bar, or in "More"
+  const isRecordBeside = canRecord && noMark !== null && !room.recording?.cannot_start;
+  // One of the people who can record reads the reminder: the host, or the first one without the host
+  const recorders = people.filter((one) => (one.isMe ? canRecord : runners.has(one.cuid))).map(({ cuid }) => cuid);
+  const reminded = recorders.find((cuid) => cuid === hostCuid) ?? recorders.toSorted()[0];
   const isStopping = session.recording.stops();
   const pressRecord = async () => {
     if (isStopping) {
@@ -467,7 +486,23 @@ export function Room({ session, connection, title, endsAt, me, backPresses, chat
               <p className="mt-0.5 text-xs text-muted">{ROOM_WORDS.ends(roomTime(endsAt, zone))}</p>
             </div>
             {/* The mark keeps its words whole beside the title. With large text, it goes below, as the buttons do */}
-            {!isCountedBelow && <RecordingMark recording={session.recording} onOpen={openOwn} />}
+            {isRecordBeside ? (
+              // On a phone, below the title and as wide as the room. With large text, the button goes below the mark
+              <div className="flex flex-wrap items-center gap-2 max-sm:order-last max-sm:w-full">
+                <RecordingMark session={session} onOpen={openOwn} className="max-sm:max-w-none" />
+                <Button
+                  className="h-11 max-sm:grow"
+                  variant={noMark === 'not' ? 'secondary' : 'primary'}
+                  leftIcon={<FaCircleDot aria-hidden="true" />}
+                  aria-haspopup="dialog"
+                  onClick={() => setPanel('record')}
+                >
+                  {ROOM_WORDS.record}
+                </Button>
+              </div>
+            ) : (
+              !isCountedBelow && <RecordingMark session={session} onOpen={openOwn} />
+            )}
             {canShowEverybody && !isPhone && (
               <Button variant="ghost" size="sm" className={TALL} onClick={toggleEverybody}>
                 {everybodyLabel}
@@ -491,7 +526,7 @@ export function Room({ session, connection, title, endsAt, me, backPresses, chat
             </Button>
           </div>
 
-          {isCountedBelow && <RecordingMark recording={session.recording} onOpen={openOwn} className="self-center" />}
+          {isCountedBelow && <RecordingMark session={session} onOpen={openOwn} className="self-center" />}
           <DeviceStates devices={session.devices} />
           {/* Never over a picture. Always in the page, so that a screen reader reads what comes */}
           <div role="status" aria-live="polite" className="flex flex-col gap-1 empty:sr-only">
@@ -522,6 +557,23 @@ export function Room({ session, connection, title, endsAt, me, backPresses, chat
             ))}
             {notice !== null && <Banner tone="plain">{notice}</Banner>}
             <SpokeWithHand me={mine} onLower={() => void session.turnHand(false)} Banner={Banner} />
+            <RecordingReminder
+              {...{ session, Banner }}
+              isForMe={reminded === me.cuid && others.length > 0}
+              isTogether={hadOthers}
+              waits={
+                isAway ||
+                soundWaits ||
+                isAsked ||
+                panel !== null ||
+                removing.isOpen ||
+                screen.holder !== null ||
+                line.says === 'busy' ||
+                // The line about a recording that did not begin asks the same
+                !!room?.recording?.last_ended_because
+              }
+              onRecord={() => setPanel('record')}
+            />
             {speaksMuted && <Banner tone="plain">{isTouch ? ROOM_WORDS.mutedTouch : ROOM_WORDS.muted}</Banner>}
             {others.length === 0 && !isAway && (
               <Banner tone="plain">
@@ -561,7 +613,7 @@ export function Room({ session, connection, title, endsAt, me, backPresses, chat
           <RoomStage
             {...{ connection, authors, choices, isPhone }}
             people={shown}
-            mark={<RecordingMark recording={session.recording} onOpen={openOwn} className={cn(isCountedBelow && 'order-last mx-auto')} />}
+            mark={<RecordingMark session={session} onOpen={openOwn} className={cn(isCountedBelow && 'order-last mx-auto')} />}
             onPin={pin}
             onShowPeople={showPeople}
             hasSound={screen.hasSound}
@@ -663,7 +715,7 @@ export function Room({ session, connection, title, endsAt, me, backPresses, chat
             onClick={() => (line.isOff ? session.say(ROOM_WORDS.picturesAreStopped) : session.screen.press())}
           />
         )}
-        {canRecord && !isPhone && (
+        {canRecord && !isPhone && !isRecordBeside && (
           <BarButton
             label={recordLabel}
             aria-busy={pressed !== null || undefined}
@@ -806,7 +858,7 @@ export function Room({ session, connection, title, endsAt, me, backPresses, chat
             onChange={session.stopPictures}
           />
           {room?.session && <ChatSettings {...{ chat, aloud }} onAloud={setAloud} />}
-          {canRecord && isPhone && (
+          {canRecord && isPhone && !isRecordBeside && (
             // Far from "Stop recording me", which stands at the top: this one is for everybody
             <Button
               variant="secondary"
@@ -892,6 +944,7 @@ export function Room({ session, connection, title, endsAt, me, backPresses, chat
         canEnd={canRun}
         othersCount={others.length}
         isLastRunner={canRun && others.length > 0 && !hasOtherRunner}
+        isNothingRecorded={canRecord && noMark !== null && noMark !== 'now' && room.recording?.is_skipped === false}
       />
     </div>
   );

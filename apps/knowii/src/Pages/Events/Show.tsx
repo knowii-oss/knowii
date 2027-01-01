@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
 import type {
   Comment,
@@ -18,6 +18,7 @@ import {
   formatShortStart,
   SPACE_TYPE_LABELS,
   SPACE_URL,
+  toDate,
   useAppData,
   useSocket,
   useSocketHeardAgain,
@@ -182,6 +183,16 @@ export default function EventPage({
   const reloadEvent = useCallback(() => load(false), [load]);
   // Every prop: the server decides what the reader then sees
   const reloadPage = useCallback(() => load(true), [load]);
+
+  // At the planned end, the page speaks of the replay: our server says then whether one comes, and an open page is from before (#1939)
+  const isOver = toDate(event.ends_at) <= now;
+  const wasOver = useRef(isOver);
+  useEffect(() => {
+    if (isOver && !wasOver.current && user) {
+      reloadEvent();
+    }
+    wasOver.current = isOver;
+  }, [isOver, reloadEvent, user]);
 
   useSocket({
     channel: spaceChannel,

@@ -175,6 +175,7 @@ import {
   COMMUNITY_SPACE_EVENT_ROOM_PERSON_API_PATH,
   COMMUNITY_SPACE_EVENT_ROOM_PLACE_API_PATH,
   COMMUNITY_SPACE_EVENT_ROOM_RECORDING_API_PATH,
+  COMMUNITY_SPACE_EVENT_ROOM_RECORDING_SKIP_API_PATH,
   COMMUNITY_SPACE_EVENT_ROOM_UNUSED_PLACE_API_PATH,
   COMMUNITY_SPACE_EVENT_ROOM_SESSIONS_API_PATH,
   COMMUNITY_SPACE_EVENT_CALENDAR_FILE_API_PATH,
@@ -1249,6 +1250,16 @@ export const knowiiApiClient = {
             eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_ROOM_RECORDING_API_PATH),
             eventRoomSchema,
             couldNot('stop the recording'),
+          ),
+        /**
+         * "Not this time", for the people who run the open room: the session is not recorded, although the event plans a replay
+         */
+        skipRecording: (communityCuid: string, spaceCuid: string, eventCuid: string): Promise<ApiResult<EventRoom>> =>
+          apiRequest(
+            'post',
+            eventsPath(communityCuid, spaceCuid, eventCuid, COMMUNITY_SPACE_EVENT_ROOM_RECORDING_SKIP_API_PATH),
+            eventRoomSchema,
+            couldNot('say that this session is not recorded'),
           ),
         /**
          * What the reader says about being recorded, from the place `place`. `number` counts the answers of this place. A no works only when

@@ -16,16 +16,31 @@ export interface LeaveRoomDialogProps {
    * Others are there, and nobody of them can run the session
    */
   isLastRunner: boolean;
+  /**
+   * A replay is planned, and nothing of this session is recorded
+   */
+  isNothingRecorded?: boolean;
 }
 
 /**
  * "Leave the session?" (#1933, rooms design 3.3): for the people who run it, and for everybody after "Back" of the browser. Each way out
  * says what it does
  */
-export function LeaveRoomDialog({ open, onClose, session, canEnd, othersCount, isLastRunner }: LeaveRoomDialogProps) {
+export function LeaveRoomDialog({
+  open,
+  onClose,
+  session,
+  canEnd,
+  othersCount,
+  isLastRunner,
+  isNothingRecorded = false,
+}: LeaveRoomDialogProps) {
   const id = useId();
   const [isEnding, setIsEnding] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
+
+  // The words of a way out, for a screen reader: first what is lost with it
+  const wordsOf = (way: 'leave' | 'end') => (isNothingRecorded ? `${id}-nothing ${id}-${way}` : `${id}-${way}`);
 
   const end = async () => {
     setIsEnding(true);
@@ -38,8 +53,13 @@ export function LeaveRoomDialog({ open, onClose, session, canEnd, othersCount, i
   return (
     <Dialog open={open} onClose={onClose} onAfterClose={() => setRefusal(null)} title={ROOM_WORDS.leaveTitle} size="sm">
       <div className="flex flex-col gap-4">
+        {isNothingRecorded && (
+          <p id={`${id}-nothing`} className="rounded-lg border border-warning bg-warning/15 px-3 py-2 text-sm font-bold">
+            {ROOM_WORDS.nothingRecorded}
+          </p>
+        )}
         <div className="flex flex-col gap-1.5">
-          <Button variant="secondary" fullWidth className="h-11" aria-describedby={`${id}-leave`} onClick={() => void session.leave()}>
+          <Button variant="secondary" fullWidth className="h-11" aria-describedby={wordsOf('leave')} onClick={() => void session.leave()}>
             {ROOM_WORDS.leave}
           </Button>
           <p id={`${id}-leave`} className="text-sm">
@@ -52,7 +72,7 @@ export function LeaveRoomDialog({ open, onClose, session, canEnd, othersCount, i
               variant="danger"
               fullWidth
               className="h-11"
-              aria-describedby={`${id}-end`}
+              aria-describedby={wordsOf('end')}
               loading={isEnding}
               onClick={() => void end()}
             >

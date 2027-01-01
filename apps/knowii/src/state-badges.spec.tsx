@@ -34,7 +34,13 @@ describe('the states of a thing (#1602)', () => {
       INVITE_LINK_STATE_BADGES: { Active: 'success', Off: 'neutral', Ended: 'neutral', Full: 'neutral' },
       PLAN_LIMIT_BADGES: { 'Almost full': 'warning' },
       PROGRAM_STATE_BADGES: { Draft: 'warning', Published: 'success', Archived: 'neutral' },
-      RECORDING_BADGES: { Recorded: 'warning', 'Recorded, not you': 'neutral' },
+      RECORDING_BADGES: {
+        Recorded: 'warning',
+        'Recorded, not you': 'neutral',
+        'Not recorded yet': 'neutral',
+        'Not recorded now': 'neutral',
+        'Not recorded': 'neutral',
+      },
       QUIZ_RESULT_BADGES: { Correct: 'success', 'Not correct': 'danger', 'Correct answer': 'success' },
       REPLAY_BADGES: {
         'No replay yet': 'neutral',

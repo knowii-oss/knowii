@@ -62,7 +62,7 @@ export const eventReplaySchema = z.object({
       // team can ask for it again, when its recording is deleted (null in a list), and the time in which something is missing in it
       progress: z.number().nullable(),
       // `empty` is also there without a replay (`state` null), when nobody said yes to the recording
-      reason: filmReasonSchema,
+      reason: z.enum([...filmReasonSchema.unwrap().options, 'not_recorded']).nullable(),
       can_try_again: z.boolean(),
       // A session was recorded, and its replay comes within minutes if something is in it, or once the link is removed. Only in the read of one event
       is_recorded: z.boolean(),

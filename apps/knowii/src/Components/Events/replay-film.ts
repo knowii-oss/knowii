@@ -55,7 +55,7 @@ export function filmInWords(team: Pick<Team, InWords>, until: string | null): st
       if (team.is_recorded) {
         return `${WORDS.recorded} ${WORDS.noWait}`;
       }
-      return team.reason === 'empty' ? WORDS.empty : null;
+      return team.reason === 'empty' ? WORDS.empty : team.reason === 'not_recorded' ? WORDS.notRecorded : null;
     case 'uploading':
       return WORDS.uploading;
     case 'waiting':

@@ -304,6 +304,9 @@ final class ApiRoutes
     // The recording of the open room, and the answer of a person about it (#1939, ADR 0095 and 0101)
     public const COMMUNITY_SPACE_EVENT_ROOM_RECORDING = self::COMMUNITY_SPACE_EVENT_ROOM.'/recording';
 
+    // "Not this time": the open session is not recorded, although the event plans a replay
+    public const COMMUNITY_SPACE_EVENT_ROOM_RECORDING_SKIP = self::COMMUNITY_SPACE_EVENT_ROOM_RECORDING.'/skip';
+
     public const COMMUNITY_SPACE_EVENT_ROOM_ANSWER = self::COMMUNITY_SPACE_EVENT_ROOM.'/answer';
 
     // The calendar file of an event, for a member (#1515, ADR 0053): one iCalendar file, built at each request

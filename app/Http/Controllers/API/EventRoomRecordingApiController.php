@@ -70,6 +70,25 @@ class EventRoomRecordingApiController extends Controller
     }
 
     /**
+     * Say "Not this time" about the recording that the event plans: the host, the owner and the admins. Nobody of them is reminded any more, the
+     * door asks nobody, and everybody in the room reads that the session is not recorded (`recording.is_skipped`). After the session, the members
+     * read that there is no replay. Nothing changes while a recording runs, and the next recording takes it back.
+     *
+     * @throws AuthenticationException
+     */
+    #[OpenApiResponse(422, 'The room is not open', type: 'array{message: string}')]
+    final public function skip(Request $request, Community $community, Space $space, Event $event): JsonResponse
+    {
+        $user = $request->user() ?? throw new AuthenticationException;
+
+        return self::ask(static function () use ($user, $event): JsonResponse {
+            app(RecordsRooms::class)->skip($user, $event);
+
+            return self::success(self::MESSAGE, null, self::room($user, $event, RoomSessions::openOf($event)));
+        });
+    }
+
+    /**
      * Say whether you may be recorded, from your place in the live room. Nobody else reads your answer, and without one you are not
      * recorded. An answer counts for one place: a new place asks again.
      *

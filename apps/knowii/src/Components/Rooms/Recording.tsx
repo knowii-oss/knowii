@@ -9,9 +9,10 @@ import { PlanRefusal } from '@/Components/Communities/PlanRefusal';
 import { Badge, Button, Dialog, cn } from '@/Components/ui';
 import { playNotes } from './DeviceControls';
 import { RECORDING_BADGES } from './recording-state-badges';
-import { COUNTDOWN_SECONDS, type RoomRecording } from './room-recording';
+import { COUNTDOWN_SECONDS, type NoMark, type RoomRecording } from './room-recording';
 import type { RoomSession } from './room-session';
 import { ROOM_WORDS } from './room-words';
+import { useFocusStays } from './use-focus-stays';
 
 // WARNING: aligned with the heading in resources/legal-templates/policy.md
 const POLICY = '/privacy-policy#recordings-of-live-sessions';
@@ -129,24 +130,35 @@ function useCountdown(until: number | null): number | null {
 }
 
 /**
- * The countdown, then "Recorded" with a sign, for everybody in the room. It is a button that opens the own part: a person who is not in the
- * recording reads that here too, and changes it there
+ * Why nothing is recorded, with what our server says now
  */
-export function RecordingMark({ recording, onOpen, className }: { recording: RoomRecording; onOpen: () => void; className?: string }) {
-  const { mark, beginsAt, said, step, isHeld } = useRecording(recording);
+export function useNoMark(session: RoomSession): NoMark | null {
+  useRecording(session.recording);
+  useSyncExternalStore(session.subscribe, session.getState);
+  return session.recording.noMark();
+}
+
+/**
+ * The countdown, then "Recorded" with a sign, for everybody in the room. Before it and after it, while a replay is planned: "Not recorded yet".
+ * It is a button that opens the own part: a person who is not in the recording reads that here too, and changes it there
+ */
+export function RecordingMark({ session, onOpen, className }: { session: RoomSession; onOpen: () => void; className?: string }) {
+  const { mark, beginsAt, said, step, isHeld } = useRecording(session.recording);
+  const noMark = useNoMark(session);
   const seconds = useCountdown(beginsAt);
-  if (mark === null) {
+  if (mark === null && noMark === null) {
     return null;
   }
   // From the press on a yes on, and until our server confirmed a no
   const mayBeIn = said === true || step === 'yes' || isHeld;
-  const isBeginning = mark.state === 'starting';
+  const isBeginning = mark?.state === 'starting';
+  const look = noMark ?? (mayBeIn ? 'recorded' : 'notYou');
   return (
     <button
       type="button"
       aria-haspopup="dialog"
       // The name holds the words that a person sees. The room itself says once that it begins
-      aria-label={`${isBeginning ? ROOM_WORDS.beginsIn(seconds ?? 0) : mayBeIn ? ROOM_WORDS.recorded : ROOM_WORDS.recordedNotYou}. ${ROOM_WORDS.openOwnRecording}`}
+      aria-label={`${isBeginning ? ROOM_WORDS.beginsIn(seconds ?? 0) : RECORDING_BADGES[look].children}. ${ROOM_WORDS.openOwnRecording}`}
       onClick={onOpen}
       className={cn(
         'flex h-9 max-w-full min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-md hover:bg-overlay/10',
@@ -156,22 +168,27 @@ export function RecordingMark({ recording, onOpen, className }: { recording: Roo
         className,
       )}
     >
-      {isBeginning ? (
-        <Badge icon={<FaCircleDot />}>{ROOM_WORDS.beginsIn(seconds ?? 0)}</Badge>
-      ) : (
-        <Badge {...(mayBeIn ? RECORDING_BADGES.recorded : RECORDING_BADGES.notYou)} />
-      )}
+      {isBeginning ? <Badge icon={<FaCircleDot />}>{ROOM_WORDS.beginsIn(seconds ?? 0)}</Badge> : <Badge {...RECORDING_BADGES[look]} />}
     </button>
   );
 }
 
+// The place of the words is in the page before them: only then a screen reader reads them
+const FIRST_WORDS_AFTER_MS = 1000;
+
 /**
- * What a screen reader hears once, with a sound: it begins, it runs, it stopped. It is a child of the body, beside the room: a dialog
- * makes the room inert, and the question stands there at the start of each recording
+ * What a screen reader hears once, with a sound: it begins, it runs, it stopped. Without a sound: nothing is recorded yet. It is a child of
+ * the body, beside the room: a dialog makes the room inert, and the question stands there at the start of each recording
  */
-export function RecordingNews({ recording }: { recording: RoomRecording }) {
-  const { mark } = useRecording(recording);
+export function RecordingNews({ session }: { session: RoomSession }) {
+  const { mark } = useRecording(session.recording);
+  const noMark = useNoMark(session);
   const state = mark?.state ?? null;
+  const [isThere, setIsThere] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setIsThere(true), FIRST_WORDS_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, []);
   const [place] = useState(() => document.createElement('div'));
   useLayoutEffect(() => {
     document.body.append(place);
@@ -196,8 +213,9 @@ export function RecordingNews({ recording }: { recording: RoomRecording }) {
       plays(was);
     }
   }, [state]);
+  const notNow = noMark === null || !isThere ? null : ROOM_WORDS.noMarkAloud[noMark];
   const words =
-    state === 'starting' ? ROOM_WORDS.begins : state !== null ? ROOM_WORDS.recordedNow : hadOne ? ROOM_WORDS.recordingStopped : null;
+    state === 'starting' ? ROOM_WORDS.begins : state !== null ? ROOM_WORDS.recordedNow : hadOne ? ROOM_WORDS.recordingStopped : notNow;
   return createPortal(
     <p role="status" className="sr-only">
       {words}
@@ -215,7 +233,8 @@ export const ANY_LENGTH = 'h-auto min-h-11 max-w-full py-2 whitespace-normal';
 export function OwnRecording({ session, onDone }: { session: RoomSession; onDone: () => void }) {
   const { recording } = session;
   const { mark, said, step, isHeld } = useRecording(recording);
-  if (recording.notice() === null || (mark === null && said !== true)) {
+  const noMark = useNoMark(session);
+  if (recording.notice() === null || (mark === null && noMark === null && said !== true)) {
     return null;
   }
   const isIn = said === true && step !== 'no';
@@ -241,7 +260,9 @@ export function OwnRecording({ session, onDone }: { session: RoomSession; onDone
             ? ROOM_WORDS.yesOnItsWay
             : isGoingOut
               ? ROOM_WORDS.goingOut
-              : ROOM_WORDS.isNotIn}
+              : mark === null
+                ? ROOM_WORDS.saidNo
+                : ROOM_WORDS.isNotIn}
       </p>
       {isIn || isOnItsWay ? (
         <Button variant="secondary" className={ANY_LENGTH} onClick={press(recording.no)}>
@@ -258,6 +279,84 @@ export function OwnRecording({ session, onDone }: { session: RoomSession; onDone
 }
 
 type Line = (props: { tone: 'plain' | 'warning'; children: ReactNode; action?: ReactNode }) => ReactNode;
+
+/**
+ * "Not this time", for the whole team. The button goes with its line
+ */
+function NotThisTime({ session, words = ROOM_WORDS.notThisTime }: { session: RoomSession; words?: string }) {
+  const { pressed } = useRecording(session.recording);
+  return (
+    <Button
+      size="sm"
+      variant="secondary"
+      className={TALL}
+      loading={pressed === 'skip'}
+      onClick={() => void session.recording.skip().then((refusal) => (refusal === null ? undefined : session.say(refusal)))}
+    >
+      {words}
+    </Button>
+  );
+}
+
+const TOGETHER_FOR_MS = 60_000;
+
+/**
+ * Nobody pressed "Record", one minute after the first two people were together (#1939). One person of the team reads it, one time in a
+ * session, and it stays until somebody records or says "Not this time". It does not come while another message waits for an answer
+ */
+export function RecordingReminder({
+  session,
+  isForMe,
+  isTogether,
+  waits,
+  onRecord,
+  Banner,
+}: {
+  session: RoomSession;
+  isForMe: boolean;
+  isTogether: boolean;
+  waits: boolean;
+  onRecord: () => void;
+  Banner: Line;
+}) {
+  const noMark = useNoMark(session);
+  const [isDue, setIsDue] = useState(false);
+  const [hasCome, setHasCome] = useState(false);
+  useEffect(() => {
+    if (!isTogether) {
+      return undefined;
+    }
+    const timer = setTimeout(() => setIsDue(true), TOGETHER_FOR_MS);
+    return () => clearTimeout(timer);
+  }, [isTogether]);
+  const isTrue = noMark === 'yet' && isForMe;
+  if (isTrue && isDue && !waits && !hasCome) {
+    setHasCome(true);
+  }
+  return (
+    isTrue &&
+    hasCome && (
+      <FocusStays>
+        <Banner
+          tone="warning"
+          action={
+            <span className="flex flex-wrap justify-center gap-2">
+              <Button size="sm" className={TALL} aria-haspopup="dialog" onClick={onRecord}>
+                {ROOM_WORDS.record}
+              </Button>
+              <NotThisTime session={session} />
+            </span>
+          }
+        >
+          {ROOM_WORDS.nothingYet}
+        </Banner>
+      </FocusStays>
+    )
+  );
+}
+
+// The buttons go with the line: the title of the room gets the focus then
+const FocusStays = ({ children }: { children: ReactNode }) => <div ref={useFocusStays<HTMLDivElement>('room-title')}>{children}</div>;
 
 /**
  * What a person must know about the recording now. `Banner` is the line of the room
@@ -282,6 +381,7 @@ export function RecordingLines({
   if (mark !== null && isRead) {
     setIsRead(false);
   }
+  const noMark = useNoMark(session);
   const close = (reads: () => void) => (
     <Button
       size="sm"
@@ -299,7 +399,7 @@ export function RecordingLines({
   const why = canRun && mark === null && !isRead && now?.last_ended_because ? ROOM_WORDS.stoppedBecause[now.last_ended_because] : undefined;
   return (
     <>
-      <RecordingNews recording={recording} />
+      <RecordingNews session={session} />
       {ended === 'stopped' && !isHeld && !isRead && why === undefined && (
         // A screen reader hears it from the news
         <div aria-hidden="true">
@@ -344,6 +444,13 @@ export function RecordingLines({
       {canRun && mark?.state === 'running' && !now?.has_no_answer && now?.is_empty !== undefined && (
         <Banner tone={now.is_empty ? 'warning' : 'plain'}>{now.is_empty ? ROOM_WORDS.nobodyIsIn : ROOM_WORDS.whoIsIn}</Banner>
       )}
+      {canRun && noMark === 'not' && why === undefined && now?.cannot_start && !now.is_skipped && (
+        <FocusStays>
+          <Banner tone="warning" action={<NotThisTime session={session} />}>
+            {now.cannot_start.message}
+          </Banner>
+        </FocusStays>
+      )}
       {why !== undefined && (
         <Banner
           tone="warning"
@@ -360,6 +467,10 @@ export function RecordingLines({
                   // The button goes with the line
                   document.getElementById('room-title')?.focus();
                   setIsRead(true);
+                  if (noMark === 'yet') {
+                    // Nothing of this session is recorded: it is "Not this time", for the whole team
+                    void recording.skip();
+                  }
                 }}
               >
                 {ROOM_WORDS.goOnWithout}
