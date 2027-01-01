@@ -191,16 +191,17 @@ test('no film without its message: the job is queued with the row, or not at all
     config()->set('queue.default', 'database');
     $film = ($this->minute)();
     $count = static fn (): int => DB::table('jobs')->where('payload', 'like', '%TellAboutFilms%')->count();
+    $inside = null;
     try {
-        DB::transaction(static function () use ($film, $count): void {
+        DB::transaction(static function () use ($film, $count, &$inside): void {
             FilmMaking::change($film, ['state' => KnowiiReplayState::Failed, 'failed_reason' => KnowiiFilmProblem::Empty]);
-            expect($count())->toBe(1);
+            $inside = $count();
             throw new RuntimeException('the server stops');
         });
     } catch (RuntimeException) {
     }
 
-    expect($count())->toBe(0)->and(Replay::query()->sole()->state)->toBe(KnowiiReplayState::Making);
+    expect($inside)->toBe(1)->and($count())->toBe(0)->and(Replay::query()->sole()->state)->toBe(KnowiiReplayState::Making);
 });
 
 test('a person who does not run the event any more loses the line at the next read', function (Closure $change) {

@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Events\ReplayChange;
 use App\Actions\Events\SaveReplay;
 use App\Actions\Films\FinishFilms;
 use App\ApiRoutes;
@@ -29,6 +30,7 @@ use App\Support\Films\FilmOrder;
 use App\Support\Films\FilmWork;
 use App\Support\Rooms\RecordingParts;
 use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -189,6 +191,29 @@ test('a published film that is made again comes back to the pages of the members
     Event::assertDispatched(SpaceContentChanged::class, fn (SpaceContentChanged $event): bool => $event->name === SpaceContentChanged::EVENT_UPDATED && array_values($event->payload) === [$this->event->cuid]);
     Event::assertNotDispatched(ReplayChanged::class);
 })->with(['they were told before' => true, 'nobody told them yet' => false]);
+
+test('no film comes back without its message to the members: the job is queued with the mark of the event, or not at all', function () {
+    ($this->stored)();
+    config()->set('queue.default', 'database');
+    $jobs = static fn (): int => DB::table('jobs')->where('payload', 'like', '%NotifyEventAnswers%')->count();
+    $publish = function (): void {
+        ReplayChange::in($this->event->fresh(), static fn (EventModel $event, ?Replay $film) => $film?->update(['published_at' => now()]));
+    };
+    $inside = null;
+    try {
+        DB::transaction(static function () use ($publish, $jobs, &$inside): void {
+            $publish();
+            $inside = $jobs();
+            throw new RuntimeException('the server stops');
+        });
+    } catch (RuntimeException) {
+    }
+
+    expect($inside)->toBe(1)->and($jobs())->toBe(0)->and($this->event->fresh()->replay_notified_at)->toBeNull();
+    DB::transaction($publish);
+    DB::transaction($publish);
+    expect($jobs())->toBe(1)->and($this->event->fresh()->replay_notified_at)->not->toBeNull();
+});
 
 // The names
 // ---------------------------------------------------------------------------------------------------------------------
