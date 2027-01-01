@@ -38,7 +38,7 @@ final readonly class FilmOrder
     /**
      * The limits of the film maker (media/internal/film/order.go)
      */
-    private const int MOST_RECORDINGS = 20;
+    public const int MOST_RECORDINGS = 20;
 
     private const int LONGEST_NAME = 1000;
 

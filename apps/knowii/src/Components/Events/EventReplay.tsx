@@ -62,6 +62,10 @@ interface Question {
   act: 'remove' | 'again' | 'take-out' | 'publish-next' | 'delete-next';
   version: string;
   person?: string;
+  /**
+   * To take a person out of the replay of now, and not of a newer one alone
+   */
+  isOfNow?: boolean;
   title: string;
   words: ReactNode;
   label: string;
@@ -152,7 +156,9 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
   const goes = team.goes_at === null ? null : accessEndInWords(team.goes_at, zone);
   const isSomebodyOut = team.is_made_again || isKept;
   // Two people in it can have the same name
-  const people = team.people?.map((person) => (person.name === null ? person : { ...person, name: nameIn(team, person) })) ?? null;
+  const named = (all: typeof team.people) =>
+    all?.map((person) => (person.name === null ? person : { ...person, name: nameIn(team, person) })) ?? null;
+  const people = named(team.people);
   const out = (people ?? []).filter((person) => person.is_out).map(({ name }) => (name === null ? OUT.somebody : isolate(name)));
   const badge = isMadeAgain ? 'again' : isKept ? 'kept' : isGone ? 'none' : status;
 
@@ -407,6 +413,7 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
       act: 'take-out',
       version,
       person: cuid,
+      isOfNow,
       title: isOfNow ? OUT.question(name) : NEXT.outQuestion(name),
       words: paragraphs([OUT.asked(name), follows, OUT.reads(name)]),
       label: OUT.takeOut,
@@ -462,6 +469,7 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
     replay.state === 'planned' && until !== undefined ? EVENT_WORDS.replayPlannedUntil(dayOf(until)) : null,
     status === 'failed' && !isGone ? EVENT_WORDS.replayRemoveFirst : null,
     team.source === 'link' && team.is_recorded ? EVENT_WORDS.replayRecordedToo : null,
+    team.is_full ? NEXT.isFull : null,
   ].filter((sentence) => sentence !== null);
   const tells = team.members_told ? EVENT_WORDS.replayTellsNobody : EVENT_WORDS.replayTells;
   const isForm = status === 'missing' || changing;
@@ -697,7 +705,7 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
         <NextReplay
           ids={ids}
           title={title}
-          next={team.next}
+          next={{ ...team.next, people: named(team.next.people) }}
           isPublished={isPublished}
           notYet={nextNotYet}
           busy={busy}
@@ -746,7 +754,7 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
           // The dialog gives the focus back to its button, which is gone: the title takes it once the dialog is closed
           focusAfterRemoval.removed(undefined);
           // What came of it, and not what the question said: the recording can have gone meanwhile
-          const isKeptNow = question?.act === 'take-out' && result.data?.team?.taken_out_at != null;
+          const isKeptNow = question?.isOfNow === true && result.data?.team?.taken_out_at != null;
           done(isKeptNow ? OUT.doneKept : (question?.done ?? EVENT_WORDS.replayDone.removed), result.data);
           return undefined;
         }}

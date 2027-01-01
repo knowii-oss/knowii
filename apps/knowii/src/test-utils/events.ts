@@ -44,6 +44,7 @@ const NO_FILM = {
   is_made_again: false,
   made_again_at: null,
   has_unwatched_session: false,
+  is_full: false,
   can_be_made_again: null,
   taken_out_at: null,
   goes_at: null,

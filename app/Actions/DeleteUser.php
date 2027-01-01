@@ -27,6 +27,7 @@ use App\Support\Rooms\RecordingParts;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Laravel\Jetstream\Contracts\DeletesUsers;
 
@@ -216,6 +217,10 @@ class DeleteUser implements DeletesAccounts, DeletesUsers
 
         // The owners who asked this person to become the owner hear that no answer comes (#1910)
         OwnershipOffers::endFor($user);
+
+        // Who stays in the film of a replay without a name keeps one mark for both films of an event (#1941): so the team reads how many of them
+        // only one film has. It is another one for each event, and nothing leads from it to this account
+        DB::update('UPDATE replay_people SET gone = md5(? || replays.event_id) FROM replays WHERE replays.id = replay_people.replay_id AND replay_people.user_id = ?', [Str::random(40), $user->id]);
 
         // Remove the user account, and its pictures once it is gone
         $user->delete();

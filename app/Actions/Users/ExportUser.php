@@ -1016,8 +1016,9 @@ final class ExportUser implements ExportsUsers
     private function recordings(User $user): Generator
     {
         // While a film is made again, the names are still the ones of the film before
-        $films = Replay::query()->where('state', KnowiiReplayState::Ready)->whereHas('people', static fn (Builder $people): Builder => $people->where('user_id', $user->id))->get(['event_id', 'recordings', 'goes_at'])->groupBy('event_id');
+        $films = Replay::query()->where('state', KnowiiReplayState::Ready)->whereHas('people', static fn (Builder $people): Builder => $people->where('user_id', $user->id))->get(['event_id', 'is_next', 'recordings', 'goes_at'])->groupBy('event_id');
         foreach (RecordingPerson::query()->where('user_id', $user->id)->with('recording.event.space')->lazyById(self::CHUNK) as $yes) {
+            $isIn = static fn (bool $isNext): bool => $yes->taken_out_at === null && $films->get($yes->recording->event_id)?->contains(static fn (Replay $film): bool => $film->is_next === $isNext && isset($film->recordings[$yes->recording->cuid])) === true;
             yield [
                 'cuid' => $yes->recording->cuid,
                 ...$this->place($yes->community_id, $yes->recording->event->space),
@@ -1029,8 +1030,9 @@ final class ExportUser implements ExportsUsers
                 'ended_at' => $this->date($yes->recording->ended_at),
                 'taken_out_at' => $this->date($yes->taken_out_at),
                 'taken_out_by_the_team' => $yes->taken_out_by_team,
-                // Also in a newer one that is not published yet
-                'in_the_replay' => $yes->taken_out_at === null && $films->get($yes->recording->event_id)?->contains(static fn (Replay $film): bool => isset($film->recordings[$yes->recording->cuid])) === true,
+                'in_the_replay' => $isIn(false),
+                // One that is not published yet
+                'in_a_newer_replay' => $isIn(true),
                 'replay_deleted_at_the_latest' => $yes->taken_out_at === null ? null : $this->date($films->get($yes->recording->event_id)?->firstWhere('goes_at', '!=', null)?->goes_at),
             ];
         }

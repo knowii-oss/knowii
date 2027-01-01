@@ -129,7 +129,7 @@ class TakePeopleOut implements TakesPeopleOut
             User::query()->whereKey($person->id)->lock('for key share')->firstOrFail(['id']);
             StorageUse::record($event->community, static function () use ($person, $event, $isByTeam, $endedYes, $list, $at, $asked, &$change, &$isOnlyNames): ?Replay {
                 $locked = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
-                $asked === null ? null : AskAboutReplay::assertOpen($asked);
+                $asked === null ? null : AskAboutReplay::assertOpen($asked, $locked);
                 // Before the marks: after them the files are checked again, and until then their rows say nothing (RecordingParts::isWhole)
                 [$canBeMadeAgain, $canNextBeMadeAgain] = self::canBeMadeAgain($locked);
                 $isNew = self::mark($person, $event, $isByTeam, $endedYes, $list, $at);

@@ -19,7 +19,9 @@ export const isDue = (request: { due_at: Date | string }): boolean => toDate(req
  * username tells them apart
  */
 export const nameIn = (team: Team, one: { name: string | null; username: string | null }): string =>
-  [...(team.people ?? []), ...(team.requests ?? [])].some((other) => other.username !== one.username && other.name === one.name)
+  [...(team.people ?? []), ...(team.next?.people ?? []), ...(team.requests ?? [])].some(
+    (other) => other.username !== one.username && other.name === one.name,
+  )
     ? `${one.name ?? ''} (@${one.username ?? ''})`
     : (one.name ?? '');
 

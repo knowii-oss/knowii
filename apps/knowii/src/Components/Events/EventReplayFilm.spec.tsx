@@ -718,8 +718,7 @@ describe('the people who did not agree (#1941)', () => {
     expect(answer).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'e1', 'Kim', { answer: 'taken_out', person: 'other.mo' });
   });
 
-  it('asks for the reason when the film goes away while the host answers, and for another person when the chosen one is out', async () => {
-    const answer = answers();
+  it('asks for another person when the chosen one is out meanwhile', async () => {
     const all = asked({ people: [...people, { cuid: 'Ann', name: 'Ann', username: 'ann', is_out: false }], requests: [request('Kim')] });
     const { come } = mount(all, answered);
     const dialog = await open('Kim');
@@ -728,12 +727,32 @@ describe('the people who did not agree (#1941)', () => {
     come(asked({ requests: [request('Kim')], version: 'v-3' }));
     await userEvent.click(dialog.getByRole('button', { name: 'Send the answer' }));
     expect(dialog.getByText(WORDS.chooseWho)).toBeInTheDocument();
-    come(asked({ state: 'making', film: null, people: null, requests: [request('Kim')], version: 'v-4' }));
-    await userEvent.click(dialog.getByRole('button', { name: 'Send the answer' }));
-    expect(dialog.getByText(WORDS.sayWhy)).toBeInTheDocument();
+  });
+
+  it('has no answer while the film is made, also when it goes while the host writes, and keeps what they wrote', async () => {
+    const answer = answers();
+    const made = (state: 'making' | 'failed') => ({
+      ...asked({ state, film: null, people: null, requests: [request('Kim')], version: `v-${state}` }),
+      state: 'again' as const,
+    });
+    const { come } = mount(asked({ requests: [request('Kim')] }), answered);
+    const dialog = await open('Kim');
+    await choose(dialog, 'Nobody: Kim is not in this replay');
     await userEvent.type(dialog.getByRole('textbox'), 'It is Grace');
+    come(made('making'));
+    expect(dialog.getByText(WORDS.whenReady)).toBeInTheDocument();
+    expect(dialog.queryByRole('textbox')).toBeNull();
+    expect(dialog.queryByRole('button', { name: 'Send the answer' })).toBeNull();
+    come(asked({ requests: [request('Kim')], version: 'v-5' }));
     await userEvent.click(dialog.getByRole('button', { name: 'Send the answer' }));
     expect(answer).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'e1', 'Kim', { answer: 'not_in_it', reason: 'It is Grace' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    for (const state of ['making', 'failed'] as const) {
+      come(made(state));
+      expect(screen.getByText(`${WORDS.staysOffline('11 January, 11:00')} You can answer once its film is there.`)).toBeInTheDocument();
+      expect(buttons().filter((name) => name?.startsWith('Answer'))).toEqual([]);
+    }
   });
 
   it('says for a link what the host can do, and that another link is no answer', async () => {
@@ -748,18 +767,14 @@ describe('the people who did not agree (#1941)', () => {
     expect(screen.getByRole('textbox', { name: 'Replay link' })).toHaveAccessibleDescription(new RegExp(WORDS.linkIsNoAnswer));
   });
 
-  it('shows the replay of now when somebody else answered, and asks for no person without a film', async () => {
+  it('shows the replay of now when somebody else answered', async () => {
     answers({ ok: false, status: 409, message: 'Too late.', errors: {}, current: answered });
-    const kept = mount(asked({ taken_out_at: new Date('2027-01-04T10:30Z'), requests: [request('Lee')] }), answered);
+    mount(asked({ taken_out_at: new Date('2027-01-04T10:30Z'), requests: [request('Lee')] }), answered);
     expect(screen.getByText(WORDS.isKept)).toBeInTheDocument();
     // Nobody knows here whether the members ever had it
     expect(WORDS.isKept).not.toMatch(/any more/);
-    kept.unmount();
-    mount({ ...asked({ state: 'making', people: null, requests: [request('Lee')] }), state: 'again' }, answered);
-    expect(screen.getByText(WORDS.staysOffline('11 January, 11:00'))).toBeInTheDocument();
     const dialog = await open('Lee');
-    expect(dialog.getByText(WORDS.whenReady)).toBeInTheDocument();
-    expect(dialog.queryByRole('button', { name: /^Whose/ })).toBeNull();
+    await choose(dialog, 'Nobody: Lee is not in this replay');
     await userEvent.type(dialog.getByRole('textbox'), 'No');
     await userEvent.click(dialog.getByRole('button', { name: 'Send the answer' }));
     expect(await screen.findByText('Too late.')).toBeInTheDocument();

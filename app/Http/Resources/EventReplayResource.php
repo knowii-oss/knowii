@@ -10,6 +10,7 @@ use App\Enums\KnowiiReplayState;
 use App\Models\Event;
 use App\Models\Recording;
 use App\Models\Replay;
+use App\Models\ReplayPerson;
 use App\Models\ReplayRequest;
 use App\Models\User;
 use App\Support\Films\FilmMaking;
@@ -39,7 +40,8 @@ use Illuminate\Support\Facades\Gate;
  * `can_try_again`, `recording_until`, `missing_ms`, and when somebody went out (#1941) `is_made_again`, `made_again_at`, `has_unwatched_session`, `taken_out_at`,
  * `goes_at`, `can_be_made_again` and `people`, who is in it. `is_recorded`, `recording_until`, `has_unwatched_session`, `can_be_made_again`, `people` and `mine` are large fields: a list would ask event by event. The names also need the ability `events:read`: a token that only writes gets this answer too.
  *
- * `team.next` is a newer replay (MakeNextReplay), or what it would be: only in the read of one event, as the other large fields.
+ * `team.next` is a newer replay (MakeNextReplay), or what it would be, and `team.is_full` says that there can be none: only in the read of one
+ * event, as the other large fields.
  *
  * WARNING: aligned with eventReplaySchema (event.schema.ts)
  *
@@ -85,6 +87,8 @@ class EventReplayResource extends AbstractKnowiiJsonResource
                 'film' => self::filmOf($event, $event->replay),
                 // Who says that they are in it and did not agree, and has no answer yet, the first day first. After `due_at` nobody publishes the replay before the answer. Null as `people`
                 'requests' => $this->serializeLargeFields && $readsNames ? self::requestsOf($event) : null,
+                // Another session was recorded, and it cannot get in: this film has as many parts as a film can have. False in a list
+                'is_full' => $this->serializeLargeFields && $event->replay?->state === KnowiiReplayState::Ready && FilmMaking::isFull($event),
                 // A newer replay: it is made, or ready to check, or the team can ask for it. Null: none, and in a list
                 'next' => $this->serializeLargeFields ? $this->next($event, $readsNames) : null,
                 // What this is now. A change names it (`expected_version`)
@@ -211,7 +215,7 @@ class EventReplayResource extends AbstractKnowiiJsonResource
     /**
      * A newer replay of this event (#1941), with the parts that it has or would have, and the ones of the replay of now that it has not
      *
-     * @return array{state: ?string, can_be_made: bool, progress: ?int, reason: ?string, recording_until: ?\DateTimeInterface, missing_ms: ?int, can_be_made_again: ?bool, people: list<array{cuid: ?string, name: ?string, is_out: bool}>|null, film: array{url: string, download_url: string, duration_ms: ?int, size_bytes: int}|null, parts: list<array{started_at: string, from_ms: ?int, is_new: bool}>, left_out: list<string>, deleted_people: int, version: string}|null
+     * @return array{state: ?string, can_be_made: bool, progress: ?int, reason: ?string, recording_until: ?\DateTimeInterface, missing_ms: ?int, can_be_made_again: ?bool, people: list<array{cuid: ?string, name: ?string, username: ?string, is_out: bool}>|null, film: array{url: string, download_url: string, duration_ms: ?int, size_bytes: int}|null, parts: list<array{started_at: string, from_ms: ?int, is_new: bool}>, left_out: list<string>, deleted_people: int, version: string}|null
      */
     private function next(Event $event, bool $readsNames): ?array
     {
@@ -228,7 +232,7 @@ class EventReplayResource extends AbstractKnowiiJsonResource
         $parts = $recorded->filter(static fn (Recording $part): bool => array_key_exists($part->cuid, $has));
         // What is in the film of now and not in the newer one: its film is there and has nothing of it, or nobody can use it any more
         $leftOut = $recorded->filter(static fn (Recording $part): bool => isset($inReplay[$part->cuid]) && ! ($next?->path === null ? array_key_exists($part->cuid, $has) : isset($has[$part->cuid])));
-        $deleted = static fn (?Replay $film): int => $film?->people()->whereNull('user_id')->count() ?? 0;
+        $deleted = static fn (?Replay $film): array => $film?->people()->whereNull('user_id')->get(['gone'])->map(static fn (ReplayPerson $person): string => (string) $person->gone)->all() ?? [];
 
         return [
             // waiting, making, ready or failed: then the team can ask once more (`can_be_made`). Null: it can ask for it
@@ -241,7 +245,7 @@ class EventReplayResource extends AbstractKnowiiJsonResource
             'parts' => array_values($parts->map(static fn (Recording $part): array => ['started_at' => (string) $part->started_at?->toJSON(), 'from_ms' => $has[$part->cuid] ?? null, 'is_new' => $event->replay?->recordings !== null && ! array_key_exists($part->cuid, $inReplay)])->all()),
             // What only the replay of now has: parts whose recording is gone or goes within a day, and people who deleted their account
             'left_out' => array_values($leftOut->map(static fn (Recording $part): string => (string) $part->started_at?->toJSON())->all()),
-            'deleted_people' => max(0, $deleted($event->replay) - $deleted($next)),
+            'deleted_people' => count(array_diff($deleted($event->replay), $deleted($next))),
             'version' => $event->nextReplayVersion(),
         ];
     }

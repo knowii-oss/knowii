@@ -434,8 +434,8 @@ export const EVENT_WORDS = {
       `The members cannot watch this replay. We cannot make it again without you, so it is deleted, at the latest on ${day}. Until then, only the people who run this event can watch it. ${isTeam ? 'You can delete it earlier.' : 'You do not have to do anything.'}`,
     notWatched: 'The members cannot watch the replay now. If it comes back, you are not in it.',
     noReplay: 'There is no replay of this event.',
-    notInIt: 'You are not in this replay any more.',
-    notInItTeam: 'You are not in this replay any more. Can you still be heard or seen in it? You can take it back or delete it.',
+    notInIt: 'You are not in this replay.',
+    notInItTeam: 'You are not in this replay. Can you still be heard or seen in it? You can take it back or delete it.',
     // Under a button that tells the host, or under their answer
     orWrite: 'If you are heard or seen in it and the host cannot help you,',
     write: 'write to us',
@@ -474,6 +474,7 @@ export const EVENT_WORDS = {
   nextReplay: {
     isMissing: (count: number) => (count === 1 ? 'A recording is not in this replay' : `${count} recordings are not in this replay`),
     offer: 'You can make a new replay with the recordings below. You look at it first.',
+    isFull: 'Another session was recorded, and it cannot get in: this replay has as many parts as a replay can have.',
     membersKeep: 'Members keep this replay until you publish the new one.',
     membersWait: 'Members see it only after you publish it.',
     people: (names: string) => `In the new replay: ${names}.`,
@@ -533,7 +534,8 @@ export const EVENT_WORDS = {
     answer: 'Answer',
     question: (name: string) => `What do you answer ${isolate(name)}?`,
     orDelete: 'You can also delete the replay, with the button on the page. That answers everybody.',
-    whenReady: 'You can take somebody out of it once its film is there.',
+    // While the film is made, nobody can look who is in it
+    whenReady: 'You can answer once its film is there.',
     // A link: this site cannot take anybody out of it
     changeLink: 'If they are in it, change the link to a video without them first. Then say so here.',
     changeLinkLater: 'If they are in it, remove the replay. You can change its link only when the event is published and over.',

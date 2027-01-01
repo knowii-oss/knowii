@@ -555,6 +555,7 @@ describe('the calls of events (#1514, ADR 0053)', () => {
           people: null,
           is_made_again: false,
           has_unwatched_session: false,
+          is_full: false,
           made_again_at: null,
           can_be_made_again: null,
           taken_out_at: null,

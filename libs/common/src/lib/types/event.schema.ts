@@ -106,6 +106,8 @@ export const eventReplaySchema = z.object({
       video: pageVideoSchema.nullable(),
       // Only a film that can be watched, published or not
       film: teamFilmSchema.nullable(),
+      // Another session was recorded, and it cannot get in: this replay has as many parts as a replay can have. Only in the read of one event
+      is_full: z.boolean(),
       // A newer replay (#1941), once a session was recorded that this one does not have: its `state` is null until the team asks for it. Null:
       // none, and in a list. `version` is about both replays
       next: z

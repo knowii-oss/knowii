@@ -23,7 +23,7 @@ use Illuminate\Support\Facades\Gate;
  * "I am in this replay and did not agree" (#1941, ADR 0104, point 11): the rules of a request. Each writer has the row of the event locked.
  *
  * A request is about the replay of an event, and not about one film of it: it keeps its own day while the film is made again, or has its last
- * day (FilmsThatGo), or another link takes the place of a link. It ends with an answer, when a link takes the place of a film, and when no
+ * day (FilmsThatGo), or another link takes the place of a link. While the film is made, it has no answer (`canAnswer`). It ends with an answer, when a link takes the place of a film, and when no
  * replay is left.
  *
  * It is a claim and no proof. So the replay stays online for `DAYS`, goes offline then, and is never deleted for it. One person has one open
@@ -80,6 +80,15 @@ final class ReplayRequests
             // A link is about something that this server never had, unless this person asked about what was there before it
             : (($isWatched && ($event->replay?->path !== null || $requests->isNotEmpty())) || ($state === KnowiiEventReplayState::Again && $isOut === null)) && $gate->allows('viewReplay', $event))
             && $gate->denies('manageReplay', $event);
+    }
+
+    /**
+     * Whether somebody can answer now: about a film that is there, or a link. While the film is made, nobody can look who is in it. The days of
+     * the request go on
+     */
+    public static function canAnswer(?Replay $replay): bool
+    {
+        return $replay === null || $replay->source === KnowiiReplaySource::Link || $replay->path !== null;
     }
 
     /**

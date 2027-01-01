@@ -99,6 +99,26 @@ test('a newer film is beside the replay, at most one, from a recording, and neve
     expect(fn () => DB::transaction(fn () => $film->create($next)))->toThrow(QueryException::class, 'replays_event_id_is_next_unique');
 });
 
+test('down: a newer film and its line go, the replay of now stays, and up brings the place of a second one again (#1941)', function () {
+    $event = Event::factory()->past()->create();
+    $film = Replay::factory()->film()->of($event);
+    [$now] = [$film->create(), $film->create(['is_next' => true, 'published_at' => null, 'recordings' => ['a' => 0]])];
+    $line = static fn (string $about): array => ['cuid' => $about, 'user_id' => $event->host_id, 'community_id' => $event->community_id, 'event_id' => $event->id, 'kind' => 'event_recording', 'dedupe_key' => "event_recording:{$about}:{$event->id}", 'created_at' => now(), 'updated_at' => now()];
+    // One line about the replay of now, one about the newer one and one about the people who did not agree: never two of one kind
+    expect(DB::table('notifications')->insertOrIgnore([$line('event'), $line('goes'), $line('next'), $line('requests')]))->toBe(3);
+    $migration = require database_path('migrations/2027_01_20_100000_add_the_next_film_to_replays.php');
+
+    $migration->down();
+    expect(DB::table('replays')->pluck('id')->all())->toBe([$now->id])
+        ->and(DB::table('notifications')->orderBy('id')->pluck('cuid')->all())->toBe(['event', 'requests'])
+        ->and(DB::table('notifications')->insertOrIgnore($line('goes')))->toBe(0)
+        ->and(fn () => DB::transaction(fn () => DB::table('replays')->insert(['cuid' => 'b', 'community_id' => $event->community_id, 'event_id' => $event->id, 'source' => 'link', 'url' => 'https://example.com', 'state' => 'ready'])))->toThrow(QueryException::class, 'replays_event_id_unique');
+
+    $migration->up();
+    expect($event->replay()->sole()->id)->toBe($now->id)
+        ->and($film->create(['is_next' => true, 'published_at' => null, 'recordings' => ['a' => 0]])->exists)->toBeTrue();
+});
+
 test('up: each event with a link gets a published row, a cancelled one too, and an event without a link gets none', function () {
     $migration = replayMigration();
     $migration->down();
