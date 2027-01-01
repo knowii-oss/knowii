@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { actionFailed } from '@knowii/common';
-import { markRefusalToast, outdatedToast, refusalToast } from './mark-refusal';
+import { actionFailed, hearPageAccount, setPageAccount } from '@knowii/common';
+import { markRefusalToast, outdatedToast, refusalToast, showRefusal } from './mark-refusal';
 
 describe('the message of a refusal', () => {
   beforeEach(() => vi.stubGlobal('route', (name: string) => `/${name}`));
@@ -28,6 +28,24 @@ describe('the message of a refusal', () => {
     });
     expect(refusalToast(refusal, 'The program is not made.')).not.toHaveProperty('action');
   });
+
+  it.each(['Cem', null])(
+    'leaves it to the message about the account when the page belongs to another one than %s (ADR 0107)',
+    async (name) => {
+      const asked = vi.fn();
+      vi.stubGlobal('fetch', asked);
+      setPageAccount('ana');
+      const refusal = { ok: false as const, status: 401, message: 'Nothing was sent.', errors: {} };
+      hearPageAccount({ metadata: { signed_in_as: name } }, true, refusal.message);
+      const shown = vi.fn();
+      await showRefusal(shown, refusal, refusalToast(refusal, 'Step 1 is not marked as done.'));
+      setPageAccount(null);
+
+      // `showToast()` leaves these words to that message
+      expect(shown.mock.calls).toEqual([[{ severity: 'error', summary: refusal.message }]]);
+      expect(asked).not.toHaveBeenCalled();
+    },
+  );
 
   it('is one too when a lesson or a stage is gone', () => {
     actionFailed('put /lessons/1', ['Not here any more']);

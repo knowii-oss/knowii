@@ -28,12 +28,14 @@ type Listener = (now: AccountOfNow) => void;
 
 let pageAccount: string | null = null;
 let accountOfNow: AccountOfNow;
-let wordsOfRefusedActions = new Set<unknown>();
+// What the refused requests say in words of their own, and whether the person read about the account since then
+let wordsOfRefusedRequests = new Map<unknown, boolean>();
+let waiting = new Set<() => void>();
 const listeners = new Set<Listener>();
 
 function tell(now: AccountOfNow): void {
   accountOfNow = now;
-  wordsOfRefusedActions = new Set();
+  wordsOfRefusedRequests = new Map();
   listeners.forEach((listener) => listener(now));
 }
 
@@ -69,29 +71,38 @@ export function accountOfRefusal(body: unknown): AccountOfNow {
  * Hear a refusal. The person reads about it once, and again each time that they press something
  *
  * @param isPress The person asked for it, and not the page by itself
+ * @param words What the refused request says for itself. Where the page says it beside a field, it stays. As a message it would say a
+ *   second time what the person reads already (`isSaidByPageAccount()`)
  * @returns Whether the page belongs to another account
  */
-export function hearPageAccount(body: unknown, isPress: boolean): boolean {
+export function hearPageAccount(body: unknown, isPress: boolean, words?: string): boolean {
   const now = accountOfRefusal(body);
   // The answer can come after another page opened
   if (now === undefined || pageAccount === null) {
     return now !== undefined;
   }
-  if (isPress || now !== accountOfNow) {
+  const tells = isPress || now !== accountOfNow;
+  if (tells) {
     tell(now);
+  }
+  if (words !== undefined) {
+    wordsOfRefusedRequests.set(words, tells);
   }
   return true;
 }
 
-/**
- * What a refused action says for itself, in words of its own. Where the page says it beside the field, it stays. As a message it would
- * say a second time what the person reads already (`isSaidByPageAccount`)
- */
-export function saysOfPageAccount(words: string): void {
-  wordsOfRefusedActions.add(words);
-}
+export const isSaidByPageAccount = (words: unknown): boolean => wordsOfRefusedRequests.has(words);
 
-export const isSaidByPageAccount = (words: unknown): boolean => wordsOfRefusedActions.has(words);
+/**
+ * A message with these words does not show. A load can be a press too ("Show older messages"), and its message says so: when nobody read
+ * about the account since that load, the person reads about it again
+ */
+export function sayPageAccountInstead(words: unknown): void {
+  if (wordsOfRefusedRequests.get(words) === false) {
+    wordsOfRefusedRequests.set(words, true);
+    listeners.forEach((listener) => listener(accountOfNow));
+  }
+}
 
 /**
  * The server answered for the account of the page: what the person read is not true any more
@@ -100,6 +111,16 @@ export function pageAccountAnswered(): void {
   if (accountOfNow !== undefined) {
     tell(undefined);
   }
+  const callbacks = waiting;
+  waiting = new Set();
+  callbacks.forEach((callback) => callback());
+}
+
+/**
+ * Call back one time, at the next answer for the account of the page
+ */
+export function atNextAnswerForPageAccount(callback: () => void): void {
+  waiting.add(callback);
 }
 
 /**

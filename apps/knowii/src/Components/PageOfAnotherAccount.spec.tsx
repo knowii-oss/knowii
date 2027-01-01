@@ -14,13 +14,13 @@ import { PAGE_ACCOUNT_WORDS, PageOfAnotherAccount } from './PageOfAnotherAccount
 const page = { component: 'Home', url: '/', version: 'spec', props: { errors: {} }, flash: {}, rescuedProps: [], rememberedState: {} };
 const refusal = (name: string | null) => JSON.stringify({ message: 'Nothing was sent', metadata: { signed_in_as: name } });
 const asked = vi.fn((_url: unknown, _options?: RequestInit) => Promise.resolve(new Response(refusal('Cem'), { status: 401 })));
-const own: string[] = [];
+const own: Array<{ summary: string; detail?: string }> = [];
 const Chat = () => {
   const { showToast } = useAppData();
   return (
     <>
       <textarea defaultValue="Words of Ana" />
-      <button onClick={() => showToast(own.map((summary) => ({ severity: 'error', summary })))}>Say it</button>
+      <button onClick={() => showToast(own.map((words) => ({ severity: 'error', ...words })))}>Say it</button>
     </>
   );
 };
@@ -79,7 +79,13 @@ it('says who is signed in now, with one way on, and keeps the page', async () =>
 
 it('says it once when the action has a message of its own, and not the messages about something else', async () => {
   const refused = await act(() => apiRequest('post', '/api/words', null, 'Failed', {}));
-  own.splice(0, own.length, refused.message, 'The image is too large');
+  own.splice(
+    0,
+    own.length,
+    { summary: refused.message },
+    { summary: 'Not saved', detail: refused.message },
+    { summary: 'The image is too large' },
+  );
   fireEvent.click(screen.getByRole('button', { name: 'Say it' }));
 
   expect(screen.getAllByRole('listitem').map((item) => item.querySelector('p')?.textContent)).toEqual([
@@ -88,14 +94,82 @@ it('says it once when the action has a message of its own, and not the messages 
   ]);
 });
 
-it('leads to the sign-in when nobody is signed in, and then back to this page', async () => {
+it('says it again when a load that the person asked for has a message, after they closed it', async () => {
+  const load = () => act(() => apiRequest('get', '/api/words', null, 'Failed'));
+  const refused = await load();
+  own.splice(0, own.length, { summary: refused.message });
+  fireEvent.click(screen.getByRole('button', { name: 'Dismiss notification' }));
+  // A load of the page by itself says nothing
+  await load();
+  expect(messages()).toHaveLength(0);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Say it' }));
+  expect(messages()).toHaveLength(1);
+  expect(screen.getAllByRole('listitem')).toHaveLength(1);
+});
+
+it('leads to the sign-in when nobody is signed in, and back to this page only from its own link', async () => {
   asked.mockImplementationOnce(() => Promise.resolve(new Response(refusal(null), { status: 401 })));
   await act(() => apiRequest('get', '/api/words', null, 'Failed'));
 
   expect(screen.getByText(PAGE_ACCOUNT_WORDS.signedOut)).toBeInTheDocument();
-  expect(screen.getByRole('link', { name: PAGE_ACCOUNT_WORDS.signIn })).toHaveAttribute('href', '/login');
-  // The page asks for itself once, as a visitor
+  const link = screen.getByRole('link', { name: PAGE_ACCOUNT_WORDS.signIn });
+  expect(link).toHaveAttribute('href', '/login');
+  // Somebody else can sign in first, in another tab: this page is not the way back for them
+  expect(asked).toHaveBeenCalledTimes(1);
+
+  const visit = vi.spyOn(router, 'visit').mockImplementation(() => Promise.resolve());
+  await act(async () => void fireEvent.click(link));
+  // The page asks for itself once, as a visitor, and then opens the sign-in
   expect(asked.mock.calls.at(-1)).toEqual([window.location.href, { headers: { Accept: 'text/html' } }]);
+  expect(visit.mock.calls).toEqual([['/login']]);
+  // A question about typed words can keep the person here
+  expect(messages()).toHaveLength(1);
+
+  // In a new tab: the browser opens it, and this page stays
+  let isLeftToTheBrowser = false;
+  const last = (event: MouseEvent) => {
+    isLeftToTheBrowser = !event.defaultPrevented;
+    event.preventDefault();
+  };
+  window.addEventListener('click', last, { once: true });
+  await act(async () => void fireEvent.click(link, { ctrlKey: true }));
+  expect(isLeftToTheBrowser).toBe(true);
+  expect(visit).toHaveBeenCalledOnce();
+  visit.mockRestore();
+});
+
+it('keeps the way on while the page is there, also after a press on it', async () => {
+  await act(() => apiRequest('post', '/api/words', null, 'Failed', {}));
+  const link = screen.getByRole('link', { name: PAGE_ACCOUNT_WORDS.goOnAs('Cem') });
+  link.addEventListener('click', (event) => event.preventDefault());
+  fireEvent.click(link);
+
+  expect(messages()).toHaveLength(1);
+});
+
+it('stays closed when only loads that nobody asked for are refused', async () => {
+  await refuseVisit('Cem', { async: true, only: ['posts'] });
+  fireEvent.click(screen.getByRole('button', { name: 'Dismiss notification' }));
+  await refuseVisit('Cem', { async: true, only: ['posts'] });
+  expect(messages()).toHaveLength(0);
+
+  // A form is a press
+  await refuseVisit('Cem', { method: 'post', ...inWords('save the post') });
+  expect(messages()).toHaveLength(1);
+});
+
+it.each([
+  ['a visit of the page', {}],
+  ['a load that nobody asked for', { async: true, only: ['posts'] }],
+])('goes when %s works again', async (_what, options) => {
+  await act(() => apiRequest('post', '/api/words', null, 'Failed', {}));
+  http.setClient({ request: () => Promise.resolve({ status: 200, headers: { 'x-inertia': 'true' }, data: JSON.stringify(page) }) });
+  await act(async () => {
+    await new Promise<void>((resolve) => router.visit('/there', { ...options, onFinish: () => resolve() }));
+  });
+
+  expect(messages()).toHaveLength(0);
 });
 
 it.each([

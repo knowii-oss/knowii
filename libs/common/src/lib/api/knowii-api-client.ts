@@ -269,6 +269,7 @@ import {
 import type { ApiMetadataResult, ApiRemovalResult, ApiReplaceResult, ApiResult } from './api-result';
 import {
   apiLastRequest,
+  apiOwnRequest,
   apiMetadataRequest,
   apiPageRequest,
   apiPageRequestWith,
@@ -1466,10 +1467,9 @@ export const knowiiApiClient = {
           bodyOrNone(reason),
         ),
       markAsRead: (communityCuid: string, spaceCuid: string, messageCuid: string): Promise<ApiResult<undefined>> =>
-        apiRequest(
+        apiOwnRequest(
           'post',
           messagesPath(communityCuid, spaceCuid, '', COMMUNITY_SPACE_MESSAGES_READ_API_PATH),
-          null,
           couldNot('save your place'),
           {
             message_cuid: messageCuid,
@@ -1556,10 +1556,9 @@ export const knowiiApiClient = {
           couldNot('delete the message'),
         ),
       markAsRead: (communityCuid: string, conversationCuid: string, messageCuid: string): Promise<ApiResult<undefined>> =>
-        apiRequest(
+        apiOwnRequest(
           'post',
           conversationPath(communityCuid, conversationCuid, COMMUNITY_CONVERSATION_READ_API_PATH),
-          null,
           couldNot('save your place'),
           { message_cuid: messageCuid },
         ),
@@ -3067,7 +3066,7 @@ export const knowiiApiClient = {
      * (a new reply joined it) stays new
      */
     seen: (notificationCuids: string[], asOf?: Record<string, string>): Promise<ApiResult<undefined>> =>
-      apiRequest('post', NOTIFICATIONS_SEEN_API_PATH, null, couldNot('save your place'), {
+      apiOwnRequest('post', NOTIFICATIONS_SEEN_API_PATH, couldNot('save your place'), {
         notification_cuids: notificationCuids,
         as_of: asOf,
       }),

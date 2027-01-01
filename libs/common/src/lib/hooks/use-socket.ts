@@ -1,4 +1,6 @@
 import { useEffect, useRef } from 'react';
+import { atNextAnswerForPageAccount } from '../api/page-account';
+import { HttpStatus } from '../types/http-status.intf';
 import type { NotificationsChangedPayload } from '../types/notification.schema';
 import type { Identifiable } from '../types/identifiable.schema';
 
@@ -349,10 +351,22 @@ const addChannelCallback = (callbacks: Map<string, Set<() => void>>, channel: st
 const startedConnections = new WeakSet<object>();
 
 /**
- * Whether the status of a failed subscription is a refusal of its authorization (403)
+ * The status of the answer to the authorization of a channel
  */
-const isRefusal = (status: unknown): boolean =>
-  typeof status === 'object' && status !== null && 'status' in status && (status as { status: unknown }).status === 403;
+const statusOf = (failure: unknown): unknown =>
+  typeof failure === 'object' && failure !== null && 'status' in failure ? failure.status : undefined;
+
+/**
+ * Asks again for each channel that has no subscription, also for the presence of the person, and not for one that the page left. Without a
+ * connection Pusher asks for none of them now, and for all of them when it is back
+ */
+const subscribeAgain = (): void => {
+  const { pusher } = window.Echo.connector;
+  pusher
+    .allChannels()
+    .filter((channel) => !channel.subscribed && !channel.subscriptionCancelled)
+    .forEach((channel) => pusher.subscribe(channel.name));
+};
 
 /**
  * Counts one more user of the channel. The first user binds the answers of the server to its subscription (heard, refused)
@@ -362,9 +376,14 @@ const retainChannel = (channel: string, echoChannel: ReturnType<typeof window.Ec
   const users = channelUsers.get(channel) ?? 0;
   channelUsers.set(channel, users + 1);
   if (users === 0) {
-    echoChannel.error((status: unknown) => {
-      if (isRefusal(status)) {
+    echoChannel.error((failure: unknown) => {
+      const status = statusOf(failure);
+      if (status === HttpStatus.FORBIDDEN) {
         refusedCallbacks.get(channel)?.forEach((callback) => callback());
+      } else if (status === HttpStatus.UNAUTHORIZED) {
+        // The browser has another sign-in than this page, or none (ADR 0107). The page hears its channels again, and reads what it missed,
+        // when its account is signed in again
+        atNextAnswerForPageAccount(subscribeAgain);
       } else {
         // Nothing says that the access ended: the page can still read what it shows
         answeredCallbacks.get(channel)?.forEach((callback) => callback());

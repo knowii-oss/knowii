@@ -1,10 +1,12 @@
 import axios from 'axios';
 import { http, router } from '@inertiajs/react';
 import { BACKGROUND_HEADER, hearPageAccount, pageAccountHeaders } from '@knowii/common';
+import { wordsOfFailedRequest } from './refusal-words';
 
 /**
  * The sign-in leads back to the last page that this browser asked for without a session. A page that visitors can read never sends to the
- * sign-in by itself, so this page is asked for once, as a visitor, before a link to the sign-in shows
+ * sign-in by itself, so this page is asked for once, as a visitor, before the sign-in opens. Only for the person who wants to come back
+ * here: the next sign-in of this browser can be the one of somebody else
  */
 export const comeBackHereAfterSignIn = (): Promise<unknown> =>
   fetch(window.location.href, { headers: { Accept: 'text/html' } }).catch(() => undefined);
@@ -28,7 +30,7 @@ export function startPageAccount(): void {
   });
   axios.interceptors.response.use(undefined, (error: unknown) => {
     if (axios.isAxiosError(error)) {
-      hearPageAccount(error.response?.data, true);
+      hearPageAccount(error.response?.data, error.config?.method !== 'get', wordsOfFailedRequest(error, ''));
     }
     return Promise.reject(error);
   });

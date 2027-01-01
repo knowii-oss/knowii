@@ -46,6 +46,7 @@ final class UpcomingEvents
                 ->where('type', KnowiiSpaceType::Events->value)
                 ->where('visibility', KnowiiSpaceVisibility::Public->value)
                 ->get()
+                ->each(static fn (Space $space): Space => $space->setRelation('community', $community))
                 ->filter(static fn (Space $space): bool => Gate::forUser($user)->check('view', $space));
         }
 

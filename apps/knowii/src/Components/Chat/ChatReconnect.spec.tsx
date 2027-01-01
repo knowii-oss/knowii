@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import type { ApiResult, ChatMessage, ReactionSummary } from '@knowii/common';
-import { AppDataProvider, knowiiApiClient } from '@knowii/common';
+import { AppDataProvider, knowiiApiClient, pageAccountAnswered } from '@knowii/common';
 import {
   dropAndReconnect,
   emitChannelHeard,
@@ -11,6 +11,7 @@ import {
   emitConnectionState,
   emitSocketEvent,
   fakeEcho,
+  subscribedAgain,
 } from '@/test-utils/fake-echo';
 import { stubListLayout, stubMessagePlaces } from '@/test-utils/list-layout';
 import { stubScreen } from '@/test-utils/pointer';
@@ -254,6 +255,32 @@ describe('the messages of the time without a connection (#1849)', () => {
     expect(shown()).toEqual(texts(1, 3));
     expect(screen.queryByRole('alert')).toBeNull();
     expect(field()).toHaveValue('My text');
+  });
+
+  it('are read when the account of the page is signed in again: the page asks for its channel then, one time (ADR 0107)', async () => {
+    render(room());
+    server = range(1, 5);
+    await act(async () => {
+      emitConnectionState('connected', 'unavailable');
+      emitConnectionState('unavailable', 'connected');
+      emitChannelRefused(CHANNEL, 401);
+    });
+    expect(shown()).toEqual(texts(1, 3));
+    expect(subscribedAgain).not.toHaveBeenCalled();
+
+    pageAccountAnswered();
+    pageAccountAnswered();
+    expect(subscribedAgain.mock.calls).toEqual([[CHANNEL]]);
+    await act(async () => emitChannelHeard(CHANNEL));
+    expect(shown()).toEqual(texts(1, 5));
+
+    // Without a connection there is nothing to ask now
+    await act(async () => {
+      emitChannelRefused(CHANNEL, 401);
+      emitConnectionState('connected', 'unavailable');
+    });
+    pageAccountAnswered();
+    expect(subscribedAgain).toHaveBeenCalledOnce();
   });
 
   it('are read when the subscription failed for another reason than a refusal', async () => {

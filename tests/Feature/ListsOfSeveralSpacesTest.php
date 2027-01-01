@@ -4,7 +4,10 @@ use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiNotificationKind;
 use App\Enums\KnowiiProgramStepKind;
 use App\Enums\KnowiiSpaceType;
+use App\Enums\KnowiiSpaceVisibility;
 use App\Events\Spaces\SpaceTreeChanged;
+use App\Models\AccessGroup;
+use App\Models\AccessGroupMember;
 use App\Models\ChatMessage;
 use App\Models\Comment;
 use App\Models\Community;
@@ -19,10 +22,14 @@ use App\Models\Post;
 use App\Models\Program;
 use App\Models\ProgramStage;
 use App\Models\ProgramStep;
+use App\Models\Recording;
+use App\Models\RecordingPerson;
 use App\Models\Replay;
 use App\Models\Report;
+use App\Models\RoomSession;
 use App\Models\Space;
 use App\Models\SpaceGroup;
+use App\Models\Upload;
 use App\Models\User;
 use Illuminate\Support\Facades\Event as EventFacade;
 use Illuminate\Support\Facades\Route;
@@ -113,20 +120,103 @@ function addressesOfLists(array $spaces): array
     return array_values(array_unique($found));
 }
 
-test('every list answers with rows of two communities and four spaces', function (string $reader) {
-    // One space of each type: its community has a second one
-    $addresses = addressesOfLists(array_slice($this->spaces, 0, 5));
+/**
+ * The lists that answered with an error of the server to this reader, with the reason of each
+ *
+ * @param  list<string>  $addresses
+ * @return array<string, string|null>
+ */
+function listsThatFail(array $addresses, ?User $reader): array
+{
     $failed = [];
     foreach ($addresses as $address) {
-        $this->actingAs($this->{$reader}->fresh());
-        $answer = str_contains($address, '/search') ? $this->get($address.'?q=the&query=the') : $this->get($address);
+        newBrowser();
+        if ($reader !== null) {
+            test()->actingAs($reader->fresh());
+        }
+        $answer = str_contains($address, '/search') ? test()->get($address.'?q=the&query=the') : test()->get($address);
         if ($answer->getStatusCode() >= 500) {
             $failed[$address] = $answer->exception?->getMessage();
         }
     }
 
-    expect($failed)->toBe([])->and(count($addresses))->toBeGreaterThan(100);
+    return $failed;
+}
+
+/**
+ * In each of two communities, three events spaces that everybody reads and three that an access group of the member opens. Each has an event
+ * with an open live room, an image in its chat, and a recording to which the member said yes, and a film for the member as the host
+ *
+ * @return list<Space>
+ */
+function spacesWithLiveRooms(User $owner, User $member): array
+{
+    $spaces = [];
+    foreach (range(1, 2) as $_) {
+        $community = Community::factory()->create(['owner_id' => $owner->id]);
+        $community->users()->attach($member, ['role' => KnowiiCommunityMemberRole::Member]);
+        $group = AccessGroup::query()->create(['community_id' => $community->id, 'name' => 'Founders']);
+        AccessGroupMember::query()->create(['access_group_id' => $group->id, 'user_id' => $member->id]);
+        foreach ([...array_fill(0, 3, KnowiiSpaceVisibility::Public), ...array_fill(0, 3, KnowiiSpaceVisibility::Groups)] as $visibility) {
+            $space = Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $community->id]))->create(['type' => KnowiiSpaceType::Events, 'visibility' => $visibility]);
+            if ($visibility === KnowiiSpaceVisibility::Groups) {
+                $space->accessGroups()->attach($group);
+            }
+            $event = Event::factory()->inSpace($space)->hostedBy($owner)->withRoom()->create();
+            $session = RoomSession::factory()->of($event)->create();
+            $recording = Recording::factory()->ended()->create(['room_session_id' => $session->id]);
+            RecordingPerson::query()->forceCreate(['community_id' => $community->id, 'recording_id' => $recording->id, 'user_id' => $member->id, 'agreed_at' => now(), 'notice_version' => 'v1', 'first_list' => 1, 'last_list' => 3]);
+            $message = ChatMessage::factory()->inSessionOf($event)->create(['author_id' => $owner->id]);
+            $draft = Event::factory()->inSpace($space)->hostedBy($owner)->draft()->create();
+            foreach (['chat_message_id' => $message, 'event_id' => $draft] as $column => $item) {
+                Upload::query()->create([
+                    'community_id' => $community->id, 'user_id' => $owner->id, 'disk' => 'public', 'path' => "uploads/{$item->cuid}.webp", 'mime_type' => 'image/webp',
+                    'width' => 10, 'height' => 10, 'size_bytes' => 1, 'stored_bytes' => 9000, 'alt' => 'A tree', 'sizes' => [],
+                ])->usages()->create([$column => $item->id]);
+            }
+            Notification::factory()->create(['user_id' => $member->id, 'kind' => KnowiiNotificationKind::Mention, 'comment_id' => null, 'chat_message_id' => $message->id, 'community_id' => $community->id, 'space_id' => $space->id]);
+            // A film of an event that the member hosts
+            $filmed = Event::factory()->inSpace($space)->hostedBy($member)->past()->create();
+            Replay::factory()->of($filmed)->film()->unpublished()->create();
+            Notification::factory()->create(['user_id' => $member->id, 'kind' => KnowiiNotificationKind::EventRecording, 'comment_id' => null, 'event_id' => $filmed->id, 'community_id' => $community->id, 'space_id' => $space->id]);
+            $spaces[] = $space;
+        }
+    }
+
+    return $spaces;
+}
+
+test('every list answers with rows of two communities and four spaces', function (string $reader) {
+    // One space of each type: its community has a second one
+    $addresses = addressesOfLists(array_slice($this->spaces, 0, 5));
+
+    expect(listsThatFail($addresses, $this->{$reader}))->toBe([])->and(count($addresses))->toBeGreaterThan(100);
 })->with(['owner', 'member']);
+
+test('every list answers with rows of spaces that everybody reads and that an access group opens, with their live rooms', function (?string $reader) {
+    roomsConfigured();
+    $spaces = spacesWithLiveRooms($this->owner, $this->member);
+    $since = now()->subDays(3)->toIso8601ZuluString();
+    $addresses = [...addressesOfLists([$spaces[0], $spaces[3]]), '/api/v1/notifications?level=2', "/api/v1/communities/{$spaces[0]->community->cuid}/catch-up?since={$since}"];
+
+    expect(listsThatFail($addresses, $reader === null ? null : $this->{$reader}))->toBe([]);
+})->with(['owner', 'member', 'a visitor' => [null]]);
+
+test('the lists of the live rooms hold rows of each of these spaces', function () {
+    roomsConfigured();
+    $spaces = spacesWithLiveRooms($this->owner, $this->member);
+    $community = $spaces[0]->community;
+    $count = function (?User $reader, string $address, string $rows): int {
+        newBrowser();
+
+        return count(($reader === null ? $this : $this->actingAs($reader->fresh()))->getJson($address)->assertOk()->json($rows));
+    };
+
+    expect($count(null, "/api/v1/communities/{$community->cuid}/events", 'data'))->toBe(3)
+        ->and($count($this->member, "/api/v1/communities/{$community->cuid}/events", 'data'))->toBe(6)
+        ->and($count($this->member, '/api/v1/user/recordings', 'data'))->toBe(12)
+        ->and($count($this->owner, "/api/v1/communities/{$community->cuid}/storage", 'data.largest_files'))->toBe(18);
+});
 
 test('the lists of this test hold rows of each of its spaces', function () {
     foreach (['owner' => 4 * 9, 'member' => 4 * 8 + 2] as $reader => $count) {

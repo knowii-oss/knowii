@@ -212,6 +212,87 @@ describe('the live room on the page of an event (#1933)', () => {
     expect(isOver()).toBe(true);
   });
 
+  const ends = () => emitSocketEvent(`community.${ROOM_IDS[0]}.event.${ROOM_IDS[2]}.room`, 'room.ended', { event_cuid: ROOM_IDS[2] });
+
+  it.each([
+    ['asks again', true],
+    ['asks nothing more for a page that left', false],
+  ])('%s when the answer on its way is older than the end', async (_what, isThere) => {
+    vi.setSystemTime(START + 10 * MINUTE);
+    world.api.openRoom();
+    const { unmount } = await show(block());
+    let answer = () => undefined as void;
+    const old = { ok: true as const, message: '', data: world.api.answer() };
+    vi.mocked(calls.get).mockImplementationOnce(() => new Promise((resolve) => (answer = () => resolve(old))));
+    document.dispatchEvent(new Event('visibilitychange'));
+    world.api.closeRoom('host');
+    ends();
+    if (!isThere) {
+      unmount();
+    }
+    vi.mocked(calls.get).mockClear();
+    answer();
+    await passes(2000);
+    expect(calls.get).toHaveBeenCalledTimes(isThere ? 1 : 0);
+    expect(document.body.textContent.includes('This session is over.')).toBe(isThere);
+  });
+
+  it.each([
+    [0.1, 0, 800],
+    [0.9, 1000, 1000],
+  ])('asks one time after the end, and the pages of an event not all at once (%s)', async (random, silent, asks) => {
+    vi.setSystemTime(START + 10 * MINUTE);
+    vi.spyOn(Math, 'random').mockReturnValue(random);
+    world.api.openRoom();
+    await show(block());
+    vi.mocked(calls.get).mockClear();
+    ends();
+    await passes(silent);
+    expect(calls.get).not.toHaveBeenCalled();
+    await passes(asks);
+    expect(calls.get).toHaveBeenCalledOnce();
+    // The answer is newer than the end
+    await passes(5000);
+    expect(calls.get).toHaveBeenCalledOnce();
+  });
+
+  it('hears the end only while it says that the room is open, and not after the page left', async () => {
+    vi.setSystemTime(START + 10 * MINUTE);
+    const { unmount } = await show(block());
+    vi.mocked(calls.get).mockClear();
+    ends();
+    await passes(2000);
+    expect(calls.get).not.toHaveBeenCalled();
+
+    world.api.openRoom();
+    document.dispatchEvent(new Event('visibilitychange'));
+    await passes(50);
+    vi.mocked(calls.get).mockClear();
+    ends();
+    unmount();
+    await passes(2000);
+    expect(calls.get).not.toHaveBeenCalled();
+  });
+
+  it('leaves the end to the media server while this person is in the room, and hears it again after "Leave"', async () => {
+    world.api.openRoom();
+    await show(block());
+    await press('Join');
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Join' }));
+    await passes(100);
+    vi.mocked(calls.get).mockClear();
+    ends();
+    await passes(1600);
+    expect(calls.get).not.toHaveBeenCalled();
+
+    await press('Leave');
+    await passes(400);
+    vi.mocked(calls.get).mockClear();
+    ends();
+    await passes(1600);
+    expect(calls.get).toHaveBeenCalled();
+  });
+
   it('says one thing after a session that ended before the planned start (#1976)', async () => {
     vi.setSystemTime(START - 20 * MINUTE);
     world.api.room = { ended_at: new Date(START - 30 * MINUTE), ended_because: 'host' };

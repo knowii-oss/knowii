@@ -2,7 +2,16 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import axios from 'axios';
 import { http, router } from '@inertiajs/react';
 import type { AccountOfNow } from '@knowii/common';
-import { apiRequest, BACKGROUND_HEADER, knowiiApiClient, onAccountOfNow, PAGE_ACCOUNT_HEADER, setPageAccount } from '@knowii/common';
+import {
+  apiRequest,
+  atNextAnswerForPageAccount,
+  BACKGROUND_HEADER,
+  isSaidByPageAccount,
+  knowiiApiClient,
+  onAccountOfNow,
+  PAGE_ACCOUNT_HEADER,
+  setPageAccount,
+} from '@knowii/common';
 import { startPageAccount } from './page-account';
 
 /*
@@ -66,6 +75,7 @@ describe('the account of the page', () => {
   });
   afterEach(() => {
     stop();
+    setPageAccount(null);
     vi.restoreAllMocks();
   });
 
@@ -106,6 +116,47 @@ describe('the account of the page', () => {
     await apiRequest('get', '/api/words', null, 'Failed');
     expect(heard.at(-1)).toBeUndefined();
     expect(heard).toHaveLength(5);
+  });
+
+  it.each([
+    ['the place in a chat space', () => knowiiApiClient.communities.chat.markAsRead('c1', 's1', 'm1')],
+    ['the place in a conversation', () => knowiiApiClient.communities.conversations.markAsRead('c1', 'd1', 'm1')],
+    ['the notifications on the screen', () => knowiiApiClient.notifications.seen(['n1'])],
+  ])('tells it once when the page saves %s by itself', async (_what, save) => {
+    status = 401;
+    body = refusal('Cem');
+    await save();
+    await save();
+    expect(heard).toEqual(['Cem']);
+  });
+
+  it('knows the words of a refused call of axios, so that nobody reads it a second time', async () => {
+    status = 401;
+    body = { ...refusal('Cem'), category: 'business', message: 'Nothing was sent or loaded.' };
+    await axios.get('/there').catch(() => undefined);
+
+    expect(heard).toEqual(['Cem']);
+    expect(isSaidByPageAccount('Nothing was sent or loaded.')).toBe(true);
+    expect(isSaidByPageAccount('The image is too large')).toBe(false);
+
+    // The account of the page is back: the same words are about something else now
+    status = 200;
+    await apiRequest('get', '/api/words', null, 'Failed');
+    expect(isSaidByPageAccount('Nothing was sent or loaded.')).toBe(false);
+  });
+
+  it('calls back one time at the next answer for the account, and not at a refusal', async () => {
+    const answered = vi.fn();
+    atNextAnswerForPageAccount(answered);
+    status = 401;
+    body = refusal('Cem');
+    await apiRequest('get', '/api/words', null, 'Failed');
+    expect(answered).not.toHaveBeenCalled();
+
+    status = 200;
+    await apiRequest('get', '/api/words', null, 'Failed');
+    await apiRequest('get', '/api/words', null, 'Failed');
+    expect(answered).toHaveBeenCalledOnce();
   });
 
   it('says nothing for another refusal, and nothing on the page of a visitor', async () => {
@@ -157,5 +208,6 @@ describe('the sources', () => {
   it('give the account of the page of now to each channel of the live connection', () => {
     expect(sources['./bootstrap.ts']).toContain('headersProvider: pageAccountHeaders');
     expect(sources['./main.tsx']).toContain('startPageAccount();');
+    expect(sources['./main.tsx']).toContain('<PageOfAnotherAccount />');
   });
 });

@@ -10,8 +10,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * The owner of a community asks a member to become its owner (#1910, ADR 0035). Nothing changes before the yes. The row goes with a yes and
- * when the owner takes the question back. After a no, and without an answer, it stays for some days;
+ * The owner of a community asks a member to become its owner (#1910, ADR 0035). Nothing changes before the yes. The row goes when
+ * the owner takes the question back. After an answer, and without one, it stays for some days;
  * App\Support\OwnershipOffers says whether it is still open. Never serialized: OwnershipOfferResource and the exports read it.
  *
  * @property-read int $id
@@ -23,7 +23,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property Carbon $created_at
  * @property Carbon $ends_at A no, a leave and a new password of the owner end the question at once
  * @property bool $said_no
- * @property ?Carbon $told_at When the owner was told that no answer came
+ * @property ?Carbon $told_at When the owner was told that no answer came, or the member said yes
  * @property-read Community $community
  * @property-read User $owner
  * @property-read ?User $member

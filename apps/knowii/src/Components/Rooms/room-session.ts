@@ -233,6 +233,8 @@ export class RoomSession extends Watched<RoomSessionState> {
   readonly #device = Array.from(crypto.getRandomValues(new Uint8Array(16)), (one) => one.toString(16).padStart(2, '0')).join('');
   #times: EventTimes | null = null;
   #lookTimer: ReturnType<typeof setTimeout> | undefined;
+  // The word that the room closed came after the last question to our server
+  #isEndHeard = false;
   #againTimer: ReturnType<typeof setTimeout> | undefined;
   #noticeTimer: ReturnType<typeof setTimeout> | undefined;
   // The newest answer wins, whatever the order in which they come
@@ -394,6 +396,7 @@ export class RoomSession extends Watched<RoomSessionState> {
    */
   readonly look = async (): Promise<EventRoom | null> => {
     clearTimeout(this.#lookTimer);
+    this.#isEndHeard = false;
     const turn = (this.#asked += 1);
     const said = this.recording.asks();
     const answer = await knowiiApiClient.communities.events.room.get(...this.#ids, this.recording.place());
@@ -408,7 +411,12 @@ export class RoomSession extends Watched<RoomSessionState> {
         this.recording.hears(answer.data.recording?.your_answer, said);
       }
     }
-    this.#lookLater();
+    if (this.#isEndHeard) {
+      // This answer can be older than the end
+      this.lookAtEnd();
+    } else {
+      this.#lookLater();
+    }
     return answer.ok ? answer.data : null;
   };
 
@@ -418,6 +426,7 @@ export class RoomSession extends Watched<RoomSessionState> {
    */
   readonly lookAtEnd = (): void => {
     if (this.#times !== null) {
+      this.#isEndHeard = true;
       clearTimeout(this.#lookTimer);
       this.#lookTimer = setTimeout(() => void this.look(), Math.random() * END_LOOK_MS);
     }

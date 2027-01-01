@@ -2,11 +2,13 @@
 
 use App\ApiRoutes;
 use App\Enums\KnowiiSpaceType;
+use App\Enums\KnowiiSpaceVisibility;
 use App\Events\Spaces\SpaceTreeChanged;
 use App\Http\Middleware\AnswerOnlyTheAccountOfThePage;
 use App\Http\Middleware\EndOutdatedSessions;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\Comment;
+use App\Models\Community;
 use App\Models\Post;
 use App\Models\Space;
 use App\Models\SpaceGroup;
@@ -122,13 +124,16 @@ test('a visit to a whole page loads it in full for the account of now, and a par
 });
 
 test('the words for the next page wait for the full load', function () {
+    Route::middleware('web')->get('/_test/say', static fn () => session()->flash('status', 'Saved'));
+    Route::middleware('web')->get('/_test/read', static fn (): array => ['status' => session('status')]);
     $ana = pageAccountPerson('Ana');
     $cem = signInWithForm(pageAccountPerson('Cem'))['session'];
-    browserWith($cem)->get('/dashboard')->assertOk();
 
-    $this->withSession(['status' => 'Saved', '_flash' => ['old' => [], 'new' => ['status']]])
-        ->withHeaders(visitOf($ana))->get('/dashboard')->assertStatus(409);
-    expect(session('status'))->toBe('Saved');
+    browserWith($cem)->get('/_test/say')->assertOk();
+    browserWith($cem)->withHeaders(visitOf($ana))->get('/dashboard')->assertStatus(409);
+    browserWith($cem)->get('/_test/read')->assertExactJson(['status' => 'Saved']);
+    // The next page has them, and no page after it
+    browserWith($cem)->get('/_test/read')->assertExactJson(['status' => null]);
 });
 
 test('the page of a person who signed out gets no answer of a visitor from the API', function () {
@@ -155,6 +160,21 @@ test('a page address keeps its own sign-in check when nobody is signed in', func
         newBrowser();
         $this->withHeaders(visitOf($ana, $more))->get($uri)->assertOk();
     }
+});
+
+test('a part of a page that visitors read is no answer for a person who signed out, and the whole page is one', function () {
+    $ana = pageAccountPerson('Ana');
+    $community = Community::factory()->create();
+    $space = Space::factory()->inGroup(SpaceGroup::factory()->create(['community_id' => $community->id]))->create(['type' => KnowiiSpaceType::Discussion, 'visibility' => KnowiiSpaceVisibility::Public]);
+    $address = route('spaces.show', ['communitySlug' => $community->slug, 'spaceSlug' => $space->slug]);
+
+    newBrowser();
+    $page = $this->withHeaders(visitOf($ana))->get($address)->assertOk()->json('component');
+    newBrowser();
+    expectRefusedFor($this->withHeaders(visitOf($ana, [Header::PARTIAL_COMPONENT => $page, Header::PARTIAL_ONLY => 'community']))->get($address), null);
+    // The page of a visitor names nobody
+    newBrowser();
+    $this->withHeaders(visitOf(null, [Header::PARTIAL_COMPONENT => $page, Header::PARTIAL_ONLY => 'community']))->get($address)->assertOk();
 });
 
 test('the sign-out of its own page works, and so does the page after it', function () {
