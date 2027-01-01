@@ -219,7 +219,7 @@ A cohort owns one access group. It is in no list of groups, no form of a space, 
 | 30 days later                  | The hosts read no progress and no results any more                                                                                                                                                                                                   |
 | What comes next                | The space for former members, when there is one, and "What comes next" of the program                                                                                                                                                                |
 | "End it today"                 | The last day is today. Sessions that come are cancelled, and the window counts them                                                                                                                                                                  |
-| "Make it longer"               | A later last day, also after the end. The spaces open again                                                                                                                                                                                          |
+| "Make it longer"               | A later last day, also after the end, when the plan has cohorts. The spaces open again                                                                                                                                                               |
 | A person leaves                | The access ends, the hosts read nothing from this moment, the place is free. The marks, the results and the enrolment stay with the person, and what they wrote stays with their name. "Left" stays readable for the hosts for 30 days after the end |
 | A person is taken out          | The same. They cannot enter again alone: a host names them. They get one message, without a reason                                                                                                                                                   |
 | A person leaves the community  | `removeUser` deletes their rows of cohorts. The reasons end as today                                                                                                                                                                                 |
@@ -317,7 +317,7 @@ After the end, "Write in its spaces" is no for everybody, the owner too. Who man
 
 **The end of the writing** is one question, `SpacePolicy::isToRead`, asked by `contribute`, and by the comment, the reaction, the chat and the answer to an event, which ask `view` today. A list of routes in a test names each way to write in a space.
 
-**Plans**: the feature `cohorts` is asked when a cohort is made, copied or opened. One that is open goes on after a change of the plan, to its end, with everything in it. It can also get a later last day. A cohort that is over and gets a later last day runs again, so this asks the plan as an opening does. There is no limit on the number of cohorts.
+**Plans**: the feature `cohorts` is asked when a cohort is made, copied or opened. One that is open goes on after a change of the plan, with everything in it, **to the last day that it had**. Without the plan, a cohort that was opened gets no later last day and no more days in all, also by another first day, and one that is over does not run again. An earlier last day, a shorter entry and another name stay possible. The last day that it had is the stored one: after an earlier day, the day of before is a later one. A draft gets any days, because its opening asks the plan. There is no limit on the number of cohorts.
 
 ## 12. The API
 
@@ -328,7 +328,7 @@ Under `/api/v1/communities/{community}/programs/{program}/cohorts`, with the sco
 | `GET /`, `POST /`                                                                                      | The cohorts that the person can see. Make one                     | Co1   |
 | `GET`, `PATCH`, `DELETE /{cohort}`                                                                     | One cohort. From Co4, `DELETE` takes `spaces`: `keep` or `delete` | Co1   |
 | `POST /{cohort}/open`, `/close`                                                                        | The state                                                         | Co1   |
-| `GET`, `PUT /{cohort}/hosts`                                                                           | The hosts                                                         | Co1   |
+| `PUT /{cohort}/hosts`                                                                                  | The hosts                                                         | Co1   |
 | `GET /{cohort}/people`, `POST /{cohort}/places`, `DELETE /{cohort}/places/{user}`                      | Who is in it, the kept places                                     | Co2   |
 | `POST /{cohort}/entry` with `notice_version`, `DELETE /{cohort}/entry`, `POST /{cohort}/place/decline` | Yes, leave, "No, thank you"                                       | Co2   |
 | `DELETE /{cohort}/people/{user}`                                                                       | Take out                                                          | Co2   |

@@ -139,8 +139,8 @@ class CohortApiController extends Controller
 
     /**
      * Change some fields of a cohort, in every state: for its hosts and for the people who write the programs. A field that is absent stays. The
-     * hosts have a route of their own. A cohort that is over and gets a later last day runs again, so the plan of the community has to have
-     * cohorts then.
+     * hosts have a route of their own. When the plan of the community has no cohorts, a cohort that was opened gets no later last day and no more
+     * days in all: it goes on to the last day that it has.
      *
      * @throws AuthenticationException
      */
@@ -184,7 +184,7 @@ class CohortApiController extends Controller
 
     /**
      * Open a cohort: a draft, or one that is closed. For its hosts and for the people who write the programs. A second request changes nothing.
-     * A cohort that is open goes on to its last day, also when the plan of the community has no cohorts any more.
+     * A cohort that is open goes on to the last day that it has, also when the plan of the community has no cohorts any more.
      *
      * @throws AuthenticationException
      */
@@ -210,17 +210,6 @@ class CohortApiController extends Controller
         $user = self::user($request);
 
         return self::success('Cohort closed', null, self::read($user, app(ClosesCohorts::class)->close($user, $cohort)));
-    }
-
-    /**
-     * List the hosts of a cohort, by name.
-     *
-     * @throws AuthenticationException
-     */
-    #[OpenApiResponse(403, 'A token without the ability `programs:read`', type: self::MESSAGE)]
-    final public function hosts(Request $request, Community $community, Program $program, Cohort $cohort): JsonResponse
-    {
-        return self::success('Hosts', null, AuthorResource::collection($cohort->hosts));
     }
 
     /**

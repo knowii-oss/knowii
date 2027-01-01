@@ -67,12 +67,8 @@ describe('the calls of the cohorts (#2062, ADR 0108)', () => {
     expect(await cohorts.close('c1', 'p1', 'k1')).toMatchObject({ ok: true, data: { state: 'closed' } });
     expect(callOf(fetchMock)).toEqual(['POST', `${path}/k1/close`, undefined]);
 
-    fetchMock = answer({ message: 'Hosts', data: [host] });
-    expect(await cohorts.hosts('c1', 'p1', 'k1')).toMatchObject({ ok: true, data: [{ cuid: 'u1' }] });
-    expect(callOf(fetchMock)).toEqual(['GET', `${path}/k1/hosts`, undefined]);
-
     fetchMock = answer({ message: 'Hosts saved', data: [host] });
-    expect(await cohorts.setHosts('c1', 'p1', 'k1', ['u1'])).toMatchObject({ ok: true });
+    expect(await cohorts.setHosts('c1', 'p1', 'k1', ['u1'])).toMatchObject({ ok: true, data: [{ cuid: 'u1' }] });
     expect(callOf(fetchMock)).toEqual(['PUT', `${path}/k1/hosts`, { hosts: ['u1'] }]);
 
     fetchMock = answer(null, 204);

@@ -66,8 +66,19 @@ final class PlanRefusals
      */
     public static function openCohort(Community $community, User $reader): PlanRefusalException
     {
-        $what = 'This cohort cannot open:';
+        return self::cohort($community, $reader, 'This cohort cannot open:');
+    }
 
+    /**
+     * A cohort that was opened and gets longer
+     */
+    public static function longerCohort(Community $community, User $reader): PlanRefusalException
+    {
+        return self::cohort($community, $reader, 'This cohort cannot get longer:');
+    }
+
+    private static function cohort(Community $community, User $reader, string $what): PlanRefusalException
+    {
         return self::refusal($community, $reader, static fn (string $plan): string => "{$what} cohorts are in the plan {$plan}.", "{$what} no plan of this site has cohorts. ".self::whoWrites($community, $reader),
             "{$what} this community has no cohorts at the moment. Ask the owner or an admin.", KnowiiFeature::Cohorts);
     }

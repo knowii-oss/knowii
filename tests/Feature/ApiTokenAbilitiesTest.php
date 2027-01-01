@@ -200,7 +200,7 @@ test('a token reads the cohorts of a program with programs:read and writes them 
     $cohort = Cohort::factory()->create(['community_id' => $this->c['community']->id]);
     $list = ApiRoutes::path(ApiRoutes::COMMUNITY_PROGRAM_COHORTS, [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid, ApiRoutes::PARAM_PROGRAM => $cohort->program->cuid]);
     $one = $list.'/'.$cohort->cuid;
-    $routes = ['programs:read' => [['GET', $list], ['GET', $one], ['GET', $one.'/hosts']],
+    $routes = ['programs:read' => [['GET', $list], ['GET', $one]],
         'programs:write' => [['POST', $list], ['PATCH', $one], ['PUT', $one.'/hosts'], ['POST', $one.'/open'], ['POST', $one.'/close'], ['DELETE', $one]]];
 
     foreach (['programs:read', 'programs:write'] as $has) {

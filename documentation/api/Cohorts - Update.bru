@@ -25,5 +25,5 @@ body:json {
 }
 
 docs {
-  Changes the fields of a cohort (#2062) in every state: title, starts_on, ends_on, time_zone, entry, entry_until, places. An absent field stays; without entry_until, it moves with the first day. version_at is the updated_at that you read: 409 with the cohort of now in data when somebody changed it since. For its hosts and the people who write the programs. A cohort that is over and gets a later last day runs again, and asks the plan as an opening. Token ability: programs:write.
+  Changes the fields of a cohort (#2062) in every state: title, starts_on, ends_on, time_zone, entry, entry_until, places. An absent field stays; without entry_until, it moves with the first day. version_at is the updated_at that you read: 409 with the cohort of now in data when somebody changed it since. For its hosts and the people who write the programs. Without cohorts in the plan, a cohort that was opened gets no later last day and no more days in all (403). Token ability: programs:write.
 }

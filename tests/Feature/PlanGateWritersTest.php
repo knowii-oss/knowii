@@ -71,7 +71,7 @@ const GATE_OF_THE_PLAN = '/^select \* from "communities" where .* for (update|no
 
 const GATED_ACTS = [
     'a new program', 'a new program with a path', 'a program from a course', 'a publication', 'a publication of a program that was a draft again', 'a publication of an archived program', 'one more step', 'one more step, with the words',
-    'a cohort of a program', 'a cohort of a program that opens', 'a cohort of a program that is over and gets a later last day', 'a cohort of a program that is open and gets a later last day', 'a cohort of a program that closes',
+    'a cohort of a program', 'a cohort of a program that opens', 'a cohort of a program that is over and gets a later last day', 'a cohort of a program that is open and gets a later last day', 'a cohort of a program that is open and gets an earlier last day', 'a cohort of a program that closes',
     'a program goes back to draft', 'a program goes to the archive', 'a transfer', 'a transfer to a member', 'a copy of an event',
     'a space', 'a private community', 'a new community by invitation', 'a new community that is open', 'a personal community', 'a community that becomes private', 'a community that becomes by invitation', 'a private community that stays private', 'a community that stays by invitation', 'a private community that becomes public', 'a community that opens', 'a person who joins', 'a person who accepts an invitation', 'a person who joins through a link',
     'a member who becomes a moderator', 'a moderator who becomes an admin', 'a moderator who becomes a member', 'an invitation with a role', 'an invitation for a member', 'a person who accepts an invitation with a role', 'a file of invitations that is sent', 'an event in a live room', 'an event that gets a room', 'a draft event that is published', 'an event that is over and gets a new day', 'an event that gets a new time', 'a cancelled event that comes back', 'a live room that opens', 'a recording that starts',
@@ -142,7 +142,8 @@ function gatedActs(): array
         return $program();
     };
     $cohort = fn (string $which): Cohort => Cohort::query()->findOrFail(test()->cohorts[$which]->id);
-    $later = ['ends_on' => now()->addDays(20)->toDateString()];
+    // The open cohort ends in 30 days
+    [$later, $earlier] = [['ends_on' => now()->addDays(40)->toDateString()], ['ends_on' => now()->addDays(20)->toDateString()]];
     // The number of the members answers first
     $roomForMembers = static fn () => config('plans') === null || config()->set('plans.plans.0.limits.members', 100);
     $meeting = ['title' => 'Office hour', 'starts_at' => now()->addDays(3)->toIso8601String(), 'ends_at' => now()->addDays(3)->addHour()->toIso8601String(), 'time_zone' => 'UTC', 'state' => 'published'];
@@ -161,7 +162,8 @@ function gatedActs(): array
         'a cohort of a program' => ['asks', fn () => app(CreatesCohorts::class)->create($owner(), $published(), ['title' => 'Spring', 'starts_on' => '2027-03-01', 'ends_on' => '2027-04-11'])],
         'a cohort of a program that opens' => ['asks', fn () => app(OpensCohorts::class)->open($owner(), $cohort('draft'))],
         'a cohort of a program that is over and gets a later last day' => ['asks', fn () => app(UpdatesCohorts::class)->update($owner(), $cohort('over'), $later)],
-        'a cohort of a program that is open and gets a later last day' => ['never: it goes on to its end', fn () => app(UpdatesCohorts::class)->update($owner(), $cohort('open'), $later)],
+        'a cohort of a program that is open and gets a later last day' => ['asks', fn () => app(UpdatesCohorts::class)->update($owner(), $cohort('open'), $later)],
+        'a cohort of a program that is open and gets an earlier last day' => ['never: it goes on to its end', fn () => app(UpdatesCohorts::class)->update($owner(), $cohort('open'), $earlier)],
         'a cohort of a program that closes' => ['never: the way out', fn () => app(ClosesCohorts::class)->close($owner(), $cohort('open'))],
 
         'a program goes back to draft' => ['never: the way out', fn () => app(UnpublishesPrograms::class)->unpublish($owner(), $published())],
