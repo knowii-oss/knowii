@@ -17,7 +17,8 @@ const (
 	shortHole  = 2 * fps // takes this long in the film
 	between    = fps     // two recordings
 
-	stillFor = 2 * second // ms: a camera that sends no picture for longer is as one that is off
+	stillFor = 2 * second  // ms: a camera that sends no picture for longer is as one that is off
+	aroundIt = 10 * second // ms, before and after: a camera that sends pictures for half of this time is seen with them
 )
 
 // box is a place in the picture: a person, or a shared screen. Without a file it is the card with the letters of the person.
@@ -279,8 +280,11 @@ func (s *stage) who(f int, shares string) []string {
 }
 
 // quiet says when a camera sent no picture for long, from its times with pictures in all files of its track: the line of its person had no room
-// for them, or their phone was in the background. For the film such a time is one in which the camera was off. Pictures that come back for less
-// than holdFor, after the card had its own time, count as none: else the card would come and go.
+// for them, or their phone was in the background. For the film such a time is one in which the camera was off.
+//
+// The card stays for holdFor at least, and so does the picture after it: else they would come and go. Pictures that come back for less count as
+// none when the camera sends too few around them (often). When it sends enough, they have their time too: the last one stays for the rest of it,
+// and until the next one when that comes within holdFor.
 func quiet(seen []turn) (off [][]int64) {
 	slices.SortFunc(seen, func(a, b turn) int { return cmp.Compare(a.From, b.From) })
 	var times []turn
@@ -294,21 +298,43 @@ func quiet(seen []turn) (off [][]int64) {
 	if len(times) < 2 {
 		return nil
 	}
-	from, card := int64(0), times[0].From // the card stays until then
+	const hold = int64(holdFor * second / fps)
+	from, card := int64(0), times[0].From // the card came at from, and stays until card at least
+	since, isSeen := int64(0), false      // the picture is there since then
 	for i, t := range times {
-		if t.To-max(t.From, card) < holdFor*second/fps {
-			card = max(card, times[0].From+holdFor*second/fps)
-			continue
+		if !isSeen {
+			since = max(t.From, card)
+			if t.To <= since || t.To-since < hold && !often(times, t) {
+				card = max(card, times[0].From+hold)
+				continue
+			}
+			if i > 0 {
+				off = append(off, []int64{from, since}) // the card has its time, whatever else changes the picture
+			}
 		}
-		if i > 0 {
-			off = append(off, []int64{from, max(t.From, card)}) // the card has its time, whatever else changes the picture
+		isSeen = t.To-since < hold && i+1 < len(times) && times[i+1].From-t.To <= hold
+		if !isSeen {
+			from = t.To
+			if i+1 < len(times) {
+				from = max(from, since+hold)
+			}
+			card = from + hold
 		}
-		from, card = t.To, t.To+holdFor*second/fps
 	}
 	if last := times[len(times)-1].To; from < last {
 		off = append(off, []int64{from, max(last+second, card)})
 	}
 	return off
+}
+
+// often says whether a camera sends pictures in at least half of the time around one of its times: from aroundIt before its middle to aroundIt
+// after it. Before its first picture and after its last one it sends none.
+func often(times []turn, one turn) bool {
+	middle, sent := (one.From+one.To)/2, int64(0)
+	for _, t := range times {
+		sent += max(0, min(t.To, middle+aroundIt)-max(t.From, middle-aroundIt))
+	}
+	return sent >= aroundIt
 }
 
 func even(x int) int { return x &^ 1 }

@@ -550,6 +550,44 @@ func TestPicturesThatDoNotCome(t *testing.T) {
 	}
 }
 
+// A camera that sends pictures most of the time, and never for long, is seen about as long as it sends them. Neither its picture nor its card is
+// there for a moment only.
+func TestACameraThatWorksMostOfTheTime(t *testing.T) {
+	for name, c := range map[string]struct {
+		with, every int64
+		least, most int // percent of the film
+	}{
+		"3.9 seconds and 2.1 without": {3900, 6000, 50, 75},
+		"5 seconds and 2.1 without":   {5000, 7100, 55, 80},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newSession(t, 60000)
+			var times []turn
+			for at := int64(0); at+c.with <= 60000; at += c.every {
+				times = append(times, turn{at, at + c.with})
+			}
+			camera := File{Kind: track.Camera, Codec: codec.H264, Width: 320, Height: 180, From: 0, To: 59500, Name: "t7-1.mkv"}
+			s.broken(camera.Name, []float64{guests["ben"].hue}, 320, 180, times...)
+			s.add("ben", camera)
+			s.makes(s.maker())
+			f := heart(t, s.film())
+			seen, last := f.seen["ben"], 0
+			if part := 100 * len(seen) / f.pictures; part < c.least || part > c.most {
+				t.Errorf("ben is seen in %d percent of the film", part)
+			} else {
+				t.Logf("ben is seen in %d percent of the film", part)
+			}
+			for i, away := range gaps(seen) {
+				if away[1]-away[0] < 4*fps-1 || i > 0 && away[0]-last < 4*fps-1 {
+					t.Errorf("%d pictures with the camera, then %d with the card", away[0]-last, away[1]-away[0])
+				}
+				last = away[1]
+			}
+		})
+	}
+}
+
 func near(a, b int) bool { return a-b <= 1 && b-a <= 1 }
 
 // gaps gives the times between the first and the last of these numbers that are not there.
