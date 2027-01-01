@@ -56,7 +56,8 @@ function reasonsPath(string $route, ?User $member = null): string
  */
 function everyReason(): void
 {
-    foreach (KnowiiAccessReasonKind::cases() as $kind) {
+    // The reason of a cohort is for its own group only (CohortGroupsTest)
+    foreach (array_filter(KnowiiAccessReasonKind::cases(), static fn (KnowiiAccessReasonKind $kind): bool => $kind !== KnowiiAccessReasonKind::Cohort) as $kind) {
         AccessGroupMemberships::give(test()->group, test()->member, match ($kind) {
             KnowiiAccessReasonKind::Manual => AccessReason::manual(test()->c['admin']->id),
             KnowiiAccessReasonKind::Invitation => AccessReason::invitation(test()->c['admin']->id),
