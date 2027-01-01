@@ -59,6 +59,7 @@ export * from './types/getting-started.schema';
 export * from './types/member-tag.schema';
 export * from './types/search.schema';
 export * from './types/program.schema';
+export * from './types/cohort.schema';
 export * from './types/invite-link.schema';
 export * from './types/invitation-import.schema';
 export * from './types/upload.schema';

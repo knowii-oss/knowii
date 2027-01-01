@@ -1,0 +1,19 @@
+meta {
+  name: Cohorts - List the hosts
+  type: http
+  seq: 363
+}
+
+get {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/programs/<program cuid>/cohorts/<cohort cuid>/hosts
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Lists the hosts of a cohort (#2062), by name. Token ability: programs:read.
+}

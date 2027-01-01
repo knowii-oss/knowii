@@ -6,6 +6,7 @@ use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Models\AccessGroup;
 use App\Models\ChatMessage;
+use App\Models\Cohort;
 use App\Models\Event as EventModel;
 use App\Models\ModerationCase;
 use App\Models\Page;
@@ -193,6 +194,23 @@ test('a token reads the programs with programs:read and writes them with program
 
     expect(Jetstream::$defaultPermissions)->toContain('programs:read')->not->toContain('programs:write')
         ->and(Jetstream::$permissions)->toContain('programs:read', 'programs:write');
+});
+
+test('a token reads the cohorts of a program with programs:read and writes them with programs:write (#2062)', function () {
+    $cohort = Cohort::factory()->create(['community_id' => $this->c['community']->id]);
+    $list = ApiRoutes::path(ApiRoutes::COMMUNITY_PROGRAM_COHORTS, [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid, ApiRoutes::PARAM_PROGRAM => $cohort->program->cuid]);
+    $one = $list.'/'.$cohort->cuid;
+    $routes = ['programs:read' => [['GET', $list], ['GET', $one], ['GET', $one.'/hosts']],
+        'programs:write' => [['POST', $list], ['PATCH', $one], ['PUT', $one.'/hosts'], ['POST', $one.'/open'], ['POST', $one.'/close'], ['DELETE', $one]]];
+
+    foreach (['programs:read', 'programs:write'] as $has) {
+        Sanctum::actingAs($this->c['owner'], [$has, 'communities:read', 'groups:read', 'groups:write']);
+        foreach ($routes as $needed => $calls) {
+            foreach ($calls as [$method, $url]) {
+                expect($this->json($method, $url)->status() === 403)->toBe($needed !== $has, "{$has}: {$method} {$url}");
+            }
+        }
+    }
 });
 
 test('a token starts a program, marks its steps and its results with programs:read: the progress is of the person of the token (#1864)', function () {

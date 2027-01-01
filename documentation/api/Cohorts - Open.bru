@@ -1,0 +1,19 @@
+meta {
+  name: Cohorts - Open
+  type: http
+  seq: 361
+}
+
+post {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/programs/<program cuid>/cohorts/<cohort cuid>/open
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Opens a cohort (#2062): a draft, or a closed one. A second request changes nothing. 409 with metadata.reason: cohort_ended, program_not_published or cohort_no_host. For its hosts and the people who write the programs. On an instance with plans, a plan without cohorts refuses it: a 403 with metadata.reason. One that is open goes on without the plan. Token ability: programs:write.
+}

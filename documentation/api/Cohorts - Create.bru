@@ -1,0 +1,33 @@
+meta {
+  name: Cohorts - Create
+  type: http
+  seq: 357
+}
+
+post {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/programs/<program cuid>/cohorts
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "title": "Spring 2027",
+    "starts_on": "2027-03-01",
+    "ends_on": "2027-04-11",
+    "time_zone": "Europe/Brussels",
+    "entry": "named",
+    "entry_until": "2027-03-08",
+    "places": 20,
+    "hosts": ["<user cuid>"]
+  }
+}
+
+docs {
+  Makes a cohort of a published program (#2062), a draft: 409 for a program in another state. The title (100 characters) and the two days are enough. starts_on and ends_on are days (YYYY-MM-DD) of time_zone, 731 in all at most; without time_zone it takes yours. entry is named (the default) or door. entry_until is the last day of the entry by the door: 7 days after the first day by default, null for the last day. places is 1 to 500, null for no limit. hosts are 1 to 10 members; without them, you are the host. Days that do not fit together answer 422. For the people who write the programs: owner, admins, moderators with the manage spaces right. On an instance with plans, a plan without cohorts refuses it: a 403 with metadata.reason. Returns 201. Token ability: programs:write.
+}

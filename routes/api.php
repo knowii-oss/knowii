@@ -5,6 +5,7 @@ use App\Http\Controllers\API\AccessGrantApiController;
 use App\Http\Controllers\API\AccessGroupApiController;
 use App\Http\Controllers\API\CatchUpApiController;
 use App\Http\Controllers\API\ChatMessageApiController;
+use App\Http\Controllers\API\CohortApiController;
 use App\Http\Controllers\API\CommentApiController;
 use App\Http\Controllers\API\CommunityApiController;
 use App\Http\Controllers\API\CommunityInvitationApiController;
@@ -541,6 +542,18 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
             Route::delete(ApiRoutes::COMMUNITY_PROGRAM_STAGE_MARKS, [ProgramProgressApiController::class, 'unmarkStage'])->middleware('ability:programs:read');
             Route::put(ApiRoutes::COMMUNITY_PROGRAM_STAGE_RESULT, [ProgramProgressApiController::class, 'markResult'])->middleware('ability:programs:read');
             Route::delete(ApiRoutes::COMMUNITY_PROGRAM_STAGE_RESULT, [ProgramProgressApiController::class, 'unmarkResult'])->middleware('ability:programs:read');
+            // The cohorts of a program (#2062, ADR 0108)
+            Route::middleware('feature:cohorts')->group(function () {
+                Route::get(ApiRoutes::COMMUNITY_PROGRAM_COHORTS, [CohortApiController::class, 'index'])->middleware('ability:programs:read');
+                Route::post(ApiRoutes::COMMUNITY_PROGRAM_COHORTS, [CohortApiController::class, 'store'])->middleware('ability:programs:write');
+                Route::get(ApiRoutes::COMMUNITY_PROGRAM_COHORT, [CohortApiController::class, 'show'])->middleware('ability:programs:read');
+                Route::patch(ApiRoutes::COMMUNITY_PROGRAM_COHORT, [CohortApiController::class, 'update'])->middleware('ability:programs:write');
+                Route::delete(ApiRoutes::COMMUNITY_PROGRAM_COHORT, [CohortApiController::class, 'destroy'])->middleware('ability:programs:write');
+                Route::post(ApiRoutes::COMMUNITY_PROGRAM_COHORT_OPEN, [CohortApiController::class, 'open'])->middleware('ability:programs:write');
+                Route::post(ApiRoutes::COMMUNITY_PROGRAM_COHORT_CLOSE, [CohortApiController::class, 'close'])->middleware('ability:programs:write');
+                Route::get(ApiRoutes::COMMUNITY_PROGRAM_COHORT_HOSTS, [CohortApiController::class, 'hosts'])->middleware('ability:programs:read');
+                Route::put(ApiRoutes::COMMUNITY_PROGRAM_COHORT_HOSTS, [CohortApiController::class, 'setHosts'])->middleware('ability:programs:write');
+            });
         });
 
         // Invitations (#1242). scopeBindings: an invitation of another community gives a 404

@@ -112,6 +112,30 @@ final readonly class PlanGate
     }
 
     /**
+     * A new cohort of a program (#2062)
+     *
+     * @throws PlanRefusalException
+     */
+    public function cohorts(User $person): void
+    {
+        if (self::isOnlyInALargerPlan($this->community, KnowiiFeature::Cohorts)) {
+            throw PlanRefusals::cohorts($this->community, $person);
+        }
+    }
+
+    /**
+     * A cohort that opens, also one that was closed or over. One that is open goes on to its end, also when the plan ends
+     *
+     * @throws PlanRefusalException
+     */
+    public function openCohort(User $person): void
+    {
+        if (self::isOnlyInALargerPlan($this->community, KnowiiFeature::Cohorts)) {
+            throw PlanRefusals::openCohort($this->community, $person);
+        }
+    }
+
+    /**
      * One more space. Take the gate with lockToCount(): two new spaces come one after the other then, and each one counts the one before
      *
      * @throws PlanRefusalException

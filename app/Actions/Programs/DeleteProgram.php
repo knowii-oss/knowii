@@ -18,7 +18,7 @@ class DeleteProgram implements DeletesPrograms
     /**
      * Delete a program with its path (#1861, ADR 0085): the people who manage the spaces of the community. What the steps
      * point at stays. The starts of the members go with it (the database), and their marks on an item that no program holds any
-     * more, because no screen shows these. Nothing undoes it.
+     * more, because no screen shows these. A program with a cohort stays (#2062). Nothing undoes it.
      */
     final public function delete(User $user, Program $program): void
     {
@@ -27,6 +27,7 @@ class DeleteProgram implements DeletesPrograms
         // The stored state decides who hears of it: another manager can publish the program meanwhile
         $deleted = DB::transaction(static function () use ($user, $program): Program {
             $stored = ProgramInputRules::lock($user, $program);
+            ProgramInputRules::ensureNoCohort($stored);
             $items = ProgramStep::query()->where('program_id', $stored->id)->toBase()->get(KnowiiProgramStepKind::columns());
             $stored->delete();
             foreach (KnowiiProgramStepKind::columns() as $column) {

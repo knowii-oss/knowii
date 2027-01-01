@@ -413,7 +413,7 @@ class ProgramApiController extends Controller
         try {
             return self::success($message, null, self::withPath($user, $save($user)));
         } catch (ConflictException $e) {
-            return self::conflictIssue($e->getMessage(), data: self::withPath($user, $program->refresh()));
+            return self::conflictIssue($e->getMessage(), metadata: $e->getMetadata(), data: self::withPath($user, $program->refresh()));
         }
     }
 

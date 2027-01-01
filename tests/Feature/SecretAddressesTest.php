@@ -102,7 +102,7 @@ const SA_NEAR_ADDRESSES = [
  * @var list<string>
  */
 const SA_PUBLIC_PARAMETERS = [
-    'accessGrant', 'accessGroup', 'comment', 'community', 'communityInvitation', 'communitySlug', 'conversation', 'conversationCuid',
+    'accessGrant', 'accessGroup', 'cohort', 'comment', 'community', 'communityInvitation', 'communitySlug', 'conversation', 'conversationCuid',
     'course',
     'event', 'eventSlug', 'fallbackPlaceholder', 'id', 'identityCuid', 'importCuid', 'invitation', 'invitationImport',
     'inviteLink', 'lockedSpace', 'material', 'member', 'memberTag', 'message', 'moderationCase', 'notification', 'page', 'pageSlug', 'path', 'planGrant', 'post',

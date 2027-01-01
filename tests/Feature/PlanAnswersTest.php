@@ -61,19 +61,19 @@ test('the plan of the community and the kept one say what it can use: the larger
     'the first plan' => ['acorn', null, [], false, [40, 2, 6, ByteSizes::GB / 2]],
     'a plan with one feature' => ['birch', null, ['programs'], false, [80, 4, 12, ByteSizes::GB]],
     'a plan with the rooms' => ['oak', null, ['programs', 'rooms'], true, [null, 6, 25, 3 * ByteSizes::GB]],
-    'the largest plan' => ['forest', null, ['programs', 'rooms'], true, [null, null, 90, 8 * ByteSizes::GB]],
-    'an exemption' => ['all', null, ['programs', 'rooms'], true, [null, null, null, null]],
+    'the largest plan' => ['forest', null, ['programs', 'cohorts', 'rooms'], true, [null, null, 90, 8 * ByteSizes::GB]],
+    'an exemption' => ['all', null, ['programs', 'cohorts', 'rooms'], true, [null, null, null, null]],
     'a smaller plan, and the one of before' => ['acorn', 'oak', ['programs', 'rooms'], true, [null, 6, 25, 3 * ByteSizes::GB]],
     'a larger plan than the kept one' => ['oak', 'birch', ['programs', 'rooms'], true, [null, 6, 25, 3 * ByteSizes::GB]],
-    'everything is kept' => ['acorn', 'all', ['programs', 'rooms'], true, [null, null, null, null]],
-    'nobody settled it yet' => [null, null, ['programs', 'rooms'], true, [null, null, null, null]],
-    'a plan that the file does not have' => ['elm', null, ['programs', 'rooms'], true, [null, null, null, null]],
-    'a kept plan that the file does not have' => ['acorn', 'elm', ['programs', 'rooms'], true, [null, null, null, null]],
+    'everything is kept' => ['acorn', 'all', ['programs', 'cohorts', 'rooms'], true, [null, null, null, null]],
+    'nobody settled it yet' => [null, null, ['programs', 'cohorts', 'rooms'], true, [null, null, null, null]],
+    'a plan that the file does not have' => ['elm', null, ['programs', 'cohorts', 'rooms'], true, [null, null, null, null]],
+    'a kept plan that the file does not have' => ['acorn', 'elm', ['programs', 'cohorts', 'rooms'], true, [null, null, null, null]],
 ]);
 
 test('no plan gives what the instance does not have', function () {
     config()->set('features.off', ['rooms']);
-    expect(planAllows(onPlan('all')))->toBe([['programs'], true])->and(planAllows(onPlan('oak')))->toBe([['programs'], true]);
+    expect(planAllows(onPlan('all')))->toBe([['programs', 'cohorts'], true])->and(planAllows(onPlan('oak')))->toBe([['programs'], true]);
 });
 
 test('the storage of the settings holds where the plan names no number, and a plan replaces it', function () {

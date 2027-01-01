@@ -1,0 +1,29 @@
+meta {
+  name: Cohorts - Update
+  type: http
+  seq: 359
+}
+
+patch {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/programs/<program cuid>/cohorts/<cohort cuid>
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "title": "Spring 2027",
+    "ends_on": "2027-04-18",
+    "places": 25,
+    "version_at": "2027-02-01T10:00:00.000000Z"
+  }
+}
+
+docs {
+  Changes the fields of a cohort (#2062) in every state: title, starts_on, ends_on, time_zone, entry, entry_until, places. An absent field stays; without entry_until, it moves with the first day. version_at is the updated_at that you read: 409 with the cohort of now in data when somebody changed it since. For its hosts and the people who write the programs. A cohort that is over and gets a later last day runs again, and asks the plan as an opening. Token ability: programs:write.
+}

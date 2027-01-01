@@ -1,5 +1,9 @@
 <?php
 
+use App\Contracts\Cohorts\ClosesCohorts;
+use App\Contracts\Cohorts\CreatesCohorts;
+use App\Contracts\Cohorts\OpensCohorts;
+use App\Contracts\Cohorts\UpdatesCohorts;
 use App\Contracts\Communities\CreatesCommunities;
 use App\Contracts\Communities\TransfersCommunityOwnership;
 use App\Contracts\Communities\UpdatesCommunities;
@@ -31,6 +35,7 @@ use App\Enums\KnowiiEventState;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Exceptions\PlanRefusalException;
+use App\Models\Cohort;
 use App\Models\Community;
 use App\Models\Event;
 use App\Models\InvitationImport;
@@ -59,13 +64,14 @@ use Illuminate\Support\Facades\Mail;
  */
 
 // The writes that a gate comes before
-const GATED_WRITE = '/^(insert into "?(programs|program_steps|community_members|community_invitations|spaces|events|room_sessions|recordings|communities)\b"?|update "programs" set .*"state"|update "community_members" set .*"role"|update "communities" set .*"(visibility|join_policy)"|update "events" set .*"(has_room|state|starts_at)")/';
+const GATED_WRITE = '/^(insert into "?(programs|cohorts|program_steps|community_members|community_invitations|spaces|events|room_sessions|recordings|communities)\b"?|update "programs" set .*"state"|update "cohorts" set .*"(state|ends_on)"|update "community_members" set .*"role"|update "communities" set .*"(visibility|join_policy)"|update "events" set .*"(has_room|state|starts_at)")/';
 
 // PlanGate::lockForPlan() with plans: the whole row, with a lock that waits for the end of a plan
 const GATE_OF_THE_PLAN = '/^select \* from "communities" where .* for (update|no key update)$/';
 
 const GATED_ACTS = [
     'a new program', 'a new program with a path', 'a program from a course', 'a publication', 'a publication of a program that was a draft again', 'a publication of an archived program', 'one more step', 'one more step, with the words',
+    'a cohort of a program', 'a cohort of a program that opens', 'a cohort of a program that is over and gets a later last day', 'a cohort of a program that is open and gets a later last day', 'a cohort of a program that closes',
     'a program goes back to draft', 'a program goes to the archive', 'a transfer', 'a transfer to a member', 'a copy of an event',
     'a space', 'a private community', 'a new community by invitation', 'a new community that is open', 'a personal community', 'a community that becomes private', 'a community that becomes by invitation', 'a private community that stays private', 'a community that stays by invitation', 'a private community that becomes public', 'a community that opens', 'a person who joins', 'a person who accepts an invitation', 'a person who joins through a link',
     'a member who becomes a moderator', 'a moderator who becomes an admin', 'a moderator who becomes a member', 'an invitation with a role', 'an invitation for a member', 'a person who accepts an invitation with a role', 'a file of invitations that is sent', 'an event in a live room', 'an event that gets a room', 'a draft event that is published', 'an event that is over and gets a new day', 'an event that gets a new time', 'a cancelled event that comes back', 'a live room that opens', 'a recording that starts',
@@ -79,6 +85,8 @@ beforeEach(function () {
     $this->course = Space::factory()->inGroup($this->group)->create(['type' => KnowiiSpaceType::Course, 'visibility' => KnowiiSpaceVisibility::Members]);
     $this->lesson = Page::factory()->inSpace($this->course)->create();
     $this->program = Program::factory()->create(['community_id' => $this->community->id, 'outcome' => 'Ten notes']);
+    $cohorts = fn () => Cohort::factory()->hostedBy($this->c['owner'])->state(['community_id' => $this->community->id]);
+    $this->cohorts = ['draft' => $cohorts()->create(), 'open' => $cohorts()->open()->create(), 'over' => $cohorts()->closed()->ended()->create()];
     $this->stage = ProgramStage::factory()->ofProgram($this->program)->create();
     $this->step = ProgramStep::factory()->inStage($this->stage)->create();
     $this->invitation = $this->community->communityInvitations()->create(['email' => $this->c['outsider']->email, 'role' => KnowiiCommunityMemberRole::Member]);
@@ -133,6 +141,8 @@ function gatedActs(): array
 
         return $program();
     };
+    $cohort = fn (string $which): Cohort => Cohort::query()->findOrFail(test()->cohorts[$which]->id);
+    $later = ['ends_on' => now()->addDays(20)->toDateString()];
     // The number of the members answers first
     $roomForMembers = static fn () => config('plans') === null || config()->set('plans.plans.0.limits.members', 100);
     $meeting = ['title' => 'Office hour', 'starts_at' => now()->addDays(3)->toIso8601String(), 'ends_at' => now()->addDays(3)->addHour()->toIso8601String(), 'time_zone' => 'UTC', 'state' => 'published'];
@@ -148,6 +158,11 @@ function gatedActs(): array
         'a publication of an archived program' => ['asks', fn () => app(PublishesPrograms::class)->publish($owner(), app(ArchivesPrograms::class)->archive($owner(), $published()))],
         'one more step' => ['asks', fn () => app(SavesProgramPaths::class)->save($owner(), $program(), ['stages' => $oneMore])],
         'one more step, with the words' => ['asks', fn () => app(UpdatesPrograms::class)->update($owner(), $program(), ['title' => 'Another title', 'stages' => $oneMore])],
+        'a cohort of a program' => ['asks', fn () => app(CreatesCohorts::class)->create($owner(), $published(), ['title' => 'Spring', 'starts_on' => '2027-03-01', 'ends_on' => '2027-04-11'])],
+        'a cohort of a program that opens' => ['asks', fn () => app(OpensCohorts::class)->open($owner(), $cohort('draft'))],
+        'a cohort of a program that is over and gets a later last day' => ['asks', fn () => app(UpdatesCohorts::class)->update($owner(), $cohort('over'), $later)],
+        'a cohort of a program that is open and gets a later last day' => ['never: it goes on to its end', fn () => app(UpdatesCohorts::class)->update($owner(), $cohort('open'), $later)],
+        'a cohort of a program that closes' => ['never: the way out', fn () => app(ClosesCohorts::class)->close($owner(), $cohort('open'))],
 
         'a program goes back to draft' => ['never: the way out', fn () => app(UnpublishesPrograms::class)->unpublish($owner(), $published())],
         'a program goes to the archive' => ['never: the way out', fn () => app(ArchivesPrograms::class)->archive($owner(), $published())],

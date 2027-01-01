@@ -1,0 +1,19 @@
+meta {
+  name: Cohorts - Close
+  type: http
+  seq: 362
+}
+
+post {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/programs/<program cuid>/cohorts/<cohort cuid>/close
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Closes a cohort (#2062): nobody new can enter, and the people in it stay. A second request changes nothing. A draft answers 409. For its hosts and the people who write the programs. Token ability: programs:write.
+}

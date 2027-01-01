@@ -1,0 +1,19 @@
+meta {
+  name: Cohorts - Delete
+  type: http
+  seq: 360
+}
+
+delete {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/programs/<program cuid>/cohorts/<cohort cuid>
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Deletes a cohort in any state (#2062), with the access that it gave. What the people did in the program stays. For the people who write the programs, not for a host. Returns 204. Token ability: programs:write.
+}
