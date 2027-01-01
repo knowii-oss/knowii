@@ -78,13 +78,10 @@ test('everybody in the room reads whether a recording began, and the door says w
 });
 
 test('a later session of a recorded event reads that there is a recording, as long as its files are there', function () {
-    $recording = recordingRuns();
-    roomCall('POST', '/end', 'host')->assertSuccessful();
-    Recordings::finishEnded();
-    roomOpen();
-    $recording->update(['size_bytes' => 100]);
+    expect(readsRecording()['began'])->toBeFalse();
+    recordedSession($this->event, 'member');
     expect(readsRecording())->toMatchArray(['state' => null, 'began' => true]);
-    $recording->update(['size_bytes' => 0, 'parts_checked_at' => now(), 'parts_deleted_at' => now()]);
+    RecordingParts::removeWithReplay($this->event);
     expect(readsRecording()['began'])->toBeFalse();
 });
 
