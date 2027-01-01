@@ -171,9 +171,9 @@ export class FalseConnection extends WatchedConnection implements RoomConnection
    */
   #more: Partial<Pick<ConnectedPerson, 'speaking' | 'weak' | 'stopped'>> = {};
   /**
-   * The part of the voices that does not arrive in time
+   * The part of the voices that does not arrive in time. Null: the line is full, and nobody speaks
    */
-  misses = 0;
+  misses: number | null = 0;
   #stops: Stops = 'nothing';
 
   constructor(server: FalseMediaServer) {
@@ -264,7 +264,7 @@ export class FalseConnection extends WatchedConnection implements RoomConnection
     }
   };
 
-  readonly invented = (): Promise<number> => Promise.resolve(this.misses);
+  readonly invented = (): Promise<number | null> => Promise.resolve(this.misses);
 
   /**
    * As the real one: the page has no elements with a size here, so the one who spoke last stays when the small pictures stop

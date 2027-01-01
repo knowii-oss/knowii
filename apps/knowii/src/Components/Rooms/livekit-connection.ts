@@ -17,7 +17,7 @@ import {
 } from 'livekit-client';
 import type { ClosedBecause, ConnectedPerson, ConnectionPlace, NoWay, RoomConnection, RoomSource, Stops } from './connection';
 import { CannotConnect, NotAllowed, STOPS, WatchedConnection } from './connection';
-import { Motion } from './room-line';
+import { BROKEN, Motion } from './room-line';
 import { SpeakerChoice } from './view';
 
 // It writes errors about each connection that closes as it must, and who is there. The page says what a person needs to know
@@ -81,6 +81,18 @@ function whyNot(error: unknown): NoWay {
 // How often the page looks if the pictures move, and stops the ones that must not come
 const LOOKS_EVERY_MS = 1000;
 
+// A packet waits in a full line: so much longer than it did at its best, in seconds
+const FULL_LINE = 0.2;
+// Nothing at all comes for so long. Also where nobody speaks and no picture comes, the browser hears of the media server each 2.5 seconds
+const DEAD_LINE_MS = 4000;
+// The browser measures it each 2.5 seconds, Firefox each 5, and the answer waits in the full line too: a voice that broke so short a time
+// before broke for the same reason
+const MEASURES_WITHIN_MS = 6000;
+// Fewer packets of a person in a second say nothing about their line
+const ENOUGH_PACKETS = 10;
+// Good lines lose one now and then, and no voice breaks by it
+const LOSES_NOTHING = 0.02;
+
 // How long `close` waits for a connection that is on its way
 const CLOSES_WITHIN_MS = 5000;
 
@@ -89,6 +101,36 @@ interface ShownPicture {
   source: 'camera' | 'screen';
   element: HTMLVideoElement;
   track: Track | null;
+  /**
+   * The pictures that this page counted itself, and the call that counts the next one. Undefined: the browser counts them
+   */
+  counted?: { frames: number; next: number };
+}
+
+/**
+ * How many pictures this element showed until now. Firefox counts only the ones of a film, and says 0 for a person in a call: the page
+ * counts them then. Null: nobody can say it, and the picture never counts as one that stands still
+ */
+function framesOf(picture: ShownPicture): number | null {
+  const { element } = picture;
+  const { totalVideoFrames } = element.getVideoPlaybackQuality();
+  if (totalVideoFrames > 0) {
+    return totalVideoFrames;
+  }
+  if (!('requestVideoFrameCallback' in element)) {
+    return null;
+  }
+  if (picture.counted === undefined) {
+    const counts = (): number =>
+      element.requestVideoFrameCallback(() => {
+        counted.frames += 1;
+        counted.next = counts();
+      });
+    const counted = { frames: 0, next: 0 };
+    counted.next = counts();
+    picture.counted = counted;
+  }
+  return picture.counted.frames;
 }
 
 /**
@@ -133,8 +175,14 @@ export class LiveKitConnection extends WatchedConnection implements RoomConnecti
   readonly #unseen = new WeakSet<RemoteTrack>();
   // The own camera, while this page holds it back. The client pauses one by itself when another program takes the camera
   #paused: LocalTrack | null = null;
-  // What was heard of each voice until the last question
-  readonly #heard = new WeakMap<RemoteTrack, { all: number; invented: number }>();
+  // What came of each voice and picture until the last question
+  readonly #heard = new WeakMap<Track, { all: number; invented: number; came: number; lost: number }>();
+  // The way to the media server: what came over it until the last question, and the shortest time for a packet there and back
+  #way: { id: string; came: number; cameAt: number; least: number } | null = null;
+  // How many packets of each person come in a second, by the last ones
+  #usual = new Map<string, number>();
+  // A voice that broke, and nobody could say whose line it is
+  #unsure = { part: 0, at: -Infinity };
   #timer: ReturnType<typeof setInterval> | undefined;
   #isLeaving = false;
   // Until the media server knows this person, or the connection failed
@@ -298,6 +346,9 @@ export class LiveKitConnection extends WatchedConnection implements RoomConnecti
     return () => {
       this.#shown.delete(picture);
       picture.track?.detach(element);
+      if (picture.counted !== undefined) {
+        element.cancelVideoFrameCallback(picture.counted.next);
+      }
     };
   };
 
@@ -325,28 +376,92 @@ export class LiveKitConnection extends WatchedConnection implements RoomConnecti
 
   readonly stops = (what: Stops): void => {
     this.#stops = STOPS.indexOf(what);
+    // Fewer pictures come from now on, and that says nothing about the line
+    this.#usual.clear();
     this.#largest = this.#largestOf(this.getState().people);
     this.#look();
   };
 
-  readonly invented = async (): Promise<number> => {
-    const voices = [...this.#sounds.keys()];
-    const reports = await Promise.all(voices.map((voice) => voice.getRTCStatsReport().catch(() => undefined)));
-    const parts = voices.map((voice, at) => {
-      let part = 0;
-      reports[at]?.forEach((one: RTCInboundRtpStreamStats & { type: string }) => {
-        if (one.type === 'inbound-rtp') {
-          // What it invents while nobody speaks is silence, and nobody misses it
-          const now = { all: one.totalSamplesReceived ?? 0, invented: (one.concealedSamples ?? 0) - (one.silentConcealedSamples ?? 0) };
-          const before = this.#heard.get(voice) ?? now;
-          this.#heard.set(voice, now);
-          part = Math.max(0, now.invented - before.invented) / Math.max(1, now.all - before.all);
+  readonly invented = async (): Promise<number | null> => {
+    const all = [...this.#room.remoteParticipants.values()].flatMap((one) =>
+      [...one.trackPublications.values()].flatMap(({ track }) => (track === undefined ? [] : [{ who: one.identity, track }])),
+    );
+    const reports = await Promise.all(all.map(({ track }) => track.getRTCStatsReport().catch(() => undefined)));
+    const worst = { part: 0, who: '' };
+    const packets = new Map<string, { came: number; lost: number }>();
+    let way: RTCIceCandidatePairStats | undefined;
+    all.forEach(({ who, track }, at) => {
+      reports[at]?.forEach((one: (RTCInboundRtpStreamStats | RTCIceCandidatePairStats) & { type: string }) => {
+        if (one.type === 'candidate-pair' && 'nominated' in one && one.nominated === true) {
+          way = one;
+        } else if (one.type === 'inbound-rtp') {
+          const came = this.#cameOf(track, one as RTCInboundRtpStreamStats);
+          const before = packets.get(who) ?? { came: 0, lost: 0 };
+          packets.set(who, { came: before.came + came.came, lost: before.lost + came.lost });
+          if (track.kind === Track.Kind.Audio && came.part > worst.part) {
+            Object.assign(worst, { part: came.part, who });
+          }
         }
       });
-      return part;
     });
-    return Math.max(0, ...parts);
+    const usual = new Map([...packets].map(([who, { came, lost }]) => [who, Math.max(came + lost, 0.8 * (this.#usual.get(who) ?? 0))]));
+    this.#usual = usual;
+    const isFull = this.#isFull(way);
+    const now = performance.now();
+    if (worst.part <= BROKEN) {
+      const isSure = isFull && now - this.#unsure.at < MEASURES_WITHIN_MS;
+      return isSure ? this.#unsure.part : isFull ? null : worst.part;
+    }
+    if (isFull) {
+      return worst.part;
+    }
+    // Whose line is it? When it is the one of the person who speaks, what the others send is all here. On the own one, it is not
+    const others = [...packets].filter(([who]) => who !== worst.who && (usual.get(who) ?? 0) >= ENOUGH_PACKETS);
+    if (others.length > 0) {
+      const whole = others.filter(([who, { came, lost }]) => lost <= LOSES_NOTHING * (came + lost) && came >= (usual.get(who) ?? 0) / 4);
+      return whole.length >= others.length / 2 ? 0 : worst.part;
+    }
+    this.#unsure = { part: worst.part, at: now };
+    // A browser that does not measure the line never knows it: the sound comes first then
+    return way?.currentRoundTripTime === undefined ? worst.part : null;
   };
+
+  /**
+   * What came of this track since the last question
+   */
+  #cameOf(track: Track, one: RTCInboundRtpStreamStats): { part: number; came: number; lost: number } {
+    const now = {
+      all: one.totalSamplesReceived ?? 0,
+      // What the browser invents while nobody speaks is silence, and nobody misses it
+      invented: (one.concealedSamples ?? 0) - (one.silentConcealedSamples ?? 0),
+      came: one.packetsReceived ?? 0,
+      lost: one.packetsLost ?? 0,
+    };
+    const before = this.#heard.get(track) ?? now;
+    this.#heard.set(track, now);
+    return {
+      part: Math.max(0, now.invented - before.invented) / Math.max(1, now.all - before.all),
+      came: now.came - before.came,
+      lost: Math.max(0, now.lost - before.lost),
+    };
+  }
+
+  /**
+   * The line between this person and the media server brings nothing, or each packet waits in it: fewer pictures make it free
+   */
+  #isFull(way: RTCIceCandidatePairStats | undefined): boolean {
+    if (way === undefined) {
+      return false;
+    }
+    const before = this.#way?.id === way.id ? this.#way : null;
+    const came = way.bytesReceived ?? 0;
+    const takes = way.currentRoundTripTime ?? 0;
+    const least = Math.min(before?.least ?? takes, takes);
+    const now = performance.now();
+    const cameAt = before?.came === came ? before.cameAt : now;
+    this.#way = { id: way.id, came, cameAt, least };
+    return now - cameAt >= DEAD_LINE_MS || takes - least > FULL_LINE;
+  }
 
   /**
    * A picture of somebody whose line is weak stands still, and the media server says nothing about it: the page counts what the elements
@@ -359,9 +474,11 @@ export class LiveKitConnection extends WatchedConnection implements RoomConnecti
       return;
     }
     const frames = new Map<string, number>();
-    this.#shown.forEach(({ cuid, source, element, track }) => {
-      if (source === 'camera' && track !== null && !this.#person(cuid)?.isLocal) {
-        frames.set(cuid, (frames.get(cuid) ?? 0) + element.getVideoPlaybackQuality().totalVideoFrames);
+    this.#shown.forEach((picture) => {
+      const { cuid, source, track } = picture;
+      const count = source === 'camera' && track !== null && !this.#person(cuid)?.isLocal ? framesOf(picture) : null;
+      if (count !== null) {
+        frames.set(cuid, (frames.get(cuid) ?? 0) + count);
       }
     });
     const still = () => [...this.#motions].flatMap(([cuid, { isStill }]) => (isStill ? [cuid] : [])).join();

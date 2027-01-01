@@ -439,6 +439,17 @@ describe('going in', () => {
     });
   });
 
+  it('leaves the camera as this person chose it at the next door, after "Stop the pictures" (#1934)', async () => {
+    await goIn(['camera']);
+    session.stopPictures(true);
+    await settle();
+    expect(session.devices.getState().camera.on).toBe(false);
+    await session.leave();
+    session.toDoor();
+    await settle();
+    expect(session.devices.getState().camera.on).toBe(true);
+  });
+
   describe('without a network for a moment after "Join" (#1934)', () => {
     let isOnline: boolean;
     const network = (is: boolean) => {
