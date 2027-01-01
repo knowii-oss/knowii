@@ -88,7 +88,7 @@ class UserRecordingApiController extends Controller
     #[BodyParameter('at_ms', description: 'Where you are in the film, in milliseconds', required: false, type: 'int', example: 760000)]
     #[BodyParameter('sentence', description: 'What helps to find you (up to 300 characters)', required: false, type: 'string', example: 'I walk behind Ada')]
     #[OpenApiResponse(404, 'You cannot see the replays of this event and went out of none, or there is no such event', type: 'array{message: string}')]
-    #[OpenApiResponse(409, 'There is nothing to ask about: no replay, a link (when you did not go out and had not asked before it came), one that you are in with your own yes, one of an event that you run, or a film where the answer was that you are not in it. Or you sent 10 requests in one day, or 5 of yours are open in this community. The message says which', type: 'array{message: string}')]
+    #[OpenApiResponse(409, 'There is nothing to ask about: no replay, a link (when you did not go out and had not asked before it came), one that you are in with your own yes, one of an event that you run, or a film where the answer was that you are not in it. Or you sent 10 requests in one day, or 5 of yours are open in this community and not over their last day. The message says which', type: 'array{message: string}')]
     final public function ask(Request $request, string $event): JsonResponse
     {
         $user = $request->user() ?? throw new AuthenticationException;

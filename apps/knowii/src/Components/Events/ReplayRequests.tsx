@@ -85,7 +85,8 @@ export function ReplayRequests({ team, isPublished, hasFilm, whatFollows, onAnsw
               return (
                 <li key={request.cuid} className="flex flex-col items-start gap-2 py-3 first:pt-0 last:pb-0">
                   <p className="text-sm wrap-anywhere">
-                    <strong dir="auto">{request.name}</strong> {WORDS.says}
+                    {/* Two people can have the same name */}
+                    <strong dir="auto">{request.name}</strong> <span className="text-muted">@{request.username}</span> {WORDS.says}
                     {at !== null && hasFilm && (
                       <button type="button" className={`${textLinkClasses} ml-1 cursor-pointer`} onClick={() => playFilmFrom(at)}>
                         {WORDS.play(clock(at))}
@@ -93,7 +94,11 @@ export function ReplayRequests({ team, isPublished, hasFilm, whatFollows, onAnsw
                     )}{' '}
                     {team.made_again_at !== null && toDate(team.made_again_at) > toDate(request.sent_at) && WORDS.isBefore}
                   </p>
-                  {request.sentence !== null && <q className="text-sm wrap-anywhere whitespace-pre-line">{request.sentence}</q>}
+                  {request.sentence !== null && (
+                    <q dir="auto" className="text-sm wrap-anywhere">
+                      {request.sentence}
+                    </q>
+                  )}
                   <p className="text-sm">{team.taken_out_at === null ? follows : WORDS.isKept}</p>
                   <Button
                     className="h-11 md:h-10"

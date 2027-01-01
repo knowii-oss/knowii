@@ -112,12 +112,14 @@ class EventReplayResource extends AbstractKnowiiJsonResource
     }
 
     /**
-     * @return list<array{cuid: string, name: string, at_ms: ?int, sentence: ?string, sent_at: \DateTimeInterface, due_at: \DateTimeInterface}>
+     * With the username: a name is free to choose, and two people can have the same one
+     *
+     * @return list<array{cuid: string, name: string, username: string, at_ms: ?int, sentence: ?string, sent_at: \DateTimeInterface, due_at: \DateTimeInterface}>
      */
     private static function requestsOf(Event $event): array
     {
         return array_values($event->openReplayRequests()->with('user')->get()->map(static fn (ReplayRequest $request): array => [
-            'cuid' => $request->cuid, 'name' => $request->user->name, 'at_ms' => $request->at_ms, 'sentence' => $request->sentence,
+            'cuid' => $request->cuid, 'name' => $request->user->name, 'username' => $request->user->username, 'at_ms' => $request->at_ms, 'sentence' => $request->sentence,
             'sent_at' => $request->created_at, 'due_at' => $request->due_at,
         ])->all());
     }

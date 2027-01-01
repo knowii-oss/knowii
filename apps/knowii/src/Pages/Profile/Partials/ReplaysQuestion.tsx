@@ -39,6 +39,19 @@ function goesOffline(replays: UserRecording[]): string {
 }
 
 /**
+ * A person who told a host that they did not agree, and deletes the account before the answer (#1941): the request goes with it, and no day
+ * takes the replay offline any more. It was said to them that it goes offline, so they read this before
+ */
+export function openRequestsInWords(recordings: UserRecording[]): string | null {
+  const count = recordings.filter(({ request }) => request !== null && request.answer === null).length;
+  return count === 0
+    ? null
+    : count === 1
+      ? 'You told the host that you are in a replay and did not agree, and you have no answer yet. This request ends with your account: nobody has to answer it then, and the replay can stay online or come back. To be heard, wait for the answer.'
+      : `You told the hosts of ${count} replays that you are in them and did not agree, and you have no answer yet. These requests end with your account: nobody has to answer them then, and the replays can stay online or come back. To be heard, wait for the answers.`;
+}
+
+/**
  * What "Take me out" does: a replay that cannot be made again without the person, or that shows nobody else, goes now
  */
 function whatGoes(replays: UserRecording[]): string {

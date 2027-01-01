@@ -33,7 +33,7 @@ class AskAboutReplay implements AsksAboutReplays
 
     public const string TOO_MANY_TODAY_MESSAGE = 'You sent '.ReplayRequests::PER_DAY.' requests in one day. Send the next one tomorrow.';
 
-    public const string TOO_MANY_OPEN_MESSAGE = 'You wait for '.ReplayRequests::OPEN_IN_COMMUNITY.' answers in this community. Send the next request after one of them, or write to the people who run this site.';
+    public const string TOO_MANY_OPEN_MESSAGE = 'You wait for '.ReplayRequests::OPEN_IN_COMMUNITY.' answers in this community. Send the next request after one of them, or when the '.ReplayRequests::DAYS.' days of one are over. You can also write to the people who run this site.';
 
     public const string ANSWERED_MEANWHILE_MESSAGE = 'This request has an answer already, and nothing was changed.';
 
@@ -62,7 +62,7 @@ class AskAboutReplay implements AsksAboutReplays
             throw_unless($own->canAsk, new ConflictException(self::NOTHING_TO_ASK_MESSAGE));
             $mine = ReplayRequest::query()->where('user_id', $user->id);
             throw_if($mine->clone()->where('created_at', '>', now()->subDay())->count() >= ReplayRequests::PER_DAY, new ConflictException(self::TOO_MANY_TODAY_MESSAGE));
-            throw_if($mine->clone()->where('community_id', $locked->community_id)->whereNull('answered_at')->count() >= ReplayRequests::OPEN_IN_COMMUNITY, new ConflictException(self::TOO_MANY_OPEN_MESSAGE));
+            throw_if($mine->clone()->where('community_id', $locked->community_id)->whereNull('answered_at')->where('due_at', '>', now())->count() >= ReplayRequests::OPEN_IN_COMMUNITY, new ConflictException(self::TOO_MANY_OPEN_MESSAGE));
             $request = $locked->openReplayRequests()->create([
                 'community_id' => $locked->community_id, 'user_id' => $user->id, 'replay' => (string) ReplayRequests::about($locked->replay),
                 'at_ms' => $validated['at_ms'] ?? null, 'sentence' => $validated['sentence'] ?? null, 'due_at' => now()->addDays(ReplayRequests::DAYS),

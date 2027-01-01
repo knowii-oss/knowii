@@ -34,9 +34,10 @@ return new class extends Migration
         // WARNING: aligned with App\Enums\KnowiiReplayAnswer
         DB::statement("ALTER TABLE replay_requests ADD CONSTRAINT replay_requests_answer_check CHECK ((answered_at IS NULL AND answer IS NULL AND reason IS NULL)
             OR (answered_at IS NOT NULL AND answer IS NOT NULL AND answer IN ('taken_out', 'not_in_it', 'gone') AND (reason IS NOT NULL) = (answer = 'not_in_it') AND at_ms IS NULL AND sentence IS NULL))");
-        // A person has one line for a kind and an event. The line about the people who did not agree is beside the one about the film
+        // A person has one line for a kind and an event, whatever its key is. Only the line about the people who did not agree is beside the one
+        // about the film. WARNING: aligned with FilmMessages::KEY_OF_REQUESTS
         DB::statement('DROP INDEX notifications_event_unique');
-        DB::statement('CREATE UNIQUE INDEX notifications_event_unique ON notifications (user_id, kind, event_id, dedupe_key) WHERE event_id IS NOT NULL');
+        DB::statement("CREATE UNIQUE INDEX notifications_event_unique ON notifications (user_id, kind, event_id, (dedupe_key LIKE 'event\_recording:requests:%')) WHERE event_id IS NOT NULL");
     }
 
     public function down(): void

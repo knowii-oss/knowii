@@ -455,6 +455,34 @@ describe('under a replay', () => {
     expect(screen.queryByRole('button', { name: 'Tell the host' })).toBeNull();
   });
 
+  it('sends nothing that the person did not say, keeps typed words, and says in its own words that the event is gone', async () => {
+    stubFilm(3720);
+    const ask = vi.spyOn(recordings, 'ask').mockResolvedValue({ ok: false, status: 404, message: 'No query results.', errors: {} });
+    render(at(published(ownRecordingFixture(NO_YES))));
+    const open = async () => {
+      await userEvent.click(screen.getByRole('button', { name: 'Tell the host' }));
+      return within(await screen.findByRole('dialog', { name: DISAGREE.question }));
+    };
+    // The film did not start: no place, and no question about one
+    const dialog = await open();
+    expect(dialog.queryByRole('checkbox')).toBeNull();
+    await userEvent.type(dialog.getByRole('textbox'), '  ');
+    await userEvent.click(dialog.getByRole('button', { name: 'Tell the host' }));
+    expect(ask).toHaveBeenCalledExactlyOnceWith('e1', {});
+    expect(await dialog.findByText(DISAGREE.gone)).toBeInTheDocument();
+    expect(dialog.queryByText('No query results.')).toBeNull();
+
+    await userEvent.type(dialog.getByRole('textbox'), 'I walk by Ada');
+    await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+    const asks = within(await screen.findByRole('dialog', { name: 'Discard your text?' }));
+    await userEvent.click(asks.getByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    // The next time it is empty, without the error of before
+    const again = await open();
+    expect(again.getByRole('textbox')).toHaveValue('');
+    expect(again.queryByText(DISAGREE.gone)).toBeNull();
+  });
+
   it.each<[string, Partial<Record<keyof UserRecording, unknown>>, object, string]>([
     ['while the replay is made again', { replay: 'not_published' }, {}, DISAGREE.staysOffline('25 November')],
     ['after the day', { replay: 'not_published' }, { due_at: '2026-11-18T12:00:00Z' }, DISAGREE.noAnswer],

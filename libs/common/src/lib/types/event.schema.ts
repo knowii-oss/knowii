@@ -69,6 +69,7 @@ export const eventReplaySchema = z.object({
           z.object({
             cuid: z.string(),
             name: z.string(),
+            username: z.string(),
             at_ms: z.number().nullable(),
             sentence: z.string().nullable(),
             sent_at: z.coerce.date(),
