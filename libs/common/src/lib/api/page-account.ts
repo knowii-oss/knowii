@@ -47,6 +47,8 @@ export function setPageAccount(cuid: string | null): void {
     return;
   }
   pageAccount = cuid;
+  // What waits for an answer waits for the account of the page before
+  waiting = new Set();
   pageAccountAnswered();
 }
 

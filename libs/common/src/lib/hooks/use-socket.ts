@@ -457,10 +457,15 @@ export const useAccountConnection = (userCuid: string) => {
     if (userCuid === '') {
       return undefined;
     }
-    window.Echo.join(USER_CHANNEL.replace(USER_CHANNEL_PARAM, userCuid));
+    const channel = USER_CHANNEL.replace(USER_CHANNEL_PARAM, userCuid);
+    window.Echo.join(channel);
+    const { pusher } = window.Echo.connector;
+    // The page before this one can have closed the connection, or kept the channel without an answer. Else these two do nothing
+    pusher.connect();
+    pusher.subscribe(`presence-${channel}`);
     return onAccountOfNow((now) => {
       if (now !== undefined) {
-        window.Echo.connector.pusher.disconnect();
+        pusher.disconnect();
         atNextAnswerForPageAccount(connectAgain);
       }
     });

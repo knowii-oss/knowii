@@ -157,6 +157,12 @@ describe('the account of the page', () => {
     await apiRequest('get', '/api/words', null, 'Failed');
     await apiRequest('get', '/api/words', null, 'Failed');
     expect(answered).toHaveBeenCalledOnce();
+
+    // The page of another account opens: nobody waits for the one before
+    atNextAnswerForPageAccount(answered);
+    setPageAccount(CEM);
+    await apiRequest('get', '/api/words', null, 'Failed');
+    expect(answered).toHaveBeenCalledOnce();
   });
 
   it('says nothing for another refusal, and nothing on the page of a visitor', async () => {
