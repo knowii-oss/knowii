@@ -20,6 +20,7 @@ use App\Support\Rooms\MediaServerPause;
 use App\Support\Rooms\RoomNote;
 use App\Support\Rooms\RoomPlaces;
 use App\Support\Rooms\RoomSessions;
+use Carbon\CarbonInterval;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -327,6 +328,41 @@ test('a place of before a sign-out ends, also when the person asks for a new one
     roomEnter('member');
     (new CheckRoomPlaces($session->cuid))->handle();
     expect(roomPeople())->toBe(['member']);
+});
+
+test('a place that was taken back opens no room: a connection that was on its way goes at once', function (int $wait) {
+    $session = roomOpen();
+    roomEnter('member');
+    roomEnter('other');
+    Queue::fake([CheckRoomPlaces::class]);
+    Sleep::fake();
+    $waits = [];
+    Sleep::whenFakingSleep(function (CarbonInterval $pause) use (&$waits, $wait, $session): void {
+        $waits[] = (int) $pause->totalMilliseconds;
+        if (count($waits) === $wait) {
+            $this->media->arrive($session->room_name, $this->c['member']->cuid);
+            expect(roomPeople())->toContain('member');
+        }
+    });
+    roomCall('DELETE', '/people/'.$this->c['member']->cuid, 'host')->assertSuccessful();
+    expect($waits)->toBe([]);
+    (new CheckRoomPlaces($session->cuid))->handle();
+
+    expect($waits)->toBe([0, 50, 150])->and(roomPeople())->toBe(['other']);
+    Queue::assertPushed(CheckRoomPlaces::class, static fn (CheckRoomPlaces $job): bool => $job->isSecondLook);
+})->with(['before the first look' => 1, 'before the second look' => 2, 'before the last look' => 3]);
+
+test('a media server that gives no answer after a removal leaves the rest to the second look', function () {
+    $session = roomOpen();
+    roomEnter('member');
+    Queue::fake([CheckRoomPlaces::class]);
+    Sleep::fake();
+    Sleep::whenFakingSleep(fn () => $this->media->fail());
+    roomCall('DELETE', '/people/'.$this->c['member']->cuid, 'host')->assertSuccessful();
+    (new CheckRoomPlaces($session->cuid))->withFakeQueueInteractions()->handle();
+
+    Sleep::assertSleptTimes(1);
+    Queue::assertPushed(CheckRoomPlaces::class, static fn (CheckRoomPlaces $job): bool => $job->isSecondLook);
 });
 
 test('a place that a program got ends with its token, also when the person took another place after it', function () {

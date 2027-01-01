@@ -320,7 +320,7 @@ test('nobody is taken out twice for one loss, and a second look comes once', fun
     $this->media->calls = [];
     app(RemovesCommunityMembers::class)->remove($this->c['owner'], $this->c['community'], $this->c['member']->cuid);
     // The check, and one more look
-    expect($this->media->calls)->toBe(['people', 'removePerson', 'people']);
+    expect($this->media->calls)->toBe(['people', 'removePerson', 'people', 'people', 'people', 'people']);
 
     foreach (range(1, 5) as $minute) {
         $this->travel(1)->minutes();
@@ -336,7 +336,7 @@ test('a person who had a place and was not there yet is looked for once more aft
     $this->travel(5)->seconds();
     $this->media->calls = [];
     app(RemovesCommunityMembers::class)->remove($this->c['owner'], $this->c['community'], $this->c['member']->cuid);
-    expect($this->media->calls)->toBe(['people', 'removePerson', 'people']);
+    expect($this->media->calls)->toBe(['people', 'removePerson', 'people', 'people', 'people', 'people']);
 });
 
 test('an identity that is no account is taken out', function () {

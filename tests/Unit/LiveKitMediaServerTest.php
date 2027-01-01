@@ -220,6 +220,40 @@ test('a list of the rooms that does not exist is an error, not a list without ro
     expect(static fn () => mediaServer()->rooms())->toThrow(MediaServerUnavailableException::class, 'its answer has no list of the rooms');
 });
 
+test('a removal without an answer is asked again some short times, whatever the person does at that moment', function (int $silent, bool $isThere, int $status) {
+    $sent = [];
+    Http::fake(function (Request $request, array $options) use (&$sent, &$silent, $isThere, $status) {
+        $method = basename((string) parse_url($request->url(), PHP_URL_PATH));
+        $sent[] = $method === 'RemoveParticipant' ? $options['timeout'] : $method;
+
+        return match ($method) {
+            'ListParticipants' => Http::response($isThere ? '{"participants":[{"identity":"p"}]}' : '{"participants":[]}'),
+            'rtc' => Http::response('', $status),
+            default => $silent-- > 0 ? throw new ConnectionException('no answer') : Http::response('{}'),
+        };
+    });
+    $between = $isThere ? ['ListParticipants', 'rtc'] : ['ListParticipants'];
+    $waits = array_slice([0.5, 0.5, 0.5, 0.5, 2], 0, $silent + 1);
+    $expected = [array_shift($waits)];
+    foreach ($waits as $wait) {
+        array_push($expected, ...$between, ...[$wait]);
+    }
+
+    if ($silent < 5) {
+        mediaServer()->removePerson('a', 'p');
+    } else {
+        expect(static fn () => mediaServer()->removePerson('a', 'p'))->toThrow(MediaServerUnavailableException::class);
+    }
+
+    expect($sent)->toBe($expected);
+})->with([
+    'an answer at once' => [0, true, 101],
+    'the name is held' => [1, true, 101],
+    'the person closes the connection of our server' => [3, true, 500],
+    'the person is away for a moment' => [2, false, 101],
+    'no answer at all' => [5, true, 101],
+]);
+
 test('no call follows an address elsewhere or waits long', function () {
     $seen = [];
     Http::fake(function (Request $request, array $options) use (&$seen) {

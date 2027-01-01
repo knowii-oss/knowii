@@ -112,6 +112,14 @@ final class FakeMediaServer implements MediaServer
     }
 
     /**
+     * A connection that the media server let in before the removal of its person is there only now
+     */
+    public function arrive(string $room, string $identity): void
+    {
+        $this->rooms[$room]['people'][$identity] = new MediaPerson($identity, 'PA_'.++$this->connections, CarbonImmutable::now()->startOfSecond(), []);
+    }
+
+    /**
      * The connection of this person breaks off on the way in: their name stays in the room for a moment
      */
     public function breakOff(string $room, string $identity): void
