@@ -10,7 +10,7 @@ use App\Support\Retention;
  *
  * WARNING: other words need another number (tests/Unit/RecordingNoticeTest.php). The privacy policy says the same.
  *
- * The title alone follows the moment: a recording runs, the host plans one, or none of both. They have one version, because a person says yes to what is
+ * The title alone follows the moment: a recording runs, the host plans one, or neither. They have one version, because a person says yes to what is
  * stored, who sees it, how long it stays and how they take it back, and all of that is the same. The mark in the room says if it runs.
  */
 final class RecordingNotice
