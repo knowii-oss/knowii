@@ -26,10 +26,10 @@ function programFilesThatHold(string $expression): array
     return $files;
 }
 
-test('no policy but the one of the programs names a program', function () {
+test('no policy but the one of the programs, and the one of their cohorts, names a program', function () {
     $names = array_merge(...array_map(static fn (string $class): array => programFilesThatHold('/\b'.$class.'\b/'), ['Program', 'ProgramStage', 'ProgramStep', 'ProgramPaths', 'ProgramAccess']));
 
-    expect(array_values(array_unique(array_filter($names, static fn (string $file): bool => str_starts_with($file, 'app/Policies/')))))->toBe(['app/Policies/ProgramPolicy.php']);
+    expect(array_values(array_unique(array_filter($names, static fn (string $file): bool => str_starts_with($file, 'app/Policies/')))))->toBe(['app/Policies/CohortPolicy.php', 'app/Policies/ProgramPolicy.php']);
 });
 
 test('only these classes read the steps of a program', function () {

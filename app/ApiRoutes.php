@@ -98,6 +98,9 @@ final class ApiRoutes
     // The cuid of a course for a program (#1863): not a bound space, its answer is the one of ProgramTargets
     public const PARAM_COURSE = 'course';
 
+    // The explicit binding of CohortAccess (#2062)
+    public const PARAM_COHORT = 'cohort';
+
     public const PARAM_PROGRAM_STAGE = 'stage';
 
     public const PARAM_PROGRAM_STEP = 'step';
@@ -549,6 +552,17 @@ final class ApiRoutes
 
     // "I have the result" of a stage (#1865)
     public const COMMUNITY_PROGRAM_STAGE_RESULT = self::COMMUNITY_PROGRAM.'/stages/{'.self::PARAM_PROGRAM_STAGE.'}/result';
+
+    // The cohorts of a program (#2062, ADR 0108)
+    public const COMMUNITY_PROGRAM_COHORTS = self::COMMUNITY_PROGRAM.'/cohorts';
+
+    public const COMMUNITY_PROGRAM_COHORT = self::COMMUNITY_PROGRAM_COHORTS.'/{'.self::PARAM_COHORT.'}';
+
+    public const COMMUNITY_PROGRAM_COHORT_OPEN = self::COMMUNITY_PROGRAM_COHORT.'/open';
+
+    public const COMMUNITY_PROGRAM_COHORT_CLOSE = self::COMMUNITY_PROGRAM_COHORT.'/close';
+
+    public const COMMUNITY_PROGRAM_COHORT_HOSTS = self::COMMUNITY_PROGRAM_COHORT.'/hosts';
 
     // Invite links (#1391, ADR 0062): the routes of the managers, then the routes of the person who opens a link
     public const COMMUNITY_INVITE_LINKS = self::COMMUNITY.'/invite-links';

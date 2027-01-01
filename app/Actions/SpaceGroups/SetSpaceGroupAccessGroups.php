@@ -31,11 +31,12 @@ class SetSpaceGroupAccessGroups implements SetsSpaceGroupAccessGroups
         $current = DB::transaction(static function () use ($user, $community, $spaceGroup, $ids): array {
             $now = RightOfNow::lock($user, 'manageSpaces', $community);
             /** @var list<int> $current */
-            $current = $spaceGroup->accessGroups()->pluck('access_groups.id')->all();
+            $current = $spaceGroup->accessGroups()->ofPeople()->pluck('access_groups.id')->all();
             if (array_diff($ids, $current) !== [] || array_diff($current, $ids) !== []) {
                 AccessGroupSpaceGroups::authorizeChange(RightOfNow::person($user), $now, [$spaceGroup->id]);
             }
-            $spaceGroup->accessGroups()->sync($ids);
+            // The group of a cohort is in no list, so no list takes it away (#2062)
+            $spaceGroup->accessGroups()->sync([...$ids, ...$spaceGroup->accessGroups()->whereNotNull('cohort_id')->pluck('access_groups.id')->all()]);
 
             return $current;
         });

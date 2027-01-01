@@ -79,6 +79,22 @@ test('only one class writes who is in a group and why', function () {
         ->and(accessGroupFiles("/(\\\$this|\\\$group|\\\$accessGroup|\\\$user|\\\$member|\\\$person)->{$relation}[^;]*->(attach|detach|sync|syncWithoutDetaching|toggle|{$write})\\(/"))->toBe([]);
 });
 
+test('a file that reads the groups by their model leaves the ones of the cohorts out, or is in this list (#2062)', function () {
+    // These read groups by their ids, lock them, or are about the groups of the cohorts. A list of groups for a person is never here
+    expect(accessGroupFiles('/AccessGroup::query\(\)(?!->ofPeople\(\))/'))->toBe([
+        'app/Actions/AccessGroups/SetAccessGroupRules.php',
+        'app/Actions/Cohorts/CreateCohort.php',
+        'app/Actions/Communities/UpdateOnboarding.php',
+        'app/Actions/InviteLinks/InviteLinkInputRules.php',
+        'app/Models/Community.php',
+        'app/Support/AccessDates.php',
+        'app/Support/AccessGroupMemberships.php',
+        'app/Support/AccessReasonFor.php',
+        'app/Support/CohortGroups.php',
+        'app/Support/InvitationGrants.php',
+    ])->and(accessGroupFiles('/AccessGroup::(where|find|all|first)\w*\(|[\'"]access_groups[\'"]\)->/'))->toBe([]);
+});
+
 test('the client and the server hold the same limits of the reasons', function (string $name, int $value) {
     $source = (string) file_get_contents(dirname(__DIR__, 2).'/libs/common/src/lib/constants.ts');
 

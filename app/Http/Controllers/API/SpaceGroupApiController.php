@@ -145,7 +145,7 @@ class SpaceGroupApiController extends Controller
     {
         Gate::authorize('viewAccessGroups', $community);
 
-        $groups = $spaceGroup->accessGroups()->withCount(['members', 'spaces', 'spaceGroups'])->orderBy('access_groups.name')->get();
+        $groups = $spaceGroup->accessGroups()->ofPeople()->withCount(['members', 'spaces', 'spaceGroups'])->orderBy('access_groups.name')->get();
 
         return self::success('Access groups of the space group', null, $groups->toResourceCollection());
     }
@@ -162,6 +162,6 @@ class SpaceGroupApiController extends Controller
     {
         $group = app(SetsSpaceGroupAccessGroups::class)->set($request->user() ?? throw new AuthenticationException, $spaceGroup, $request->only(['access_groups']));
 
-        return self::success('Access groups of the space group saved', null, $group->accessGroups()->withCount(['members', 'spaces', 'spaceGroups'])->orderBy('access_groups.name')->get()->toResourceCollection());
+        return self::success('Access groups of the space group saved', null, $group->accessGroups()->ofPeople()->withCount(['members', 'spaces', 'spaceGroups'])->orderBy('access_groups.name')->get()->toResourceCollection());
     }
 }

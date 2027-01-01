@@ -299,7 +299,7 @@ final readonly class AudienceMapping
      */
     private function checkNames(Community $community, array &$problems): void
     {
-        $all = AccessGroup::query()->where('community_id', $community->id)->withExists('rules')->get(['id', 'name']);
+        $all = AccessGroup::query()->ofPeople()->where('community_id', $community->id)->withExists('rules')->get(['id', 'name']);
         $groups = $all->map(static fn (AccessGroup $group): string => $group->name)->all();
         $ruled = $all->filter(static fn (AccessGroup $group): bool => (bool) $group->getAttribute('rules_exists'))->map(static fn (AccessGroup $group): string => $group->name)->values()->all();
         $tags = MemberTag::query()->where('community_id', $community->id)->get(['name'])->map(static fn (MemberTag $tag): string => mb_strtolower($tag->name))->all();

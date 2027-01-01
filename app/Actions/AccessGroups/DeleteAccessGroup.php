@@ -9,6 +9,7 @@ use App\Events\Programs\ProgramsChanged;
 use App\Events\Spaces\SpaceTreeChanged;
 use App\Models\AccessGroup;
 use App\Models\User;
+use App\Support\CohortGroups;
 use App\Support\LiveConnections;
 use App\Support\RightOfNow;
 use Illuminate\Support\Facades\DB;
@@ -26,6 +27,7 @@ class DeleteAccessGroup implements DeletesAccessGroups
     {
         $community = $group->community;
         Gate::forUser($user)->authorize('manageAccessGroups', $community);
+        CohortGroups::refuse($group);
 
         $isInADoor = DB::transaction(static function () use ($user, $community, $group): bool {
             RightOfNow::lock($user, 'manageAccessGroups', $community);

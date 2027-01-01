@@ -6,6 +6,7 @@ use App\Enums\KnowiiProgramDoor;
 use App\Exceptions\BusinessException;
 use App\Models\AccessGroup;
 use App\Models\Program;
+use App\Support\CohortGroups;
 
 /**
  * The door of a program and the link for the people whom it does not let in (#1867, ADR 0085): the one place that writes
@@ -58,8 +59,9 @@ final class ProgramDoor
 
         $groupCuids = array_values(array_unique($groupCuids));
         // Locked against a delete of one of them until the end of the save
-        $ids = $groupCuids === [] ? [] : AccessGroup::query()->where('community_id', $program->community_id)->whereIn('cuid', $groupCuids)->orderBy('id')->lock('for key share')->pluck('id')->all();
+        $ids = $groupCuids === [] ? [] : AccessGroup::query()->ofPeople()->where('community_id', $program->community_id)->whereIn('cuid', $groupCuids)->orderBy('id')->lock('for key share')->pluck('id')->all();
         if (count($ids) !== count($groupCuids)) {
+            CohortGroups::refuseIn($program->community, $groupCuids);
             throw new BusinessException(self::NO_SUCH_GROUP, errors: ['access_groups' => [self::NO_SUCH_GROUP]]);
         }
         $changes = $program->accessGroups()->syncWithPivotValues($ids, ['community_id' => $program->community_id]);

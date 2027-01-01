@@ -23,6 +23,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property KnowiiAccessReasonKind $kind
  * @property ?int $granted_by_id Who gave it, for `manual` and `invitation`
  * @property ?int $invite_link_id Only for `invite_link`
+ * @property ?int $cohort_id Exactly for `cohort`
  * @property Carbon $starts_at
  * @property ?Carbon $ends_at Null: no end
  * @property ?Carbon $ends_set_at When somebody chose this end. The reminder waits for some minutes after it
@@ -69,6 +70,7 @@ class AccessGroupGrant extends Model
         'kind',
         'granted_by_id',
         'invite_link_id',
+        'cohort_id',
         'starts_at',
         'ends_at',
         'ends_set_at',
@@ -91,6 +93,7 @@ class AccessGroupGrant extends Model
         'user_id',
         'granted_by_id',
         'invite_link_id',
+        'cohort_id',
         'changed_by_id',
         'ended_by_id',
         'reminded_at',

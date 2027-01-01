@@ -7,6 +7,7 @@ use App\Events\AccessGroups\AccessGroupsChanged;
 use App\Events\Spaces\SpaceTreeChanged;
 use App\Models\AccessGroup;
 use App\Models\User;
+use App\Support\CohortGroups;
 use App\Support\PlainText;
 use App\Support\RightOfNow;
 use Illuminate\Support\Facades\DB;
@@ -22,6 +23,7 @@ class UpdateAccessGroup implements UpdatesAccessGroups
     {
         $community = $group->community;
         Gate::forUser($user)->authorize('manageAccessGroups', $community);
+        CohortGroups::refuse($group);
 
         PlainText::clean($input, ['name'], ['description']);
         /** @var array{name?: string, description?: string|null} $validated */

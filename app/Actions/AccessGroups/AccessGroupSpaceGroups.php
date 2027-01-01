@@ -10,6 +10,7 @@ use App\Models\Community;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
+use App\Support\CohortGroups;
 use App\Support\CommunityRoles;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
@@ -65,6 +66,7 @@ final class AccessGroupSpaceGroups
         /** @var list<int> $ids */
         $ids = $community->accessGroups()->whereIn('cuid', $cuids)->orderBy('id')->pluck('id')->all();
         if (count($ids) !== count($cuids)) {
+            CohortGroups::refuseIn($community, $cuids);
             throw ValidationException::withMessages(['access_groups' => 'An access group does not exist in this community']);
         }
 

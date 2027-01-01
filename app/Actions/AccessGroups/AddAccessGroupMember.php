@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Support\AccessGroupMemberships;
 use App\Support\AccessNews;
 use App\Support\AccessReason;
+use App\Support\CohortGroups;
 use App\Support\CommunityRoles;
 use App\Support\RightOfNow;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -43,6 +44,7 @@ class AddAccessGroupMember implements AddsAccessGroupMembers
     {
         $community = $group->community;
         Gate::forUser($user)->authorize('manageAccessGroupMembers', $community);
+        CohortGroups::refuse($group);
 
         /** @var array{member?: string, username?: string, email?: string, starts_at?: string|null, ends_at?: string|null} $validated */
         $validated = Validator::make($input, [

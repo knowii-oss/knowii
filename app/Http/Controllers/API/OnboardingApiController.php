@@ -61,7 +61,7 @@ class OnboardingApiController extends Controller
             $community = app(UpdatesOnboarding::class)->update($user, $community, $request->only(['access_groups', 'landing_space', 'expected']));
         } catch (ConflictException $e) {
             // The setting of now, read again: the client shows it and lets the person decide
-            return self::conflictIssue($e->getMessage(), data: self::setting($community->refresh()));
+            return self::conflictIssue($e->getMessage(), metadata: $e->getMetadata(), data: self::setting($community->refresh()));
         }
 
         return self::success('Setting of new members saved', null, self::setting($community));

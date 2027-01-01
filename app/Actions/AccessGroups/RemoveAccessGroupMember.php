@@ -7,6 +7,7 @@ use App\Models\AccessGroup;
 use App\Models\User;
 use App\Support\AccessGroupMemberships;
 use App\Support\AccessNews;
+use App\Support\CohortGroups;
 use App\Support\RightOfNow;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
@@ -26,6 +27,7 @@ class RemoveAccessGroupMember implements RemovesAccessGroupMembers
     {
         $community = $group->community;
         Gate::forUser($user)->authorize('manageAccessGroupMembers', $community);
+        CohortGroups::refuse($group);
 
         $member = $group->members()->where('users.cuid', $memberCuid)->first();
         $outcome = $member === null ? null : DB::transaction(static function () use ($user, $community, $group, $member): ?string {
