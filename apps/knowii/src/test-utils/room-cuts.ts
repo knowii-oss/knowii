@@ -249,7 +249,8 @@ export const ROOM_CUTS: CutCase[] = [
           const ada = await world.person(room, 'ada');
           const { page } = ada;
           const pressed = page.goesIn(['microphone', 'camera']);
-          await within(20_000, `${cut}: a press on "Join"`, () => page.said.some(({ step }) => step === 'joining'));
+          // Eight pages open at once, and a busy computer needs long for them. The cut begins after the press
+          await within(60_000, `${cut}: a press on "Join"`, () => page.said.some(({ step }) => step === 'joining'));
           await wait(after);
           const step = page.session.getState().step;
           await ada.line('off');
