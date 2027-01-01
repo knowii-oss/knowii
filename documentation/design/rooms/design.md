@@ -1,6 +1,6 @@
 # Live rooms, recordings and replays design for the Knowii Platform (2026-12-27)
 
-Status: Approved (2026-12-27). Built: R1a (#1930), the media server beside the application, R1b (#1931), a session by the API, R1c (#1932), the booking of the rooms, and R2a (#1933), the form of an event with a live room, the number of cameras, the door and the room on the page of the event, and R2b (#1934), the shared screen, what the team does to a person in the room, a lost connection, a second device and the end of an access at the door, without the words and the order of 6.10 for a weak network; K1a (#1938), the recorder, and the first part of K1b (#1939), the recording of a session with its notice, without the new start after a loss, the gap and the check of the length (7.4, points 2 and 3); R4a, R4b and R4c (#1935), the chat of a session, in the room and on the page of the event, and the raised hand; K2a (#1940), the film of a recording and what the people who run the event read about it, and "Take me out" with its screens (#1941, ADR 0104), without the end after 7 days; V1a (#1936), the replay with its publication; V1b (#1937), a stored film with its player. Tracking issue: #1412, with #1334 (stored video), #1388 (events) and #1835 (cohorts). Decision records: [ADR 0092](../../adr/0092-a-live-room-is-the-place-of-an-event.md) (the room and its session), [ADR 0093](../../adr/0093-a-place-in-a-room-ends-with-the-access.md) (the end of an access), [ADR 0094](../../adr/0094-a-recording-stores-the-tracks-and-the-film-comes-after.md) (the recording), [ADR 0095](../../adr/0095-only-a-person-who-says-yes-is-in-a-recording.md) (the yes of a person) and [ADR 0096](../../adr/0096-a-replay-is-one-film-with-its-transcript-from-any-source.md) (the replay).
+Status: Approved (2026-12-27). Built: R1a (#1930), the media server beside the application, R1b (#1931), a session by the API, R1c (#1932), the booking of the rooms, and R2a (#1933), the form of an event with a live room, the number of cameras, the door and the room on the page of the event, and R2b (#1934), the shared screen, what the team does to a person in the room, a lost connection, a second device and the end of an access at the door, without the words and the order of 6.10 for a weak network; K1a (#1938), the recorder, and the first part of K1b (#1939), the recording of a session with its notice, without the new start after a loss, the gap and the check of the length (7.4, points 2 and 3); R4a, R4b and R4c (#1935), the chat of a session, in the room and on the page of the event, and the raised hand; K2a (#1940), the film of a recording and what the people who run the event read about it, and "Take me out" with its screens (#1941, ADR 0104), without the end after 7 days; V1a (#1936), the replay with its publication; V1b (#1937), a stored film with its player. Tracking issue: #1412, with #1334 (stored video), #1388 (events) and #1835 (cohorts). Decision records: [ADR 0092](../../adr/0092-a-live-room-is-the-place-of-an-event.md) (the room and its session), [ADR 0093](../../adr/0093-a-place-in-a-room-ends-with-the-access.md) (the end of an access), [ADR 0094](../../adr/0094-a-recording-stores-the-tracks-and-the-film-comes-after.md) (the recording), [ADR 0095](../../adr/0095-only-a-person-who-says-yes-is-in-a-recording.md) (the yes of a person) and [ADR 0096](../../adr/0096-a-replay-is-one-film-with-its-transcript-from-any-source.md) (the replay). The small groups (section 18, #2047) are decided since 2027-01-01 and not built.
 
 A host opens a room on the page of an event. The people see, hear and write to each other there. Afterwards the same page shows the replay and its text. It serves a session of 2 to 30 people. Most sessions have fewer than 10.
 
@@ -516,6 +516,7 @@ Each slice changes the hosted texts and the templates together (data rules 8 to 
 | Data processing          | Section 2 names live rooms, recordings, replays and transcripts                                                                                                                                                                                              | R1b, V1b      |
 | Sub-processors           | None is new. When the films go to a storage service, its entry gets the new purpose                                                                                                                                                                          | V5            |
 | Privacy policy, 2        | "I am in this replay and did not agree", and the list of what was taken out, with its period                                                                                                                                                                 | K2b           |
+| Privacy policy, 2        | While a session runs, the server knows who is in the room, and in which small group. It goes with the session                                                                                                                                                | G1            |
 | Terms                    | Who records is the community. A member records nobody with another tool without asking. A company that records its staff here makes sure that it has the right to do so, because a yes to an employer is often not free                                      | K1b           |
 
 Blocks with `{{#feature rooms}}` and `{{#feature recordings}}` hold the words. The owner accepted four points as this design has them (2026-12-28): the basis for a recording and the words of the notice, a community that accepts minors, the label of a text that a machine wrote, and a written assessment of recordings on a regular basis. The assessment is written and accepted (2026-12-28, #1928). It is made again when a storage service holds the films (V5), when the machine writes the text (V4), when a room holds more than 30 people, and once a year. It asked for points 8 to 10 of 7.6, two sentences and a link in the notice (3.2), and one sentence in the terms.
@@ -619,6 +620,11 @@ One pull request each, in this order. **S** is about one part of a day for one b
 | R5     | S    | **The page for operators** in full, with the numbers of the first sessions                                                                                                                                                                            | K2b           |
 | K5     | S    | **The yearly look** at replays older than 2 years                                                                                                                                                                                                     | K2b           |
 | V5     | S    | **Films on a storage service** (`REPLAYS_DISK`). At the latest before the instance sells storage in the size of the plans                                                                                                                             | V1b           |
+| G1     | M    | **A round of small groups by the API** (18): the three tables, the split, the places, the check and the rules of the session over all its rooms, the late people, the end, the recording that stops and starts again                                  | R4c, K1b      |
+| G2a    | M    | **Going and coming back**: `RoomSession` with two connections, the question, the lines of a group, the last minute, the return, the chat in a group                                                                                                   | G1            |
+| G2b    | M    | **The host**: the setup with two people who stay together, the board, a visit, "Ask them again", more time, "Bring everybody back". From here on a host can use it, and real people try it                                                            | G2a           |
+| G3     | M    | **Help**, the line to all groups, another group, moving a person, and "Everybody chooses"                                                                                                                                                             | G2b           |
+| G4     | S    | **Prepared before**, and "The same groups again" in one session                                                                                                                                                                                       | G2b           |
 
 1. After R4a, R4b and R4c, a community can hold sessions without a recording. V1a, V1b and K1a need no room, so a second builder can start with them.
 2. `RECORDER_URL` stays empty on each instance until K2b is in, so that no recording waits for a film maker, or for "Take me out", which the notice promises.
@@ -634,13 +640,230 @@ One pull request each, in this order. **S** is about one part of a day for one b
 | A grid with pages, two pins, "Save data", picture in picture, a bar on a phone, the choice of the loudspeaker | 10 people do not miss them                                                              |
 | A second part after the publication, "Replace everywhere" in the text                                         | Until then, one replay, and one line at a time                                          |
 | Live captions, and text while a person types                                                                  | The load is not measured. The next slice after the first version                        |
-| Small groups with a timer                                                                                     | A second session beside the first one, with new places                                  |
+| A recording, a film, a text or a chat of a small group; a small group that stays after the session            | Section 18. The cohorts can bring the last one (#1835)                                  |
 | Guests without an account                                                                                     | A name, a notice, a yes and a deletion of their own. Members only at first              |
 | A stream for hundreds of people, a phone line                                                                 | Another load and another server                                                         |
 | More than one person who hosts                                                                                | The owner and the admins can run each session. More hosts come with the cohorts (#1835) |
 | Blurred background, a stronger filter for noise                                                               | They need a weaker script policy                                                        |
 | Encryption from end to end                                                                                    | The server could then neither record nor write the text                                 |
 
-## 18. Sources
+## 18. Small groups
+
+Decided on 2027-01-01 (#2047, [ADR 0106](../../adr/0106-a-small-group-is-a-part-of-a-session.md)). Nothing of it is built. In a session of 20 people, 3 speak. In groups of 4, everybody does.
+
+The bar: a host who is alone, with a phone, opens the groups in three presses and always knows who is where. A person who never was in a small group always knows where they are, who hears them and when it ends.
+
+### 18.1 The life of a round
+
+A **round** is the time in which the small groups of a session are open. A session has one open round at most, and as many after each other as the host wants.
+
+1. **The host opens it**: "Small groups" in the bar, and first in "More" on a phone. Two numbers are filled in: 4 people in each group, 10 minutes. The line under them says the result: "4 groups of 3 or 4 people". Then "Open 4 groups".
+2. **Our server splits the people** who are in the session at that moment. The sizes differ by one at most, and nobody is alone. The host is in no group unless they choose "Put me in a group too".
+3. **Each person is asked** (18.2). Nobody goes by themselves: a person can be away from the screen with the microphone on.
+4. **The groups run.** The screen of the host is the board: each group, who is there, who is not there yet, and the time.
+5. **Somebody comes late**: our server puts them in the smallest group at once, and they read the same question. With less than 2 minutes left they get no group, and read "The others are in small groups until 17:42."
+6. **Somebody leaves**: the board shows it. A person who is alone reads "Nobody else is in this group now." with "Go to another group".
+7. **The end**: "One minute left. Then we bring you back to the session." Then each page goes back by itself. "Bring everybody back" gives 30 seconds, and the host can take it back with "Keep them open".
+
+### 18.2 Going, and coming back
+
+This is the moment that other tools get wrong: a black screen, a second question for the microphone, a person who is nowhere.
+
+**Going.** The question is a dialog with a soft sound. It says, in this order: the group and the names of its people, until when, "Then we bring you back.", the microphone and the camera as they will be there (each can be changed here), who hears them, and that nothing is recorded. "Go to Group 2" and "Stay here".
+
+1. **The new connection is open before the old one closes.** The page asks for a place, connects to the group and sends nothing yet. Then it takes the sound of the group, sends the microphone and the camera, and closes the connection to the session. Until that moment the person is in the session, hears it and is seen there.
+2. **The tracks of the microphone and the camera belong to the page**, not to a connection (`RoomDevices`). So the browser does not ask a second time. In the prototype, a way there and back asked the browser no more than the first "turn on" did.
+3. **It fails for one person**: they are where they were. After 2.5 seconds: "This takes longer than it should. You stay where you are until it works." After the tries of a lost connection: "We could not bring you to Group 2. You are still where you were." with "Try again". One line, one button.
+4. **A person who does nothing** stays in the session, as before. After "Stay here", a line keeps the way: "Your group: Group 2. 9 minutes left" with "Go to Group 2". The host reads "Still in the session: Noor." with "Ask them again", 20 seconds after the opening and not earlier: before that, everybody is on the way.
+5. **A person who writes** loses nothing. The focus goes to the dialog and not to a button, so an Enter that was on its way presses nothing. The text stays in the field.
+6. One question at a time. The opening stops the recording, so the question about a recording goes away with it.
+
+**Coming back.** By itself, at the end of the round.
+
+1. **The page knows the end**, by the clock of our server (`now` in the answer), and needs no message for it. It goes at a moment of its own in the first 2 seconds, so that 30 pages do not come together. Here too, the new connection opens first.
+2. **The microphone is off**, and the person reads it: "You are back in the session. Your microphone is off." The camera stays on only when it was on in the session before: a picture that was for 4 people is not for 30.
+3. **The end holds without the page.** From the end on, a page sends nothing more into the group. 15 seconds after the end our server closes the rooms of the groups. A page that reads "this room is over" while the session is open goes to the session.
+4. **It fails for one person**: "We could not bring you back to the session yet. We try again." after 1, 2, 4 and then each 5 seconds, and "Try again".
+5. A person can go back earlier, with "Back to the session". "Leave" in a group asks which of the two they mean: "Back to the session" or "Leave the session".
+6. **The sound on an iPhone**: the way back has no press. The page keeps the sound that the door opened (`unlockSound`). When the phone refuses, the line "Hear the others" of 3.2 is there.
+
+### 18.3 The host who is alone
+
+1. **The board** stands where the pictures were, above the pictures of the people who stayed. A group that asks for the host comes first.
+2. **Visit**: "Go to Group 2", on the board, and from group to group. The people of the group hear a soft sound and read "Ben, who runs the session, came in." Nobody listens unseen: who is in a group is on the screen of the group.
+3. **Help**: a group presses "Ask for help". The host reads "Group 2 asks for you" on the board, or as a line in the group where they are. The request goes when somebody who runs the session comes in, or when the group takes it back.
+4. **A line to all groups**, up to 200 characters. It stays on the screen of each person until they close it, and goes with the round.
+5. **More time**: "5 minutes more". Each person reads "The groups stay open until 17:47."
+6. A host in a group still runs the session. The time without a host (3.3) counts only when nobody who can run it is in any room of the session.
+7. Somebody moves a person to another group, or everybody chooses: G3.
+
+### 18.4 The recording
+
+1. **Nothing of a small group is recorded.** The recorder gets a place in the room of the session only, never in a room of a group. No order of events changes this.
+2. The recording of the session **stops when the groups open**, with the reason `groups`: the film would show an empty room. The host reads before it: "The recording stops now. It starts again by itself when everybody is back."
+3. **It starts again by itself**, when the round is closed, somebody who runs the session is in its room, and everybody is back or 20 seconds are over. It comes with its countdown of 5 seconds, its sound and its mark (7.3). The film holds both parts, one after the other. The host can say "Do not start it again". A host who is alone forgets "Record again", and then the best part is missing.
+4. **The answers stay**, as in 7.4, point 2. A person without an answer gets the question again, and nothing of them is stored until a yes.
+5. A person who comes to the door during a round reads the notice and chooses, because the recording comes back.
+6. In a group, the place of the mark says "Not recorded".
+
+### 18.5 The chat
+
+The chat stays the chat of the session, and its words stay on the page of the event (ADR 0103). People in a group are in the session, so they write in it. Above the field they read **"Everybody in the session reads this chat, not only your group."** and the button to send is called "Send to everybody". A chat of a group, which goes with the group, is a ticket of its own.
+
+### 18.6 Who can do what
+
+Everybody who is in the session, and nobody else. A person is in the session when the media server has them in one of its rooms, or when the open round expects them in a group, and `joinRoom` or `runRoom` still holds. So a page that is loaded again can say "Come back to Group 2", and a person who never came in learns nothing. The rows are added to the table of section 4.
+
+| Act                                                          | Runs the session (`runRoom`) | Moderator in the session | Member in the session | Not in the session |
+| ------------------------------------------------------------ | ---------------------------- | ------------------------ | --------------------- | ------------------ |
+| Know that a round is open, and until when                    | yes                          | yes                      | yes                   | no                 |
+| Know the names of their own group                            | yes                          | yes                      | yes                   | no                 |
+| Know who is in which group                                   | yes                          | yes                      | no                    | no                 |
+| Open, close, make longer, name a group, write to all, move   | yes                          | no                       | no                    | no                 |
+| Go to their own group, go to another one when they are alone | yes                          | yes                      | yes                   | no                 |
+| Go to any group                                              | yes                          | yes                      | G3, when all choose   | no                 |
+| Mute, end a shared screen, remove                            | as in section 4              | as in section 4          | no                    | no                 |
+
+1. **A person who loses the access leaves their group** as fast as the session. `RoomPlaces::check` looks at each room of the session, and a removal is a removal from all of them.
+2. **One person has one place.** They count once, also during a change of room. Who is in two rooms for more than 10 seconds is taken out of the older one.
+3. **A member reads the people of the session without their group.** For a person in another room, the answer says nothing of their microphone, their camera and their hand.
+4. **The split keeps two people apart of whom one blocked the other**, when it can. It never says so: not in an answer, not in a log, not to the host. When two people are put together by the host, the wish of the host decides. Each person reads the names before they press.
+
+### 18.7 Limits
+
+| What                       | Limit                                                                                          |
+| -------------------------- | ---------------------------------------------------------------------------------------------- |
+| People to open groups      | 4. The button is there with fewer, and says "Small groups need 4 people."                      |
+| People in a group          | 2 to 8 to choose. More when late people come                                                   |
+| Groups                     | 10. With more people, the groups get larger                                                    |
+| Minutes                    | 1 to 60, and "5 minutes more" as often as wanted. Never after the moment the session closes    |
+| Cameras                    | `ROOMS_MAX_CAMERAS` for each room. A group of 4 costs the server less than a session of 30     |
+| Shared screen              | One in each group. A screen that is shared in the session ends when its person goes to a group |
+| A line to all groups, help | 10 in a minute for a person                                                                    |
+
+### 18.8 The data
+
+Each table has `id`, `cuid`, timestamps and `community_id` (cascade).
+
+| Table               | Columns                                                                                                                                                                                                            |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `room_rounds`       | `room_session_id` (cascade), `number`, `opened_at`, `closes_at`, `closed_at`, `ended_because` (`time`, `host`, `session`), `records_again`, `asked_again`, `line`. Unique session where `closed_at` is null        |
+| `room_groups`       | `room_round_id` (cascade), `position`, `name` (null: "Group 2"), `room_name` (unique, random), `help_asked_at`                                                                                                     |
+| `room_group_people` | `room_round_id`, `room_group_id`, `user_id` (all cascade). Unique round and user. **The rows of a session are deleted when it ends**, with `line`, by the same action that ends it, and by `rooms:settle` after it |
+
+1. `room_group_people` says where a person belongs. Where they are, the media server says, as for the session.
+2. The rows of earlier rounds let the next split bring new people together. They go with the session, so no list says who was with whom.
+3. No column of them is in an export: while the session runs they are a state of the room, and after it they do not exist.
+4. Every write takes the row of the session with a lock, then the round. A close is final. Before it, the last change of `closes_at` counts.
+
+### 18.9 The API and the messages
+
+Under the address of 12.1. All of them are `rooms:run`, but the last three, which are `rooms:join`.
+
+| Route                                                       | What                                                                                                                                                                                                                                                     | Slice |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `POST /room/groups`                                         | Opens a round: `size` or `groups`, `minutes`, `includes_me`, `together` (two people). 201, and 200 with the open round for a second host. 422 with fewer than 4 people                                                                                   | G1    |
+| `PATCH /room/groups`                                        | `add_minutes`, `closes_in` (30), `closes_at` (to take a close back), `records_again`, `ask_again`                                                                                                                                                        | G1    |
+| `DELETE /room/groups`                                       | Closes now. 204, also when none is open                                                                                                                                                                                                                  | G1    |
+| `PATCH /room/groups/{group}`                                | The name, up to 40 characters                                                                                                                                                                                                                            | G1    |
+| `POST /room/groups/line`                                    | The line to all groups                                                                                                                                                                                                                                   | G3    |
+| `PUT /room/groups/people/{user}`                            | Puts a person in a group                                                                                                                                                                                                                                 | G3    |
+| `GET /room`                                                 | `groups`, only while a round is open and only for a person in the session: `id`, `opened_at`, `closes_at`, `now`, `yours` (the group and its people), `line`, `has_asked`. For the team also `all`: each group, its people, `is_there`, `asked_at`       | G1    |
+| `POST /room/place` with `group`                             | A place in that group, or in the session with null. With `again`, our server gives the place where the person is expected, and says which. 409 when the round is closed: the page goes to the session. Without a round, the answer is the same as before | G1    |
+| `PUT`, `DELETE /room/groups/help`, `PUT /room/groups/other` | Ask for the host, take it back. Another group for a person who is alone                                                                                                                                                                                  | G3    |
+
+1. **One live message**, `session.groups.changed`, on the channel of the session (ADR 0103, point 8), with identifiers only. It names nobody and no group. Each page then reads `GET /room`, at a moment of its own within 1 second.
+2. `GET /room` asks the media server for the people of up to 11 rooms while a round is open. So our server keeps this list for 1 second, for the whole session.
+3. A place in a group comes from the same function as every place (`RoomPlaces::give`), with the same signature, the same 2 minutes and the same rights in it: send and receive.
+4. **The end**: a job with a delay closes the round, and `rooms:settle` does it when the job did not. Both end the rooms of the groups 15 seconds later. A room of a group without an open round ends, as in 4.1, point 5.
+5. The media server drops the room of the session 5 minutes after the last person left it. Our server makes it again, under a new name and one time, with the first place that it gives back (`RoomSessions::withRoom`).
+6. **The legal text** (G1): in the sentence of R1b in the privacy policy, "who is in the room" gets "and in which small group". The periods and the notice of a recording do not change.
+
+**The notice is still true word for word** (3.2, ADR 0103). "The voices, cameras and shared screens of the people who say yes": the recorder is in no group. "We keep no list of who came": the rows of the groups go with the session. "What you write in the chat stays on the page of the event, for everybody who can open it": this is said again in a group, above the field.
+
+### 18.10 The words
+
+All of them are in one file (`group-words.ts`). "Group" alone is never the name of the function: the platform has access groups and group conversations.
+
+| Where                  | The words                                                                                                                                                                                                                                                                                  |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Setup                  | "Small groups", "People in each group", "Minutes", "4 groups of 3 or 4 people", "Put me in a group too", "Else you stay in the session, and visit the groups.", "Two people who must stay together", "For example a person and their interpreter.", "Open 4 groups"                        |
+| Setup, a recording     | "We record nothing in a small group. The recording stops now. It starts again by itself when everybody is back."                                                                                                                                                                           |
+| The question           | "Your group: Group 2", for a late person under "The others are in small groups". "With Cem and Dana.", "Until 17:42, in 10 minutes. Then we bring you back.", "You go with", "Only the people in your group hear and see you. The team of the session can come in, and you see them then." |
+| On the way             | "You are going to Group 2.", "You are going back to the session.", and the lines of 18.2                                                                                                                                                                                                   |
+| In a group             | "You are in Group 2. Your microphone is off.", "9 minutes left", "Last minute", "Not recorded", "You are the first one here. Cem and Dana were asked to come too.", "Cem came in."                                                                                                         |
+| Help                   | "Ask for help", "You asked for help. The host reads it.", "Take it back"                                                                                                                                                                                                                   |
+| The end                | "One minute left. Then we bring you back to the session.", "The groups close in 30 seconds. We bring you back to the session."                                                                                                                                                             |
+| The board              | "Open until 17:42, 9 minutes left", "3 of 4 there", "Not there yet: Noor", "13 people are on their way.", "Everybody is in a group.", "5 minutes more", "Bring everybody back", "A line to all groups", "Every group reads it now."                                                        |
+| The board, a recording | "The recording stopped for the small groups. It starts again when everybody is back.", "Do not start it again"                                                                                                                                                                             |
+
+A screen reader hears the question, the arrival with the state of the microphone, a person who comes in, the last minute and the return, each one time. The time that runs is never read by itself. After a change of room, the focus goes to the name of the room. With text at 200 %, the microphone and the camera in the question come before the small text.
+
+### 18.11 The hard cases
+
+| The case                                                         | What happens                                                                                                                                                         | The test                                                                |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| The page is loaded again in a group                              | The door says "Come back to Group 2", and the place is there (`again`)                                                                                               | The page, with a round of the false server                              |
+| A second device                                                  | It takes over the place, as in the session. The first one reads it and goes to no room                                                                               | Two connections of one account in two rooms                             |
+| The connection is lost over the end of the round                 | The page comes back into the session and not into the group: our server says where                                                                                   | A place with `again` after the end                                      |
+| A person is removed, or loses the access, in a group             | Out of every room of the session in about a second. Earlier places open nothing                                                                                      | Each caller of 4.1, with the person in a group, also on the real server |
+| Two hosts open at the same moment                                | One round. Both see it                                                                                                                                               | Two real processes                                                      |
+| A close and "5 minutes more" at the same moment                  | One clear state. After a close, 409 "The groups are closed."                                                                                                         | Two real processes, 20 times                                            |
+| The application, the queue or the media server stops             | The pages go back by their own clock. A page that reaches nobody stays connected and tries. `rooms:settle` closes what is over. A lost room of a group is made again | Each of the three stopped in a round                                    |
+| The session closes in a round (slot, length, "End for everyone") | The round ends with it. `closes_at` is never later than the session. "The groups close at 18:15, because the session closes at 18:20."                               | The booking test of 3.3 with a round                                    |
+| The session room is empty, all are in groups                     | The session is not empty. Our server makes the room again for the return                                                                                             | 6 minutes with a clock, and the real server                             |
+| The clock of a phone is wrong                                    | The page counts from `now` of our server                                                                                                                             | A clock that is 7 minutes early                                         |
+| A group of two, and one goes                                     | "Nobody else is in this group now." with the two ways. The board shows 1 of 1                                                                                        | The page                                                                |
+| Everybody presses "Stay here"                                    | The session goes on as before, with the board for the host. The groups close at their time                                                                           | A round with nobody in it                                               |
+| An earlier version of the page is open                           | It knows no `groups`, and stays in the session. The host reads it as not there yet                                                                                   | The answer without the new fields                                       |
+
+### 18.12 The rules that hold, and their tests
+
+| #    | The rule                                                    | The test                                                                                                          |
+| ---- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| G-1  | Nobody hears or sees a person of another group              | The real media server: 6 people in 2 groups, the tracks that each one gets                                        |
+| G-2  | The recorder is in no room of a group                       | An architecture test: one caller of `signRecorder`, with the room of the session. A record press in a round: 409  |
+| G-3  | Who is not in the session learns nothing of a round         | Each route, for each role, for a person in `joinRoom` who is not in the session, and for a token with one ability |
+| G-4  | A member does not learn who is in another group             | The answer and the live message, field by field                                                                   |
+| G-5  | A block is never told                                       | The same answer with and without a block, field by field. 200 splits keep the two apart when the sizes allow it   |
+| G-6  | After the end of a session, no row says who was with whom   | Each way in which a session ends, and a stop between the two steps                                                |
+| G-7  | A person is in a room at each moment of a change            | The page, with a connection that fails at each step                                                               |
+| G-8  | The browser asks for the microphone and the camera one time | The calls of `getUserMedia`, over two rounds                                                                      |
+| G-9  | After the end of a round, nothing goes into a group         | The page without an answer of our server, and the real media server after 15 seconds                              |
+| G-10 | Without a round, each answer is the same as before          | The tests of R1b, unchanged                                                                                       |
+
+### 18.13 The measure
+
+Taken on 2027-01-01: 30 real browsers (Chromium, a tab for each person) and the media server that we ship (v1.14.1) in containers on one machine with 24 processors. Three people speak in the session, everybody speaks in a group, five cameras are on. All 30 press at the same moment, into 8 groups, and come back at the same moment: three times, for two ways of changing the room, in two series. In the second series, other work used the machine fully.
+
+**Everybody arrived: 720 changes of room, and each person heard each voice of the new room.** The time until then, as the median of the 30 people and the slowest one, in seconds:
+
+| The way                         | Direction | Series 1: three times           | Series 2, a full machine: three times |
+| ------------------------------- | --------- | ------------------------------- | ------------------------------------- |
+| The new connection first (18.2) | Out       | 1.1 / 1.3, 3.1 / 3.7, 2.7 / 3.0 | 6.5 / 8.1, 3.7 / 4.7, 11.9 / 13.0     |
+| The new connection first (18.2) | Back      | 2.8 / 3.8, 3.2 / 3.7, 2.1 / 2.5 | 5.5 / 6.5, 4.2 / 6.0, 14.9 / 16.2     |
+| The old connection closes first | Out       | 1.3 / 1.5, 0.9 / 1.1, 2.4 / 2.8 | 6.0 / 7.2, 9.1 / 10.9, 7.4 / 9.7      |
+| The old connection closes first | Back      | 1.2 / 1.7, 1.0 / 1.1, 2.0 / 3.0 | 5.4 / 5.8, 9.3 / 12.2, 5.2 / 5.8      |
+
+1. **The chosen way is not the faster one. It is the one without silence**: until the new connection is there, the person hears the old room. In the other way, all of this time is silent, up to 12 seconds on a full machine.
+2. The times are an upper limit for the browser, because 30 of them share one machine. They hold no distance: on the internet, each round trip comes on top. So a message after 2.5 seconds is right, and a limit that gives up must be long (the tries of a lost connection).
+3. **The media server**: with 30 people in one room 0.3 to 0.6 of one processor, with 8 groups in which everybody speaks 0.5 to 1.1. The change costs up to 3.9 processors for about a second. 305 MiB of memory at most. 10 groups can stay the limit.
+4. **Our API** gets 3 requests from each person: the state, the place, the state again. That is 90, and up to 84 of them in one second when all press together. The moments of 18.2 and 18.9 spread them. The API in this measure was a false one, so G1 measures the real one with 30 places in one second.
+5. Not counted: a first try through the port forwarding of the test machine, which lost connections, and a try with 30 voices at the same time in one room, in which the browsers used the whole machine.
+
+### 18.14 The prototype
+
+The real room (`EventRoom`, `Room`, the chat) with a false server and 13 drawn people, for the host and for a member, at 360 and 1280 px, light and dark. The builder went through it five times, each time as another person with another task, three of them on a phone: a member who is there the first time, a host who is alone, a person who writes in the chat, a person with a keyboard, a screen reader and large text, and a person with a weak line. **These are not five real people.** Real people try the first version (G2), before it is called done. What was changed after it:
+
+1. "Then you come back by yourself" can be read as "you have to do it". Now: "Then we bring you back."
+2. "4 groups: 1 of 4 and 3 of 3" can be read as "1 out of 4". Now: "4 groups of 3 or 4 people".
+3. The board gave a warning with 13 names in the first seconds. Now it says "13 people are on their way.", and the names come after 20 seconds.
+4. On a phone, "Back to the session" was the loudest button of a group. Now "Leave" is the only strong color there.
+5. A failed change showed two lines with two buttons for the same act. Now one.
+6. The first person in a group was offered "Go to another group" before the others could arrive. Now after 30 seconds, or when nobody is expected.
+7. With large text, the microphone in the question was under the edge. Now it comes before the small text.
+8. "Small groups" stood under the settings in "More". Now it is first there.
+
+## 19. Sources
 
 LiveKit, read on 2026-12-27: [the ports](https://docs.livekit.io/transport/self-hosting/ports-firewall/), [the recorder on an own server](https://docs.livekit.io/transport/self-hosting/egress/), [tokens](https://docs.livekit.io/frontends/authentication/tokens/), [participants](https://docs.livekit.io/intro/basics/rooms-participants-tracks/participants/), [webhooks](https://docs.livekit.io/intro/basics/rooms-participants-tracks/webhooks-events/), [the settings of the server](https://github.com/livekit/livekit/blob/v1.14.1/config-sample.yaml) and [the library for Go](https://github.com/livekit/server-sdk-go). Speech: [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3). Private films: [X-Sendfile in FrankenPHP](https://frankenphp.dev/docs/x-sendfile/). Accessibility: [EN 301 549 V4.1.1](https://www.etsi.org/deliver/etsi_en/301500_301599/301549/04.01.01_60/en_301549v040101p.pdf).
