@@ -1,12 +1,11 @@
-import type { ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
-import { Link } from '@inertiajs/react';
 import type { UserRecording } from '@knowii/common';
-import { comingDayInWords, CONTACT_URL, isolate, knowiiApiClient, useTypedPage } from '@knowii/common';
+import { comingDayInWords, isolate, knowiiApiClient } from '@knowii/common';
 import { Button, cn, ConfirmDialog, focusTargetClasses, useAccountTimeZone, useFocusAfterRemoval } from '@/Components/ui';
 import { DidNotAgree } from './DidNotAgree';
 import { EVENT_WORDS } from './event-words';
 import { dayInWords } from './replay-film';
+import { useWriteToUs } from './write-to-us';
 
 const WORDS = EVENT_WORDS.takeMeOut;
 
@@ -237,16 +236,5 @@ function OrWrite() {
         {WORDS.orWrite} {write}.
       </>
     )
-  );
-}
-
-/**
- * Null: without an address, this instance has no page to write to
- */
-function useWriteToUs(): ReactNode {
-  return (useTypedPage().props.instance?.contactEmail ?? '') === '' ? null : (
-    <Link href={CONTACT_URL} className="font-bold underline underline-offset-2 hover:no-underline">
-      {WORDS.write}
-    </Link>
   );
 }

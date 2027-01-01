@@ -43,10 +43,11 @@ class RoomsSettleCommand extends Command
     {
         // The recordings and their files, then the films that are made of them (#1939). A person can ask about a film that was never recorded here
         if (Recordings::exist() || Recording::query()->exists() || RecordingParts::areThere() || ReplayRequest::query()->whereNull('answered_at')->exists()) {
-            Recordings::finishEnded();
+            // No error of one of them holds back the others, and the days of the replays last
+            rescue(Recordings::finishEnded(...));
             rescue(RecordingParts::tidy(...));
             // A recorder that nobody asks stops after four minutes, so each one is asked before the media server has to answer
-            Recordings::askActive();
+            rescue(Recordings::askActive(...));
             rescue(FilmMaking::settle(...));
         }
         $sessions = RoomSession::query()->open()->orderBy('id')->get();

@@ -13,6 +13,7 @@ use App\Enums\KnowiiReplaySource;
 use App\Enums\KnowiiReplayState;
 use App\Http\Resources\EventResource;
 use App\Support\CommunityRoles;
+use App\Support\Films\ReplayRequests;
 use App\Support\Rooms\RoomSize;
 use App\Support\SpaceReaders;
 use App\Traits\GeneratesCuid;
@@ -320,7 +321,10 @@ class Event extends Model implements HoldsComments
      */
     final public function replay(): HasOne
     {
-        return $this->hasOne(Replay::class);
+        $replay = $this->hasOne(Replay::class);
+        $replay->select('replays.*')->selectSub(ReplayRequests::overOf('replays.event_id'), Replay::IS_HELD);
+
+        return $replay;
     }
 
     /**
@@ -347,14 +351,14 @@ class Event extends Model implements HoldsComments
     }
 
     /**
-     * The rule of a published replay (`replayState`) for the database
+     * The rule of a published replay (`replayState`) for the database. It has one binding: the moment of now
      *
      * @param  literal-string  $events  The table or the alias of the events
      * @return literal-string
      */
     public static function publishedReplaySql(string $events): string
     {
-        return '('.$events.".state <> 'cancelled' AND EXISTS (SELECT 1 FROM replays WHERE replays.event_id = ".$events.".id AND replays.state = 'ready' AND replays.published_at IS NOT NULL))";
+        return '('.$events.".state <> 'cancelled' AND EXISTS (SELECT 1 FROM replays WHERE replays.event_id = ".$events.".id AND replays.state = 'ready' AND replays.published_at IS NOT NULL) AND ".self::isNotHeldSql($events).')';
     }
 
     /**
@@ -366,14 +370,25 @@ class Event extends Model implements HoldsComments
     }
 
     /**
-     * The same for the database, of an event that is not cancelled
+     * The same for the database, of an event that is not cancelled. It has one binding: the moment of now
      *
      * @param  literal-string  $events  The table or the alias of the events
      * @return literal-string
      */
     public static function keptReplaySql(string $events): string
     {
-        return 'EXISTS (SELECT 1 FROM replays WHERE replays.event_id = '.$events.".id AND replays.published_at IS NOT NULL AND (replays.state = 'ready' OR (replays.source = 'recording' AND replays.state IN ('waiting', 'making'))))";
+        return '(EXISTS (SELECT 1 FROM replays WHERE replays.event_id = '.$events.".id AND replays.published_at IS NOT NULL AND (replays.state = 'ready' OR (replays.source = 'recording' AND replays.state IN ('waiting', 'making')))) AND ".self::isNotHeldSql($events).')';
+    }
+
+    /**
+     * ReplayRequests::isHeld for the database
+     *
+     * @param  literal-string  $events  The table or the alias of the events
+     * @return literal-string
+     */
+    private static function isNotHeldSql(string $events): string
+    {
+        return 'NOT EXISTS (SELECT 1 FROM replay_requests WHERE replay_requests.event_id = '.$events.'.id AND replay_requests.answered_at IS NULL AND replay_requests.due_at <= ?)';
     }
 
     /**
@@ -384,23 +399,25 @@ class Event extends Model implements HoldsComments
      */
     final public function scopeWithPublishedReplay(Builder $query): Builder
     {
-        return $query->whereRaw(self::publishedReplaySql('events'));
+        return $query->whereRaw(self::publishedReplaySql('events'), [now()]);
     }
 
     /**
      * What the members read about the replay (#1936, ADR 0096), worked out at each read. A replay that is not published
      * changes nothing: the answer is the one of an event without a replay. Only a planned one is not planned any more when the film of the
-     * recording failed (#1941). A cancelled event gives no replay: its row stays
+     * recording failed (#1941). From the day on that a person who did not agree has no answer, the members have none, also before the next minute
+     * takes it offline (FilmsThatGo::takeOffline). A cancelled event gives no replay: its row stays
      * for the people who run it, and the members have it again when the event is back
      */
     final public function replayState(): KnowiiEventReplayState
     {
         $replay = $this->replay;
+        $isPublished = $replay?->published_at !== null && ! $replay->isHeld();
 
         return match (true) {
             $this->state === KnowiiEventState::Cancelled => KnowiiEventReplayState::Absent,
-            $replay?->state === KnowiiReplayState::Ready && $replay->published_at !== null => KnowiiEventReplayState::Published,
-            $replay?->source === KnowiiReplaySource::Recording && $replay->published_at !== null && in_array($replay->state, [KnowiiReplayState::Waiting, KnowiiReplayState::Making], true) => KnowiiEventReplayState::Again,
+            $isPublished && $replay->state === KnowiiReplayState::Ready => KnowiiEventReplayState::Published,
+            $isPublished && $replay->source === KnowiiReplaySource::Recording && in_array($replay->state, [KnowiiReplayState::Waiting, KnowiiReplayState::Making], true) => KnowiiEventReplayState::Again,
             $replay?->state === KnowiiReplayState::None => KnowiiEventReplayState::Unavailable,
             ! $this->replay_expected => KnowiiEventReplayState::Absent,
             // Nobody makes the film of its recording any more, until the people who run the event try again or remove it

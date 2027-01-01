@@ -17,10 +17,12 @@ use App\Models\Program;
 use App\Models\ProgramStage;
 use App\Models\ProgramStep;
 use App\Models\Replay;
+use App\Models\ReplayRequest;
 use App\Models\Space;
 use App\Models\SpaceGroup;
 use App\Models\User;
 use App\Support\ProgramPaths;
+use App\Support\StepsOnHold;
 use Illuminate\Database\Eloquent\Collection;
 
 /*
@@ -42,6 +44,8 @@ beforeEach(function () {
  */
 function rraEvent(string $case, bool $expected = false, int $days = 1): EventModel
 {
+    $over = str_ends_with($case, ', at its day') ? now() : (str_ends_with($case, ', before its day') ? now()->addSecond() : null);
+    $case = explode(', ', $case)[0];
     $event = EventModel::factory()->inSpace(test()->space)->hostedBy(test()->c['moderator'])
         ->create(['starts_at' => now()->subDays($days)->subHour(), 'ends_at' => now()->subDays($days), 'replay_expected' => $expected]);
     $replay = Replay::factory()->of($event);
@@ -60,6 +64,11 @@ function rraEvent(string $case, bool $expected = false, int $days = 1): EventMod
         'a film whose last day is over' => $replay->create(['source' => 'recording', 'url' => null, 'state' => 'failed', 'failed_reason' => 'taken_out', 'published_at' => null]),
     };
 
+    // Somebody did not agree to be in it (#1941), and the day without an answer is now, or in one second
+    if ($over !== null) {
+        ReplayRequest::query()->create(['community_id' => $event->community_id, 'event_id' => $event->id, 'user_id' => test()->c['admin']->id, 'replay' => '', 'due_at' => $over]);
+    }
+
     if (str_ends_with($case, 'of a cancelled event')) {
         $event->update(['state' => 'cancelled']);
     }
@@ -73,6 +82,7 @@ function rraPath(string $route, ?EventModel $event = null): string
 }
 
 test('the page, the API, a program, a report and the messages agree on the replay of an event', function (string $case, bool $expected, int $days, string $state) {
+    $this->freezeSecond();
     $event = rraEvent($case, $expected, $days);
     $hasReplay = $state === 'published';
     $keepsIt = $hasReplay || $state === 'again';
@@ -101,9 +111,9 @@ test('the page, the API, a program, a report and the messages agree on the repla
         $answer = json_decode((string) json_encode($answer), true);
         // A list never says what only this reader can do
         expect([...$answer, 'mine' => null])->toEqual([...$answers[1], 'mine' => null])
-            ->and($answer['mine']['can_ask'] ?? false)->toBe($index < 3 && ($case === 'a film' || $state === 'again'))
+            ->and($answer['mine']['can_ask'] ?? false)->toBe($index < 3 && ((str_starts_with($case, 'a film') && $state === 'published') || $state === 'again'))
             ->and($answer['state'])->toBe($state)
-            ->and($answer['url'])->toBe($case === 'a link' ? RRA_LINK : null)
+            ->and($answer['url'])->toBe($hasReplay && str_starts_with($case, 'a link') ? RRA_LINK : null)
             ->and($answer['published_at'] !== null)->toBe($hasReplay)
             ->and($answer['planned_until'] !== null)->toBe($state === 'planned')
             ->and($answer['team'])->toBeNull();
@@ -119,12 +129,14 @@ test('the page, the API, a program, a report and the messages agree on the repla
         // Without a replay it counts for nobody, whether one can still come or not. One that is made again comes back (#1941)
         ->and($step['counts'] ?? true)->toBe($keepsIt)
         ->and($path->json('data.counts.steps'))->toBe($keepsIt ? 1 : 0)
-        ->and($list->sole()->counts->steps)->toBe($keepsIt ? 1 : 0);
+        ->and($list->sole()->counts->steps)->toBe($keepsIt ? 1 : 0)
+        // Nobody can do it now
+        ->and(StepsOnHold::among($member, $list))->toHaveCount($keepsIt ? 0 : 1);
 
     // The messages of the members who answered, and the copy of a report
     expect(app(EventAnswerFanOut::class)->stillTrue($event->fresh(['space']), KnowiiEventNotice::Replay, null, $event->starts_at->toIso8601String()))->toBe($hasReplay);
     app(ReportsContent::class)->report($member, $this->c['community'], ['item_kind' => 'event', 'item_cuid' => $event->cuid, 'reason' => 'spam']);
-    expect(str_contains(ModerationCase::query()->sole()->content_copy, RRA_LINK))->toBe($case === 'a link');
+    expect(str_contains(ModerationCase::query()->sole()->content_copy, RRA_LINK))->toBe($hasReplay && str_starts_with($case, 'a link'));
 })->with([
     'nothing' => ['nothing', false, 1, 'absent'],
     'nothing, and a replay is planned' => ['nothing', true, 1, 'planned'],
@@ -146,6 +158,12 @@ test('the page, the API, a program, a report and the messages agree on the repla
     'a film that cannot be made again without somebody' => ['a film that cannot be made again without somebody', true, 8, 'unavailable'],
     'a film whose last day is over, and a replay was planned' => ['a film whose last day is over', true, 1, 'unavailable'],
     'a film whose last day is over' => ['a film whose last day is over', false, 1, 'absent'],
+    'a link that somebody did not agree to, before the day' => ['a link, before its day', false, 1, 'published'],
+    'a link that somebody did not agree to, without an answer' => ['a link, at its day', false, 1, 'absent'],
+    'a film that somebody did not agree to, before the day' => ['a film, before its day', true, 1, 'published'],
+    'a film that somebody did not agree to, without an answer' => ['a film, at its day', true, 8, 'unavailable'],
+    'the same while it is made again' => ['a film that is made again, at its day', true, 1, 'planned'],
+    'the same while it is made again, before the day' => ['a film that is made again, before its day', true, 1, 'again'],
 ]);
 
 test('a list of events asks for the replays once, whatever their number and their state', function () {

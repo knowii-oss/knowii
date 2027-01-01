@@ -12,6 +12,7 @@ use App\Models\Event;
 use App\Models\Replay;
 use App\Models\ReplayRequest;
 use App\Models\User;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -20,7 +21,8 @@ use Illuminate\Support\Facades\Gate;
  * "I am in this replay and did not agree" (#1941, ADR 0104, point 11): the rules of a request. Each writer has the row of the event locked.
  *
  * A request is about the replay of an event, and not about one film of it: it keeps its own day while the film is made again, or has its last
- * day (FilmsThatGo). It ends with an answer, when a link takes the place of what the person saw, and when no replay is left.
+ * day (FilmsThatGo), or another link takes the place of a link. It ends with an answer, when a link takes the place of a film, and when no
+ * replay is left.
  *
  * It is a claim and no proof. So the replay stays online for `DAYS`, goes offline then, and is never deleted for it. One person has one open
  * request for an event, none about a film where the answer was "not in it", `OPEN_IN_COMMUNITY` in one community whose days are not over, and
@@ -79,7 +81,7 @@ final class ReplayRequests
     }
 
     /**
-     * Whether the days of a request are over without an answer: nobody publishes the replay before it, and no member gets its film
+     * Whether the days of a request are over without an answer: nobody publishes the replay before it, and no member has it
      */
     public static function isHeld(Event $event): bool
     {
@@ -87,11 +89,23 @@ final class ReplayRequests
     }
 
     /**
-     * What a change of the replay does with the open requests, in the transaction of this change
+     * The same as a part of another query, for Event::replay: each reader of the replay gets the answer with its row
+     *
+     * @param  literal-string  $event  The column with the event
      */
-    public static function follow(Event $locked, ?string $urlBefore): void
+    public static function overOf(string $event): QueryBuilder
     {
-        if (self::about($locked->replay) === null || ($locked->replay?->source === KnowiiReplaySource::Link && $locked->replay->url !== $urlBefore)) {
+        return ReplayRequest::query()->toBase()->selectRaw('true')->whereColumn('event_id', $event)->whereNull('answered_at')->where('due_at', '<=', now())->limit(1);
+    }
+
+    /**
+     * What a change of the replay does with the open requests, in the transaction of this change. Nobody is asked again about another link in
+     * the place of a link: the person waits for the same answer, until the same day
+     */
+    public static function follow(Event $locked, ?KnowiiReplaySource $sourceBefore): void
+    {
+        $isLinkForAFilm = $locked->replay?->source === KnowiiReplaySource::Link && $sourceBefore !== KnowiiReplaySource::Link;
+        if ($isLinkForAFilm || self::about($locked->replay) === null) {
             $locked->openReplayRequests()->get()->each(static fn (ReplayRequest $request) => self::close($request, $locked, KnowiiReplayAnswer::Gone));
         }
     }
@@ -112,7 +126,7 @@ final class ReplayRequests
     public static function settle(): void
     {
         foreach (Event::query()->whereHas('openReplayRequests')->with('replay')->orderBy('id')->lazy()->filter(static fn (Event $event): bool => self::about($event->replay) === null) as $event) {
-            rescue(static fn () => DB::transaction(static fn () => self::follow(Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail(), $event->replay?->url), 3));
+            rescue(static fn () => DB::transaction(static fn () => self::follow(Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail(), $event->replay?->source), 3));
         }
     }
 }

@@ -70,6 +70,10 @@ export const eventReplaySchema = z.object({
             cuid: z.string(),
             name: z.string(),
             username: z.string(),
+            // Another film or link is there since then
+            is_changed: z.boolean(),
+            // They asked about this event before, and had an answer
+            asked_before: z.boolean(),
             at_ms: z.number().nullable(),
             sentence: z.string().nullable(),
             sent_at: z.coerce.date(),

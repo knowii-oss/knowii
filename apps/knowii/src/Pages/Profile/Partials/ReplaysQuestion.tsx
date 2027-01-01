@@ -42,8 +42,7 @@ function goesOffline(replays: UserRecording[]): string {
  * A person who told a host that they did not agree, and deletes the account before the answer (#1941): the request goes with it, and no day
  * takes the replay offline any more. It was said to them that it goes offline, so they read this before
  */
-export function openRequestsInWords(recordings: UserRecording[]): string | null {
-  const count = recordings.filter(({ request }) => request !== null && request.answer === null).length;
+export function openRequestsInWords(count: number): string | null {
   return count === 0
     ? null
     : count === 1

@@ -3,6 +3,7 @@
 namespace App\Mail;
 
 use App\Enums\KnowiiEventState;
+use App\Enums\KnowiiReplaySource;
 use App\Models\Event;
 use App\Models\User;
 use App\Support\ModerationNotices;
@@ -69,7 +70,9 @@ final class ReplayNotice extends AccountNotice
                 subject: ($isSoon ? 'Reminder: answer' : 'Answer')." by {$day}: somebody did not agree to be in the replay of {$title}",
                 sentences: [
                     "Somebody says that they are in the replay of {$title} and did not agree. The page of the event says who, and where in the film when they said it.",
-                    __('You can take a person out whose microphone, camera or screen has them, say that they are not in it, or delete the replay.'),
+                    $this->event->replay?->source === KnowiiReplaySource::Link
+                        ? __('If they are in it, change the link to a video without them, and then say so in your answer. You can also say that they are not in it, or remove the replay.')
+                        : __('You can take a person out whose microphone, camera or screen has them, say that they are not in it, or delete the replay.'),
                     match (true) {
                         $this->event->replay?->taken_out_at !== null => __('Members cannot watch it, because another person went out of it.'),
                         $this->event->replay?->published_at === null => "Members cannot watch it now. From {$day} on, nobody can publish it without your answer.",

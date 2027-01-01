@@ -46,9 +46,9 @@ interface Props {
    */
   replays?: UserRecording[] | undefined;
   /**
-   * The first page of the recordings of the person, with what they told a host (#1941)
+   * How many times they told a host that they did not agree, and have no answer yet (#1941)
    */
-  recordings?: UserRecording[] | undefined;
+  openRequests?: number | undefined;
 }
 
 /**
@@ -70,7 +70,7 @@ interface Props {
  *
  * The choice of the box and this answer go with the round trip to the provider and come back.
  */
-export default function DeleteUserForm({ deletion, communities = [], replays = [], recordings = [] }: Props) {
+export default function DeleteUserForm({ deletion, communities = [], replays = [], openRequests = 0 }: Props) {
   const route = useRoute();
   const page = useTypedPage();
   const account = page.props.auth.user;
@@ -78,7 +78,7 @@ export default function DeleteUserForm({ deletion, communities = [], replays = [
   const contact = page.props.instance?.contactEmail || 'the operator of this site';
   const zone = useAccountTimeZone();
 
-  const openRequests = openRequestsInWords(recordings);
+  const requestsInWords = openRequestsInWords(openRequests);
 
   const proof = deletion?.proof ?? 'password';
   const label = deletion?.label ?? 'your sign-in account';
@@ -106,8 +106,12 @@ export default function DeleteUserForm({ deletion, communities = [], replays = [
 
   const confirmUserDeletion = () => {
     setConfirmingUserDeletion(true);
-    // The page can be older than a new community, a new member, a yes or a replay. By name: no question about the words of the profile form
-    router.reload({ only: ['ownedCommunities', 'ownReplays'], onHttpException: () => false, onNetworkError: () => false });
+    // The page can be older than a new community, a new member, a yes, a replay or a request. By name: no question about the words of the profile form
+    router.reload({
+      only: ['ownedCommunities', 'ownReplays', 'openReplayRequests'],
+      onHttpException: () => false,
+      onNetworkError: () => false,
+    });
   };
 
   // The answer of a deletion that worked is a full load of the home page of the site, and `onSuccess` does not run then
@@ -320,7 +324,7 @@ export default function DeleteUserForm({ deletion, communities = [], replays = [
         </div>
         <OwnedCommunitiesNotice communities={communities} />
         <OwnReplaysNotice replays={replays} />
-        {openRequests !== null && <p className="mt-4 max-w-xl text-sm">{openRequests}</p>}
+        {requestsInWords !== null && <p className="mt-4 max-w-xl text-sm">{requestsInWords}</p>}
 
         {proof === 'unavailable' ? (
           // No password and no way to make the proof (#1521): no button, the operator deletes the account
@@ -343,7 +347,7 @@ export default function DeleteUserForm({ deletion, communities = [], replays = [
           title="Delete your account?"
           description={
             <>
-              {openRequests !== null && <span className="mb-3 block">{openRequests}</span>}
+              {requestsInWords !== null && <span className="mb-3 block">{requestsInWords}</span>}
               {communities.length > 0 && (
                 <>
                   {`We delete ${communities.length === 1 ? 'this community' : 'these communities'} with your account${hasOtherMembers(communities) ? ', for every member' : ''}: `}

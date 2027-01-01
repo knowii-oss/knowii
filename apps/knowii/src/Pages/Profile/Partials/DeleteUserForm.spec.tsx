@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
-import type { AccountDeletionState, InstancePageProp, OwnedCommunity, UserRecording } from '@knowii/common';
+import type { AccountDeletionState, InstancePageProp, OwnedCommunity } from '@knowii/common';
 import { formatFullDateTime, readKeptText, writeKeptText } from '@knowii/common';
 import { useAskBeforeReload } from '@/Components/ui';
 import { ownRecordingFixture } from '@/test-utils/events';
@@ -102,8 +102,6 @@ describe('the replays that show the person (#1941)', () => {
   const [AGAIN, KEPT, ALONE] = [{}, { can_be_made_again: false }, { is_alone: true }];
   const films = (...changes: object[]) =>
     changes.map((change, index) => ownRecordingFixture({ event: `e${index}`, title: `Talk ${index}`, ...change }));
-  const asked = (answer: NonNullable<UserRecording['request']>['answer']) =>
-    ownRecordingFixture({ request: { sent_at: '2026-11-18T10:00:00Z', due_at: '2026-11-25T10:00:00Z', answer, reason: null } as never });
   const answer = (name: string) => dialog().getByRole('radio', { name });
   const open = async (replays: ReturnType<typeof films>, deletion?: AccountDeletionState) => {
     const { container } = render(<DeleteUserForm replays={replays} deletion={deletion} />);
@@ -190,16 +188,18 @@ describe('the replays that show the person (#1941)', () => {
   });
 
   it('says that a request without an answer ends with the account, before the button and in the question', async () => {
-    const words = openRequestsInWords([asked(null)]) ?? '';
-    const { rerender } = render(<DeleteUserForm recordings={[asked(null), asked('gone'), { ...asked(null), request: null }]} />);
+    const words = openRequestsInWords(1) ?? '';
+    const { rerender } = render(<DeleteUserForm openRequests={1} />);
     expect(screen.getByText(words)).toHaveTextContent(
       /^You told the host that you are in a replay and did not agree, and you have no answer yet\./,
     );
     await userEvent.click(screen.getByRole('button', { name: 'Delete my account' }));
     expect(screen.getByRole('dialog')).toHaveAccessibleDescription(new RegExp(`^${words}\\s*Your posts`));
-    rerender(<DeleteUserForm recordings={[asked('not_in_it')]} />);
+    // The page asks how many there are now
+    expect(reload).toHaveBeenLastCalledWith(expect.objectContaining({ only: ['ownedCommunities', 'ownReplays', 'openReplayRequests'] }));
+    rerender(<DeleteUserForm openRequests={0} />);
     expect(screen.queryByText(/you have no answer yet/)).toBeNull();
-    expect(openRequestsInWords([asked(null), asked(null)])).toMatch(/^You told the hosts of 2 replays that you are in them/);
+    expect(openRequestsInWords(2)).toMatch(/^You told the hosts of 2 replays that you are in them/);
   });
 
   it('stays short with many replays, and is not there for a person who is in none', async () => {
@@ -321,7 +321,9 @@ describe('the communities that go with the account (#1910)', () => {
     reload.mockClear();
     const { rerender } = render(<DeleteUserForm communities={[garden]} />);
     await userEvent.click(screen.getByRole('button', { name: 'Delete my account' }));
-    expect(reload).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ only: ['ownedCommunities', 'ownReplays'] }));
+    expect(reload).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ only: ['ownedCommunities', 'ownReplays', 'openReplayRequests'] }),
+    );
 
     const names = /^We delete this community with your account, for every member: The Note Garden \(312 members\)\. Your posts, comments/;
     expect(screen.getByRole('dialog', { name: 'Delete your account?' })).toHaveAccessibleDescription(names);

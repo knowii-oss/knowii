@@ -15,6 +15,7 @@ use App\Support\Films\FilmMaking;
 use App\Support\Films\FilmResponse;
 use App\Support\Films\FilmsThatGo;
 use App\Support\Films\FilmWork;
+use App\Support\Films\ReplayRequests;
 use App\Support\InvitationGrants;
 use App\Support\Rooms\OwnRecordings;
 use App\Support\Rooms\RecordingParts;
@@ -112,14 +113,22 @@ class EventReplayResource extends AbstractKnowiiJsonResource
     }
 
     /**
-     * With the username: a name is free to choose, and two people can have the same one
+     * With the username: a name is free to choose, and two people can have the same one. And whether the replay is another one since then, and
+     * whether the same person asked about this event before
      *
-     * @return list<array{cuid: string, name: string, username: string, at_ms: ?int, sentence: ?string, sent_at: \DateTimeInterface, due_at: \DateTimeInterface}>
+     * @return list<array{cuid: string, name: string, username: string, at_ms: ?int, sentence: ?string, is_changed: bool, asked_before: bool, sent_at: \DateTimeInterface, due_at: \DateTimeInterface}>
      */
     private static function requestsOf(Event $event): array
     {
-        return array_values($event->openReplayRequests()->with('user')->get()->map(static fn (ReplayRequest $request): array => [
+        $requests = $event->openReplayRequests()->with('user')->get();
+        $about = ReplayRequests::about($event->replay);
+        $before = ReplayRequest::query()->where('event_id', $event->id)->whereIn('user_id', $requests->pluck('user_id'))->whereNotNull('answered_at')->pluck('user_id')->all();
+
+        return array_values($requests->map(static fn (ReplayRequest $request): array => [
             'cuid' => $request->cuid, 'name' => $request->user->name, 'username' => $request->user->username, 'at_ms' => $request->at_ms, 'sentence' => $request->sentence,
+            // Another film or link is there. Not while a film is made
+            'is_changed' => (string) $about !== '' && $request->replay !== $about,
+            'asked_before' => in_array($request->user_id, $before, true),
             'sent_at' => $request->created_at, 'due_at' => $request->due_at,
         ])->all());
     }

@@ -427,9 +427,10 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
   const hint =
     !changing || isKept || isGone
       ? `${isKept && !isOver ? `${OUT.linkReplaces} ` : ''}${EVENT_WORDS.replayAtOnce} ${tells}`
-      : isPublished
-        ? EVENT_WORDS.replayNewLinkAtOnce
-        : EVENT_WORDS.replayNewLinkLater;
+      : [
+          isPublished ? EVENT_WORDS.replayNewLinkAtOnce : EVENT_WORDS.replayNewLinkLater,
+          ...((team.requests ?? []).length > 0 ? [EVENT_WORDS.replayRequests.linkIsNoAnswer] : []),
+        ].join(' ');
 
   return (
     <Card

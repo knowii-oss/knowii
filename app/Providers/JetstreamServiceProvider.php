@@ -13,6 +13,7 @@ use App\Http\Middleware\HideInstanceRoutes;
 use App\Http\Middleware\ShareJetstreamData;
 use App\Http\Resources\UserRecordingResource;
 use App\Models\Event;
+use App\Models\ReplayRequest;
 use App\Models\User;
 use App\Models\UserEntitlement;
 use App\Support\AccountDeletion;
@@ -152,10 +153,11 @@ class JetstreamServiceProvider extends ServiceProvider
 
     /**
      * The prop `ownReplays` of the profile page (#1941, ADR 0104): the replays that show the member, with what "Take me out" does with each one,
-     * for the question before the account goes. Empty for a member who is in none: a page that is open takes the older ones away
+     * for the question before the account goes. Empty for a member who is in none: a page that is open takes the older ones away. And
+     * `openReplayRequests`: how many of their requests about a replay have no answer yet, and go with the account
      *
      * @param  array<string, bool|string|array<array-key, scalar|array<array-key, scalar|null>|null>|null>  $data
-     * @return array<string, bool|string|array<array-key, scalar|array<array-key, scalar|null>|null>|null|list<array<string, scalar|\DateTimeInterface|array<string, string>|null>>>
+     * @return array<string, bool|int|string|array<array-key, scalar|array<array-key, scalar|null>|null>|null|list<array<string, scalar|\DateTimeInterface|array<string, string>|null>>>
      */
     final public function withOwnReplays(Request $request, array $data): array
     {
@@ -163,6 +165,7 @@ class JetstreamServiceProvider extends ServiceProvider
         if (! $user instanceof User) {
             return $data;
         }
+        $data['openReplayRequests'] = ReplayRequest::query()->where('user_id', $user->id)->whereNull('answered_at')->count();
         $films = OwnRecordings::filmsWith($user);
         if ($films->isEmpty()) {
             return [...$data, 'ownReplays' => []];

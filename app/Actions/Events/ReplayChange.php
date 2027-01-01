@@ -87,11 +87,11 @@ final readonly class ReplayChange
     {
         $before = self::whatMembersRead($locked);
         $versionBefore = $locked->replayVersion();
-        [$filmBefore, $urlBefore] = [$locked->replay?->path, $locked->replay?->url];
+        [$filmBefore, $sourceBefore] = [$locked->replay?->path, $locked->replay?->source];
         $out = $locked->replay === null ? [] : OwnRecordings::goneFrom($locked->replay);
         $write($locked, $locked->replay);
         $locked->unsetRelation('replay');
-        ReplayRequests::follow($locked, $urlBefore);
+        ReplayRequests::follow($locked, $sourceBefore);
         if ($out !== [] && $locked->replay?->path !== $filmBefore) {
             TellThatAFilmIsGone::dispatch($locked->id, $out, substr(hash('sha256', (string) $filmBefore), 0, 16));
         }
@@ -150,12 +150,15 @@ final readonly class ReplayChange
     }
 
     /**
-     * @return array{string, ?string, ?string, ?string}
+     * @return array{string, ?string, ?string, ?string, bool}
      */
     private static function whatMembersRead(Event $event): array
     {
         $replay = $event->publishedReplay();
 
-        return [$event->replayState()->value, $replay?->url, FilmResponse::version($replay), $replay?->published_at?->toJSON()];
+        // From the day of a request on the members have it no more, and the pages that are open still show it until it is taken offline
+        $isHeld = $event->replay?->published_at !== null && $event->replay->isHeld();
+
+        return [$event->replayState()->value, $replay?->url, FilmResponse::version($replay), $replay?->published_at?->toJSON(), $isHeld];
     }
 }

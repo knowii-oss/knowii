@@ -67,11 +67,11 @@ final class StepsOnHold
     }
 
     /**
-     * @return array{Carbon, int}
+     * @return array{Carbon, Carbon, int}
      */
     private static function bindings(User $reader): array
     {
-        return [now(), $reader->id];
+        return [now(), now(), $reader->id];
     }
 
     /**

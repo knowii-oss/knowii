@@ -51,6 +51,8 @@ interface Props {
   recordings?: Paginated<UserRecording>;
   // Only for a person who is in a replay (#1941): the question before the account goes
   ownReplays?: UserRecording[];
+  // Their requests about a replay without an answer: they go with the account (#1941)
+  openReplayRequests?: number;
   // The proof that the sensitive actions of the page ask for (ADR 0078)
   actionProof?: ActionProofState;
 }
@@ -136,7 +138,7 @@ export default function UserProfile(props: Props) {
           deletion={props.accountDeletion}
           communities={props.ownedCommunities}
           replays={props.ownReplays}
-          recordings={props.recordings?.items}
+          openRequests={props.openReplayRequests}
         />
       )}
 

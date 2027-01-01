@@ -1,7 +1,7 @@
 import type { SyntheticEvent } from 'react';
 import { useId, useState } from 'react';
 import type { EventReplay, ReplayAnswer } from '@knowii/common';
-import { accessEndInWords, isolate, MAX_LENGTH_REPLAY_REQUEST, toDate } from '@knowii/common';
+import { accessEndInWords, isolate, MAX_LENGTH_REPLAY_REQUEST } from '@knowii/common';
 import {
   Button,
   Dialog,
@@ -53,7 +53,12 @@ export function ReplayRequests({ team, isPublished, hasFilm, whatFollows, onAnsw
   const requests = team.requests ?? [];
   const people = (team.people ?? []).filter((one) => one.cuid !== null && !one.is_out) as PersonInReplay[];
   const chosen = people.find(({ cuid }) => cuid === who);
-  const name = asked?.name ?? '';
+  // Two people can have the same name, also one who asks and one who is in the film: the username tells them apart
+  const nameOf = (one: Request) =>
+    requests.some((other) => other.cuid !== one.cuid && other.name === one.name) || people.some((other) => other.name === one.name)
+      ? `${one.name} (@${one.username})`
+      : one.name;
+  const name = asked === null ? '' : nameOf(asked);
 
   const send = async (event: SyntheticEvent) => {
     event.preventDefault();
@@ -92,7 +97,12 @@ export function ReplayRequests({ team, isPublished, hasFilm, whatFollows, onAnsw
                         {WORDS.play(clock(at))}
                       </button>
                     )}{' '}
-                    {team.made_again_at !== null && toDate(team.made_again_at) > toDate(request.sent_at) && WORDS.isBefore}
+                    {[
+                      request.is_changed && (team.source === 'link' ? WORDS.isBeforeLink : WORDS.isBefore),
+                      request.asked_before && WORDS.askedBefore,
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
                   </p>
                   {request.sentence !== null && (
                     <q dir="auto" className="text-sm wrap-anywhere">
@@ -111,7 +121,7 @@ export function ReplayRequests({ team, isPublished, hasFilm, whatFollows, onAnsw
                     }}
                   >
                     {WORDS.answer}
-                    <span className="sr-only">: {isolate(request.name)}</span>
+                    <span className="sr-only">: {isolate(nameOf(request))}</span>
                   </Button>
                 </li>
               );
@@ -138,6 +148,7 @@ export function ReplayRequests({ team, isPublished, hasFilm, whatFollows, onAnsw
       >
         <form ref={fields} id={`${id}-form`} noValidate className="flex flex-col gap-3" onSubmit={(event) => void send(event)}>
           {team.source === 'recording' && team.state !== 'ready' && <p className="text-sm">{WORDS.whenReady}</p>}
+          {team.source === 'link' && <p className="text-sm">{WORDS.changeLink}</p>}
           {people.length > 0 && (
             <FormField
               label={WORDS.who(name)}
