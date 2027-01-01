@@ -175,7 +175,7 @@ function gateLocks(Closure $action): array
     $steps = [];
     DB::listen(function (QueryExecuted $query) use (&$steps): void {
         $sql = strtolower($query->sql);
-        if (preg_match('/ from "(communities|programs)" where .* for (update|no key update|key share)$/', $sql, $match) === 1) {
+        if (preg_match('/ from "(communities|programs)" where .* for (update|no key update|share)$/', $sql, $match) === 1) {
             $steps[] = $match[1].' '.$match[2];
         } elseif (preg_match('/^(insert into|update|delete from) "program/', $sql) === 1) {
             $steps[] = 'write';
@@ -215,13 +215,13 @@ test('the community is locked once, with its full strength, and before the progr
     expect(gateLocks($do))->toBe([...$without, 'write']);
 })->with([
     'a new program' => ['create', ['communities update'], ['communities update']],
-    'a publication' => ['publish', ['communities no key update', 'programs update'], ['communities key share', 'programs update']],
+    'a publication' => ['publish', ['communities no key update', 'programs update'], ['communities share', 'programs update']],
     'a publication of an archived program' => ['publish again', ['communities update', 'programs update'], ['communities update', 'programs update']],
-    'a path' => ['path', ['communities no key update', 'programs update'], ['communities key share', 'programs update']],
-    'words with a path' => ['words and path', ['communities no key update', 'programs update'], ['communities key share', 'programs update']],
+    'a path' => ['path', ['communities no key update', 'programs update'], ['communities share', 'programs update']],
+    'words with a path' => ['words and path', ['communities no key update', 'programs update'], ['communities share', 'programs update']],
     'words, a path and what comes next' => ['words, path and what comes next', ['communities update', 'programs update'], ['communities update', 'programs update']],
     // A correction asks nothing, so it waits for no plan
-    'words alone' => ['words', ['communities key share', 'programs update'], ['communities key share', 'programs update']],
+    'words alone' => ['words', ['communities share', 'programs update'], ['communities share', 'programs update']],
     'words and what comes next' => ['words and what comes next', ['communities update', 'programs update'], ['communities update', 'programs update']],
 ]);
 

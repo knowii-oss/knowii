@@ -23,6 +23,7 @@ use App\Support\EventReminders;
 use App\Support\Markdown;
 use App\Support\PlainText;
 use App\Support\PlanGate;
+use App\Support\RightOfNow;
 use App\Support\Rooms\RoomPlaces;
 use App\Support\Rooms\RoomSessions;
 use App\Support\Rooms\RoomSize;
@@ -150,11 +151,11 @@ class UpdateEvent implements UpdatesEvents
         // was read before the lock: another request can have taken its room away meanwhile
         $mayNeedPlan = ($changes['has_room'] ?? false) === true || $newEndsAt !== null;
 
-        // 3 attempts with this lock: the end of an account locks the same rows in another order, and the database then stops one of the
-        // two. The lock of the event reads all its fields again. Without it, a second attempt would find nothing left to save
+        // 3 attempts: the end of an account locks the same rows in another order, and the database then stops one of the two. The lock of the
+        // event reads all its fields again. Without it, a second attempt would find nothing left to save
         [$change, $startMoved, $formerHostId, $isNewSession] = DB::transaction(function () use ($user, $event, $community, $changes, $newEndsAt, $notes, $mayNeedPlan): array {
             $isNewSession = false;
-            // The community first, as its deletion and the end of its plan do
+            // The community first, as its deletion, the end of its plan and a change of a right do
             $gate = $mayNeedPlan ? PlanGate::lockForPlan($community) : null;
             // A change of the limit waits for the answers that are being written, and they wait for it (#1515): the lock
             // of the row of the event, as in AnswerEvent. The times, the notes (#1516) and the replay (#1936) are decided
@@ -164,20 +165,18 @@ class UpdateEvent implements UpdatesEvents
             // guard that the reminders command claimed after the load is opened again by a move.
             // A change of the host takes the lock too (#1394): the right to give the event away is the right on its host
             // of now. Who may join a live room takes the lock too (#1932): the Yes answers of now need their places
-            if (array_intersect(['capacity', 'notes', 'host_id', 'location_visibility', ...self::SEQUENCE_FIELDS], array_keys($changes)) !== []) {
-                $locked = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
-                if (array_key_exists('host_id', $changes) && $changes['host_id'] !== $locked->host_id) {
-                    self::assertMayGive($user, $locked);
-                }
-                self::assertAfterTheEvent($locked, $newEndsAt, $notes);
-                $event->setRawAttributes($locked->getAttributes(), true);
-                // "There is no replay" was said of an event that was over
-                if ($newEndsAt?->isPast() === false) {
-                    $locked->replay()->where('state', KnowiiReplayState::None)->delete();
-                    $event->unsetRelation('replay');
-                    $isNewSession = $event->replay_notified_at !== null;
-                    $event->replay_notified_at = null;
-                }
+            $locked = RightOfNow::lockEvent($user, $event, 'update');
+            if (array_key_exists('host_id', $changes) && $changes['host_id'] !== $locked->host_id) {
+                self::assertMayGive($user, $locked);
+            }
+            self::assertAfterTheEvent($locked, $newEndsAt, $notes);
+            $event->setRawAttributes($locked->getAttributes(), true);
+            // "There is no replay" was said of an event that was over
+            if ($newEndsAt?->isPast() === false) {
+                $locked->replay()->where('state', KnowiiReplayState::None)->delete();
+                $event->unsetRelation('replay');
+                $isNewSession = $event->replay_notified_at !== null;
+                $event->replay_notified_at = null;
             }
             $formerHostId = $event->host_id;
             $hadRoom = $event->has_room;
@@ -223,7 +222,7 @@ class UpdateEvent implements UpdatesEvents
             RoomSlots::book($event, $slotBefore);
 
             return [$change, $startMoved, $formerHostId, $isNewSession];
-        }, $mayNeedPlan ? 3 : 1);
+        }, 3);
 
         Log::info('Event updated', ['event' => $event->cuid, 'fields' => array_keys($validated)]);
         // A draft sends nothing on the space channel

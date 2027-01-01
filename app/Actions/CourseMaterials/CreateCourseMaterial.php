@@ -18,6 +18,7 @@ use App\Support\CourseMaterials;
 use App\Support\Files\FilePlaces;
 use App\Support\Files\NewFile;
 use App\Support\PlainText;
+use App\Support\RightOfNow;
 use App\Support\StorageUse;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
@@ -86,7 +87,7 @@ class CreateCourseMaterial implements CreatesCourseMaterials
 
         if ($kind === KnowiiCourseMaterialKind::Link) {
             $attributes['url'] = trim((string) ($validated['url'] ?? ''));
-            $material = DB::transaction(static fn (): CourseMaterial => self::write($attributes, $space, $page));
+            $material = DB::transaction(static fn (): CourseMaterial => self::write($user, $attributes, $space, $page));
         } else {
             $file = $validated['file'] ?? throw ValidationException::withMessages(['file' => 'The file is required.']);
             $material = $this->addFile($user, $space, $page, $file, $attributes);
@@ -119,8 +120,8 @@ class CreateCourseMaterial implements CreatesCourseMaterials
 
             return StorageUse::reserve(
                 $space->community, $user, KnowiiStorageKind::CourseFiles, $bytes,
-                static function () use ($attributes, $stored, $space, $page, $new): CourseMaterial {
-                    $material = self::write([...$attributes, ...$stored], $space, $page);
+                static function () use ($user, $attributes, $stored, $space, $page, $new): CourseMaterial {
+                    $material = self::write($user, [...$attributes, ...$stored], $space, $page);
                     $new->named();
 
                     return $material;
@@ -136,8 +137,10 @@ class CreateCourseMaterial implements CreatesCourseMaterials
     /**
      * @param  array<string, KnowiiCourseMaterialKind|int|string|null>  $attributes
      */
-    private static function write(array $attributes, Space $space, ?Page $page): CourseMaterial
+    private static function write(User $user, array $attributes, Space $space, ?Page $page): CourseMaterial
     {
+        RightOfNow::lockSpace($user, $space, 'managePages');
+
         return CourseMaterial::create([...$attributes, 'position' => self::nextPosition($space, $page)]);
     }
 

@@ -177,7 +177,8 @@ test('the deletion of a space takes all its files', function (string $in) {
         $result = filesAtTheSameMoment(
             static fn () => $in === 'course' ? StorageFiles::material($owner, $course, $lesson) : StorageFiles::article($library),
             static fn () => filesDeleteSpace($owner, $in === 'course' ? $course : $library),
-            'spaces', 'for update',
+            // A material asks for a right in the course, so the deletion waits one step before the space
+            ...($in === 'course' ? ['communities', 'for no key update'] : ['spaces', 'for update']),
         );
 
         expect($result)->toBeNull()
@@ -194,10 +195,10 @@ test('a file for a space waits for the deletion of that space, and then leaves n
         $result = filesAtTheSameMoment(
             static fn () => filesDeleteSpace($owner, $course),
             static fn () => StorageFiles::material(User::query()->findOrFail($owner->id), Space::query()->findOrFail($course->id), Page::query()->findOrFail($lesson->id)),
-            'course_materials', 'returning "id"',
+            'communities', 'for share',
         );
 
-        expect($result)->toBe(QueryException::class)
+        expect($result)->toBe(ModelNotFoundException::class)
             ->and(CourseMaterial::query()->count())->toBe(0)
             ->and(StorageFiles::paths())->toBe([]);
     });

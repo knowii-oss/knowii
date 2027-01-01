@@ -8,10 +8,14 @@ use App\Exceptions\BusinessException;
 use App\Exceptions\ConflictException;
 use App\Models\Community;
 use App\Models\Program;
+use App\Models\User;
 use App\Rules\WholeNumber;
 use App\Support\PlainText;
 use App\Support\PlanGate;
+use App\Support\RightOfNow;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Enum;
 
@@ -105,11 +109,15 @@ final class ProgramInputRules
      * @param  int|string|null  $expectedVersion  The version that the client read; null: none was sent
      * @param  bool  $holdsPrograms  The change asks for the other programs of the community: no other one changes them meanwhile
      *
+     * @throws AuthorizationException
      * @throws ConflictException
      */
-    public static function lock(Program $program, int|string|null $expectedVersion = null, bool $holdsPrograms = false): Program
+    public static function lock(User $user, Program $program, int|string|null $expectedVersion = null, bool $holdsPrograms = false): Program
     {
-        Community::query()->whereKey($program->community_id)->lock($holdsPrograms ? 'for update' : 'for key share')->firstOrFail(['id']);
+        $community = $holdsPrograms
+            ? Community::query()->whereKey($program->community_id)->lockForUpdate()->firstOrFail()
+            : RightOfNow::hold($program->community);
+        self::assertMayManage($user, $community);
 
         return self::lockRow($program, $expectedVersion);
     }
@@ -121,13 +129,23 @@ final class ProgramInputRules
      * @param  bool  $holdsPrograms  As in lock()
      * @return array{Program, PlanGate}
      *
+     * @throws AuthorizationException
      * @throws ConflictException
      */
-    public static function lockWithGate(Program $program, int|string|null $expectedVersion = null, bool $holdsPrograms = false): array
+    public static function lockWithGate(User $user, Program $program, int|string|null $expectedVersion = null, bool $holdsPrograms = false): array
     {
-        $gate = PlanGate::lockForPlan($program->community, $holdsPrograms);
+        $gate = PlanGate::lockForPlan($program->community, $holdsPrograms, asksRight: true);
+        self::assertMayManage($user, $gate->community);
 
         return [self::lockRow($program, $expectedVersion), $gate];
+    }
+
+    /**
+     * @throws AuthorizationException
+     */
+    private static function assertMayManage(User $user, Community $community): void
+    {
+        Gate::forUser(RightOfNow::person($user))->authorize('manage', [Program::class, $community]);
     }
 
     /**

@@ -10,7 +10,9 @@ use App\Support\AccessGroupMemberships;
 use App\Support\AccessNews;
 use App\Support\AccessReason;
 use App\Support\CommunityRoles;
+use App\Support\RightOfNow;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
@@ -61,13 +63,16 @@ class AddAccessGroupMember implements AddsAccessGroupMembers
         $field = array_key_first(array_intersect_key($validated, ['member' => true, 'username' => true, 'email' => true])) ?? 'member';
         $byEmail = $field === 'email';
 
-        if ($byEmail && ! CommunityRoles::isOwnerOrAdmin($user, $community)) {
-            throw new AuthorizationException(self::EMAIL_SELECTOR_MESSAGE);
-        }
+        self::assertMayName($user, $community, $byEmail);
 
         $member = self::findMember($community, $field, $validated);
         // Null too when the member left, or the group was deleted, since the reads above
-        $outcome = $member === null ? null : AccessGroupMemberships::give($group, $member, $reason);
+        $outcome = $member === null ? null : DB::transaction(static function () use ($user, $community, $group, $member, $reason, $byEmail): ?string {
+            $now = RightOfNow::lock($user, 'manageAccessGroupMembers', $community);
+            self::assertMayName($user, $now, $byEmail);
+
+            return AccessGroupMemberships::give($group, $member, $reason);
+        }, AccessGroupMemberships::ATTEMPTS);
 
         if ($member === null || $outcome === null) {
             if ($byEmail) {
@@ -83,6 +88,16 @@ class AddAccessGroupMember implements AddsAccessGroupMembers
         AccessNews::tell($community->cuid, $member, $outcome);
 
         return $byEmail ? null : $member;
+    }
+
+    /**
+     * @throws AuthorizationException
+     */
+    private static function assertMayName(User $user, Community $community, bool $byEmail): void
+    {
+        if ($byEmail && ! CommunityRoles::isOwnerOrAdmin($user, $community)) {
+            throw new AuthorizationException(self::EMAIL_SELECTOR_MESSAGE);
+        }
     }
 
     /**

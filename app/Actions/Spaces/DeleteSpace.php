@@ -5,11 +5,11 @@ namespace App\Actions\Spaces;
 use App\Contracts\Spaces\DeletesSpaces;
 use App\Events\Spaces\SpaceTreeChanged;
 use App\Jobs\PruneUnviewableNotifications;
-use App\Models\Community;
 use App\Models\Event;
 use App\Models\Space;
 use App\Models\User;
 use App\Support\ContentFiles;
+use App\Support\RightOfNow;
 use App\Support\Rooms\RoomSessions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -32,10 +32,11 @@ class DeleteSpace implements DeletesSpaces
         // A group space stays out of reach of the managers who cannot read it (#1325, ADR 0025)
         Gate::forUser($user)->authorize('view', $space);
 
-        DB::transaction(static function () use ($community, $space): void {
+        DB::transaction(static function () use ($user, $space): void {
             // The order of rules.md: the community, then the space. The deletion of the community ends first, or waits. The delete
-            // can write the row of the community too (its first space), so it takes the lock of a write now
-            Community::query()->whereKey($community->id)->lock('for no key update')->firstOrFail(['id']);
+            // can write the row of the community too (its first space), and this is the lock of a write
+            RightOfNow::lock($user, 'manageSpaces', $space->community);
+            RightOfNow::lockSpace($user, $space, 'view');
             // Another delete at the same moment ends first: this one then finds nothing (404)
             Space::query()->whereKey($space->id)->lockForUpdate()->firstOrFail(['id']);
             // Under the lock and before the rows go: the list holds every file (#1265)

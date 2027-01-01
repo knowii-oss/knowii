@@ -16,6 +16,7 @@ use App\Support\CommunityUse;
 use App\Support\PlainText;
 use App\Support\PlanGate;
 use App\Support\Positions;
+use App\Support\RightOfNow;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -45,6 +46,7 @@ class CreateSpace implements CreatesSpaces
         $space = DB::transaction(function () use ($user, $community, $namedGroup, $validated) {
             // One new space at a time, before the counts: two people at the last place never both get it
             $gate = PlanGate::lockToCount($community);
+            Gate::forUser(RightOfNow::person($user))->authorize('manageSpaces', $gate->community);
             if (CommunityUse::spaces($community) >= Constants::MAX_SPACES_PER_COMMUNITY) {
                 throw new BusinessException('A community can have at most '.Constants::MAX_SPACES_PER_COMMUNITY.' spaces');
             }

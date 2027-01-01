@@ -7,7 +7,9 @@ use App\Models\AccessGroup;
 use App\Models\User;
 use App\Support\AccessGroupMemberships;
 use App\Support\AccessNews;
+use App\Support\RightOfNow;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 
@@ -26,7 +28,11 @@ class RemoveAccessGroupMember implements RemovesAccessGroupMembers
         Gate::forUser($user)->authorize('manageAccessGroupMembers', $community);
 
         $member = $group->members()->where('users.cuid', $memberCuid)->first();
-        $outcome = $member === null ? null : AccessGroupMemberships::takeAway($group, $member, $user);
+        $outcome = $member === null ? null : DB::transaction(static function () use ($user, $community, $group, $member): ?string {
+            RightOfNow::lock($user, 'manageAccessGroupMembers', $community);
+
+            return AccessGroupMemberships::takeAway($group, $member, $user);
+        }, AccessGroupMemberships::ATTEMPTS);
         if ($outcome === null) {
             throw (new ModelNotFoundException)->setModel(User::class, [$memberCuid]);
         }

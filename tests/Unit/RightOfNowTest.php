@@ -70,3 +70,56 @@ test('each action that asks for such a right asks again under the lock of the co
     ])->and(rightCode('app/Actions/Communities/DeleteCommunity.php'))->toContain("RightOfNow::lock(\$user, 'delete', ")
         ->and(rightCode('app/Actions/Communities/TransferCommunityOwnership.php'))->toContain('$locked->owner_id !== $user->id');
 });
+
+/**
+ * The actions of a moderator with a right, or of the people of one space or of one event. Value: what each of them asks again
+ *
+ * @return array<string, list<string>>
+ */
+function rightsInACommunity(): array
+{
+    $gate = "Gate::forUser(RightOfNow::person(\$user))->authorize('%s', \$gate->community)";
+
+    return [
+        "authorize('manageSpaces', " => ["RightOfNow::lock(\$user, 'manageSpaces', ", sprintf($gate, 'manageSpaces'), "\$gate->authorize('manageSpaces', \$community)"],
+        "authorize('manageAccessGroupMembers', " => ["RightOfNow::lock(\$user, 'manageAccessGroupMembers', "],
+        "authorize('managePages', " => ["RightOfNow::lockSpace(\$user, \$space, 'managePages')", "RightOfNow::lockSpace(\$user, \$page->space, 'managePages')", "RightOfNow::lockSpace(\$user, \$material->space, 'managePages')"],
+        "authorize('manageLockScreen', " => ["RightOfNow::lockSpace(\$user, \$space, 'manageLockScreen')"],
+        "authorize('manageFreePreview', " => ["\$gate->authorize('manageSpaces', \$community)"],
+        "authorize('manage', [Program::class, " => [
+            'ProgramInputRules::lock($user, ', 'ProgramInputRules::lockWithGate($user, ', "RightOfNow::lock(\$user, 'manageSpaces', ",
+            "Gate::forUser(RightOfNow::person(\$user))->authorize('manage', [Program::class, \$gate->community])",
+            "Gate::forUser(RightOfNow::person(\$user))->authorize('manage', [Program::class, \$community])",
+            // The program of a course is made by CreateProgram
+            'app(CreatesPrograms::class)->create($user, ',
+        ],
+        "authorize('update', \$event)" => ["RightOfNow::lockEvent(\$user, \$event, 'update')", 'self::assertMay(RightOfNow::person($user), $event, $target)'],
+        "authorize('contribute', \$space)" => ["RightOfNow::lockSpace(\$user, \$space, 'contribute')"],
+    ];
+}
+
+test('each action on a part of a community asks again under the lock of the community', function () {
+    $root = dirname(__DIR__, 2);
+    $asks = [];
+    $asksOnce = [];
+    foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root.'/app/Actions', FilesystemIterator::SKIP_DOTS)) as $file) {
+        $path = substr($file->getPathname(), strlen($root) + 1);
+        $code = rightCode($path);
+        foreach (rightsInACommunity() as $first => $again) {
+            if (! str_contains($code, $first)) {
+                continue;
+            }
+            $asks[] = $path;
+            if (! array_any($again, static fn (string $second): bool => str_contains($code, $second))) {
+                $asksOnce[] = $path;
+            }
+        }
+    }
+    sort($asksOnce);
+
+    expect(count(array_unique($asks)))->toBeGreaterThan(38)->and($asksOnce)->toBe([
+        // A post and a resource are the content of each member, as a comment and a message
+        'app/Actions/Posts/CreatePost.php',
+        'app/Actions/Resources/CreateCommunityResource.php',
+    ])->and(rightCode('app/Actions/Programs/ProgramInputRules.php'))->toContain("Gate::forUser(RightOfNow::person(\$user))->authorize('manage', [Program::class, \$community])", 'self::assertMayManage($user, $community);', 'self::assertMayManage($user, $gate->community);');
+});

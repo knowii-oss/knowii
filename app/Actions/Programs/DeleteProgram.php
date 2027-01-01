@@ -25,8 +25,8 @@ class DeleteProgram implements DeletesPrograms
         Gate::forUser($user)->authorize('manage', [Program::class, $program->community]);
 
         // The stored state decides who hears of it: another manager can publish the program meanwhile
-        $deleted = DB::transaction(static function () use ($program): Program {
-            $stored = ProgramInputRules::lock($program);
+        $deleted = DB::transaction(static function () use ($user, $program): Program {
+            $stored = ProgramInputRules::lock($user, $program);
             $items = ProgramStep::query()->where('program_id', $stored->id)->toBase()->get(KnowiiProgramStepKind::columns());
             $stored->delete();
             foreach (KnowiiProgramStepKind::columns() as $column) {

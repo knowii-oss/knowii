@@ -7,6 +7,7 @@ use App\Enums\KnowiiEventState;
 use App\Models\Event;
 use App\Models\User;
 use App\Support\EventTimes;
+use App\Support\RightOfNow;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -47,6 +48,8 @@ class DuplicateEvent implements DuplicatesEvents
             : $user->id;
 
         $copy = DB::transaction(function () use ($user, $event, $startsAt, $endsAt, $hostId) {
+            $now = RightOfNow::lockEvent($user, $event, 'update');
+            Gate::forUser(RightOfNow::person($user))->authorize('contribute', $now->space);
             $copy = Event::create([
                 'community_id' => $event->community_id,
                 'space_id' => $event->space_id,

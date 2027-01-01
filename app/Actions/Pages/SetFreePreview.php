@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Policies\PagePolicy;
 use App\Support\PreviewAccess;
 use App\Support\ReadableSpaces;
+use App\Support\RightOfNow;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -45,7 +46,7 @@ class SetFreePreview implements SetsFreePreviews
 
         $community = $page->space->community;
         // Somebody can delete the page meanwhile
-        self::write($community, [$page->space_id], [$page->id => $isFree], static fn () => throw (new ModelNotFoundException)->setModel(Page::class, [$page->cuid]));
+        self::write($user, $community, [$page->space_id], [$page->id => $isFree], static fn () => throw (new ModelNotFoundException)->setModel(Page::class, [$page->cuid]));
     }
 
     /**
@@ -78,7 +79,7 @@ class SetFreePreview implements SetsFreePreviews
             $page->free_preview = $isFree;
             $pages->push($page->syncOriginal());
         }
-        self::write($community, array_values($spaceIds), $wanted, static fn (int $index) => self::refuse('pages.'.$index, self::CANNOT_OPEN));
+        self::write($user, $community, array_values($spaceIds), $wanted, static fn (int $index) => self::refuse('pages.'.$index, self::CANNOT_OPEN));
 
         return $pages;
     }
@@ -105,15 +106,19 @@ class SetFreePreview implements SetsFreePreviews
      *
      * @param  list<int>  $spaceIds  The spaces of the pages: a page never moves to another one
      * @param  array<int, bool>  $wanted  By the id of the page, in the order of the request
-     * @param  callable(int): never  $isGone  Gets the place of a page that is deleted now
+     * @param  callable(int): never  $isGone  Gets the place of a page that is deleted now, or that the person does not read any more
      *
+     * @throws AuthorizationException
      * @throws BusinessException
      */
-    private static function write(Community $of, array $spaceIds, array $wanted, callable $isGone): void
+    private static function write(User $user, Community $of, array $spaceIds, array $wanted, callable $isGone): void
     {
-        $changed = DB::transaction(static function () use ($of, $spaceIds, $wanted, $isGone): bool {
-            $community = Community::query()->whereKey($of->id)->lock('for key share')->firstOrFail(['id', 'visibility']);
-            $spaces = Space::query()->whereKey($spaceIds)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+        $changed = DB::transaction(static function () use ($user, $of, $spaceIds, $wanted, $isGone): bool {
+            $community = RightOfNow::hold($of);
+            $gate = Gate::forUser(RightOfNow::person($user));
+            $gate->authorize('manageSpaces', $community);
+            $spaces = Space::query()->whereKey($spaceIds)->orderBy('id')->lockForUpdate()->get()->keyBy('id')
+                ->filter(static fn (Space $space): bool => $gate->allows('view', $space->setRelation('community', $community)));
             $stored = Page::query()->whereKey(array_keys($wanted))->orderBy('id')->lockForUpdate()->get(['id', 'space_id', 'kind', 'free_preview'])->keyBy('id');
 
             $more = [];
@@ -128,7 +133,7 @@ class SetFreePreview implements SetsFreePreviews
                     continue;
                 }
                 if ($wanted[$id]) {
-                    self::ensureAllowed($space->setRelation('community', $community), $page, 'pages.'.$index);
+                    self::ensureAllowed($space, $page, 'pages.'.$index);
                     $more[$space->id][] = $id;
                 } else {
                     $less[$space->id][] = $id;

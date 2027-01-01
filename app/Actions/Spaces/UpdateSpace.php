@@ -8,13 +8,13 @@ use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Events\Spaces\SpaceTreeChanged;
 use App\Jobs\PruneUnviewableNotifications;
-use App\Models\Community;
 use App\Models\Page;
 use App\Models\Space;
 use App\Models\User;
 use App\Support\LiveConnections;
 use App\Support\PlainText;
 use App\Support\Positions;
+use App\Support\RightOfNow;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -65,9 +65,11 @@ class UpdateSpace implements UpdatesSpaces
         $visibilityBefore = $space->visibility;
         $spaceGroupBefore = $space->space_group_id;
 
-        DB::transaction(function () use ($space, $community, $validated) {
+        DB::transaction(function () use ($user, $space, $community, $validated) {
             // The community before the space and the groups, as UpdateOnboarding, which takes all three
-            Community::query()->whereKey($community->id)->lock('for key share')->first(['id']);
+            // Who reads a space is a right, so this is the lock of a change of a right
+            RightOfNow::lock($user, 'manageSpaces', $community);
+            RightOfNow::lockSpace($user, $space, 'view');
             // The switch "show locked" is read again under the lock of the row (#1421): a change of visibility and a write of
             // the lock screen at the same moment both answer, one after the other
             $showLocked = Space::query()->whereKey($space->id)->lockForUpdate()->value('show_locked');

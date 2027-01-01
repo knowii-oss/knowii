@@ -7,6 +7,8 @@ use App\Contracts\AccessGroups\SetsAccessGroupSpaceGroups;
 use App\Models\AccessGroup;
 use App\Models\User;
 use App\Support\LiveConnections;
+use App\Support\RightOfNow;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 
@@ -26,12 +28,16 @@ class SetAccessGroupSpaceGroups implements SetsAccessGroupSpaceGroups
         $cuids = AccessGroupSpaceGroups::cuids($input, 'space_groups', Constants::MAX_SPACE_GROUPS_PER_COMMUNITY);
         $ids = AccessGroupSpaceGroups::spaceGroupIds($community, $cuids);
 
-        /** @var list<int> $current */
-        $current = $group->spaceGroups()->pluck('space_groups.id')->all();
-        // Only the space groups that gain or lose the group count: the others do not change
-        AccessGroupSpaceGroups::authorizeChange($user, $community, [...array_diff($ids, $current), ...array_diff($current, $ids)]);
+        $current = DB::transaction(static function () use ($user, $community, $group, $ids): array {
+            $now = RightOfNow::lock($user, 'manageSpaces', $community);
+            /** @var list<int> $current */
+            $current = $group->spaceGroups()->pluck('space_groups.id')->all();
+            // Only the space groups that gain or lose the group count: the others do not change
+            AccessGroupSpaceGroups::authorizeChange(RightOfNow::person($user), $now, [...array_diff($ids, $current), ...array_diff($current, $ids)]);
+            $group->spaceGroups()->sync($ids);
 
-        $group->spaceGroups()->sync($ids);
+            return $current;
+        });
 
         Log::info('Space groups of an access group set', ['group' => $group->cuid, 'space_groups' => $cuids]);
         AccessGroupSpaceGroups::broadcast($group);

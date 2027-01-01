@@ -7,6 +7,8 @@ use App\Events\Spaces\SpaceContentChanged;
 use App\Exceptions\BusinessException;
 use App\Models\Page;
 use App\Models\User;
+use App\Support\RightOfNow;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 
@@ -25,7 +27,11 @@ class SetCommentsClosed implements SetsCommentsClosed
         }
 
         // Not through the model: the date of the page stays. The update waits for a comment that is written now (PageComments)
-        $changed = Page::query()->toBase()->where('id', $page->id)->where('comments_closed', ! $isClosed)->update(['comments_closed' => $isClosed]);
+        $changed = DB::transaction(static function () use ($user, $page, $isClosed): int {
+            RightOfNow::lockSpace($user, $page->space, 'managePages');
+
+            return Page::query()->toBase()->where('id', $page->id)->where('comments_closed', ! $isClosed)->update(['comments_closed' => $isClosed]);
+        });
         if ($changed === 0) {
             return;
         }

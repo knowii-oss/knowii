@@ -8,6 +8,7 @@ use App\Events\Spaces\SpaceContentChanged;
 use App\Models\Page;
 use App\Models\User;
 use App\Support\ContentFiles;
+use App\Support\RightOfNow;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -25,7 +26,8 @@ class DeletePage implements DeletesPages
 
         // Built before the delete: the event needs the space of the page
         $event = SpaceContentChanged::forPage(SpaceContentChanged::PAGE_DELETED, $page);
-        DB::transaction(static function () use ($page): void {
+        DB::transaction(static function () use ($user, $page): void {
+            RightOfNow::lockSpace($user, $page->space, 'managePages');
             // Another delete at the same moment ends first: this one then finds nothing (404)
             Page::query()->whereKey($page->id)->lockForUpdate()->firstOrFail();
             // Under the lock and before the delete: the material files of the lesson or the section go after it (#1336)

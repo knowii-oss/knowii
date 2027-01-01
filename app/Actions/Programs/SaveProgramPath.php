@@ -90,7 +90,7 @@ class SaveProgramPath implements SavesProgramPaths
         $path = ProgramPathInputRules::validate($input);
 
         $saved = DB::transaction(static function () use ($user, $program, $path): Program {
-            [$stored, $gate] = ProgramInputRules::lockWithGate($program, $path['expected_version']);
+            [$stored, $gate] = ProgramInputRules::lockWithGate($user, $program, $path['expected_version']);
             $changed = self::write($user, $stored, $path['stages'], $gate);
             ProgramPublication::ensureStaysPublished($stored);
             // The same path again is no change: another person keeps the version that they read
