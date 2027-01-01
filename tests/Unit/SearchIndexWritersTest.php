@@ -46,6 +46,7 @@ const SEARCH_NO_WRITERS = [
     'app/Http/Controllers/API/QuizApiController.php' => 'calls the action',
     'app/Mail/NeedsYou.php' => 'reads only',
     'app/Support/LessonCommentAccess.php' => 'reads only',
+    'app/Support/NotificationAccess.php' => 'the lines of the notifications',
     'app/Support/PreviewAccess.php' => 'reads only',
     'app/Support/ProgramTargets.php' => 'reads only',
 ];

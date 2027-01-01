@@ -503,6 +503,8 @@ describe('the calls of events (#1514, ADR 0053)', () => {
         replay: 'none',
         in_the_replay: false,
         in_a_newer_replay: false,
+        stays_in_it: false,
+        left_out: false,
         can_be_made_again: null,
         is_alone: false,
         kept_by_team: false,

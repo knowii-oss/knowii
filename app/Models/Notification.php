@@ -67,6 +67,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property-read Collection<int, User> $bundledActors The authors that a bundled row names (set by the list, not stored)
  * @property-read int $others_count The authors that a bundled row does not name (set by the list, not stored)
  * @property-read int $items_count The live posts, comments, replies or lessons that a bundled row holds (set by the list, not stored)
+ * @property-read ?bool $in_the_replay Whether the recipient is in the replay of a row about one (set by the list, not stored)
  * @property-read ?string $report_cuid The report of the recipient, for a line of the kind `report_result` (set by the list, not stored)
  * @property-read ?KnowiiFollowReason $follow_reason Why the member follows the thread of a level 2 thread row (set by the list, not stored)
  *

@@ -87,7 +87,8 @@ export const messageInAddress = (): string | null => itemInAddress(messageAnchor
  *    yes: the settings
  * 13. a comment of a lesson or a page (#1440): its page with `#comment-{cuid}`
  * 14. a message of a session of an event (#1935): the event page with `#message-{cuid}`, also for a reply
- * 15. a replay that the person went out of (#1941): "Recordings" in their profile, which needs no space
+ * 15. a replay that the person went out of (#1941): "Recordings" in their profile, which needs no space. Whoever was taken out reads it on
+ *     the page of the event, when they can open it
  *
  * A new lesson (#1475) opens its page. A line that bundles several new lessons opens the course.
  *
@@ -101,7 +102,7 @@ export function notificationHref(
   route: RouteFn,
 ): string | null {
   const { community, space, target } = notification;
-  if (notification.kind === 'replay_gone') {
+  if (notification.kind === 'replay_gone' || (notification.kind === 'replay_out' && !space)) {
     return `${route(USER_PROFILE_URL, {})}#${RECORDINGS_ANCHOR}`;
   }
   if (target.decision_cuid) {

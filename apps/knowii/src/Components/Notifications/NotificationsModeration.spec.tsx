@@ -341,6 +341,36 @@ describe('the line about a replay that the person went out of (#1941)', () => {
   });
 });
 
+describe('the line about a replay that the team took the person out of (#1941)', () => {
+  it.each([
+    ['the event', { cuid: 's1', name: 'Workshops', slug: 'workshops', type: 'events' }, /events\.show.*eventSlug=harbour-walk/],
+    ['"Recordings" in the profile, without access to the event', null, /profile\.show.*#recordings$/],
+  ])('opens %s', async (_where, space, address) => {
+    const text = 'The people who run this event or this site took you out of the replay of Harbour walk';
+    const line = {
+      kind: 'replay_out',
+      reason: 'went_out',
+      message: text,
+      space,
+      actor: null,
+      actors: [],
+      title: 'Harbour walk',
+      excerpt: '',
+      target: { ...decisionLine('a', {}).target, decision_cuid: null, event_cuid: 'e1', event_slug: 'harbour-walk' },
+    } as Parameters<typeof makeNotification>[1];
+    spyOnNotificationApi().list.mockResolvedValue(page([makeNotification('a', line)]));
+    const user = userEvent.setup();
+    renderBell();
+    await user.click(screen.getByRole('button', { name: /^Notifications/ }));
+    expect((await within(panel()).findByRole('link', { name: new RegExp(text) })).getAttribute('href')).toMatch(address);
+    expect(lineOf(text)).not.toHaveTextContent('Deleted member');
+    await user.click(within(lineOf(text)).getByRole('button', { name: `More for: ${text}` }));
+    await user.click(screen.getByRole('menuitem', { name: 'Why did I get this?' }));
+    expect(within(lineOf(text)).queryByRole('link', { name: /settings/ })).not.toBeInTheDocument();
+    vi.restoreAllMocks();
+  });
+});
+
 describe('the line about the end of an access (#1452)', () => {
   beforeEach(() => {
     spyOnNotificationApi().list.mockResolvedValue(

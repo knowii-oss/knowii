@@ -18,7 +18,8 @@ use Illuminate\Foundation\Events\Dispatchable;
  * changed or removed. The open pages of the people who run the event read it again.
  *
  * It goes to the private channel (`user.{cuid}`) of each person who may manage the replay now (EventPolicy::manageReplay), never to
- * the channel of the space or of the community: a member does not learn that a replay waits. Identifiers only. A change that the
+ * the channel of the space or of the community: a member does not learn that a replay waits. Whoever went out of a film that only the team
+ * had gets it too when that film is gone (#1941). Identifiers only. A change that the
  * members read goes on the channel of the space, for everybody (SpaceContentChanged).
  *
  * WARNING: the name and the payload are aligned with use-socket.ts (libs/common)
@@ -30,7 +31,7 @@ class ReplayChanged implements ShouldBroadcast, ShouldDispatchAfterCommit
     public const string NAME = 'event.replay.changed';
 
     /**
-     * @param  list<string>  $userCuids  The people who may manage the replay
+     * @param  list<string>  $userCuids  The people who may manage the replay, and who went out of it
      */
     public function __construct(
         public readonly array $userCuids,
@@ -38,9 +39,12 @@ class ReplayChanged implements ShouldBroadcast, ShouldDispatchAfterCommit
         public readonly string $eventCuid,
     ) {}
 
-    public static function for(Event $event): self
+    /**
+     * @param  list<int>  $out  Who went out of a film that is gone now
+     */
+    public static function for(Event $event, array $out = []): self
     {
-        $cuids = EventTeam::of($event)->map(static fn (User $user): string => $user->cuid)->all();
+        $cuids = EventTeam::of($event)->merge($out === [] ? [] : User::query()->whereKey($out)->get())->map(static fn (User $user): string => $user->cuid)->unique()->all();
 
         return (new self(array_values($cuids), $event->community->cuid, $event->cuid))->leaveOutTheSender();
     }

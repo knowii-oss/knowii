@@ -49,7 +49,7 @@ export function DidNotAgree({ own, onAsked, onAsking, isInList }: DidNotAgreePro
   const focus = useFocusAfterRemoval(() => document.getElementById(`${id}-says`));
   // `other`: a link, or a film that the people who run the event added. The members watch it too
   const isOnline = own.replay === 'published' || own.replay === 'other';
-  const question = own.taken_out_at === null ? WORDS.question : WORDS.questionOut;
+  const question = own.taken_out_at !== null ? WORDS.questionOut : own.left_out ? WORDS.questionLeftOut : WORDS.question;
 
   const open = () => {
     setAt(placeOfFilm());

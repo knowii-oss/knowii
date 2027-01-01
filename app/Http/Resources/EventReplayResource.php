@@ -101,7 +101,7 @@ class EventReplayResource extends AbstractKnowiiJsonResource
 
     /**
      * Whoever is in a replay that is not published reads it in their own list (UserRecordingResource), and here nothing: for the members
-     * there is no such replay. Also for each member who can say that they are in it and did not agree
+     * there is no such replay. Also for each member who can say that they are in it and did not agree, and whoever was there and is not in it
      */
     private function mine(Event $event, ?User $user, bool $isTeam): ?UserRecordingResource
     {
@@ -110,8 +110,11 @@ class EventReplayResource extends AbstractKnowiiJsonResource
             return null;
         }
         // While it is made again, whoever said yes can still go out: their question stays open when somebody else goes first
-        $isRead = $own->canAsk || $own->request !== null || ($event->replay?->source === KnowiiReplaySource::Recording && $own->agreedAt !== null
-            && ($own->takenOutAt !== null || $event->replayState() === KnowiiEventReplayState::Again || $own->isInNewer || ($own->isInReplay && ($isTeam || $event->hasPublishedReplay()))));
+        $isRead = $own->canAsk || $own->request !== null || $own->isLeftOut
+            // Whoever went out reads what became of the film. The others read it of a replay that the members had
+            || ($event->replay === null && $own->takenOutAt !== null && $own->areRecordingsGone) || ($own->replay === 'deleted' && ($own->takenOutAt !== null || $event->replay_notified_at !== null))
+            || ($event->replay?->source === KnowiiReplaySource::Recording && $own->agreedAt !== null
+            && ($own->takenOutAt !== null || $event->replayState() === KnowiiEventReplayState::Again || $own->isInNewer || (($own->isInReplay || $own->isStaying) && ($isTeam || $event->hasPublishedReplay()))));
 
         return $isRead ? UserRecordingResource::make($own) : null;
     }

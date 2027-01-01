@@ -27,10 +27,6 @@ export interface TakeMeOutProps {
    */
   onAsking?: (isOpen: boolean) => void;
   /**
-   * The replay is made again without somebody else, on the page of the event: the members read it there too
-   */
-  isMadeAgain?: boolean;
-  /**
    * In a list, the button needs the name of its event
    */
   isInList?: boolean;
@@ -41,7 +37,7 @@ export interface TakeMeOutProps {
  * what is true after it. The words stand where the button was, and take the focus: nobody has to look at another page to know that it is done.
  * Whoever is in it without a yes, or still after they went out, can tell the host (DidNotAgree).
  */
-export function TakeMeOut({ own: given, look, onOut, onAsking, isMadeAgain = false, isInList = false }: TakeMeOutProps) {
+export function TakeMeOut({ own: given, look, onOut, onAsking, isInList = false }: TakeMeOutProps) {
   // The last answer of our server, until the page brings the row again
   const [answer, setAnswer] = useState<{ to: UserRecording; now: UserRecording } | null>(null);
   const own = answer?.to === given ? answer.now : given;
@@ -85,35 +81,29 @@ export function TakeMeOut({ own: given, look, onOut, onAsking, isMadeAgain = fal
     };
   }, [isBeingDeleted, given]);
 
-  const isIn = own.in_the_replay || own.in_a_newer_replay;
+  const isIn = own.in_the_replay || own.in_a_newer_replay || own.stays_in_it;
   const didNotAgree = <DidNotAgree own={own} onAsked={(now) => setAnswer({ to: given, now })} onAsking={onAsking} isInList={isInList} />;
   if (own.agreed_at === null) {
-    return didNotAgree;
+    return (
+      <>
+        {/* Whoever told the host reads the answer, and nothing beside it */}
+        {own.left_out && own.request === null && <p className="text-sm">{WORDS.notInIt}</p>}
+        {didNotAgree}
+      </>
+    );
   }
   return (
     <div className="flex flex-col items-start gap-2">
       <p ref={says} tabIndex={-1} className={cn('text-sm wrap-anywhere', focusTargetClasses)}>
         {isOut ? (
           <WhatIsTrueNow own={own} />
-        ) : own.in_the_replay ? (
-          own.replay === 'published' ? (
-            WORDS.isIn
-          ) : (
-            WORDS.isInUnseen
-          )
-        ) : own.in_a_newer_replay ? (
-          WORDS.isInNewer
-        ) : own.replay === 'other' ? (
+        ) : !isIn && own.replay === 'other' ? (
           <>
             {!own.files_deleted && `${WORDS.saidYesOnly} `}
             <Another own={own} />
           </>
-        ) : own.files_deleted ? (
-          WORDS.nothingStored
-        ) : isMadeAgain ? (
-          WORDS.comesAgain
         ) : (
-          WORDS.saidYes
+          whereTheyAre(own, isInList)
         )}
       </p>
       {!isOut && (isIn || !own.files_deleted) && (
@@ -161,15 +151,38 @@ export function TakeMeOut({ own: given, look, onOut, onAsking, isMadeAgain = fal
   );
 }
 
+/** For a person whose yes counts, and a replay that shows the recording */
+function whereTheyAre(own: UserRecording, isInList: boolean): string {
+  if (own.in_the_replay) {
+    return own.replay === 'published' ? WORDS.isIn : WORDS.isInUnseen;
+  }
+  if (own.in_a_newer_replay) {
+    return WORDS.isInNewer;
+  }
+  if (own.stays_in_it) {
+    return WORDS.staysInIt(isInList);
+  }
+  if (own.replay === 'deleted') {
+    return `${WORDS.isDeleted} ${own.files_deleted ? WORDS.nothingOfYou : WORDS.saidYesOnly}`;
+  }
+  if (own.left_out) {
+    return `${WORDS.saidYesOnly} ${WORDS.notInIt}`;
+  }
+  return own.files_deleted ? WORDS.nothingStored : WORDS.saidYes;
+}
+
 function whatFollows(own: UserRecording): string {
   if (own.in_a_newer_replay) {
     return WORDS.newer(own.can_be_made_again === true && !own.is_alone);
   }
   if (own.in_the_replay && own.can_be_made_again !== true) {
-    return WORDS.staysOffline(own.replay === 'published', own.can_manage_replay);
+    return WORDS.staysOffline(own.replay === 'published', own.can_manage_replay, own.is_alone);
+  }
+  if (own.left_out) {
+    return WORDS.notSeenThere;
   }
   if (!own.in_the_replay || own.replay !== 'published') {
-    return WORDS.notSeen;
+    return own.is_alone ? WORDS.isAloneUnseen : WORDS.notSeen;
   }
   return own.is_alone ? WORDS.isAlone : WORDS.comesBack;
 }
@@ -197,6 +210,8 @@ function WhatIsTrueNow({ own }: { own: UserRecording }) {
             )
           ) : own.replay === 'other' ? (
             <Another own={own} />
+          ) : own.replay === 'deleted' ? (
+            WORDS.isDeleted
           ) : own.replay === 'none' ? (
             // Whoever waits for an answer reads about it below
             own.request !== null && own.request.answer === null ? null : (

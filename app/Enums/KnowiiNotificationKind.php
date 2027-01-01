@@ -65,6 +65,8 @@ enum KnowiiNotificationKind: string
     case EventRecording = 'event_recording';
     // The film that the person went out of is deleted (#1941, ADR 0104): it could not be made again without them
     case ReplayGone = 'replay_gone';
+    // The people who run the event, or the operator, took the person out of its replay (#1941)
+    case ReplayOut = 'replay_out';
 
     /**
      * 0 Account, 1 Needs you, 2 Following, 3 Around you (design 2.1).
@@ -72,7 +74,7 @@ enum KnowiiNotificationKind: string
     final public function level(): int
     {
         return match ($this) {
-            self::ModerationDecision, self::ReportResult, self::Storage, self::ReplayGone => 0,
+            self::ModerationDecision, self::ReportResult, self::Storage, self::ReplayGone, self::ReplayOut => 0,
             self::PostComment, self::CommentReply, self::Mention, self::EventComment, self::LessonComment, self::EventChanged, self::EventReminder24h, self::EventReminder1h, self::EventReplay, self::ReportNew, self::AccessEndsSoon, self::AccessEnded, self::MemberPlaces, self::OwnershipUnanswered, self::OwnershipReceived, self::EventRecording => 1,
             self::ThreadComment, self::ThreadReply, self::SpacePost, self::SpaceChat, self::LessonNew, self::EventNew, self::EventReplayYes => 2,
         };
@@ -125,7 +127,18 @@ enum KnowiiNotificationKind: string
      */
     final public static function ofFormerMembers(): array
     {
-        return [...self::ofModeration(), self::ReplayGone];
+        return [...self::ofModeration(), ...self::ofOwnReplay()];
+    }
+
+    /**
+     * The kinds about a replay that the person went out of (#1941). Their reader may have no access to the event any more, and reads its title and
+     * its date alone
+     *
+     * @return list<self>
+     */
+    final public static function ofOwnReplay(): array
+    {
+        return [self::ReplayGone, self::ReplayOut];
     }
 
     /**
@@ -153,7 +166,7 @@ enum KnowiiNotificationKind: string
             self::Storage, self::MemberPlaces, self::OwnershipUnanswered, self::OwnershipReceived => 'communities:read',
             self::PostComment, self::CommentReply, self::Mention, self::ThreadComment, self::ThreadReply, self::SpacePost, self::SpaceChat,
             self::LessonNew, self::EventNew, self::EventComment, self::LessonComment, self::EventChanged, self::EventReminder24h, self::EventReminder1h,
-            self::EventReplay, self::EventReplayYes, self::EventRecording, self::ReplayGone, self::AccessEndsSoon, self::AccessEnded => null,
+            self::EventReplay, self::EventReplayYes, self::EventRecording, self::ReplayGone, self::ReplayOut, self::AccessEndsSoon, self::AccessEnded => null,
         };
     }
 
@@ -181,7 +194,7 @@ enum KnowiiNotificationKind: string
             self::Storage, self::MemberPlaces, self::OwnershipUnanswered, self::OwnershipReceived => KnowiiNotificationReason::ManagesCommunity,
             self::AccessEndsSoon, self::AccessEnded => KnowiiNotificationReason::HasAccess,
             self::EventRecording => KnowiiNotificationReason::RunsEvent,
-            self::ReplayGone => KnowiiNotificationReason::WentOut,
+            self::ReplayGone, self::ReplayOut => KnowiiNotificationReason::WentOut,
         };
     }
 

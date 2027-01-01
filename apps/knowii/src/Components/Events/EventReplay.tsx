@@ -48,6 +48,10 @@ export interface EventReplayProps {
    * Why the replay cannot be published yet: the film of a session that ended early is there before the end of the event (#1940)
    */
   notYet?: string | null;
+  /**
+   * The event is published and not over: what the members read about its replay stands under their answer
+   */
+  isBefore?: boolean;
 }
 
 type Action = 'publish' | 'take-back' | 'save' | 'never' | 'undo' | 'make-next' | 'stop-next';
@@ -107,7 +111,7 @@ const wentAwayWith = (control: Element | null): boolean => focusWentAway() && co
  * and "Take out" for a person who asked for it. The film is then made again without them and comes back by itself, or only this team keeps it.
  * A newer replay has its own block under this one (NextReplay), and the questions about it are here.
  */
-export function EventReplay({ ids, title, replay: given, team: givenTeam, onChanged, notYet = null }: EventReplayProps) {
+export function EventReplay({ ids, title, replay: given, team: givenTeam, onChanged, notYet = null, isBefore = false }: EventReplayProps) {
   const { showToast } = useAppData();
   const zone = useAccountTimeZone();
   const focusAfterRender = useFocusAfterRender();
@@ -438,9 +442,12 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
   };
 
   const until = replay.planned_until?.toString();
-  const membersRead =
-    replay.state === 'absent'
-      ? EVENT_WORDS.replayMembersReadNothing
+  // The section about the replay is on the page of a member only when the event is published and over
+  const isRead = replay.state !== 'absent' && (notYet === null || (isBefore && replay.state === 'planned'));
+  const membersRead = !isRead
+    ? EVENT_WORDS.replayMembersReadNothing
+    : isBefore
+      ? EVENT_WORDS.replayMembersReadBefore
       : EVENT_WORDS.replayMembersRead(
           { again: EVENT_WORDS.replayAgain, planned: EVENT_WORDS.replayPlanned }[replay.state as string] ?? EVENT_WORDS.replayUnavailable,
         );
@@ -449,6 +456,7 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
     isMadeAgain ? OUT.madeAgain : null,
     filmSays,
     isMadeAgain && replay.state === 'again' ? (team.has_unwatched_session ? OUT.unwatched : OUT.byItself) : null,
+    team.is_made_again && isComing ? OUT.deleteCopies : null,
     isKept ? OUT.kept(new Intl.ListFormat('en').format(out.length === 0 ? [OUT.somebody] : out), out.length > 1) : null,
     isOver
       ? OUT.isOver
@@ -466,7 +474,7 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
   // What the members read, in a smaller voice under what happens with the film
   const readsNow = [
     status === 'published' ? null : membersRead,
-    replay.state === 'planned' && until !== undefined ? EVENT_WORDS.replayPlannedUntil(dayOf(until)) : null,
+    isRead && replay.state === 'planned' && until !== undefined ? EVENT_WORDS.replayPlannedUntil(dayOf(until)) : null,
     status === 'failed' && !isGone ? EVENT_WORDS.replayRemoveFirst : null,
     team.source === 'link' && team.is_recorded ? EVENT_WORDS.replayRecordedToo : null,
     team.is_full ? NEXT.isFull : null,

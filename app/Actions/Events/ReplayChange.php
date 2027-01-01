@@ -53,8 +53,9 @@ final readonly class ReplayChange
 
     /**
      * @param  bool  $isRead  The members read something else than before
+     * @param  list<int>  $out  Who went out and whose page speaks of a replay that is gone now: only the team still had it, or it was made again
      */
-    private function __construct(public Event $event, private bool $isRead, private bool $isChanged) {}
+    private function __construct(public Event $event, private bool $isRead, private bool $isChanged, private array $out) {}
 
     /**
      * @param  ?string  $expectedVersion  The version that the person saw; null: none was sent
@@ -96,8 +97,12 @@ final readonly class ReplayChange
         $write($locked, $locked->replay);
         $locked->unsetRelation('replay')->unsetRelation('nextReplay');
         ReplayRequests::follow($locked, $sourceBefore);
-        if ($out !== [] && $locked->replay?->path !== $filmBefore) {
+        $out = $locked->replay?->path === $filmBefore ? [] : $out;
+        if ($out !== []) {
             TellThatAFilmIsGone::dispatch($locked->id, $out, substr(hash('sha256', (string) $filmBefore), 0, 16));
+        }
+        if ($locked->replay === null && $sourceBefore === KnowiiReplaySource::Recording) {
+            $out = OwnRecordings::outOfEvent($locked);
         }
         if ($locked->replay_notified_at === null && $locked->hasPublishedReplay()) {
             // The date of the event stays: nothing of the event itself changed, and its calendar file holds that date
@@ -113,7 +118,7 @@ final readonly class ReplayChange
             app(PrunesNotifications::class)->forEventFilm($locked, FilmMessages::KEY_OF_NEXT);
         }
 
-        return new self($locked, self::whatMembersRead($locked) !== $before, $locked->nextReplayVersion() !== $bothBefore);
+        return new self($locked, self::whatMembersRead($locked) !== $before, $locked->nextReplayVersion() !== $bothBefore, $out);
     }
 
     public function tell(): void
@@ -122,7 +127,7 @@ final readonly class ReplayChange
         if ($this->isRead && ! $this->event->isDraft()) {
             event(SpaceContentChanged::forEvent(SpaceContentChanged::EVENT_UPDATED, $this->event));
         } elseif ($this->isChanged) {
-            event(ReplayChanged::for($this->event));
+            event(ReplayChanged::for($this->event, $this->out));
         }
     }
 

@@ -49,7 +49,7 @@ final class BuildCatchUp implements BuildsCatchUp
     /**
      * The fields of a line about an event that the member answered (#1482) or about the end of an access (#1452), for every other line
      */
-    private const array NO_EVENT = ['notification_kind' => null, 'event_change' => null, 'event_starts_at' => null, 'event_ends_at' => null, 'access' => null];
+    private const array NO_EVENT = ['notification_kind' => null, 'event_change' => null, 'event_starts_at' => null, 'event_ends_at' => null, 'access' => null, 'in_the_replay' => null];
 
     final public function build(User $user, Community $community, array $input): array
     {
@@ -129,10 +129,11 @@ final class BuildCatchUp implements BuildsCatchUp
                     'notification_kind' => $row->kind->value,
                     'event_change' => $row->event_change?->value,
                     'event_starts_at' => $row->event?->starts_at,
-                    'event_ends_at' => $row->kind === KnowiiNotificationKind::ReplayGone ? null : $row->event?->ends_at,
+                    'event_ends_at' => $row->event?->ends_at,
                     'access' => NotificationResource::accessOf($row),
-                    // The kind alone says where these two lead to
-                ] : [...self::NO_EVENT, 'notification_kind' => in_array($row->kind, [KnowiiNotificationKind::OwnershipReceived, KnowiiNotificationKind::ReplayGone], true) ? $row->kind->value : null]),
+                    'in_the_replay' => $row->in_the_replay,
+                    // The kind alone says where these lead to
+                ] : [...self::NO_EVENT, 'notification_kind' => in_array($row->kind, [KnowiiNotificationKind::OwnershipReceived, ...KnowiiNotificationKind::ofOwnReplay()], true) ? $row->kind->value : null]),
             ];
         }
 

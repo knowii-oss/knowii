@@ -228,6 +228,31 @@ describe('EventAfter, the section after the event (#1516, design 2.4 and 6.2 poi
       expect(screen.getByRole('button', { name: 'Delete the replay' })).toBeInTheDocument();
     });
 
+    // Only after the end has the page of a member a section about the replay. Before it, the plan stands under their answer
+    it.each([
+      [
+        'before the end',
+        'published',
+        BEFORE,
+        `${EVENT_WORDS.replayMembersReadBefore} From 25 November on, they read that it is not available.`,
+      ],
+      ['before the end, without a plan', 'published', BEFORE, EVENT_WORDS.replayMembersReadNothing],
+      ['a draft', 'draft', AFTER, EVENT_WORDS.replayMembersReadNothing],
+      ['a cancelled event', 'cancelled', AFTER, EVENT_WORDS.replayMembersReadNothing],
+      ['after the end', 'published', AFTER, EVENT_WORDS.replayMembersRead(EVENT_WORDS.replayPlanned)],
+    ])('the host reads what the members really read at that moment: %s', (name, state, now, words) => {
+      const isPlanned = name !== 'before the end, without a plan';
+      const replay = {
+        ...filmOf('making', { progress: 40 }),
+        ...(isPlanned ? { state: 'planned' as const, planned_until: new Date('2026-11-25T17:00:00Z') } : { state: 'absent' as const }),
+      };
+      renderAfter(past({ state, replay }), { canUpdate: true, now });
+      const says = screen.getByText(/Members read/);
+      expect(says).toHaveTextContent(words);
+      expect(says.textContent?.match(/Members read/g)).toHaveLength(1);
+      expect(says.textContent?.includes('From 25 November on')).toBe(isPlanned && state === 'published');
+    });
+
     it('a session that was recorded and then cancelled keeps what the host can do', () => {
       const { unmount } = renderAfter(past({ state: 'cancelled', replay: filmOf('failed', { reason: 'broken', can_try_again: true }) }), {
         now: BEFORE,

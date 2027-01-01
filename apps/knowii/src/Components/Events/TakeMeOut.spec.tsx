@@ -59,6 +59,7 @@ const NO_YES = { agreed_at: null, in_the_replay: false, can_be_made_again: null,
 const ASKED = { sent_at: '2026-11-18T10:00:00Z', due_at: '2026-11-25T10:00:00Z', answer: null, reason: null };
 const TOLD = 'You told the host on 18 November 2026 that you are in this replay and did not agree.';
 const NEWER = { in_the_replay: false, in_a_newer_replay: true } as const;
+const STAYS = { replay: 'not_published', in_the_replay: false, can_be_made_again: null, stays_in_it: true } as const;
 const NO_REPLAY = { replay: 'none', in_the_replay: false, can_be_made_again: null } as const;
 
 describe('before the press', () => {
@@ -66,13 +67,57 @@ describe('before the press', () => {
   it.each<[string, Partial<UserRecording>, string, string | null, string]>([
     ['a replay that can be made again', {}, WORDS.isIn, WORDS.questionReplay, WORDS.comesBack],
     ['a replay of this person alone does not come back', { is_alone: true }, WORDS.isIn, WORDS.questionReplay, WORDS.isAlone],
-    ['one that cannot be made again', { can_be_made_again: false }, WORDS.isIn, WORDS.questionReplay, WORDS.staysOffline(true, false)],
+    ['the same before it is published', { ...UNSEEN, is_alone: true }, WORDS.isInUnseen, WORDS.questionReplay, WORDS.isAloneUnseen],
+    ['while it is made again', STAYS, WORDS.staysInIt(false), WORDS.questionReplay, WORDS.notSeen],
+    ['the same of this person alone', { ...STAYS, is_alone: true }, WORDS.staysInIt(false), WORDS.questionReplay, WORDS.isAloneUnseen],
+    [
+      'one that is made again, and nobody knows if they are in it',
+      { ...STAYS, stays_in_it: false },
+      WORDS.saidYes,
+      WORDS.questionRecording,
+      WORDS.notSeen,
+    ],
+    [
+      'a replay that is there, and not them',
+      { in_the_replay: false, left_out: true, can_be_made_again: null },
+      'You said yes to this recording. You are not in this replay.',
+      WORDS.questionRecording,
+      WORDS.notSeenThere,
+    ],
+    [
+      'a replay that is deleted',
+      { ...NO_REPLAY, replay: 'deleted', files_deleted: true },
+      'The replay is deleted. Nothing that was recorded of you is stored any more.',
+      null,
+      '',
+    ],
+    [
+      'the same, and the files are still there',
+      { ...NO_REPLAY, replay: 'deleted' },
+      'The replay is deleted. You said yes to this recording.',
+      WORDS.questionRecording,
+      WORDS.notSeen,
+    ],
+    [
+      'one that cannot be made again',
+      { can_be_made_again: false },
+      WORDS.isIn,
+      WORDS.questionReplay,
+      WORDS.staysOffline(true, false, false),
+    ],
+    [
+      'the same of this person alone',
+      { can_be_made_again: false, is_alone: true },
+      WORDS.isIn,
+      WORDS.questionReplay,
+      'It goes offline now, and the members cannot watch it any more. We cannot make it again without you, and nobody else is in it. The people who run this event have 7 days at most to delete it. Then we delete it.',
+    ],
     [
       'the same one before it is published',
       { ...UNSEEN, can_be_made_again: false },
       WORDS.isInUnseen,
       WORDS.questionReplay,
-      WORDS.staysOffline(false, false),
+      WORDS.staysOffline(false, false, false),
     ],
     // The files go after some days, and the film goes on: the way out stays
     [
@@ -80,10 +125,10 @@ describe('before the press', () => {
       { can_be_made_again: false, files_deleted: true },
       WORDS.isIn,
       WORDS.questionReplay,
-      WORDS.staysOffline(true, false),
+      WORDS.staysOffline(true, false, false),
     ],
     // Null is "nobody knows", and nobody promises then that it comes back
-    ['one of which nobody knows it', { can_be_made_again: null }, WORDS.isIn, WORDS.questionReplay, WORDS.staysOffline(true, false)],
+    ['one of which nobody knows it', { can_be_made_again: null }, WORDS.isIn, WORDS.questionReplay, WORDS.staysOffline(true, false, false)],
     ['a replay that is not published', UNSEEN, WORDS.isInUnseen, WORDS.questionReplay, WORDS.notSeen],
     ['only a newer replay', NEWER, WORDS.isInNewer, WORDS.questionReplay, WORDS.newer(true)],
     ['a newer one of this person alone', { ...NEWER, is_alone: true }, WORDS.isInNewer, WORDS.questionReplay, WORDS.newer(false)],
@@ -122,6 +167,27 @@ describe('before the press', () => {
     await userEvent.click(press() as HTMLElement);
     // What nobody can promise is there before the press, each time
     expect(await screen.findByRole('dialog', { name: question })).toHaveAccessibleDescription(follows + WORDS.whatStays(false));
+  });
+
+  it('says in the list of the profile that a replay is made again: nothing else there says it', () => {
+    mount(STAYS, undefined, true);
+    expect(screen.getByText('You were in this replay. We are making it again, and you are in the new one too.')).toBeInTheDocument();
+  });
+
+  it('says to a person who was there and said no yes that they are not in it, until they told the host', () => {
+    const left = { ...NO_YES, left_out: true };
+    const { unmount } = mount(left);
+    expect(screen.getByText('You are not in this replay.')).toBeInTheDocument();
+    expect(screen.getByText(DISAGREE.questionLeftOut, { exact: false })).toBeInTheDocument();
+    expect(screen.queryByText(DISAGREE.question, { exact: false })).toBeNull();
+    unmount();
+    const { unmount: away } = mount({ ...left, can_ask: false, request: ASKED });
+    expect(screen.queryByText('You are not in this replay.')).toBeNull();
+    away();
+    // Nobody knows that they were there
+    mount(NO_YES);
+    expect(screen.queryByText('You are not in this replay.')).toBeNull();
+    expect(screen.getByText(DISAGREE.question, { exact: false })).toBeInTheDocument();
   });
 });
 
@@ -247,7 +313,7 @@ describe('after the press', () => {
     await userEvent.click(press() as HTMLElement);
     expect(await screen.findByRole('dialog')).toHaveAccessibleDescription(
       'It goes offline now, and the members cannot watch it any more. We cannot make it again without you. You and everybody else who runs this event have 7 days at most to cut you out of it with another tool, or to delete it. Then we delete it.' +
-        'What others said or showed of you can stay. A copy that somebody downloaded before stays too. Everybody who runs this event can see that you went out. We cannot put you back.',
+        'What others said or showed of you can stay. Your messages in the chat stay, and you can delete each one on the page of the event while you are a member. A copy that somebody downloaded before stays too. Everybody who runs this event can see that you went out. We cannot put you back.',
     );
   });
 
@@ -330,7 +396,7 @@ describe('under a replay', () => {
 
     it.each<[string, boolean, string]>([
       ['one that can be made again', true, WORDS.notSeen],
-      ['one that cannot', false, WORDS.staysOffline(false, false)],
+      ['one that cannot', false, WORDS.staysOffline(false, false, false)],
     ])('stays when the replay goes away under it, with what is true now: %s', async (_case, canBeMadeAgain, follows) => {
       const { rerender, dialog } = await ask(canBeMadeAgain);
       rerender(at(GONE));
@@ -412,10 +478,27 @@ describe('under a replay', () => {
   });
 
   it('says to whoever is still in it that they are in the new one too, while it is made again', () => {
-    render(at(replayFixture({ state: 'again', mine: ownRecordingFixture({ ...NO_REPLAY, replay: 'not_published' }) })));
-    expect(screen.getByText(WORDS.comesAgain)).toBeInTheDocument();
-    expect(screen.queryByText(WORDS.saidYes)).toBeNull();
+    render(at(replayFixture({ state: 'again', mine: ownRecordingFixture(STAYS) })));
+    expect(screen.getByText('You were in this replay, and you are in the new one too.')).toBeInTheDocument();
     expect(press()).not.toBeNull();
+  });
+
+  it.each(['planned', 'unavailable'] as const)('says that the replay is deleted in place of what the others read: %s', (state) => {
+    const { rerender } = render(at(replayFixture({ state, mine: null })));
+    const words = state === 'planned' ? EVENT_WORDS.replayPlanned : EVENT_WORDS.replayUnavailable;
+    expect(screen.getByText(words)).toBeInTheDocument();
+    rerender(at(replayFixture({ state, mine: ownRecordingFixture({ ...NO_REPLAY, replay: 'deleted', files_deleted: true }) })));
+    expect(screen.queryByText(words)).toBeNull();
+    expect(screen.getByText(/^The replay is deleted\./)).toBeInTheDocument();
+    rerender(at(replayFixture({ state, mine: ownRecordingFixture({ ...OUT, replay: 'deleted', files_deleted: true }) })));
+    expect(screen.getByText(/You took yourself out/)).toHaveTextContent(
+      /are deleted\. You do not have to do anything\. The replay is deleted\.$/,
+    );
+    expect(screen.queryByText(words)).toBeNull();
+    // Nobody knows if there was one
+    rerender(at(replayFixture({ state, mine: ownRecordingFixture({ ...OUT, replay: 'none', files_deleted: true }) })));
+    expect(screen.getByText(/You took yourself out/)).toHaveTextContent(/There is no replay of this event\.$/);
+    expect(screen.queryByText(words)).toBeNull();
   });
 
   it('asks the replay whether the files are deleted, and stays where there is no replay any more', async () => {

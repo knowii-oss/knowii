@@ -137,7 +137,7 @@ Table `events` (rules.md "Data": `id`, `cuid`, timestamps, constrained keys).
 ### 3.6 The answers of members
 
 1. Three answers, in the words of the notification design (4.F): "Yes", "Replay only", "No". The brief for this design said "Maybe"; the notification design does not contain it (decision 2).
-2. "Replay only" means "I cannot come, send me the replay." It shows only when the host ticked `replay_expected`. Otherwise the member sees Yes and No.
+2. "Replay only" means "I cannot come, send me the replay." It shows only when the host ticked `replay_expected`. Otherwise the member sees Yes and No. Until the end of the event, a line under the answer says that the replay comes on this page when the host publishes it, and whether we tell this member (#1941). It promises no day.
 3. Table `event_answers`: `event_id`, `user_id`, `community_id` (all cascade), `answer` (`yes`, `replay`, `no`), timestamps, unique `(event_id, user_id)`. A new item column, never a polymorphic link (ADR 0014).
 4. No row means no answer. A "No" row exists because the summary rule needs "an event that I can join and did not answer" (notification design 5.8, point 1).
 5. A member changes or clears their answer until the event ends. Only the member changes their own answer. A cancelled or past event takes no new answer; the old one stays visible to its member.

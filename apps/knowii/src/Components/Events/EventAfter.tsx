@@ -127,6 +127,8 @@ export function EventAfter({ communityCuid, spaceCuid, event, canUpdate, editHre
   const row = replay?.mine ?? null;
   const isHeld = row === null && held !== null && (held.until === null || held.until === state);
   const mine = isHeld ? held.own : row;
+  // The words about themselves say that there is none any more
+  const isGone = mine?.replay === 'deleted' || (mine?.replay === 'none' && mine.taken_out_at !== null);
   const wasHeld = useRef(false);
   useEffect(() => {
     // The question was closed without a press, and its button is gone
@@ -145,7 +147,6 @@ export function EventAfter({ communityCuid, spaceCuid, event, canUpdate, editHre
         const now = await knowiiApiClient.communities.events.replay.get(...ids);
         return now.ok ? now.data.mine : null;
       }}
-      isMadeAgain={state === 'again'}
       onAsking={(isOpen) => {
         if (isOpen) {
           // The members have no replay when this row is the one that shows
@@ -197,7 +198,15 @@ export function EventAfter({ communityCuid, spaceCuid, event, canUpdate, editHre
         <h2 ref={title} tabIndex={-1} id="event-after-title" className={titleClasses}>
           {EVENT_WORDS.replayBeforeEnd}
         </h2>
-        <EventReplay ids={ids} title={event.title} replay={replay} team={team} onChanged={onChanged} notYet={notYet} />
+        <EventReplay
+          ids={ids}
+          title={event.title}
+          replay={replay}
+          team={team}
+          onChanged={onChanged}
+          notYet={notYet}
+          isBefore={event.state === 'published'}
+        />
         {takeMeOut}
       </section>
     );
@@ -221,11 +230,11 @@ export function EventAfter({ communityCuid, spaceCuid, event, canUpdate, editHre
         <>
           {watched}
           {replay?.state === 'again' && <p className="text-muted">{EVENT_WORDS.replayAgain}</p>}
-          {/* Whoever is out reads about this replay below, and not that one is planned */}
-          {replay?.state === 'planned' && (mine === null || mine.taken_out_at === null) && (
+          {/* Whoever is out, or whose replay is deleted, reads about this replay below, and not that one is planned */}
+          {replay?.state === 'planned' && !isGone && (mine === null || mine.taken_out_at === null) && (
             <p className="text-muted">{EVENT_WORDS.replayPlanned}</p>
           )}
-          {replay?.state === 'unavailable' && <p className="text-muted">{EVENT_WORDS.replayUnavailable}</p>}
+          {replay?.state === 'unavailable' && !isGone && <p className="text-muted">{EVENT_WORDS.replayUnavailable}</p>}
           <p role="status" className="sr-only">
             {isBack ? EVENT_WORDS.replayIsBack : null}
           </p>

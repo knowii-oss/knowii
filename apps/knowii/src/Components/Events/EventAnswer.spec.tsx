@@ -5,7 +5,8 @@ import axe from 'axe-core';
 import type { ApiResult, EventAnswer as StoredAnswer, EventAnswerValue, SpaceEvent } from '@knowii/common';
 import { knowiiApiClient } from '@knowii/common';
 import { VisitorProvider } from '@/Components/Reader/Reader';
-import { EVENT_TEST_NOW, eventFixture, eventsCommunity, eventsRoute, eventsSpace } from '@/test-utils/events';
+import { EVENT_TEST_NOW, eventFixture, eventsCommunity, eventsRoute, eventsSpace, replayFixture } from '@/test-utils/events';
+import type { EventAnswerProps } from './EventAnswer';
 import { EventAnswer } from './EventAnswer';
 
 vi.mock('@inertiajs/react', () => ({
@@ -44,13 +45,21 @@ const cleared: ApiResult<undefined> = { ok: true, message: '', data: undefined }
 const open = (changes: Record<string, unknown> = {}) =>
   eventFixture('e1', 'Weekly review', { replay_expected: true, places_left: 28, ...changes });
 
-function mount(event: SpaceEvent, reader: Reader = 'member', now: Date = EVENT_TEST_NOW) {
+function mount(event: SpaceEvent, reader: Reader = 'member', now: Date = EVENT_TEST_NOW, more: Partial<EventAnswerProps> = {}) {
   const calls = { onSaving: vi.fn(), onSaved: vi.fn(), onGone: vi.fn() };
   const tree = (shown: SpaceEvent) => (
     <VisitorProvider value={reader === 'visitor'}>
       <main>
         <button type="button">Before</button>
-        <EventAnswer community={eventsCommunity} space={eventsSpace} event={shown} isMember={reader === 'member'} now={now} {...calls} />
+        <EventAnswer
+          community={eventsCommunity}
+          space={eventsSpace}
+          event={shown}
+          isMember={reader === 'member'}
+          now={now}
+          {...calls}
+          {...more}
+        />
         <button type="button">After</button>
       </main>
     </VisitorProvider>
@@ -149,6 +158,57 @@ describe('the answer of a member on the page of an event (#1515, design 6.4 and 
 
       expect(group()).toHaveAccessibleDescription(PRIVACY);
       expect(screen.getByText(PRIVACY)).toBeVisible();
+    });
+  });
+
+  // #1941: where the replay comes, who decides it, and whether this reader is told. No moment is promised
+  describe('a replay that is planned', () => {
+    const planned = (changes: Record<string, unknown> = {}) => open({ replay: replayFixture({ state: 'planned' }), ...changes });
+    const COMES = 'comes on this page when the host publishes it';
+
+    it.each<[EventAnswerValue | null, string]>([
+      ['replay', `The replay ${COMES}, and we tell you then.`],
+      ['yes', `A replay is planned too. It ${COMES}, and we tell you then.`],
+      ['no', `A replay is planned. It ${COMES}. To be told then, choose \u201cReplay only\u201d.`],
+      [null, `A replay is planned. It ${COMES}. To be told then, choose \u201cYes\u201d or \u201cReplay only\u201d.`],
+    ])('says what comes of the answer %s', (answer, words) => {
+      const { show } = mount(planned({ my_answer: answer }));
+      expect(screen.getByText(words)).toBeInTheDocument();
+      // The host took the plan back
+      show(open({ my_answer: answer, replay: replayFixture() }));
+      expect(screen.queryByText(words)).toBeNull();
+    });
+
+    it('follows the choice at once', async () => {
+      vi.spyOn(knowiiApiClient.communities.events.answer, 'set').mockResolvedValue(saved('replay'));
+      mount(planned());
+      await userEvent.click(radio('Replay only'));
+      expect(screen.getByText(/^The replay comes/)).toHaveTextContent('and we tell you then.');
+    });
+
+    it.each<[EventAnswerValue | null]>([['replay'], ['yes'], ['no'], [null]])('promises nothing in a space that is muted: %s', (answer) => {
+      mount(planned({ my_answer: answer }), 'member', EVENT_TEST_NOW, { isSpaceMuted: true });
+      expect(screen.getByText(/comes on this page/)).toHaveTextContent(/publishes it\. You muted this space, so we do not tell you\.$/);
+    });
+
+    it('offers no Yes when the event is full, and tells nobody who publishes it that they are told', () => {
+      const full = mount(planned({ my_answer: null, capacity: 5, places_left: 0 }));
+      expect(screen.getByText(/comes on this page/)).toHaveTextContent(/To be told then, choose \u201cReplay only\u201d\.$/);
+      full.unmount();
+      mount(planned({ my_answer: 'yes' }), 'member', EVENT_TEST_NOW, { canManageReplay: true });
+      expect(screen.getByText(/comes on this page/)).toHaveTextContent(/when the host publishes it\.$/);
+    });
+
+    it('says nothing to a visitor, in a cancelled event and after the end', () => {
+      for (const [event, reader, now] of [
+        [planned(), 'visitor', EVENT_TEST_NOW],
+        [planned({ state: 'cancelled', can_answer: false }), 'member', EVENT_TEST_NOW],
+        [planned({ is_past: true, my_answer: 'yes' }), 'member', new Date('2026-11-18T18:00:00Z')],
+      ] as const) {
+        const { unmount } = mount(event, reader, now);
+        expect(screen.queryByText(/comes on this page/)).toBeNull();
+        unmount();
+      }
     });
   });
 

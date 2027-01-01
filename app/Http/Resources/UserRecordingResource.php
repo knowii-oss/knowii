@@ -33,11 +33,15 @@ class UserRecordingResource extends AbstractKnowiiJsonResource
             // Null: your yes counts, or there is none
             'taken_out_at' => $own->takenOutAt,
             'taken_out_by_team' => $own->isTakenOutByTeam,
-            // published, other (a link or a film that the team added: nobody knows who is in it), not_published or none
+            // published, other (a link or a film that the team added: nobody knows who is in it), not_published, deleted or none
             'replay' => $own->replay,
             'in_the_replay' => $own->isInReplay,
             // Only a newer one shows you, and no member can watch it
             'in_a_newer_replay' => $own->isInNewer,
+            // The replay is made again without somebody else, and you are in the new one too
+            'stays_in_it' => $own->isStaying,
+            // You were there as far as our server knows, and nothing that you sent is in the replay. It keeps no list of who came
+            'left_out' => $own->isLeftOut,
             // Whether the replay, or else the newer one, can be made again without you. Null: you are in none
             'can_be_made_again' => $own->canBeMadeAgain,
             // Nobody else is in the replay: after you, there is none

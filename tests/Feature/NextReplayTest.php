@@ -21,7 +21,9 @@ use App\Models\User;
 use App\Support\Films\FilmMessages;
 use App\Support\Removals\RemovalLine;
 use App\Support\Removals\RemovalList;
+use App\Support\Rooms\OwnRecordings;
 use App\Support\Rooms\RecordingParts;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
@@ -302,7 +304,7 @@ test('when neither can be made again, the team keeps the one of the members for 
     expect(nrTeam())->toMatchArray(['state' => 'ready', 'next' => [...nrTeam()['next'], 'state' => 'failed', 'reason' => 'taken_out', 'film' => null]])
         ->and(nrTeam()['goes_at'])->not->toBeNull()
         ->and(Storage::disk('replays')->allFiles())->toBe([$this->film->path])
-        ->and(nrLines())->toBe(['The replay of it will be deleted', 'The new replay of it is deleted, because a person went out of it']);
+        ->and(nrLines())->toBe(['A person went out of the replay of it, so it will be deleted', 'The new replay of it is deleted, because a person went out of it. Delete each copy that you downloaded']);
 
     // They say yes again, and nobody else is in what can be made
     Recording::query()->update(['size_bytes' => 0, 'parts_checked_at' => now(), 'parts_deleted_at' => now()]);
@@ -324,6 +326,9 @@ test('a person who is only in the newer film reads it in their own list and goes
 
     expect(nrCall('GET', 'moderator', path: '/api/v1/user/recordings')->json('data.0'))->toMatchArray(['in_the_replay' => false, 'in_a_newer_replay' => true, 'replay' => 'published', 'can_be_made_again' => true])
         ->and(nrCall('GET', 'moderator', path: ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY)->json('data.mine.in_a_newer_replay'))->not->toBeTrue();
+    expect(OwnRecordings::partsIn($this->c['moderator'], new Collection([$this->event->fresh()])))->not->toContain(true);
     nrCall('DELETE', 'moderator', path: '/api/v1/user/recordings/'.$this->event->cuid)->assertOk()->assertJsonPath('data.in_a_newer_replay', false);
+    // The team could download this film too
+    expect(Notification::query()->where('dedupe_key', FilmMessages::KEY_OF_OUT.$this->event->id)->pluck('user_id')->all())->toEqualCanonicalizing([$this->c['host']->id, $this->c['owner']->id, $this->c['admin']->id]);
     expect($this->film->refresh()->state)->toBe(KnowiiReplayState::Ready)->and(nrNames(($this->stored)()))->toBe(['member', 'other', 'owner']);
 });

@@ -296,6 +296,7 @@ describe('notificationSentence (#1484)', () => {
     expect(notificationSentence(line)).toBe(message);
     expect(notificationSentence({ ...line, message: null })).toBe('The film of an event');
     expect(notificationSentence({ ...line, kind: 'replay_gone', message: null })).toBe('A replay that you were in is deleted');
+    expect(notificationSentence({ ...line, kind: 'replay_out', message: null })).toBe('You were taken out of a replay');
     // The last day (#1941), in the zone of the reader
     expect(
       notificationSentence(
@@ -558,6 +559,16 @@ describe('the "Following" kinds (#1497)', () => {
       expect(notificationSentence(eventLine({ kind: 'event_replay_yes', level: 2, reason: 'said_yes' }), zone)).toBe(
         'The replay of Weekly review office hour is ready',
       );
+      // Only when our server knows it (#1941)
+      for (const [isIn, words] of [
+        [true, '. You are in it'],
+        [false, '. You are not in it'],
+        [null, ''],
+      ] as const) {
+        expect(notificationSentence(eventLine({ kind: 'event_replay', in_the_replay: isIn }), zone)).toBe(
+          `The replay of Weekly review office hour is ready${words}`,
+        );
+      }
     });
 
     it('names nobody, counts nobody, and holds the title in the sentence', () => {
@@ -707,6 +718,9 @@ describe('the catch-up and the tab title (#1476)', () => {
     expect(catchUpLineHeadline(event, 'Europe/Brussels')).toBe('Cancelled: Weekly review office hour');
     expect(catchUpLineHeadline({ ...event, notification_kind: 'event_replay', event_change: null })).toBe(
       'The replay of Weekly review office hour is ready',
+    );
+    expect(catchUpLineHeadline({ ...event, notification_kind: 'event_replay', event_change: null, in_the_replay: true })).toBe(
+      'The replay of Weekly review office hour is ready. You are in it',
     );
     // The other lines keep the title
     expect(catchUpLineHeadline({ ...event, notification_kind: null, event_change: null })).toBe('Weekly review office hour');
