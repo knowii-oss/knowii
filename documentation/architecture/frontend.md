@@ -166,7 +166,7 @@ The policy has no `'unsafe-inline'` for scripts or styles ([ADR 0007](../adr/000
 
    `refusals.spec.ts` calls every function of the client with every kind of answer, so a new function cannot show "Internal Server Error". `screen-words.spec.ts` reads every text of the source and refuses "Failed to", "Please", "successfully", "Try again later", "Success" and a failure without its cause ("Something went wrong", "Unable to").
 
-6. A new text of a person goes out with a key (#1981), so a try after a lost answer does not save it a second time. `apiTextRequest()` sends the key and ends it, and each function of the client that saves a text asks for a `TextKey`. A form only keeps the `TextKey` in the same place as its text: `TypedText.key` for a chat and the comments, the kept text of the browser for a post, the state of the dialog for the others.
+6. A new text of a person goes out with a key ([ADR 0109](../adr/0109-a-text-has-a-key-and-is-saved-once.md), #1981), so a try after a lost answer does not save it a second time. `apiTextRequest()` sends the key and ends it, and each function of the client that saves a text asks for a `TextKey`. A form only keeps the `TextKey` in the same place as its text: `TypedText.key` for a chat and the comments, the kept text of the browser for a post, the state of the dialog for the others.
    1. The key ends when the server saved the text, and at a 409, which says that the key has its text. It stays after each other answer, also when the person changes a word.
    2. A 409 gives `savedCuid`. The screen then shows that first text, and the words of now stay in the form. The next press sends them as a new text.
    3. What the person sends while a try runs has another key.

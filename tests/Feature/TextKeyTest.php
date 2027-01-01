@@ -30,7 +30,7 @@ use Illuminate\Support\Facades\Route as RouteFacade;
 use Illuminate\Testing\TestResponse;
 
 /*
- * A text that a person sends again with the same key is saved once (#1981, App\Support\TextKey)
+ * A text that a person sends again with the same key is saved once (ADR 0109, App\Support\TextKey)
  */
 
 beforeEach(function () {
