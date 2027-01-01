@@ -201,12 +201,14 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
       focusInView(heading.current);
     }
   }, [version, isOnItsWay, hasFilm, isEmpty, isSomebodyOut]);
-  // Another person stopped or deleted the newer replay, and the button that had the focus went away with it
+  // Why the newer replay cannot be published now. Null: it can, once it is ready
+  const nextNotYet = notYet ?? ((team.requests ?? []).some(isDue) ? EVENT_WORDS.replayRequests.isOver : null);
+  // Another person stopped or deleted the newer replay, or one of its buttons went for another reason, and it had the focus
   useEffect(() => {
     if (heading.current !== null && wentAwayWith(lastFocused.current)) {
       focusInView(heading.current);
     }
-  }, [nextState, team.next === null]);
+  }, [nextState, team.next === null, team.next?.can_be_made, nextNotYet]);
 
   // A refusal can take the whole block away: the event was cancelled or moved meanwhile. Its words are then a message of the page
   const unsaid = useRef<string | null>(null);
@@ -478,6 +480,10 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
       onFocus={(event) => {
         lastFocused.current = event.target;
       }}
+      // One film at a time: with a newer replay there are two players, and two sounds at once help nobody
+      onPlayCapture={(event) => {
+        event.currentTarget.querySelectorAll('video').forEach((film) => film !== event.target && film.pause());
+      }}
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <h3
@@ -693,7 +699,7 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
           title={title}
           next={team.next}
           isPublished={isPublished}
-          notYet={notYet ?? ((team.requests ?? []).some(isDue) ? EVENT_WORDS.replayRequests.isOver : null)}
+          notYet={nextNotYet}
           busy={busy}
           onAct={actOnNext}
           onAskOut={askOut}
@@ -706,7 +712,14 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
         onClose={() => setIsAsking(false)}
         onAfterClose={focusAfterRemoval.onAfterClose}
         title={question?.title}
-        description={question && [question.words, question.act === 'remove' && nextState !== null ? ` ${NEXT.goesToo}` : null]}
+        description={
+          question && [
+            question.words,
+            question.act === 'remove' && nextState !== null
+              ? ` ${team.source === 'link' ? NEXT.goesTooWithRecordings : NEXT.goesToo}`
+              : null,
+          ]
+        }
         confirmLabel={question?.label}
         confirmVariant={question?.act === 'again' ? 'primary' : 'danger'}
         onConfirm={async () => {

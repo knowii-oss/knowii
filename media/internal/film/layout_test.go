@@ -217,18 +217,49 @@ func TestACameraWithoutPictures(t *testing.T) {
 	}{
 		{"all the time", talks(0, 60), nil},
 		{"two seconds are nothing", talks(0, 20, 22, 60), nil},
-		{"more than two seconds", talks(0, 20, 22.1, 60), [][]int64{{20000, 22100}}},
-		{"two times, in any order", talks(23, 40, 0, 20, 58, 90), [][]int64{{20000, 23000}, {40000, 58000}}},
+		{"more than two seconds", talks(0, 20, 22.1, 60), [][]int64{{20000, 24000}}},
+		{"two times, in any order", talks(23, 40, 0, 20, 58, 90), [][]int64{{20000, 24000}, {40000, 58000}}},
 		{"pictures for a moment between two times", talks(0, 20, 25, 28.9, 40, 60), [][]int64{{20000, 40000}}},
 		{"pictures for four seconds", talks(0, 20, 25, 29, 40, 60), [][]int64{{20000, 25000}, {29000, 40000}}},
 		{"pictures for a moment after the card", talks(0, 20, 22.5, 27.9, 40, 60), [][]int64{{20000, 40000}}},
 		{"pictures for a moment at the start", talks(5, 6, 10, 60), [][]int64{{0, 10000}}},
 		{"pictures for a moment at the end", talks(0, 20, 30, 31), [][]int64{{20000, 32000}}},
+		{"the last card has its time", talks(0, 20, 22.1, 22.5), [][]int64{{20000, 24000}}},
+		{"the first card has its time", talks(0, 1, 3.5, 60), [][]int64{{0, 4000}}},
+		{"the first card counts before what follows it", talks(0, 1, 3.5, 7.5, 10, 60), [][]int64{{0, 10000}}},
 		{"a camera that is on for a moment", talks(5, 6), nil},
 	} {
 		if got := quiet(c.seen); !slices.EqualFunc(got, c.want, slices.Equal) {
 			t.Errorf("%s: %v, want %v", c.what, got, c.want)
 		}
+	}
+}
+
+// The card of a camera without pictures has its four seconds also when something else changes the picture in that time.
+func TestTheCardHasItsTime(t *testing.T) {
+	cameras := []File{file("t1-1", "ben", track.Camera, 0, 200, quiet(talks(0, 20, 22.1, 200))...), file("t2-1", "ana", track.Camera, 0, 200, quiet(talks(0, 22.5, 40, 200))...)}
+	both := map[string][]turn{"ben": talks(0, 200), "ana": talks(0, 200)}
+	got := tell(newStage(640, 360, Recording{Folder: folder, End: 200000, Files: cameras}, both).shots(0, 60*fps))
+	if want := "0 ana ben | 20 ana ben* | 22.47 ana* ben* | 26.47 ana* ben | 40 ana ben"; got != want {
+		t.Errorf("%s, want %s", got, want)
+	}
+}
+
+// A screen that begins just after a picture began waits until that one had its time.
+func TestAScreenWaitsForItsTurn(t *testing.T) {
+	files := []File{file("t1-1", "ben", track.Camera, 0, 200), file("t2-1", "ben", track.Screen, 10, 50), file("t3-1", "ana", track.Screen, 12, 40)}
+	got := tell(newStage(640, 360, Recording{Folder: folder, End: 60000, Files: files}, nil).shots(0, 30*fps))
+	if want := "0 ben | 10 [ben] ben | 14 [ana] ana*"; got != want {
+		t.Errorf("%s, want %s", got, want)
+	}
+}
+
+// A person with two cameras at one time is seen with the one that began last.
+func TestTheCameraThatBeganLast(t *testing.T) {
+	files := []File{file("t1-1", "ben", track.Camera, 0, 200), file("t2-1", "ben", track.Camera, 20, 200)}
+	s := newStage(640, 360, Recording{Folder: folder, End: 200000, Files: files}, nil)
+	if got := s.camera("ben", 30*fps); got != "t2-1.mkv" {
+		t.Errorf("ben is seen with %s", got)
 	}
 }
 

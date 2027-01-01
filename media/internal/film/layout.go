@@ -301,12 +301,12 @@ func quiet(seen []turn) (off [][]int64) {
 			continue
 		}
 		if i > 0 {
-			off = append(off, []int64{from, t.From})
+			off = append(off, []int64{from, max(t.From, card)}) // the card has its time, whatever else changes the picture
 		}
 		from, card = t.To, t.To+holdFor*second/fps
 	}
 	if last := times[len(times)-1].To; from < last {
-		off = append(off, []int64{from, last + second})
+		off = append(off, []int64{from, max(last+second, card)})
 	}
 	return off
 }

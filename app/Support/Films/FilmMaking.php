@@ -89,18 +89,20 @@ final class FilmMaking
     }
 
     /**
-     * Whether this stored film can be made again without somebody (#1941): this server makes films now, and each recording of the film has
-     * all its files on the disk at this moment, for a day more at least. With one recording gone, the film would lose that session. One where
-     * nothing is stored any more loses nothing (FilmWork::recordingsWithFiles): its last day does not count. Whoever deleted their account and
-     * stays in it has no files any more: a new film would lose them, and they stay for good (AccountDeletion::checkReplays)
+     * Whether this stored film can be made again without somebody (#1941): this server makes films now, and each recording that is in the film
+     * has all its files on the disk at this moment, for a day more at least. With one of them gone, the film would lose that session. One that
+     * `recordings` only names, with no place in the film, does not count, and one where nothing is stored any more loses nothing
+     * (FilmWork::recordingsWithFiles): its last day does not count. Whoever deleted their account and stays in it has no files any more: a new
+     * film would lose them, and they stay for good (AccountDeletion::checkReplays)
      */
     public static function canMakeAgain(Replay $film): bool
     {
-        $names = array_keys($film->recordings ?? []);
+        $inFilm = (clone $film)->forceFill(['recordings' => array_filter($film->recordings ?? [], static fn (?int $from): bool => $from !== null)]);
+        $names = array_keys($inFilm->recordings ?? []);
 
         return self::isOn() && $names !== []
-            && FilmWork::recordingsOf($film)->whereNotNull('ended_at')->count() === count($names)
-            && RecordingParts::lastDayOf($film)?->gt(now()->addDay()) === true
+            && FilmWork::recordingsOf($inFilm)->whereNotNull('ended_at')->count() === count($names)
+            && RecordingParts::lastDayOf($inFilm)?->gt(now()->addDay()) === true
             && array_all($names, RecordingParts::isWhole(...))
             && $film->people()->whereNull('user_id')->doesntExist();
     }

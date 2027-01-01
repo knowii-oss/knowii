@@ -144,6 +144,67 @@ func TestNobodyCanBeShown(t *testing.T) {
 	}
 }
 
+// The end of the file holds after a no too, when its last picture stays for long: nothing from after that end is held.
+func TestTheHeldPictureIsFromBeforeTheEnd(t *testing.T) {
+	t.Parallel()
+	s := newSession(t, 16000)
+	s.is("ana", 0, 16000)
+	screen := File{Kind: track.Screen, Codec: codec.H264, Width: 640, Height: 360, From: 0, To: 6000, Name: "t7-1.mkv"}
+	// From the end that the order gives on, the pictures have the color of somebody else
+	tool(t, "-filter_complex", fmt.Sprintf("color=c=%s:s=640x360:r=100:d=8,drawbox=x=0:y=0:w=iw:h=ih:t=fill:color=%s:enable='gt(t,6.005)'[v]", hexOf(paint(guests["ben"].screen)), hexOf(paint(guests["cem"].hue))),
+		"-map", "[v]", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-bf", "0", "-f", "matroska", s.path(screen.Name))
+	s.add("ben", screen)
+	screen.Name, screen.From, screen.To = "t7-2.mkv", 12000, 15500
+	s.picture(screen.Name, guests["ben"].screen, 640, 360, 12000, 16000)
+	s.add("ben", screen)
+	s.makes(s.maker())
+	if seen := heart(t, s.film()).seen; len(seen["cem"]) != 0 || len(seen["ben screen"]) < 225 {
+		t.Errorf("a picture from after the end is in %d pictures, and the screen in %d", len(seen["cem"]), len(seen["ben screen"]))
+	}
+}
+
+// A camera that is higher than wide is there as a whole, with the ground at its sides.
+func TestAHighCameraIsNotCut(t *testing.T) {
+	t.Parallel()
+	s := newSession(t, 4000)
+	camera := File{Kind: track.Camera, Codec: codec.H264, Width: 180, Height: 320, From: 0, To: 4000, Name: s.newTrack()}
+	s.picture(camera.Name, guests["ben"].hue, 180, 320, 0, 4000)
+	s.add("ben", camera)
+	s.makes(s.maker())
+	points := tool(t, "-i", s.film(), "-filter_complex", "[0:v]crop=2:2:20:100,format=rgb24[v]", "-map", "[v]", "-frames:v", "1", "-f", "rawvideo", "/dev/stdout")
+	if blue := int(points[2]); blue > 100 {
+		t.Errorf("the side of the film has the color of the camera: %v", points[:3])
+	}
+}
+
+// What was off stays off, also for a camera whose pictures did not come at another time.
+func TestOffAndNoPicturesAreBothKept(t *testing.T) {
+	t.Parallel()
+	s := newSession(t, 60000)
+	w, err := matroska.Create(s.path("t1-1.mkv"), codec.Format{Codec: codec.VP8, Width: 320, Height: 180})
+	s.make(err)
+	for at := int64(0); at <= 60000; at += 500 {
+		if at <= 20000 || at >= 30000 {
+			s.make(w.Add(at, false, []byte{1}))
+		}
+	}
+	s.make(w.Close())
+	s.add("ben", File{Kind: track.Camera, Codec: codec.VP8, Width: 320, Height: 180, From: 0, To: 59500, Name: "t1-1.mkv", Off: [][]int64{{5000, 6000}}})
+	r := &run{Maker: s.maker(), order: s.order}
+	s.make(r.look())
+	if got, want := r.order.Recordings[0].Files[0].Off, [][]int64{{5000, 6000}, {20000, 30000}}; !slices.EqualFunc(got, want, slices.Equal) {
+		t.Errorf("off %v, want %v", got, want)
+	}
+}
+
+// A moment that misses two things counts once.
+func TestWhatIsMissingCountsOnce(t *testing.T) {
+	r := &run{missing: []map[string]turn{{"t1-1.mkv": {1000, 5000}, "t2-1.mkv": {3000, 7000}, "t3-1.mkv": {4000, 4500}}, {"t1-1.mkv": {0, 1000}}}}
+	if got := r.missingMs(); got != 7000 {
+		t.Errorf("%d ms are missing", got)
+	}
+}
+
 // A machine that has no time for FFmpeg is no damaged file: there is no film, and nobody gets a card.
 func TestAMachineWithoutTime(t *testing.T) {
 	t.Parallel()

@@ -1,6 +1,7 @@
 package matroska
 
 import (
+	"bytes"
 	"errors"
 	"math/rand/v2"
 	"os"
@@ -42,6 +43,28 @@ func TestTimes(t *testing.T) {
 			t.Errorf("%d bytes: from %d to %d, %v", part, first, last, err)
 		}
 		before = last
+	}
+	// A picture that is cut does not count
+	cut := filepath.Join(t.TempDir(), "t2-1.mkv")
+	w, err = Create(cut, codec.Format{Codec: codec.VP8, Width: 640, Height: 360})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, at := range []int64{100, 140} {
+		if err := w.Add(at, at == 100, []byte("a picture")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	closed, _ := os.ReadFile(cut)
+	end := bytes.LastIndex(closed, []byte("a picture")) + len("a picture")
+	if err := os.WriteFile(cut, closed[:end-2], 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if first, last, err := Times(cut); first != 100 || last != 100 || err != nil {
+		t.Errorf("a cut picture: from %d to %d, %v", first, last, err)
 	}
 	// Whatever stands in a file, the reader ends
 	dice := rand.New(rand.NewPCG(1, 1))
