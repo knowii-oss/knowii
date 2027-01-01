@@ -1,10 +1,10 @@
 # Programs and cohorts design for the Knowii Platform (2026-12-25)
 
-Status: Accepted (2026-12-25). Built: slice 1, a program by the API (#1861), slice 2, the page of a program and the catalog (#1862), slice 3, the small editor (#1863), slice 4, start and "Continue" (#1864), slice 6, the program beside the step (#1866), slice 5, every kind of step and several stages with their results (#1865), slice 7, the check, the door and its link (#1867), and slice 8, "Your programs" and "What comes next" (#1868). Tracking issue: #1835. Decision record: [ADR 0085](../../adr/0085-a-program-points-at-its-steps-and-opens-nothing.md). Cohorts get their own decision record before their build (section 11).
+Status: Accepted (2026-12-25). Built: slice 1, a program by the API (#1861), slice 2, the page of a program and the catalog (#1862), slice 3, the small editor (#1863), slice 4, start and "Continue" (#1864), slice 6, the program beside the step (#1866), slice 5, every kind of step and several stages with their results (#1865), slice 7, the check, the door and its link (#1867), and slice 8, "Your programs" and "What comes next" (#1868). Tracking issue: #1835. Decision record: [ADR 0085](../../adr/0085-a-program-points-at-its-steps-and-opens-nothing.md). Cohorts have their own [design](../cohorts/design.md) and [ADR 0108](../../adr/0108-a-cohort-is-one-run-of-a-program-with-its-hosts-and-its-spaces.md): not built.
 
 A program is a guided path through what a community already has: an outcome, some stages, and in each stage a few steps that point at a course, a lesson, a page, an event, a resource, a space or a link. The first version serves one person: the member who does not know where to start. They open one page, they see the path, and there is always one next step.
 
-Sections 1 to 10 are complete and ready to build. Section 11 has the model of cohorts and rooms only, deep enough to show that the first version blocks nothing of them.
+Sections 1 to 10 are complete and ready to build. Section 11 has the model of cohorts and rooms only: the [design of the cohorts](../cohorts/design.md) has the rest, and decides where the two differ.
 
 Two parts have their own design, [Free preview, and "Join" from a link](free-preview.md) (accepted 2026-12-26; built): some lessons that a person can try without access (#1881), and the way from a link to a program into an open community (#1883). A line that starts with "With the free preview" or "With #1883" below says what they change here.
 
@@ -247,6 +247,8 @@ A step is a candidate when it is open, not done, and can be done now: it is not 
 In a course step it opens the lesson that the person opened last in this program, when it is in this course and not done, else the first lesson that is not done. The last lesson is one pointer per program, not one per course.
 
 A page can stay open while the managers take the program back to draft or delete it. The address of "Continue" then leads a member to the catalog, with "This program is not here now.": the same answer for a draft, a deleted program and one that never was there. A person outside the community gets the answer that they get for every program. "Your programs" and the dashboard have no live updates, so they load their list again when the person comes back to the tab, at most once in 10 seconds. The pages of "Load more" stay.
+
+In a cohort that runs and has a plan, the step of this week comes first ([design of the cohorts](../cohorts/design.md), 3.2; not built).
 
 When there is no candidate, the page says what is true:
 
@@ -664,38 +666,39 @@ The release test of the first version walks these, at 360 px and at 1920 px.
 
 ## 11. Cohorts and rooms: the model
 
-The screens, the last names of the columns and the slices come with their own design and with the decision record "A cohort is one run of a program, with its hosts and its spaces", whose number is given when it is written. The rooms get their design first (#1412).
+The screens, the columns, the rights and the slices are in the [design of the cohorts](../cohorts/design.md), with [ADR 0108](../../adr/0108-a-cohort-is-one-run-of-a-program-with-its-hosts-and-its-spaces.md). This section is the model that they started from. The rooms have their [design](../rooms/design.md) (#1412).
 
 ### 11.1 The tables
 
-| Table               | What it holds                                                                                                                                                        |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `cohorts`           | The program (with the community in the key), a title, the first and the last day, a time zone, the places or null, the state, and an end date for the access or null |
-| `cohort_hosts`      | A cohort and a member. A host is any member that the managers name                                                                                                   |
-| `cohort_members`    | A cohort and a member, unique. The date of the entry, and the date of the notice that they accepted (not null)                                                       |
-| `cohort_spaces`     | A cohort and a space of the community. A space is in one cohort at most                                                                                              |
-| `cohort_events`     | A cohort and an event of the community: a live session                                                                                                               |
-| `cohort_step_dates` | A cohort and a step, with the day it is planned for. A plan, never a lock. The locks by date stay a matter of the course (#1441)                                     |
+| Table               | What it holds                                                                                                                                   |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cohorts`           | The program (with the community in the key), a title, the first and the last day, a time zone, the places or null, the state, and who can enter |
+| `cohort_hosts`      | A cohort and a member. A host is any member that the managers name                                                                              |
+| `cohort_members`    | A cohort and a member, unique. The date of the entry, and the date of the notice that they accepted (not null)                                  |
+| `cohort_places`     | A cohort and a named person who did not say yes yet. It opens nothing                                                                           |
+| `cohort_spaces`     | A cohort and a space of the community. A space is in one cohort at most                                                                         |
+| `cohort_events`     | A cohort and an event of the community: a live session                                                                                          |
+| `cohort_step_dates` | A cohort and a step, with the day it is planned for. A plan, never a lock. The locks by date stay a matter of the course (#1441)                |
 
 Stored states: `draft`, `open` (people can enter), `closed` (nobody new). "Starts on", "Running" and "Ended" come from the dates.
 
 ### 11.2 Access
 
 1. The cohort owns one access group (`access_groups.cohort_id`, unique, null for the groups of today), and only the cohort changes its members. Its spaces are spaces for this group. `SpacePolicy::view` stays the one reading rule and does not learn the word "cohort". The program still opens nothing.
-2. At the end the people stay in the group, so they read everything. `SpacePolicy::contribute` gets one condition: the space is not in a cohort that ended. An end date for the access is the end date of a membership (#1452), off by default.
-3. A person of an older cohort enters a newer one when the team lets them in.
+2. At the end the people stay in the group, so they read everything. `SpacePolicy::contribute` gets one condition: the space is not in a cohort that ended. An end date for the access is the end date of a membership (#1452): off, and not in the first versions.
+3. A person of an older cohort enters a newer one like everybody else.
 4. A host has rights on their cohort only: its people, its sessions, the moderation of its spaces, the progress, the feedback. `CohortPolicy` asks for the row in `cohort_hosts` and the membership. The program, the groups and the settings of the community stay with the managers. The documentation says "host of a cohort" and "host of an event".
 
 ### 11.3 The path and the progress
 
 1. One enrolment for a person and a program, alone or in a cohort. Nothing is lost when they enter a cohort later, and leaving a cohort does not end the program.
 2. A step that arrived after the first day (`program_steps.created_at`) is "new" and optional for this cohort. The rows of 3.3 make this date true.
-3. Before the entry, one page says: "The hosts of this cohort see which steps you did and the results that you send. They do not see your quizzes, the pages that you open, or anything from other programs. This ends when you leave the cohort." The entry needs a yes, and its date is stored. Hosts read through one class that asks for this row.
-4. A result (a text, a file or a link) and the feedback of a host live in a table of their own, on a stage or on a step. Alone, a result is private.
+3. Before the entry, one page says: "The hosts of this cohort see which steps of this program you did, also before today, and the results that you send. Nobody else does. They do not see when you did a step, your quizzes, the pages that you open, or anything from other programs. The people of this cohort see your name and that you are in it. It ends when you leave the cohort, and 30 days after its last day." The entry needs a yes, and its date is stored. Hosts read through one class that asks for this row.
+4. A result (a text with links) and the feedback of a host live in a table of their own, on a stage. A result on a step can come later. Alone, a result is private.
 
 ### 11.4 Sessions and rooms
 
-1. A live session is an event, with its date, answers, calendar file, notes and replay (ADR 0053). #1443 brings the series.
+1. A live session is an event, with its date, answers, calendar file, notes and replay (ADR 0053). A cohort makes its sessions in one batch, without the series of #1443.
 2. A room belongs to an event or to a space, never to a cohort: `rooms` with `event_id` or `space_id`, exactly one (ADR 0014). The [rooms design](../rooms/design.md) (approved on 2026-12-27) needs no table `rooms`: a room is the place of an event, and one of a space comes later (its section 5).
 3. Who enters a room asks `EventPolicy` or `SpacePolicy`. The end of an access ends the place in the room, where `LiveConnections` ends the live connections today (ADR 0075).
 4. An instance without a media server has no rooms, and an event keeps its meeting address.
