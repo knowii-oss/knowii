@@ -2384,7 +2384,7 @@ test('the open pages hear of the day and of each answer', function () {
     tmoAsk()->assertOk();
     tmoSecondAsks($this);
     Event::fake([SpaceContentChanged::class, ReplayChanged::class]);
-    $this->travelTo(ReplayRequest::query()->firstOrFail()->due_at);
+    $this->travelTo(ReplayRequest::query()->oldest('id')->firstOrFail()->due_at);
     ($this->minute)();
     Event::assertDispatchedTimes(SpaceContentChanged::class, 1);
 
@@ -2396,7 +2396,7 @@ test('the open pages hear of the day and of each answer', function () {
     FilmsThatGo::begin($film->refresh(), now());
     RecordingPerson::query()->where('user_id', $this->c['other']->id)->update(['taken_out_at' => now()]);
     $before = $heard();
-    tmoAnswer('owner', ['answer' => 'taken_out', 'person' => $this->c['other']->cuid], ReplayRequest::query()->firstOrFail()->cuid)->assertOk()->assertJsonPath('data.team.requests', []);
+    tmoAnswer('owner', ['answer' => 'taken_out', 'person' => $this->c['other']->cuid], ReplayRequest::query()->oldest('id')->firstOrFail()->cuid)->assertOk()->assertJsonPath('data.team.requests', []);
     expect($heard())->toBe($before + 1);
 });
 
