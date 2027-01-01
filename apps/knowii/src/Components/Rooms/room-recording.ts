@@ -39,11 +39,32 @@ export function markOf(text: string): RecordingMark | null {
   }
 }
 
+/**
+ * What everybody reads in the place of the mark while nothing runs: `yet`: a replay is planned, and a person can record. `now`: this session was
+ * recorded, and it is not at the moment. `not`: the team said "Not this time", or nobody can record. Null: nobody speaks of a recording
+ */
+export type NoMark = 'yet' | 'now' | 'not';
+
+export function noMarkOf({ mark, hasRun }: Pick<RoomRecordingState, 'mark' | 'hasRun'>, room: EventRoom | null): NoMark | null {
+  const now = room?.recording;
+  if (now === undefined || mark !== null) {
+    return null;
+  }
+  if (hasRun || now.began) {
+    return 'now';
+  }
+  return !now.is_planned ? null : now.is_skipped || !now.can_start ? 'not' : 'yet';
+}
+
 export interface RoomRecordingState {
   /**
    * The recording of now. Null: nothing is recorded
    */
   mark: RecordingMark | null;
+  /**
+   * A recording ran while this person was there. Our server says it too, a moment after the mark went
+   */
+  hasRun: boolean;
   /**
    * When the countdown ends (milliseconds). Null: none runs
    */
@@ -82,9 +103,9 @@ export interface RoomRecordingState {
    */
   isTakenOut: boolean;
   /**
-   * "Record" or "Stop recording" is on its way. Null: none of them
+   * "Record", "Stop recording" or "Not this time" is on its way. Null: none of them
    */
-  pressed: 'record' | 'stop' | null;
+  pressed: 'record' | 'stop' | 'skip' | null;
 }
 
 export interface RoomRecordingWorld {
@@ -110,6 +131,7 @@ export type RecordingAnswer = { recorded: true; notice_version: string } | { rec
 
 const NOTHING: RoomRecordingState = {
   mark: null,
+  hasRun: false,
   beginsAt: null,
   said: null,
   step: 'still',
@@ -157,6 +179,8 @@ export class RoomRecording extends Watched<RoomRecordingState> {
   #version = '';
   // The no that is on its way is not a word of this person: they are asked again after it
   #asksAfter = false;
+  // What our server wrote on the room, as this page read it last
+  #text = '';
 
   constructor(world: RoomRecordingWorld) {
     super(NOTHING);
@@ -169,12 +193,15 @@ export class RoomRecording extends Watched<RoomRecordingState> {
   readonly notice = (): RecordingNotice | null => this.#world.room()?.recording?.notice ?? null;
 
   /**
-   * At the door: this session is recorded, or the event says that it will be. The answer comes before the person goes in
+   * At the door: this session is recorded, or the event says that it will be, and the team did not say "Not this time". The answer comes
+   * before the person goes in
    */
   readonly isAskedAtDoor = (): boolean => {
     const recording = this.#world.room()?.recording;
-    return recording !== undefined && (recording.state !== null || recording.is_planned);
+    return recording !== undefined && (recording.state !== null || (recording.is_planned && !recording.is_skipped));
   };
+
+  readonly noMark = (): NoMark | null => noMarkOf(this.getState(), this.#world.room());
 
   /**
    * The answer that a new place begins with. Nothing: this person said nothing, and is not in the recording
@@ -233,14 +260,22 @@ export class RoomRecording extends Watched<RoomRecordingState> {
     if (connection === null) {
       return;
     }
-    const mark = markOf(connection.getState().mark);
+    const text = connection.getState().mark;
+    const mark = markOf(text);
     const { mark: before, said, step } = this.getState();
+    const isNewText = text !== this.#text;
+    this.#text = text;
     if (mark?.id === before?.id && mark?.state === before?.state) {
+      if (isNewText) {
+        // No recording, and another word about it: "Not this time"
+        void this.#world.look();
+      }
       return;
     }
     const isNew = mark !== null && mark.id !== before?.id;
     this.set({
       mark,
+      hasRun: this.getState().hasRun || mark?.state === 'running',
       beginsAt: mark?.state === 'starting' ? (isNew ? Date.now() + COUNTDOWN_SECONDS * SECOND : this.getState().beginsAt) : null,
       ...(isNew ? { isAsked: said === null && step === 'still' } : mark === null ? { isAsked: false } : {}),
     });
@@ -386,6 +421,11 @@ export class RoomRecording extends Watched<RoomRecordingState> {
   readonly stop = (): Promise<string | null> => this.#press('stop', knowiiApiClient.communities.events.room.stopRecording);
 
   /**
+   * "Not this time", for the whole team
+   */
+  readonly skip = (): Promise<string | null> => this.#press('skip', knowiiApiClient.communities.events.room.skipRecording);
+
+  /**
    * The session is over for this person. Nothing of them goes out any more, so nothing waits
    */
   readonly ends = (): void => {
@@ -395,6 +435,7 @@ export class RoomRecording extends Watched<RoomRecordingState> {
     this.#wasIn = false;
     this.#wasLate = false;
     this.#asksAfter = false;
+    this.#text = '';
     clearTimeout(this.#endedTimer);
     if (this.#isClosed) {
       this.#gate(false);
@@ -403,7 +444,7 @@ export class RoomRecording extends Watched<RoomRecordingState> {
   };
 
   async #press(
-    pressed: 'record' | 'stop',
+    pressed: 'record' | 'stop' | 'skip',
     call: (...ids: RoomIds) => Promise<{ ok: true } | { ok: false; message: string }>,
   ): Promise<string | null> {
     if (this.getState().pressed !== null) {
@@ -568,8 +609,8 @@ export class RoomRecording extends Watched<RoomRecordingState> {
         return;
       }
       this.#world.says(this.#wasIn ? ROOM_WORDS.notRecordedAnyMore : ROOM_WORDS.willNotBeIn);
-    } else if (recorded && said !== true && mark !== null) {
-      this.#world.says(ROOM_WORDS.isIn);
+    } else if (recorded && said !== true) {
+      this.#world.says(mark === null ? ROOM_WORDS.saidYes : ROOM_WORDS.isIn);
     }
     if (mark !== null) {
       // The people who run the room read whether somebody is in it

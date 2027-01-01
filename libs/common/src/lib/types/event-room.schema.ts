@@ -42,6 +42,12 @@ export const roomRecordingSchema = z.object({
   started_by: z.string().nullable(),
   // The event says that there will be a replay
   is_planned: z.boolean(),
+  // The team said "Not this time" about the open session
+  is_skipped: z.boolean(),
+  // A recording of the open session began to store. It can be over
+  began: z.boolean(),
+  // False: nobody can record now. The people who run the room read why (`cannot_start`)
+  can_start: z.boolean(),
   notice: recordingNoticeSchema,
   // For the place that the reader has now. Null: they did not answer, or the notice changed since
   your_answer: z.boolean().nullable(),

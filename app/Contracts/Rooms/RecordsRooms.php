@@ -21,6 +21,11 @@ interface RecordsRooms
     public function stop(User $user, Event $event): void;
 
     /**
+     * "Not this time": the open session is not recorded, although the event plans a replay. Nothing happens while a recording runs.
+     */
+    public function skip(User $user, Event $event): void;
+
+    /**
      * Say whether you may be recorded, from your place in the room (ADR 0095 and 0101). A no is confirmed by the recorder.
      *
      * @param  array<mixed>  $input  `recorded`: true or false. `place` and `number`: which place, and which answer of it. With a yes,

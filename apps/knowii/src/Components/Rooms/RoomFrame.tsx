@@ -22,6 +22,10 @@ export interface RoomFrameProps {
   endsAt: DateInput;
   me: Author;
   hostName: string | null;
+  /**
+   * Of the people who can record, the host reads the reminder first
+   */
+  hostCuid?: string | null;
   chatIds: ChatIds;
 }
 
@@ -35,7 +39,7 @@ const newestMessage = async (ids: ChatIds): Promise<string | null | undefined> =
  * The door, then the live room, over the whole page of the event (#1933). The page behind it is inert, so no press leads out of the room
  * by mistake. "Back" of the browser closes the door, and asks first in the room
  */
-export function RoomFrame({ session, title, when, endsAt, me, hostName, chatIds }: RoomFrameProps) {
+export function RoomFrame({ session, title, when, endsAt, me, hostName, hostCuid = null, chatIds }: RoomFrameProps) {
   const { step, connection } = useSyncExternalStore(session.subscribe, session.getState);
   const heading = useRef<HTMLHeadingElement>(null);
   const [backPresses, setBackPresses] = useState(0);
@@ -79,7 +83,7 @@ export function RoomFrame({ session, title, when, endsAt, me, hostName, chatIds 
     <Dialog open onClose={() => (isIn ? undefined : session.toPage())} initialFocus={heading} className="relative z-50">
       <DialogPanel onKeyDown={keepsFocus} className="fixed inset-0 flex h-dvh flex-col bg-background text-primary">
         {isIn ? (
-          <Room {...{ session, connection, title, endsAt, me, backPresses, chatIds, chatBefore }} />
+          <Room {...{ session, connection, title, endsAt, me, hostCuid, backPresses, chatIds, chatBefore }} />
         ) : (
           <div className="grow overflow-y-auto overscroll-contain">
             <div className="mx-auto flex w-full max-w-5xl items-center gap-2 px-2 pt-2 md:px-4 md:pt-4">

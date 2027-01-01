@@ -339,6 +339,7 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
                 Route::middleware('feature:recordings')->group(static function (): void {
                     Route::post(ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_RECORDING, [EventRoomRecordingApiController::class, 'start'])->middleware('ability:rooms:run')->middleware('throttle:room-recordings');
                     Route::delete(ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_RECORDING, [EventRoomRecordingApiController::class, 'stop'])->middleware('ability:rooms:run');
+                    Route::post(ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_RECORDING_SKIP, [EventRoomRecordingApiController::class, 'skip'])->middleware('ability:rooms:run')->middleware('throttle:room-recordings');
                     Route::put(ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_ANSWER, [EventRoomRecordingApiController::class, 'answer'])->middleware('ability:rooms:join')->middleware('throttle:room-answers');
                 });
             });

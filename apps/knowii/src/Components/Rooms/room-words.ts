@@ -262,6 +262,15 @@ export const ROOM_WORDS = {
   goOnWithout: 'Go on without it',
   recorded: 'Recorded',
   recordedNotYou: 'Recorded, not you',
+  // In the place of the mark, while a replay is planned and nothing runs
+  noMark: { yet: 'Not recorded yet', now: 'Not recorded now', not: 'Not recorded' },
+  noMarkAloud: {
+    yet: 'This session is not recorded yet.',
+    now: 'This session is not recorded now.',
+    not: 'This session is not recorded.',
+  },
+  nothingYet: 'Nothing is recorded yet, and a replay is planned.',
+  notThisTime: 'Not this time',
   openOwnRecording: 'Open your part in the recording',
   beginsIn: (seconds: number) => (seconds > 0 ? `The recording begins in ${seconds}` : 'The recording begins'),
   begins: 'The recording begins in a moment.',
@@ -273,6 +282,7 @@ export const ROOM_WORDS = {
   goingOut: 'We take you out of it.',
   yesOnItsWay: 'Your answer did not arrive yet, so you can be in the recording already.',
   saidYes: 'If this session is recorded, you are in the recording.',
+  saidNo: 'If this session is recorded, you are not in the recording.',
   takeBack: 'Do not record me',
   stopRecordingMe: 'Stop recording me',
   notRecordedAnyMore:
@@ -310,6 +320,7 @@ export const ROOM_WORDS = {
   } as Partial<Record<NonNullable<RoomRecording['last_ended_because']>, string>>,
 
   // Leaving
+  nothingRecorded: 'Nothing was recorded. A replay was planned, and without a recording the members get none, unless you add a link later.',
   leaveTitle: 'Leave the session?',
   leaveOnly: 'Nobody else can run this session. It closes 10 minutes after you leave.',
   leaveEmpty: 'The room stays open for 5 minutes without anybody in it.',

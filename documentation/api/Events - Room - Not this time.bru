@@ -1,0 +1,19 @@
+meta {
+  name: Events - Room - Not this time
+  type: http
+  seq: 333
+}
+
+post {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/spaces/<cuid of an events space>/events/<cuid of an event with a live room>/room/recording/skip
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Say "Not this time" about the recording that the event plans (#1939): the host, the owner and the admins, on an instance that has the feature recordings. Nobody of them is reminded any more, the door asks nobody, and everybody in the room reads that the session is not recorded: recording.is_skipped is true. After the session, the members read that there is no replay. Nothing changes while a recording runs, and the next recording takes it back. 200 with the room, also the second time. 422 when the room is not open. 10 a minute, together with the start. Ability rooms:run.
+}

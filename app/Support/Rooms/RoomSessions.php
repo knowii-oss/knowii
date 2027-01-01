@@ -97,13 +97,13 @@ final class RoomSessions
     }
 
     /**
-     * The sessions of the events of a list, with one query
+     * The sessions of the events of a list, and what was recorded of them (Event::isWithoutRecording), with one query for each
      *
      * @param  Collection<int, Event>  $events
      */
     public static function preload(Collection $events): void
     {
-        $events->filter(self::isInRoom(...))->loadMissing('roomSessions');
+        $events->filter(self::isInRoom(...))->loadMissing(['roomSessions', ...Recordings::exist() ? ['recordingsForAFilm'] : []]);
     }
 
     /**

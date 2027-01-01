@@ -1,0 +1,205 @@
+<?php
+
+use App\ApiRoutes;
+use App\Enums\KnowiiRoomEndReason;
+use App\Models\Event;
+use App\Models\Recording;
+use App\Models\Replay;
+use App\Models\RoomSession;
+use App\Support\Rooms\RecorderCheck;
+use App\Support\Rooms\RecordingNotice;
+use App\Support\Rooms\Recordings;
+use App\Support\Rooms\RoomSessions;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Sleep;
+
+/*
+ * A session that is to be recorded, and is not (#1939, rooms design 3.2 and 7.3): everybody in the room reads it, the team can say "Not this
+ * time", and after the session nobody speaks of a replay that cannot come.
+ */
+
+beforeEach(function () {
+    Sleep::fake();
+    $this->session = recordingSetUp($this, 'host', 'member');
+    $this->event->update(['replay_expected' => true]);
+});
+
+/**
+ * What a reader of the room gets about its recording
+ *
+ * @return array<string, mixed>
+ */
+function readsRecording(string $reader = 'member'): array
+{
+    return roomCall('GET', '', $reader)->assertOk()->json('data.recording');
+}
+
+/**
+ * What a reader of the event gets about its replay
+ *
+ * @return array<string, mixed>
+ */
+function readsReplay(string $reader = 'member'): array
+{
+    $event = test()->event;
+    app('auth')->forgetGuards();
+
+    return test()->actingAs(test()->c[$reader]->fresh(), 'web')->getJson('/'.ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY, [
+        ApiRoutes::PARAM_COMMUNITY => $event->community->cuid, ApiRoutes::PARAM_SPACE => $event->space->cuid, ApiRoutes::PARAM_EVENT => $event->cuid,
+    ]))->assertOk()->json('data');
+}
+
+test('everybody in the room reads whether a recording began, and the door says what is true now, with one version of the notice', function () {
+    $reads = static function (): array {
+        $now = readsRecording();
+
+        return [$now['state'], $now['began'], $now['can_start'], $now['notice']['title'], $now['notice']['version']];
+    };
+    [$plans, $runs, $version] = ['The host plans to record this session:', 'This session is recorded:', RecordingNotice::version()];
+    expect($reads())->toBe([null, false, true, $plans, $version]);
+
+    roomCall('POST', '/recording', 'host')->assertCreated();
+    expect($reads())->toBe(['starting', false, true, $runs, $version]);
+    $this->travel(Recordings::COUNTDOWN_SECONDS)->seconds();
+    Recordings::advance(Recording::query()->sole());
+    expect($reads())->toBe(['running', true, true, $runs, $version]);
+    roomCall('DELETE', '/recording', 'host')->assertOk();
+    expect($reads())->toBe([null, true, true, $plans, $version]);
+
+    // The next one does not begin: the one before counts
+    $this->recorder->before('start', fn () => $this->recorder->fail(1));
+    roomCall('POST', '/recording', 'host')->assertStatus(503);
+    expect($reads())->toBe([null, true, true, $plans, $version]);
+});
+
+test('the people who run the room say "Not this time", and nobody else', function (?string $reader, int $status) {
+    roomCall('POST', '/recording/skip', $reader)->assertStatus($status);
+    expect($this->session->refresh()->recording_skipped_at !== null)->toBe($status === 200);
+})->with([
+    'the host' => ['host', 200], 'an admin' => ['admin', 200], 'the owner' => ['owner', 200],
+    'a moderator' => ['moderator', 403], 'a member' => ['member', 403], 'an outsider' => ['outsider', 404], 'a visitor' => [null, 401],
+]);
+
+test('"Not this time" is for everybody until somebody records all the same', function () {
+    roomCall('POST', '/place', 'other')->assertConflict();
+    $mark = fn (): string => $this->media->rooms()[0]->mark;
+    expect($mark())->toBe('');
+
+    roomCall('POST', '/recording/skip', 'host')->assertOk()->assertJsonPath('data.recording.is_skipped', true);
+    // The pages in the room ask our server when this text changes
+    expect(readsRecording())->toMatchArray(['is_skipped' => true, 'is_planned' => true, 'began' => false])->and($mark())->toBe('{"recording":null}');
+    // Nothing is planned any more: the door has one button
+    recordingEnter('other');
+    $at = $this->session->refresh()->recording_skipped_at;
+    $this->travel(1)->minutes();
+    roomCall('POST', '/recording/skip', 'admin')->assertOk();
+    expect($this->session->refresh()->recording_skipped_at->equalTo($at))->toBeTrue();
+
+    recordingRuns('admin');
+    expect(readsRecording()['is_skipped'])->toBeFalse();
+    roomCall('POST', '/recording/skip', 'host')->assertOk();
+    expect(readsRecording())->toMatchArray(['is_skipped' => false, 'state' => 'running'])->and(recordingMark())->toBe('running');
+
+    roomCall('POST', '/end', 'host')->assertSuccessful();
+    roomCall('POST', '/recording/skip', 'host')->assertUnprocessable();
+});
+
+test('before the press, the team reads why nobody can record, and the others only that nobody can', function (Closure $break, string $why) {
+    $settle = function (): void {
+        $this->travel(1)->minutes();
+        RoomSessions::settle($this->session->refresh());
+    };
+    $settle();
+    expect(readsRecording()['can_start'])->toBeTrue();
+
+    $break->call($this);
+    $settle();
+    $asked = count($this->recorder->calls);
+    expect(readsRecording('host')['cannot_start'])->toBe(['message' => $why])
+        ->and(readsRecording())->toMatchArray(['can_start' => false])->not->toHaveKey('cannot_start')
+        // To read the room asks the recorder nothing
+        ->and($this->recorder->calls)->toHaveCount($asked);
+
+    [$this->recorder->freeBytes, $this->recorder->version] = [100_000_000_000, RecorderCheck::LEAST_VERSION];
+    $settle();
+    expect(readsRecording('host')['cannot_start'])->toBeNull()->and(readsRecording()['can_start'])->toBeTrue();
+})->with([
+    'the recorder does not answer' => [fn () => $this->recorder->fail(1), Recordings::NO_RECORDER_MESSAGE],
+    'it is older' => [fn () => $this->recorder->version = '0.0.1', Recordings::NO_RECORDER_MESSAGE],
+    'the disk is full' => [fn () => $this->recorder->freeBytes = 1, Recordings::NO_SPACE_MESSAGE],
+]);
+
+test('after the session, a replay is planned only when it can come', function (Closure $session, string $members, ?string $reason) {
+    $this->travelTo($this->event->starts_at->copy()->addMinutes(20));
+    $session->call($this);
+    expect(readsReplay()['state'])->toBe($members)
+        ->and(readsReplay('host')['team'])->toMatchArray(['reason' => $reason])
+        ->and(readsReplay('host')['planned_until'] !== null)->toBe($members === 'planned');
+    // The same after the planned end, in a list too
+    $this->travelTo($this->event->ends_at->copy()->addHour());
+    expect(readsReplay()['state'])->toBe($members);
+})->with([
+    'nobody recorded' => [fn () => RoomSessions::endOf($this->event, KnowiiRoomEndReason::Host), 'absent', 'not_recorded'],
+    '"Not this time"' => [function () {
+        roomCall('POST', '/recording/skip', 'host')->assertOk();
+        RoomSessions::endOf($this->event, KnowiiRoomEndReason::Host);
+    }, 'unavailable', 'not_recorded'],
+    'it did not begin' => [function () {
+        $this->recorder->before('start', fn () => $this->recorder->fail(1));
+        roomCall('POST', '/recording', 'host')->assertStatus(503);
+        RoomSessions::endOf($this->event, KnowiiRoomEndReason::Host);
+    }, 'absent', 'not_recorded'],
+    'it was recorded' => [function () {
+        recordingRuns();
+        RoomSessions::endOf($this->event, KnowiiRoomEndReason::Host);
+        Recording::query()->update(['size_bytes' => 100]);
+    }, 'planned', null],
+    'nobody said yes' => [function () {
+        recordingRuns();
+        RoomSessions::endOf($this->event, KnowiiRoomEndReason::Host);
+        Recordings::finishEnded();
+        Recording::query()->update(['parts_checked_at' => now(), 'size_bytes' => 0]);
+    }, 'absent', 'empty'],
+    'the session goes on' => [fn () => null, 'planned', null],
+    'a link that is not published' => [function () {
+        RoomSessions::endOf($this->event, KnowiiRoomEndReason::Host);
+        Replay::factory()->of($this->event)->unpublished()->create();
+    }, 'planned', null],
+    'the event is at another address' => [function () {
+        RoomSessions::endOf($this->event, KnowiiRoomEndReason::Host);
+        $this->event->update(['has_room' => false]);
+    }, 'planned', null],
+    'an instance without a recorder' => [function () {
+        RoomSessions::endOf($this->event, KnowiiRoomEndReason::Host);
+        config()->set('recorder.url', null);
+    }, 'planned', null],
+]);
+
+test('a try before the start ends no plan, and an event that nobody opened has no replay after its end', function () {
+    RoomSessions::endOf($this->event, KnowiiRoomEndReason::Host);
+    expect(readsReplay()['state'])->toBe('planned');
+    RoomSession::query()->delete();
+    $this->travelTo($this->event->ends_at->copy()->subSecond());
+    expect(readsReplay()['state'])->toBe('planned');
+    $this->travel(2)->seconds();
+    expect(readsReplay()['state'])->toBe('absent');
+});
+
+test('a list asks once for what was recorded of all its events', function () {
+    RoomSessions::endOf($this->event, KnowiiRoomEndReason::Host);
+    $more = fn () => Event::factory()->inSpace($this->space)->hostedBy($this->c['host'])->withRoom()->create(['starts_at' => now()->subHours(3), 'ends_at' => now()->subHours(2), 'replay_expected' => true]);
+    $more();
+    $this->travelTo($this->event->ends_at->copy()->addHour());
+    $queries = function (): array {
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        $rows = $this->actingAs($this->c['member']->fresh())->getJson('/'.ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_EVENTS, [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid, ApiRoutes::PARAM_SPACE => $this->space->cuid]).'?scope=past')->assertOk()->json('data');
+
+        return [count(DB::getQueryLog()), array_count_values(array_column(array_column($rows, 'replay'), 'state'))];
+    };
+    [$before, $states] = $queries();
+    expect($states)->toBe(['absent' => 2]);
+    $more();
+    $more();
+    expect($queries())->toBe([$before, ['absent' => 4]]);
+});

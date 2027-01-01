@@ -171,6 +171,20 @@ describe('EventAfter, the section after the event (#1516, design 2.4 and 6.2 poi
     await expectNoViolation(container);
   });
 
+  it('says nothing about a replay after a session that was not recorded, and the team reads how to add one (#1939)', () => {
+    const { unmount } = renderAfter(past({ replay: replayFixture({ state: 'absent' }) }));
+    expect(screen.queryByRole('heading')).toBeNull();
+    expect(screen.queryByText(/replay/i)).toBeNull();
+    unmount();
+
+    const team = { state: null, url: null, video: null, film: null, version: 'v1', members_told: false, reason: 'not_recorded' as const };
+    renderAfter(past({ replay: replayFixture({ state: 'absent', team }) }), { canUpdate: true });
+    expect(screen.getByText(/^This session was not recorded/)).toHaveTextContent(EVENT_WORDS.replayMembersReadNothing);
+    expect(screen.getByRole('textbox', { name: EVENT_WORDS.fieldReplayUrl })).toBeVisible();
+    // There is no plan to take back
+    expect(screen.queryByRole('button', { name: EVENT_WORDS.replayNever })).toBeNull();
+  });
+
   it('tells a member that the replay is made again, and not why (#1941)', async () => {
     const { container } = renderAfter(past({ replay: replayFixture({ state: 'again' }) }));
 

@@ -51,6 +51,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @method static Builder<static>|Recording newQuery()
  * @method static Builder<static>|Recording query()
  * @method static Builder<static>|Recording active()
+ * @method static Builder<static>|Recording withSomething()
  *
  * @mixin \Eloquent
  */
@@ -129,6 +130,17 @@ class Recording extends Model
     final public function scopeActive(Builder $query): Builder
     {
         return $query->whereNull('ended_at');
+    }
+
+    /**
+     * The ones where something is stored, or where nobody looked yet: a recording to which nobody said yes has no file
+     *
+     * @param  Builder<Recording>  $query
+     * @return Builder<Recording>
+     */
+    final public function scopeWithSomething(Builder $query): Builder
+    {
+        return $query->where(static fn (Builder $files): Builder => $files->whereNull('parts_checked_at')->orWhere('size_bytes', '>', 0));
     }
 
     /**

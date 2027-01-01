@@ -135,19 +135,30 @@ class EventRoomResource extends AbstractKnowiiJsonResource
         $active = $last?->ended_at === null ? $last : null;
         $ofAllPlaces = $this->session === null || $reader === null ? null : RoomAnswers::of($this->session, $reader->cuid);
         $answer = $this->place === null ? $ofAllPlaces : $ofAllPlaces?->for($this->place);
+        $isPlanned = Recordings::isPlanned($event);
+        $isSkipped = $this->session?->recording_skipped_at !== null;
+        $began = $last !== null && ($last->started_at !== null || Recordings::began($last->roomSession));
+        // Only when somebody reads it: the mark of everybody, or "Record"
+        $refusal = $active === null && $reader !== null && ($canRun || $isPlanned || $began) ? Recordings::refusal($event, $reader) : null;
 
         return [
             'id' => $active?->cuid,
             'state' => $active?->state,
             // Who asks: "Mara wants to record this session"
             'started_by' => $active?->startedBy?->name,
-            'is_planned' => Recordings::isPlanned($event),
-            'notice' => RecordingNotice::words(),
+            'is_planned' => $isPlanned,
+            // The team said "Not this time" about this session
+            'is_skipped' => $isSkipped,
+            // A recording of this session began to store. It can be over
+            'began' => $began,
+            // False: nobody can record now. Only the people who run the room read why
+            'can_start' => $refusal === null,
+            'notice' => RecordingNotice::words(isRunning: $active !== null),
             'your_answer' => $answer?->said(),
             // The people who run the event took the reader out (#1941), on each of their devices. Until they say yes again
             'taken_out_by_team' => $ofAllPlaces?->isByTeam === true,
             ...$canRun ? [
-                'cannot_start' => $active === null && $reader !== null ? Recordings::refusal($event, $reader) : null,
+                'cannot_start' => $refusal,
                 'is_empty' => $active !== null && $this->people !== null && ! Recordings::holdsSomebody($this->session, $this->people),
                 'has_no_answer' => $active?->unanswered_since !== null,
                 // Null while one runs, and before the first one

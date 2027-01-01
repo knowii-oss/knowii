@@ -14,6 +14,7 @@ use App\Enums\KnowiiReplayState;
 use App\Http\Resources\EventResource;
 use App\Support\CommunityRoles;
 use App\Support\Films\ReplayRequests;
+use App\Support\Rooms\Recordings;
 use App\Support\Rooms\RoomSize;
 use App\Support\SpaceReaders;
 use App\Traits\GeneratesCuid;
@@ -316,6 +317,16 @@ class Event extends Model implements HoldsComments
     }
 
     /**
+     * The recordings of its sessions that a film can come from: they have files, or nobody looked yet
+     *
+     * @return HasMany<Recording, covariant $this>
+     */
+    final public function recordingsForAFilm(): HasMany
+    {
+        return $this->hasMany(Recording::class)->select(['id', 'event_id'])->whereNotNull('started_at')->whereNull('parts_deleted_at')->withSomething();
+    }
+
+    /**
      * The row of the replay (#1936), published or not
      *
      * @return HasOne<Replay, covariant $this>
@@ -349,7 +360,8 @@ class Event extends Model implements HoldsComments
      */
     final public function publishedReplay(): ?Replay
     {
-        return $this->replayState() === KnowiiEventReplayState::Published ? $this->replay : null;
+        // Without a day of publication, no other question: a list of events did not load what the last ones need
+        return $this->replay?->published_at !== null && $this->replayState() === KnowiiEventReplayState::Published ? $this->replay : null;
     }
 
     final public function hasPublishedReplay(): bool
@@ -412,7 +424,7 @@ class Event extends Model implements HoldsComments
     /**
      * What the members read about the replay (#1936, ADR 0096), worked out at each read. A replay that is not published
      * changes nothing: the answer is the one of an event without a replay. Only a planned one is not planned any more when the film of the
-     * recording failed (#1941). From the day on that a person who did not agree has no answer, the members have none, also before the next minute
+     * recording failed (#1941), or when its session went by without a recording (`isWithoutRecording`). From the day on that a person who did not agree has no answer, the members have none, also before the next minute
      * takes it offline (FilmsThatGo::takeOffline). A cancelled event gives no replay: its row stays
      * for the people who run it, and the members have it again when the event is back
      */
@@ -429,6 +441,8 @@ class Event extends Model implements HoldsComments
             ! $this->replay_expected => KnowiiEventReplayState::Absent,
             // Nobody makes the film of its recording any more, until the people who run the event try again or remove it
             $replay?->source === KnowiiReplaySource::Recording && $replay->state === KnowiiReplayState::Failed => KnowiiEventReplayState::Unavailable,
+            // The team said "Not this time", or nobody pressed "Record": then nobody speaks of a replay
+            $this->isWithoutRecording() => $this->roomSessions->sortBy('id')->last()?->recording_skipped_at !== null ? KnowiiEventReplayState::Unavailable : KnowiiEventReplayState::Absent,
             $this->replayPlannedUntil()->isFuture() => KnowiiEventReplayState::Planned,
             default => KnowiiEventReplayState::Unavailable,
         };
@@ -456,6 +470,21 @@ class Event extends Model implements HoldsComments
         $state = $replay?->state === KnowiiReplayState::Making ? KnowiiReplayState::Waiting : $replay?->state;
 
         return substr(hash('sha256', serialize([$replay?->cuid, $replay?->waiting_since?->getTimestamp(), $state?->value, $replay?->source?->value, $replay?->url, $replay?->path, $replay?->published_at !== null, $replay?->taken_out_at !== null])), 0, 16);
+    }
+
+    /**
+     * A replay was to come from the live room, the session is over, and nothing of it was recorded. Without a link there is none. An event in
+     * another place, or on an instance without a recorder, still waits for its link
+     */
+    final public function isWithoutRecording(): bool
+    {
+        if ($this->replay !== null || ! Recordings::isPlanned($this)) {
+            return false;
+        }
+        $sessions = $this->roomSessions;
+        $isOver = $this->isPast() || $sessions->contains(fn (RoomSession $session): bool => $session->ended_at !== null && $session->ended_at >= $this->starts_at);
+
+        return $isOver && ! $sessions->contains(static fn (RoomSession $session): bool => $session->ended_at === null) && $this->recordingsForAFilm->isEmpty();
     }
 
     /**

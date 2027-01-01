@@ -327,6 +327,8 @@ export const EVENT_WORDS = {
     failed: 'The replay could not be made.',
     isSafeToTry: (day: string) => `The recording is safe until ${day}, so you can try again.`,
     empty: 'There is no replay: the recording has no picture and no sound that we can use. Only the people who say yes are recorded.',
+    // Nobody pressed "Record" in a session whose replay was planned (#1939)
+    notRecorded: 'This session was not recorded, so no replay comes by itself. To give the members one, add its link here.',
     expired: 'There is no replay: a recording stays for a limited time, and this time is over.',
     // After somebody was taken out (#1941)
     failedAgain: 'Somebody was taken out of this replay, and it could not be made again.',

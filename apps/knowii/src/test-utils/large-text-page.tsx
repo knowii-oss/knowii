@@ -129,6 +129,10 @@ interface RoomLook {
    */
   presses?: readonly string[];
   then?: (api: FalseRoomApi, session: RoomSession) => Promise<unknown>;
+  /**
+   * What waits for a minute waits for a second: the reminder about the recording
+   */
+  isMinuteShort?: boolean;
 }
 
 // The door turns the devices on by itself when the browser remembers them. The frames of two sizes run at the same time and have one
@@ -141,8 +145,12 @@ Storage.prototype.setItem = function (key, value) {
 };
 
 const room =
-  ({ isHost = false, recording, others = ['u2'], presses = [], then }: RoomLook): Case['show'] =>
+  ({ isHost = false, recording, others = ['u2'], presses = [], then, isMinuteShort = false }: RoomLook): Case['show'] =>
   async (render) => {
+    if (isMinuteShort) {
+      const after = window.setTimeout.bind(window);
+      window.setTimeout = ((run: () => void, ms?: number) => after(run, ms === 60_000 ? 1000 : ms)) as typeof window.setTimeout;
+    }
     const api = new FalseRoomApi().install();
     const makes: MakesConnection = async () => {
       const connection = (await api.makes()) as FalseConnection;
@@ -178,6 +186,7 @@ const room =
         endsAt={times.ends_at}
         me={me}
         hostName="Ben Host"
+        hostCuid={isHost ? me.cuid : 'u2'}
         chatIds={{ communityCuid: 'c1', spaceCuid: 's1', eventCuid: 'e1', communitySlug: 'example' }}
       />,
     );
@@ -390,6 +399,32 @@ const CASES: Record<string, Case> = {
     show: room({ isHost: true, recording: { ...planned, is_empty: false }, presses: [joinRecorded], then: runs }),
     stays: BAR,
   },
+  'the room of a member, not recorded yet': { show: room({ recording: planned, presses: [joinRecorded] }), stays: BAR },
+  'the room of a host, not recorded yet, with the reminder': {
+    show: room({
+      isHost: true,
+      recording: planned,
+      presses: [joinRecorded],
+      isMinuteShort: true,
+      then: async () => {
+        await wait(1500);
+        if (!document.body.textContent.includes(ROOM_WORDS.nothingYet)) {
+          throw new Error('The reminder does not come');
+        }
+      },
+    }),
+    // "Not this time" comes with a short scroll: the words stand before it
+    stays: [...BAR, ROOM_WORDS.record],
+  },
+  'the room of a host who cannot record': {
+    show: room({
+      isHost: true,
+      recording: { ...planned, can_start: false, cannot_start: { message: 'The server has too little space to record now.' } },
+      presses: [joinRecorded],
+    }),
+    stays: [...BAR, ROOM_WORDS.notThisTime],
+  },
+  '"Leave" of a host, and nothing was recorded': { show: room({ isHost: true, recording: planned, presses: [joinRecorded, leave] }) },
   'the room of a host whose recording stopped': {
     show: room({ isHost: true, recording: { last_ended_because: 'answer' }, presses: [join] }),
     stays: BAR,
