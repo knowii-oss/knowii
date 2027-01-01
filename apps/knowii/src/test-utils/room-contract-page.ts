@@ -20,6 +20,12 @@ async function ask<T>(name: string, ...given: unknown[]): Promise<T> {
   return (await answer.json()) as T;
 }
 
+/**
+ * Everything stays at one place, in sight: the client asks for no picture of an element that a person would have to scroll to, and this
+ * window is small
+ */
+const IN_SIGHT = 'position: fixed; top: 0; left: 0';
+
 const sound = new AudioContext();
 
 // Made here and not asked for, so that the test gets as many as it wants, at once
@@ -71,6 +77,7 @@ const world: ContractWorld = {
   element: () => {
     const video = document.createElement('video');
     video.muted = true;
+    video.style.cssText = IN_SIGHT;
     document.body.append(video);
     return video;
   },
@@ -142,6 +149,7 @@ async function personPage(room: string, cuid: string): Promise<CutPerson> {
   const frame = document.createElement('iframe');
   frame.src = '/person';
   frame.allow = 'autoplay';
+  frame.style.cssText = IN_SIGHT;
   const isThere = new Promise((done) => frame.addEventListener('load', done, { once: true }));
   document.body.append(frame);
   pages.push({ frame, id });
