@@ -91,6 +91,10 @@ export default function DeleteUserForm({ deletion, communities = [], replays = [
     code: '',
   });
 
+  // Which replays the answer is about: another one since then is a new question. After the return from the provider the server asked that
+  const [answeredFor, setAnsweredFor] = useState(() => replays.map(({ event }) => event));
+  const answer = replays.every(({ event }) => answeredFor.includes(event)) ? form.data.replays : '';
+
   const { fields, refused } = useFocusOnRefusal<HTMLFormElement>({ busy: form.processing });
   const openButtonRef = useRef<HTMLButtonElement | null>(null);
 
@@ -123,8 +127,10 @@ export default function DeleteUserForm({ deletion, communities = [], replays = [
     e.preventDefault();
     isDeleting.current = true;
 
-    form.transform(({ replays: answer, ...data }) => ({
-      ...data,
+    form.transform((data) => ({
+      password: data.password,
+      delete_content: data.delete_content,
+      code: data.code,
       communities: communities.map(({ cuid }) => cuid),
       ...(replays.length === 0 ? {} : { replays: answer, replay_events: replays.map(({ event }) => event) }),
     }));
@@ -149,7 +155,10 @@ export default function DeleteUserForm({ deletion, communities = [], replays = [
   const startProof = () => {
     router.post(
       route(OIDC_CONFIRM_DELETION_URL),
-      { delete_content: form.data.delete_content, ...(form.data.replays === '' ? {} : { replays: form.data.replays }) },
+      {
+        delete_content: form.data.delete_content,
+        ...(answer === '' ? {} : { replays: answer, replay_events: replays.map(({ event }) => event) }),
+      },
       {
         ...inWords('start the new sign-in'),
         // Busy once the request goes: the question about the words of the profile form can stop it before that (#1580)
@@ -357,8 +366,11 @@ export default function DeleteUserForm({ deletion, communities = [], replays = [
           <form ref={fields} id="delete-user-form" onSubmit={deleteUser}>
             <ReplaysQuestion
               replays={replays}
-              value={form.data.replays}
-              onChoose={(answer) => form.setData('replays', answer)}
+              value={answer}
+              onChoose={(chosen) => {
+                setAnsweredFor(replays.map(({ event }) => event));
+                form.setData('replays', chosen);
+              }}
               error={errors['replays']}
             />
             {body}

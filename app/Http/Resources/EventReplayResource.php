@@ -12,6 +12,7 @@ use App\Models\Replay;
 use App\Models\User;
 use App\Support\Films\FilmMaking;
 use App\Support\Films\FilmResponse;
+use App\Support\Films\FilmsThatGo;
 use App\Support\Films\FilmWork;
 use App\Support\InvitationGrants;
 use App\Support\Rooms\OwnRecordings;
@@ -179,7 +180,7 @@ class EventReplayResource extends AbstractKnowiiJsonResource
 
     private static function isFilm(Replay $replay): bool
     {
-        return $replay->state === KnowiiReplayState::Ready && $replay->path !== null;
+        return $replay->state === KnowiiReplayState::Ready && $replay->path !== null && ! FilmsThatGo::isOver($replay);
     }
 
     /**

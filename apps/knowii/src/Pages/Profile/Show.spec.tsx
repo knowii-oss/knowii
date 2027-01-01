@@ -59,6 +59,15 @@ describe('the page "Account settings" (#1580)', () => {
     expect(screen.getByTestId('layout')).toHaveAttribute('data-path', 'Account settings');
   });
 
+  it('has a place for "See your recordings" that takes the focus, only for a person who said yes once (#1941)', () => {
+    const { container, unmount } = renderPage();
+    expect(container.querySelector('#recordings')).toBeNull();
+    unmount();
+    const first = { items: [], pagination: eventsPagination(null, 0) };
+    const { container: withYes } = render(<UserProfile confirmsTwoFactorAuthentication={false} sessions={[]} recordings={first} />);
+    expect(withYes.querySelector('#recordings')).toHaveAttribute('tabindex', '-1');
+  });
+
   it('leads to the API tokens from its last part', () => {
     renderPage();
 

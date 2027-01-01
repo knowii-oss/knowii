@@ -31,7 +31,7 @@ use Visus\Cuid2\Cuid2;
  * replay before, it says that the film waits for a person: a film can come back by itself, and this one does not.
  *
  * It is for the host and for who started a recording, while they run the event. An event whose host does not run it any more tells the
- * owner and the admins. Nobody who muted the space.
+ * owner and the admins. Nobody who muted the space has the line. The emails about a last day go to them too: a film goes for good.
  *
  * The line waits for a decision, so it stands as long as there is one to make: until the replay is published, removed or tried again. It
  * holds no words: they are the ones of the replay of now. A replay that could not be made again after somebody went out (#1941) waits too:
@@ -67,9 +67,9 @@ final class FilmMessages
             }
             $ids = self::whoIsTold($event);
             // An account that is deleted at this moment gets no line
-            $people = User::query()->whereKey(array_diff($ids, SpaceNotificationLevels::mutedAmong($event->space, null, $ids)))->orderBy('id')->lock('for key share')->get();
+            $people = User::query()->whereKey($ids)->orderBy('id')->lock('for key share')->get();
             // One line for a person and an event: the unique index makes a second run harmless
-            self::write($event, $people, KnowiiNotificationKind::EventRecording, ['event', 'goes', 'goes_soon'][$message].':'.$event->id, $event->space_id);
+            self::write($event, $people->except(SpaceNotificationLevels::mutedAmong($event->space, null, $ids)), KnowiiNotificationKind::EventRecording, ['event', 'goes', 'goes_soon'][$message].':'.$event->id, $event->space_id);
             if ($message > 0) {
                 self::mail($event, $people, $message === 1 ? ReplayNotice::GOES : ReplayNotice::GOES_SOON);
             }

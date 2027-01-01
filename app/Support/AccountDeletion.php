@@ -8,6 +8,7 @@ use App\Models\Replay;
 use App\Models\User;
 use App\Support\Rooms\OwnRecordings;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Enum;
@@ -37,6 +38,8 @@ final class AccountDeletion
      */
     public const array CHOICES = ['delete_content', 'communities', 'replays', 'replay_events'];
 
+    public const int MAX_REPLAYS = 10000;
+
     public const string REPLAYS_NOT_ANSWERED = 'You are in a replay. Choose first: take yourself out, or stay in it. Nothing was deleted.';
 
     public const string OTHER_REPLAYS = 'You are in another replay now. Read the list again and choose. Nothing was deleted.';
@@ -53,7 +56,7 @@ final class AccountDeletion
             'communities' => ['sometimes', 'array', 'max:1000'],
             'communities.*' => ['string', 'max:64'],
             'replays' => ['sometimes', 'nullable', Rule::enum(KnowiiReplaysOfAccount::class)],
-            'replay_events' => ['sometimes', 'array', 'max:10000'],
+            'replay_events' => ['sometimes', 'array', 'max:'.self::MAX_REPLAYS],
             'replay_events.*' => ['string', 'max:64'],
         ];
     }
@@ -74,13 +77,32 @@ final class AccountDeletion
         $refusal = match (true) {
             $films->isEmpty() => null,
             $answer === null => self::REPLAYS_NOT_ANSWERED,
-            $read !== null && $films->contains(static fn (Replay $film): bool => ! in_array($film->event->cuid, $read, true)) => self::OTHER_REPLAYS,
+            $read !== null && self::hasOtherThan($films, $read) => self::OTHER_REPLAYS,
             default => null,
         };
         if ($refusal !== null) {
             Log::warning('Account deletion refused', ['reason' => $answer === null ? 'replays_not_answered' : 'other_replays', 'user' => $user->cuid]);
             throw ValidationException::withMessages(['replays' => $refusal]);
         }
+    }
+
+    /**
+     * Whether the person is in a replay that is not one of these events
+     *
+     * @param  array<array-key, string>  $read
+     */
+    public static function isInOtherReplays(User $user, array $read): bool
+    {
+        return self::hasOtherThan(OwnRecordings::filmsWith($user), $read);
+    }
+
+    /**
+     * @param  Collection<int, Replay>  $films
+     * @param  array<array-key, string>  $read
+     */
+    private static function hasOtherThan(Collection $films, array $read): bool
+    {
+        return $films->contains(static fn (Replay $film): bool => ! in_array($film->event->cuid, $read, true));
     }
 
     /**

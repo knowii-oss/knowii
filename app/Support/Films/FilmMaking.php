@@ -138,10 +138,11 @@ final class FilmMaking
      */
     public static function settle(): void
     {
-        self::begin();
-        self::expire();
+        // The last days first: no error of a film that is made holds them back
         FilmsThatGo::prune(false);
         FilmMessages::remind();
+        self::begin();
+        self::expire();
         if (! FilmSettings::areSet()) {
             self::letGo();
 
