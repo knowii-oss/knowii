@@ -8,6 +8,8 @@ use App\Contracts\AccessGroups\RemovesAccessGroupMembers;
 use App\Contracts\AccessGroups\SetsAccessGroupSpaceGroups;
 use App\Contracts\Auth\EndsOtherSessions;
 use App\Contracts\Auth\TakesOverUnverifiedAccounts;
+use App\Contracts\Cohorts\DeletesCohorts;
+use App\Contracts\Cohorts\SetsCohortHosts;
 use App\Contracts\Communities\DeletesCommunities;
 use App\Contracts\Communities\UpdatesCommunities;
 use App\Contracts\Communities\UpdatesModeratorPermissions;
@@ -35,10 +37,12 @@ use App\Jobs\CheckRoomPlaces;
 use App\Models\AccessGroup;
 use App\Models\AccessGroupGrant;
 use App\Models\AccessGroupRule;
+use App\Models\Cohort;
 use App\Models\Community;
 use App\Models\Conversation;
 use App\Models\Event as EventModel;
 use App\Models\EventAnswer;
+use App\Models\Program;
 use App\Models\RoomSession;
 use App\Models\User;
 use App\Models\UserEntitlement;
@@ -88,6 +92,16 @@ function endsForYes(array $people = ['member']): void
     foreach ($people as $person) {
         EventAnswer::factory()->create(['event_id' => test()->event->id, 'community_id' => test()->event->community_id, 'user_id' => test()->c[$person]->id, 'answer' => KnowiiEventAnswer::Yes]);
     }
+}
+
+/**
+ * The space is for the group of a cohort too, and the member is its host
+ */
+function endsForCohort(): void
+{
+    endsForPaid([]);
+    $program = Program::factory()->published()->create(['community_id' => test()->community->id]);
+    test()->space->accessGroups()->attach(Cohort::factory()->of($program)->open()->hostedBy(test()->c['member'])->create()->accessGroup);
 }
 
 function endsGrant(string $person): AccessGroupGrant
@@ -155,6 +169,9 @@ function endsThroughLiveConnections(): array
         'a group opens the space group no more' => ['Actions/AccessGroups/SetAccessGroupSpaceGroups.php', fn () => endsForPaid(bySpaceGroup: true), fn () => app(SetsAccessGroupSpaceGroups::class)->set($owner(), test()->paid, ['space_groups' => []]), true],
         'a space group is opened by no group any more' => ['Actions/SpaceGroups/SetSpaceGroupAccessGroups.php', fn () => endsForPaid(bySpaceGroup: true), fn () => app(SetsSpaceGroupAccessGroups::class)->set($owner(), test()->group, ['access_groups' => []]), true],
         'a space is for a group now' => ['Actions/Spaces/UpdateSpace.php', $nothing, fn () => app(UpdatesSpaces::class)->update($owner(), test()->space, ['visibility' => 'groups', 'access_groups' => [test()->paid->cuid]]), true],
+        'a host of a cohort is one no more' => ['Support/CohortHosts.php', fn () => endsForCohort(), fn () => app(SetsCohortHosts::class)->set($owner(), Cohort::query()->sole(), ['hosts' => [test()->c['admin']->cuid]]), true],
+        'another host comes to a cohort' => ['Support/CohortHosts.php', fn () => endsForCohort(), fn () => app(SetsCohortHosts::class)->set($owner(), Cohort::query()->sole(), ['hosts' => [test()->c['member']->cuid, test()->c['admin']->cuid]]), false],
+        'a cohort is deleted' => ['Actions/Cohorts/DeleteCohort.php', fn () => endsForCohort(), fn () => app(DeletesCohorts::class)->delete($owner(), Cohort::query()->sole()), true],
         'a community changes its visibility' => ['Actions/Communities/UpdateCommunity.php', $nothing, fn () => app(UpdatesCommunities::class)->update($owner(), test()->community, ['visibility' => 'public']), false],
         'a member blocks another one' => ['Actions/Users/BlockMember.php', $nothing, fn () => app(BlocksMembers::class)->block(test()->c['host'], $member()), false],
         'a member hides their online status' => ['Actions/Users/UpdateOnlineStatus.php', $nothing, fn () => app(UpdatesOnlineStatus::class)->update($member(), ['show_online_status' => false]), false],

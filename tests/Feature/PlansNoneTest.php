@@ -353,10 +353,10 @@ test('nothing that a person reads says that there could be a plan', function (Cl
             $page = noPlanPage($role, $address);
             // A word that starts with "plan", also inside a key: canViewPlan, plan_key, plans:read
             expect((string) json_encode($page))->not->toMatch('/(?<![a-z])plans?(?![a-z])|[a-z]Plans?(?![a-z])/', "{$address} as {$role}")
-                ->and($page['props']['features'])->toBe(['programs', 'rooms']);
+                ->and($page['props']['features'])->toBe(['programs', 'cohorts', 'rooms']);
         }
     }
-    expect($this->getJson('/'.ApiRoutes::BASE_PATH.'/'.ApiRoutes::FEATURES)->assertOk()->json('data.features'))->toBe(['programs', 'rooms']);
+    expect($this->getJson('/'.ApiRoutes::BASE_PATH.'/'.ApiRoutes::FEATURES)->assertOk()->json('data.features'))->toBe(['programs', 'cohorts', 'rooms']);
 })->with('no plans');
 
 test('no ability of a token is about a plan, also for an administrator of the instance', function (Closure $noPlans) {

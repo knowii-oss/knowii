@@ -723,6 +723,7 @@ test('the export holds the programs with their whole path, a draft and a step wi
             'door' => 'groups', 'access_groups' => [$gold->cuid], 'way_in_name' => 'See what Gold gives you', 'way_in_url' => 'https://example.com/gold',
             'next_programs' => [['program' => $draft->cuid, 'for_whom' => 'If you want an answer']],
             'published_at' => $dates($published->published_at), 'created_at' => $dates($published->created_at), 'updated_at' => $dates($published->updated_at),
+            'cohorts' => [],
             'stages' => [[
                 'cuid' => $stage->cuid, 'title' => null, 'text' => null, 'result' => 'Your first note',
                 'steps' => [

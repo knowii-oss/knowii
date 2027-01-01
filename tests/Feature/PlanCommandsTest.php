@@ -98,7 +98,7 @@ test('an operator reads one community: what it can use, how much it uses and eve
         "Garden <info>Club</info>, garden-club ({$this->community->cuid})",
         'What counts now: everything (all)',
         'Exempt in the file to 2027-05-01: "Our own <comment>community</comment>"',
-        'Features: programs',
+        'Features: programs, cohorts',
         'Can be private or by invitation: yes',
         'Members: 4, no limit',
         'Team: 2, no limit',
