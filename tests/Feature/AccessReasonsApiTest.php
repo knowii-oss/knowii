@@ -312,7 +312,7 @@ test('the export of a person holds every reason, the ones that ended and those o
 
     $groups = collect($export['json']['access_groups'])->keyBy('name');
     expect($groups->keys()->all())->toBe(['Qxreason Club', 'Qxreason Left'])
-        ->and(array_column($groups['Qxreason Club']['reasons'], 'kind'))->toBe(KnowiiAccessReasonKind::toStringArray())
+        ->and(array_column($groups['Qxreason Club']['reasons'], 'kind'))->toBe(['manual', 'invitation', 'invite_link', 'new_member', 'rule'])
         ->and($groups['Qxreason Club']['joined_at'])->not->toBeNull()
         ->and($groups['Qxreason Club']['reasons'][0]['note'])->toBe(REASON_NOTE)
         ->and(array_map(is_null(...), array_column($groups['Qxreason Club']['reasons'], 'ended_at')))->toBe([false, false, false, false, true])
@@ -352,7 +352,7 @@ test('the export of a community holds the reasons of each group by the identifie
 
     $timed = collect($community['access_groups'][0]['reasons'])->where('user', $this->c['moderator']->cuid)->sole();
     $reasons = collect($community['access_groups'][0]['reasons'])->where('user', $this->member->cuid)->keyBy('kind');
-    expect($reasons->keys()->all())->toBe(KnowiiAccessReasonKind::toStringArray())
+    expect($reasons->keys()->all())->toBe(['manual', 'invitation', 'invite_link', 'new_member', 'rule'])
         ->and($reasons->pluck('user')->unique()->all())->toBe([$this->member->cuid])
         ->and($reasons['invitation'])->toMatchArray(['granted_by' => $this->c['admin']->cuid, 'ended_by' => $this->c['admin']->cuid, 'invite_link' => null, 'changed_by' => null])
         ->and($reasons['invite_link']['invite_link'])->toBe($this->link->cuid)
