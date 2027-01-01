@@ -947,6 +947,12 @@ test('a list that read the yes of before and is written later counts for nothing
     recordingAnswer('member', true);
 
     expect($isOut)->toBeTrue()->and(RecordingPerson::query()->where('user_id', $this->c['member']->id)->whereNull('taken_out_at')->count())->toBe(1)->and(tmoCounts('member'))->toBeFalse();
+    // The line for a restore ends this yes too, and the job writes it although the yes is in the database by now
+    $line = array_last(RemovalList::read()[0]);
+    expect($line->at->gte(RecordingPerson::query()->where('user_id', $this->c['member']->id)->whereNull('taken_out_at')->sole()->agreed_at))->toBeTrue();
+    Storage::disk(RemovalList::DISK)->delete($line->name());
+    (new WriteRemoval($line))->handle();
+    expect(Storage::disk(RemovalList::DISK)->exists($line->name()))->toBeTrue();
     $this->artisan('rooms:settle')->assertSuccessful();
     expect(recordedPeople())->toBe([]);
 })->with(['the first time' => [false], 'they were out before' => [true], 'the clock of another server' => [false, 5]]);
@@ -2700,18 +2706,52 @@ test('an account goes out of each replay after a restore when it said so, or whe
         ->and($text->fresh())->not->toBeNull();
 })->with(['take_out', null]);
 
+test('a link that was deleted after the backup goes again too', function () {
+    ($this->stored)();
+    $second = EventModel::factory()->inSpace($this->space)->hostedBy($this->c['host'])->create(['starts_at' => now()->subHours(2), 'ends_at' => now()->subHour()]);
+    $link = Replay::factory()->of($second)->create(['published_at' => now()]);
+    expect($link->source)->toBe(KnowiiReplaySource::Link);
+    tmoRestored(fn () => app(RemovesReplays::class)->remove($this->c['host'], $second));
+    tmoStarts();
+    expect($link->fresh())->toBeNull();
+});
+
 test('a yes that is newer than the line stays, also when the line was not done yet', function () {
     ($this->stored)();
     tmoRestored(fn () => tmoSelf('other')->assertOk());
     $this->travel(1)->hours();
     $later = recordedSession($this->event, 'other');
+    // And the yes to another event, from before the line
+    $second = EventModel::factory()->inSpace($this->space)->hostedBy($this->c['host'])->create(['starts_at' => now()->subHours(2), 'ends_at' => now()->subHour()]);
+    $elsewhere = recordedSession($second, 'other');
+    $elsewhere->people()->update(['agreed_at' => now()->subDays(3)]);
     tmoStarts();
+    expect(tmoStarts())->toBe('')->and($elsewhere->people()->sole()->taken_out_at)->toBeNull();
     expect($later->people()->sole()->taken_out_at)->toBeNull()->and($this->recording->people()->where('user_id', $this->c['other']->id)->sole()->taken_out_at)->not->toBeNull();
+});
+
+test('a yes of the moment of the line or before it is over, also when the recorder wrote it down later', function () {
+    ($this->stored)();
+    $yes = $this->recording->people()->where('user_id', $this->c['other']->id)->sole();
+    $line = RemovalLine::person($this->c['other']->cuid, $this->event->cuid, $yes->agreed_at, false);
+    expect(ApplyRemovals::isOpen($line))->toBeTrue()
+        // A line is about its event only
+        ->and(ApplyRemovals::isOpen(RemovalLine::person($this->c['other']->cuid, 'anotherevent', now(), false)))->toBeFalse();
+    RemovalList::write($line);
+    tmoStarts();
+    expect($yes->refresh()->taken_out_at)->not->toBeNull()->and(tmoCounts())->toBeFalse()->and(ApplyRemovals::isOpen($line))->toBeFalse();
+
+    // A list that was on its way: the proofs do not count this yes, and the line of the person is written
+    $late = $yes->replicate()->forceFill(['cuid' => 'lateyes'.str_repeat('x', 17), 'agreed_at' => $yes->agreed_at->copy()->subSecond(), 'taken_out_at' => null]);
+    $late->save();
+    expect(tmoCounts())->toBeFalse()->and(ApplyRemovals::isOpen($line))->toBeFalse()->and(tmoStarts())->toBe('')->and($late->refresh()->taken_out_at)->toBeNull();
 });
 
 test('a community that did not go with the account stays, without the person, until the operator says whose it is', function () {
     [$owner, $given] = [$this->c['owner'], $this->c['community']];
     $own = Community::factory()->create(['owner_id' => $owner->id]);
+    // Somebody of a sign-in provider, without a community
+    $another = User::factory()->withUserProfile()->create(['password' => null, 'email_verified_at' => null]);
     tmoRestored(function () use ($owner, $given): void {
         $given->update(['owner_id' => $this->c['admin']->id]);
         app(DeletesAccounts::class)->delete($owner->fresh(), ['communities' => [Community::query()->where('owner_id', $owner->id)->sole()->cuid]]);
@@ -2726,7 +2766,7 @@ test('a community that did not go with the account stays, without the person, un
     $given->users()->detach($this->c['admin']);
     $given->update(['owner_id' => $this->c['admin']->id]);
     tmoStarts();
-    expect($nobody->fresh())->toBeNull()->and($given->fresh())->not->toBeNull()->and(Artisan::call('app:health', ['--only' => 'removals']))->toBe(0);
+    expect($nobody->fresh())->toBeNull()->and($another->fresh())->not->toBeNull()->and($given->fresh())->not->toBeNull()->and(Artisan::call('app:health', ['--only' => 'removals']))->toBe(0);
 });
 
 test('a request with an answer does not take the replay offline after a restore', function () {
@@ -2741,8 +2781,12 @@ test('a request with an answer does not take the replay offline after a restore'
     tmoAsk()->assertConflict();
 });
 
-test('a line that fails takes the replay offline until it is done, and holds no other line', function (Closure $removal) {
+test('a line that fails takes the replay offline until it is done, and holds no other line', function (Closure $removal, bool $isAccount = false) {
     $film = ($this->stored)();
+    // The replay of another event, with the same person in it: the line of the account is about it too, and the two others are not
+    $second = EventModel::factory()->inSpace($this->space)->hostedBy($this->c['host'])->create(['starts_at' => now()->subHours(2), 'ends_at' => now()->subHour()]);
+    $another = Replay::factory()->of($second)->film()->create(['published_at' => now()]);
+    $another->people()->create(['user_id' => $this->c[$isAccount ? 'member' : 'other']->id]);
     tmoRestored(function () use ($removal): void {
         $removal($this);
         $this->travel(1)->seconds();
@@ -2753,6 +2797,8 @@ test('a line that fails takes the replay offline until it is done, and holds no 
         throw_if($isBroken && preg_match('/^update "replays" set .*"(path|goes_at)"|^delete from "replays"/', $sql) === 1, new RuntimeException('It does not work'));
     });
     expect(tmoStarts())->toContain('1 done again, 1 failed')->and($film->refresh())->published_at->toBeNull()->path->not->toBeNull()->and($this->c['moderator']->fresh())->toBeNull()
+        // Nobody else's replay
+        ->and($another->refresh()->published_at)->not->toBeNull()
         ->and(Artisan::call('app:health', ['--only' => 'removals']))->toBe(1)->and(Artisan::output())->toContain('Lines of the list of removals that are not done: 1');
     tmoSave(['url' => 'https://example.com/cut', 'published' => true])->assertConflict();
     tmoSave(['published' => true])->assertConflict()->assertJsonPath('message', SaveReplay::NOT_RESTORED_MESSAGE);
@@ -2761,7 +2807,7 @@ test('a line that fails takes the replay offline until it is done, and holds no 
     expect([tmoStarts(), tmoStarts()])->toBe(['Removals of before the restore: 1 done again, 0 failed.', ''])->and($film->fresh()?->published_at)->toBeNull();
 })->with([
     'a person' => [static fn ($test) => tmoSelf('other')->assertOk()],
-    'an account' => [static fn ($test) => app(DeletesAccounts::class)->delete($test->c['other']->fresh(), ['replays' => 'take_out'])],
+    'an account' => [static fn ($test) => app(DeletesAccounts::class)->delete($test->c['other']->fresh(), ['replays' => 'take_out']), true],
     'a replay' => [static fn ($test) => app(RemovesReplays::class)->remove($test->c['host'], $test->event)],
 ]);
 

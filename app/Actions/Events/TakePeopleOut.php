@@ -130,7 +130,7 @@ class TakePeopleOut implements TakesPeopleOut
                 $canBeMadeAgain = $locked->replay !== null && FilmMaking::canMakeAgain($locked->replay);
                 $isNew = self::mark($person, $event, $isByTeam, $endedYes, $list, $at);
                 if ($isNew || $endedYes) {
-                    WriteRemoval::dispatch(RemovalLine::person($person->cuid, $event->cuid, $at, $isByTeam));
+                    WriteRemoval::soon(RemovalLine::person($person->cuid, $event->cuid, $at, $isByTeam));
                 }
 
                 $change = self::changeOf($locked, static function (?Replay $replay) use ($person, $locked, $at, $isNew, $asked, $canBeMadeAgain, &$isOnlyNames): void {

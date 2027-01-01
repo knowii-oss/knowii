@@ -358,9 +358,11 @@ describe('an answer that is on its way (#1939)', () => {
   });
 
   it.each([
-    ['a no that did not arrive', true, 'elsewhereWithoutNo'],
-    ['nothing else', false, 'elsewhere'],
-  ] as const)('names on the page, after another device took the place: %s', async (_case, isNo, back) => {
+    ['a no that did not arrive, after another device took the place', 'elsewhere', true, 'elsewhereWithoutNo'],
+    ['nothing else, after another device took the place', 'elsewhere', false, 'elsewhere'],
+    // No other device is there to say it on
+    ['nothing else, when the person is out for another reason', 'out', true, 'out'],
+  ] as const)('names on the page: %s', async (_case, end, isNo, back) => {
     await goIn(true);
     await isRecorded();
     await settle(10_100);
@@ -369,10 +371,10 @@ describe('an answer that is on its way (#1939)', () => {
       session.recording.no();
       await settle();
     }
-    api.connection.end('elsewhere');
+    api.connection.end(end);
     await settle();
     expect(session.getState()).toMatchObject({ step: 'page', back });
-    expect(ROOM_WORDS[back].includes('Your no did not arrive.')).toBe(isNo);
+    expect(ROOM_WORDS[back].includes('Your no did not arrive.')).toBe(back === 'elsewhereWithoutNo');
   });
 
   it('does not say that nothing was recorded, when a yes got lost', async () => {

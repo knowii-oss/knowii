@@ -46,6 +46,6 @@ class RemoveReplay implements RemovesReplays
         }
         $replay->delete();
         $files->go();
-        WriteRemoval::dispatch(RemovalLine::replay($replay->cuid));
+        WriteRemoval::soon(RemovalLine::replay($replay->cuid));
     }
 }

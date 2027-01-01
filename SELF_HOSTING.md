@@ -1666,8 +1666,8 @@ Do it once by hand too, on another computer, with the file of your password mana
 
 An older database brings back what people deleted since. For some of it Knowii keeps a list outside the database, in `storage/app/removals`: one small file for each, with identifiers, times and choices, and no name or address. It has the accounts that were deleted, the replays that were deleted while their event stayed, the people who went out of a replay, and the answers to people who did not agree to be in one. Each start of the image does the ones again that came back, before the first page answers, in the same way as on that day. A new account with the same address stays.
 
-1. **It needs your newest list,** and not the one of the day of the database. On the same server it is there. On a new server, take the folder out of your newest archive, as above. A person who deleted their account or went out of a replay after that archive is not in the list: tell your members the day of it, and ask them to do it again. The list begins with the version that brought it, and an older image does nothing with it. So start the newest image after a restore.
-2. **Without Docker:** unpack `storage/app/removals` of your newest archive. Then run these as the user of PHP-FPM, before you start nginx: `php artisan migrate --force`, `php artisan removals:apply`.
+1. **It needs your newest list,** and not the one of the day of the database. On the same server it is there. On a new server, take the folder out of your newest archive, as above. A person who deleted their account or went out of a replay after that archive is not in the list: tell your members the day of it, and ask them to do it again. The list begins with the version that brought it, and an older image does nothing with it. So start the newest image after a restore. **Take the list of this instance only:** a copy of your instance, for example for tests, has the same identifiers, so its list would delete here what somebody deleted there.
+2. **Without Docker:** unpack `storage/app/removals` of your newest archive. Then run these as the user of PHP-FPM, before you start nginx: `php artisan migrate --force`, `php artisan removals:apply`. To look first: `php artisan removals:apply --dry-run` shows what would be deleted or taken out again, and changes nothing.
 3. **Look at it** with `docker compose -f compose.production.yaml exec app php artisan app:health --only=removals`. `OK` says that nothing is left. Else the line says what is left and what you do. When a line that is not done takes a person or a replay out, the replay is offline, and nobody can publish it before the line is done.
 4. **A community without an owner.** When a deleted account owns a community again that it did not own on its last day, the list cannot say who got it, or whether it was deleted. The account goes, and the community waits for you with the owner "Deleted member", who cannot sign in. The line `removals` has its identifier. Give it to its owner, who is a member of it:
 
@@ -1684,7 +1684,29 @@ An older database brings back what people deleted since. For some of it Knowii k
    "Deleted member" goes at the next start, or with `php artisan removals:apply`.
 
 5. **A replay that was made again without a person** is the one of before after a restore. It can be made again only when the raw files of the recording are still there. No backup has them, and they go after 30 days. Without them the replay goes offline, and it is deleted 7 days after the day when the person went out. When that day is over, the start deletes it at once.
-6. Everything else that people deleted after the backup is back: a post, a message, an event, a community. So tell your members the day of the backup.
+6. **Something must come back,** for example because somebody deleted an account by mistake, and you restore for this reason. The start would delete it again, with its communities. So do this before the restore: find the file of this account, and put an empty file with the ending `.keep` beside it. On a new server, restore once, do this, and restore again.
+
+   ```bash
+   docker compose -f compose.production.yaml exec app sh -c 'cd storage/app/removals && ls -lt && grep -l "<identifier of the account, or of one of its communities>" *.json'
+   docker compose -f compose.production.yaml exec app touch storage/app/removals/account-<identifier>.keep
+   ```
+
+7. **The start stops with "the site must not open".** The application cannot read the list, so it does not know what has to stay offline. This happens when somebody copied the files as root. Give them to the user of the application, then start again:
+
+   ```bash
+   docker run --rm -v <project>_storage:/data alpine sh -c 'chown -R "$(stat -c %u:%g /data)" /data/removals'
+   docker compose -f compose.production.yaml up -d --wait
+   ```
+
+   Without Docker: `sudo chown -R www-data:www-data storage/app/removals`. When the files are right and the message stays, the log of the start has the reason.
+
+8. **A file of the list that cannot be read** holds nothing back, and `app:health` has its name. The name says what it is about: for `account-<identifier>.json`, delete this account again when it is there, and the application writes the file again. When it is not there, delete the file.
+
+   ```bash
+   docker compose -f compose.production.yaml exec app php artisan tinker --execute='app(App\Contracts\Users\DeletesAccounts::class)->delete(App\Models\User::where("cuid", "<identifier>")->firstOrFail(), ["replays" => "take_out"]);'
+   ```
+
+9. Everything else that people deleted after the backup is back: a post, a message, an event, a community. So tell your members the day of the backup.
 
 The files of the list go when no backup can hold what they are about (`RETENTION_BACKUPS_MONTHLY`, 12 months).
 

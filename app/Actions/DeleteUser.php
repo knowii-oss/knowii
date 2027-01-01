@@ -170,7 +170,7 @@ class DeleteUser implements DeletesAccounts, DeletesUsers
         $email = $user->email;
 
         // It stays so after a restore (#1941, ADR 0104). Which communities go is written too: one that the person gave away stays then
-        WriteRemoval::dispatch(RemovalLine::account($user->cuid, $choices['delete_content'] ?? false, KnowiiReplaysOfAccount::tryFrom($choices['replays'] ?? ''),
+        WriteRemoval::soon(RemovalLine::account($user->cuid, $choices['delete_content'] ?? false, KnowiiReplaysOfAccount::tryFrom($choices['replays'] ?? ''),
             array_values(Community::query()->where('owner_id', $user->id)->orderBy('id')->get(['cuid'])->map(static fn (Community $community): string => $community->cuid)->all())));
 
         // Remove the user's communities and associated elements
