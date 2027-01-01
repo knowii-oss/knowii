@@ -143,12 +143,13 @@ interface Options {
   permissions?: EventPermissions;
   comments?: Comment[];
   deleteReaderName?: string | null;
+  isMuted?: boolean;
 }
 
 function page(
   event: SpaceEvent,
   permissions: EventPermissions = NONE,
-  { reader = 'member', comments = [], deleteReaderName = null }: Options = {},
+  { reader = 'member', comments = [], deleteReaderName = null, isMuted = false }: Options = {},
 ) {
   const community = { ...eventsCommunity, is_member: reader === 'member' } as Community;
   return (
@@ -156,7 +157,8 @@ function page(
       <EventPage
         community={community}
         space={eventsSpace}
-        spaceGroups={[]}
+        // The level of the reader for a space comes with the navigation alone
+        spaceGroups={isMuted ? [{ cuid: 'g1', name: 'Group', spaces: [{ ...eventsSpace, notification_level: 'none' }] } as never] : []}
         event={event}
         comments={comments}
         commentsPagination={ONE_PAGE(comments)}
@@ -1655,24 +1657,28 @@ describe('the page of an event (#1514, design 6.2)', () => {
       expect(comments).toHaveBeenCalledOnce();
     });
 
-    it('loads the page of the people who run the event again when a replay that is not published changed', () => {
+    it('says under the answer what becomes of a planned replay for this reader: a muted space, and who publishes it', () => {
+      const event = withBody({ my_answer: 'replay', replay: replayFixture({ state: 'planned' }) });
+      const { unmount } = renderPage(event, { isMuted: true });
+      expect(screen.getByText(/^The replay comes on this page/)).toHaveTextContent('You muted this space, so we do not tell you.');
+      unmount();
+      renderPage(event, { permissions: ALL });
+      expect(screen.getByText(/^The replay comes on this page/)).toHaveTextContent(/publishes it\.$/);
+    });
+
+    it.each([
+      ['the people who run the event, when a replay that is not published changed', ALL],
+      ['a person who went out of a film, when it is gone', undefined],
+    ])('loads the page again for %s', (_who, permissions) => {
       // The signal comes on the channel of the person: the members of the space hear nothing (ADR 0096)
       const change = (eventCuid: string) =>
         act(() => emitSocketEvent('user.me', 'event.replay.changed', { community_cuid: 'c1', event_cuid: eventCuid }));
-      renderPage(withBody(), { permissions: ALL });
+      renderPage(withBody(), permissions === undefined ? {} : { permissions });
 
       change('e2');
       expect(shared.reload).not.toHaveBeenCalled();
       change('e1');
       expect(shared.reload).toHaveBeenCalledExactlyOnceWith(WHOLE_PAGE);
-    });
-
-    it('does not listen for the replay in the page of a member', () => {
-      renderPage(withBody());
-
-      act(() => emitSocketEvent('user.me', 'event.replay.changed', { community_cuid: 'c1', event_cuid: 'e1' }));
-
-      expect(shared.reload).not.toHaveBeenCalled();
     });
 
     it('does nothing for another event', () => {

@@ -14,6 +14,7 @@ import {
   notificationSentence,
   notificationSentenceHasTitle,
   notificationShowsItem,
+  OWN_REPLAY_KINDS,
   notificationSettingsLinkName,
 } from '@knowii/common';
 import {
@@ -82,7 +83,7 @@ export function NotificationLine(props: NotificationLineProps) {
   const isAboutReport = MODERATION_KINDS.includes(notification.kind);
   const isAboutStorage = notification.kind === 'storage';
   const isAboutAccess = ACCESS_KINDS.includes(notification.kind);
-  const isAboutOwnReplay = notification.kind === 'replay_gone';
+  const isAboutOwnReplay = OWN_REPLAY_KINDS.includes(notification.kind);
   const isAboutEvent = EVENT_ANSWER_KINDS.includes(notification.kind) || notification.kind === 'event_recording' || isAboutOwnReplay;
   const isAboutMembers = notification.kind === 'member_places';
   const isAboutOwner = notification.kind === 'ownership_unanswered' || notification.kind === 'ownership_received';

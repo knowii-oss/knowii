@@ -18,6 +18,7 @@ use App\Models\User;
 use App\Support\CommunityRoles;
 use App\Support\EventTeam;
 use App\Support\ModerationNotices;
+use App\Support\NotificationAccess;
 use App\Support\NotificationEvents;
 use App\Support\SpaceNotificationLevels;
 use Carbon\CarbonInterface;
@@ -47,6 +48,9 @@ use Visus\Cuid2\Cuid2;
  * A person who did not agree to be in the replay (ReplayRequests) has two messages of the same kind: at once to the same people, and two days
  * before its day to everybody who runs the event. `replay_requests.told` counts them. People whose days are close together share the second one.
  * An event has one line for them, until the last answer. Who muted the space has no line, and gets the emails.
+ *
+ * Somebody who went out of a film that the team could download (`tellOut`) is a line for everybody who can publish it, without a name and without an
+ * email: their copies are out of our reach. Whoever the team took out hears it in a line of their own.
  */
 final class FilmMessages
 {
@@ -55,6 +59,11 @@ final class FilmMessages
 
     // The newer film of an event (`is_next`) has a line of its own, beside the one about the replay of now
     public const string KEY_OF_NEXT = 'event_recording:next:';
+
+    // Somebody took themselves out. It asks for no decision, so it stays whatever happens with the replay
+    public const string KEY_OF_OUT = 'event_recording:out:';
+
+    private const string DELETE_COPIES = 'Delete each copy that you downloaded';
 
     public static function tell(int $replayId): void
     {
@@ -157,6 +166,33 @@ final class FilmMessages
         });
     }
 
+    /**
+     * Somebody went out of a film that the team could download. The people who can publish the replay hear it, and at most one such line for an event waits for
+     * each of them. Whoever the team took out hears that, and nobody else
+     *
+     * @param  bool  $isHeard  The host and who recorded have another line of the same act: that the film goes
+     * @param  CarbonInterface  $at  When it happened: a line of after it is about this act, and a retry writes no second one
+     */
+    public static function tellOut(int $eventId, int $personId, bool $isByTeam, bool $isHeard, CarbonInterface $at): void
+    {
+        DB::transaction(static function () use ($eventId, $personId, $isByTeam, $isHeard, $at): void {
+            Community::query()->whereKey(Event::query()->whereKey($eventId)->select('community_id'))->lock('for key share')->first(['id']);
+            $event = Event::query()->with(['community.owner', 'space', 'host'])->whereKey($eventId)->lockForUpdate()->first();
+            if ($event === null) {
+                return;
+            }
+            $team = array_values(EventTeam::of($event)->map(static fn (User $user): int => $user->id)->all());
+            $ids = $isByTeam ? [$personId] : array_values(array_diff($team, [$personId], $isHeard ? self::whoIsTold($event) : []));
+            $people = User::query()->whereKey($ids)->orderBy('id')->lock('for key share')->get();
+            [$kind, $key] = $isByTeam ? [KnowiiNotificationKind::ReplayOut, (string) $event->id] : [KnowiiNotificationKind::EventRecording, 'out:'.$event->id];
+            // A line that waits says it already. One that was read is news again
+            Notification::query()->where('event_id', $event->id)->where('dedupe_key', self::key($kind, $key))->whereIn('user_id', $ids)->whereNotNull('read_at')->where('created_at', '<', $at)->delete();
+            // About their own voice and picture, so muting the space does not stop it. Without access to the event, the line leads to their list of recordings
+            $spaceId = ! $isByTeam || $people->contains(static fn (User $person): bool => NotificationAccess::canView($person, $event->community, $event->space)) ? $event->space_id : null;
+            self::write($event, $isByTeam ? $people : $people->except(SpaceNotificationLevels::mutedAmong($event->space, null, $ids)), $kind, $key, $spaceId);
+        });
+    }
+
     private static function key(KnowiiNotificationKind $kind, string $key): string
     {
         return $kind->value.':'.$key;
@@ -205,18 +241,24 @@ final class FilmMessages
      */
     public static function ofLine(Notification $notification): ?string
     {
-        if (! in_array($notification->kind, [KnowiiNotificationKind::EventRecording, KnowiiNotificationKind::ReplayGone], true) || $notification->event === null) {
+        if (! in_array($notification->kind, [KnowiiNotificationKind::EventRecording, KnowiiNotificationKind::ReplayGone, KnowiiNotificationKind::ReplayOut], true) || $notification->event === null) {
             return null;
         }
         $title = "\u{2068}{$notification->event->title}\u{2069}";
         if ($notification->kind === KnowiiNotificationKind::ReplayGone) {
             return "The replay of {$title} that you were in is deleted";
         }
+        if ($notification->kind === KnowiiNotificationKind::ReplayOut) {
+            return "The people who run this event or this site took you out of the replay of {$title}";
+        }
+        if (self::isAbout(self::KEY_OF_OUT, $notification)) {
+            return "A person took themselves out of the replay of {$title}. ".self::DELETE_COPIES;
+        }
 
         $film = $notification->event->replay;
         if (self::isAbout(self::KEY_OF_NEXT, $notification)) {
             return match (true) {
-                $notification->event->nextReplay?->failed_reason === KnowiiFilmProblem::TakenOut => "The new replay of {$title} is deleted, because a person went out of it",
+                $notification->event->nextReplay?->failed_reason === KnowiiFilmProblem::TakenOut => "The new replay of {$title} is deleted, because a person went out of it. ".self::DELETE_COPIES,
                 $notification->event->nextReplay?->state === KnowiiReplayState::Failed => "The new replay of {$title} could not be made",
                 default => "The new replay of {$title} is ready",
             };
@@ -227,8 +269,9 @@ final class FilmMessages
 
         return match (true) {
             // The client writes the day after it, in the zone of the reader (`goes_at`)
-            $film?->goes_at !== null => "The replay of {$title} will be deleted",
-            $film?->failed_reason === KnowiiFilmProblem::TakenOut => "The replay of {$title} is deleted, because a person went out of it",
+            $film?->goes_at !== null => "A person went out of the replay of {$title}, so it will be deleted",
+            // Also when nobody else was in it
+            $film?->failed_reason === KnowiiFilmProblem::TakenOut || ($film?->failed_reason === KnowiiFilmProblem::Empty && $film->isMadeAgain()) => "The replay of {$title} is deleted, because a person went out of it. ".self::DELETE_COPIES,
             $film?->state === KnowiiReplayState::Ready && $film->published_at === null && $notification->event->replay_notified_at !== null => "The film of {$title} is ready, and it waits for you to publish it",
             $film?->state !== KnowiiReplayState::Failed => "The film of {$title} is ready",
             // The members had it: it was made again without a person (#1941)
@@ -247,8 +290,8 @@ final class FilmMessages
      */
     public static function dayOf(Notification $notification): ?CarbonInterface
     {
-        // A newer film has no last day
-        $event = $notification->kind === KnowiiNotificationKind::EventRecording && ! self::isAbout(self::KEY_OF_NEXT, $notification) ? $notification->event : null;
+        // A newer film has no last day, and the line about a person who went out is about the copies
+        $event = $notification->kind === KnowiiNotificationKind::EventRecording && ! self::isAbout(self::KEY_OF_NEXT, $notification) && ! self::isAbout(self::KEY_OF_OUT, $notification) ? $notification->event : null;
         $isAboutRequests = self::isAbout(self::KEY_OF_REQUESTS, $notification);
         $day = $isAboutRequests && $event?->replay?->published_at !== null ? $event->openReplayRequests->first()?->due_at : null;
 
@@ -282,8 +325,11 @@ final class FilmMessages
             $standing = [];
             foreach ($rows as $row) {
                 $user = $users->get($row->user_id);
-                $waits = self::isAbout(self::KEY_OF_REQUESTS, $row) ? $row->event?->openReplayRequests->isNotEmpty() === true
-                    : self::waitsForTheTeam(self::isAbout(self::KEY_OF_NEXT, $row) ? $row->event?->nextReplay : $row->event?->replay);
+                $waits = match (true) {
+                    self::isAbout(self::KEY_OF_OUT, $row) => true,
+                    self::isAbout(self::KEY_OF_REQUESTS, $row) => $row->event?->openReplayRequests->isNotEmpty() === true,
+                    default => self::waitsForTheTeam(self::isAbout(self::KEY_OF_NEXT, $row) ? $row->event?->nextReplay : $row->event?->replay),
+                };
                 if ($user !== null && $waits && Gate::forUser($user)->allows('manageReplay', $row->event)) {
                     $standing[$row->id] = true;
                 }

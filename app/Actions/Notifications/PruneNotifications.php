@@ -169,7 +169,7 @@ final class PruneNotifications implements PrunesNotifications
         $lines = Notification::query()->where('event_id', $event->id)->where('kind', KnowiiNotificationKind::EventRecording->value);
 
         return $this->delete($key === null
-            ? $lines->whereNotIn('dedupe_key', [FilmMessages::KEY_OF_REQUESTS.$event->id, FilmMessages::KEY_OF_NEXT.$event->id])
+            ? $lines->whereNotIn('dedupe_key', [FilmMessages::KEY_OF_REQUESTS.$event->id, FilmMessages::KEY_OF_NEXT.$event->id, FilmMessages::KEY_OF_OUT.$event->id])
             : $lines->where('dedupe_key', $key.$event->id));
     }
 
@@ -194,7 +194,7 @@ final class PruneNotifications implements PrunesNotifications
 
     final public function forMutedSpace(User $member, Space $space): int
     {
-        return $this->delete(Notification::query()->where('user_id', $member->id)->where('space_id', $space->id)->whereNull('read_at'));
+        return $this->delete(Notification::query()->where('user_id', $member->id)->where('space_id', $space->id)->whereNull('read_at')->whereNotIn('kind', KnowiiNotificationKind::ofOwnReplay()));
     }
 
     final public function forMutedThread(User $member, Post|ChatMessage $thread): int

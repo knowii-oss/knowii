@@ -20,11 +20,15 @@ export const userRecordingSchema = z.object({
   taken_out_at: z.coerce.date().nullable(),
   taken_out_by_team: z.boolean(),
   // What the members have. `other`: a link or a film that the people who run the event added, and nobody knows who is in it.
-  // `not_published`: also a replay that is made again, or that failed
-  replay: z.enum(['published', 'other', 'not_published', 'none']),
+  // `not_published`: also a replay that is made again, or that failed. `deleted`: there was one
+  replay: z.enum(['published', 'other', 'not_published', 'deleted', 'none']),
   in_the_replay: z.boolean(),
   // Only a newer replay shows them, and no member can watch it
   in_a_newer_replay: z.boolean(),
+  // The replay is made again without somebody else, and they are in the new one too
+  stays_in_it: z.boolean(),
+  // They were there as far as our server knows, and nothing that they sent is in the replay
+  left_out: z.boolean(),
   // Whether the replay, or else the newer one, can be made again without them. Null: they are in none
   can_be_made_again: z.boolean().nullable(),
   // Nobody else is in the replay: after them, there is none

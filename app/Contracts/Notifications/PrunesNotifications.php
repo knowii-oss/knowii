@@ -110,7 +110,7 @@ interface PrunesNotifications
      * go, for the people who run the event.
      *
      * @param  ?string  $key  Only the line of this kind: about the people who did not agree, which goes with the last answer, or about the newer
-     *                        film (FilmMessages::KEY_OF_REQUESTS, KEY_OF_NEXT). Null: every other one
+     *                        film (FilmMessages::KEY_OF_REQUESTS, KEY_OF_NEXT). Null: every other one that waits for a decision
      */
     public function forEventFilm(Event $event, ?string $key = null): int;
 
@@ -129,6 +129,7 @@ interface PrunesNotifications
 
     /**
      * The member muted the space (#1475): their open rows of that space go, at every level. The next ones are never written.
+     * Not the rows about their own part in a replay (#1941): no mute holds these back.
      */
     public function forMutedSpace(User $member, Space $space): int;
 

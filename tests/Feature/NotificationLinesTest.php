@@ -236,7 +236,7 @@ test('a line stays with the items that are left, and goes with the last one', fu
 })->with('kinds that bundle');
 
 test('the kinds that bundle are all in the test above: every other kind holds one item', function () {
-    $single = [KnowiiNotificationKind::Mention, KnowiiNotificationKind::EventNew, KnowiiNotificationKind::ReportNew, KnowiiNotificationKind::Storage, KnowiiNotificationKind::MemberPlaces, KnowiiNotificationKind::OwnershipUnanswered, KnowiiNotificationKind::OwnershipReceived, KnowiiNotificationKind::EventRecording, KnowiiNotificationKind::ReplayGone, ...KnowiiNotificationKind::ofEventAnswers(), ...KnowiiNotificationKind::ofModeration(), ...KnowiiNotificationKind::ofAccess()];
+    $single = [KnowiiNotificationKind::Mention, KnowiiNotificationKind::EventNew, KnowiiNotificationKind::ReportNew, KnowiiNotificationKind::Storage, KnowiiNotificationKind::MemberPlaces, KnowiiNotificationKind::OwnershipUnanswered, KnowiiNotificationKind::OwnershipReceived, KnowiiNotificationKind::EventRecording, KnowiiNotificationKind::ReplayGone, KnowiiNotificationKind::ReplayOut, ...KnowiiNotificationKind::ofEventAnswers(), ...KnowiiNotificationKind::ofModeration(), ...KnowiiNotificationKind::ofAccess()];
 
     expect(count(KnowiiNotificationKind::cases()))->toBe(count($single) + 9);
 });

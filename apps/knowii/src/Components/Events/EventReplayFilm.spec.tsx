@@ -402,7 +402,7 @@ describe('"Take out", for a person who asked for it (#1941)', () => {
     save.mockResolvedValue({ ok: true, message: '', data: later });
     mount({ ...on({ state: 'making', progress: 40, is_made_again: true, version: 'v1' }), state: 'again' }, later);
     expect(screen.getByText(/^Somebody was taken out/)).toHaveTextContent(
-      `${MADE_AGAIN} The replay is being made: 40 %. ${NO_WAIT} When it is ready, it is published again by itself.`,
+      `${MADE_AGAIN} The replay is being made: 40 %. ${NO_WAIT} When it is ready, it is published again by itself. ${OUT.deleteCopies}`,
     );
     expect(screen.getByText(/^Members read: /)).toHaveTextContent(
       '\u201cWe are making this replay again. You can watch it here when it is published.\u201d',
@@ -417,7 +417,7 @@ describe('"Take out", for a person who asked for it (#1941)', () => {
 
   it('says that a person publishes it when it can have a session that nobody has watched', () => {
     mount({ ...on({ state: 'waiting', is_made_again: true, has_unwatched_session: true }), state: 'again' });
-    expect(screen.getByText(/^Somebody was taken out/)).toHaveTextContent(new RegExp(`${OUT.unwatched}$`));
+    expect(screen.getByText(/^Somebody was taken out/)).toHaveTextContent(new RegExp(`${OUT.unwatched} ${OUT.deleteCopies}$`));
     expect(screen.queryByText(OUT.byItself, { exact: false })).toBeNull();
     // Whoever wants to be sure can still say it
     expect(buttons()).toEqual(['Do not publish it by itself', 'Remove']);
@@ -441,8 +441,13 @@ describe('"Take out", for a person who asked for it (#1941)', () => {
     ],
   ])('says why it did not come back: %o', (changes, words, acts) => {
     mount(on({ state: 'failed', is_made_again: true, ...changes }));
-    expect(screen.getByText(words)).toBeInTheDocument();
+    expect(screen.getByText(`${words} ${OUT.deleteCopies}`)).toBeInTheDocument();
     expect(buttons()).toEqual(acts);
+  });
+
+  it('speaks of no copy before anybody could download a film', () => {
+    mount(on({ state: 'making', progress: 40 }));
+    expect(screen.queryByText(OUT.deleteCopies, { exact: false })).toBeNull();
   });
 
   it('asks to watch a replay once that was made again, and to delete the old copy', () => {

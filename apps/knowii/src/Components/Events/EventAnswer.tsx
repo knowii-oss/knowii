@@ -17,6 +17,14 @@ export interface EventAnswerProps {
    * The reader is a member of the community: only a member answers
    */
   isMember: boolean;
+  /**
+   * The reader muted the space, so nobody tells them that the replay is there
+   */
+  isSpaceMuted?: boolean;
+  /**
+   * The reader is one of the people who publish the replay
+   */
+  canManageReplay?: boolean;
   now: Date;
   /**
    * A save starts (true) and ends (false): the page waits with its own load of the event while one runs
@@ -99,7 +107,18 @@ function AfterTheQuestion({ onGone }: { onGone: () => void }) {
  * and it stays there: on the heading when the group went away, on a radio of the group when its own radio went away
  * ("Replay only" after "This event has no replay.").
  */
-export function EventAnswer({ community, space, event, isMember, now, onSaving, onSaved, onGone }: EventAnswerProps) {
+export function EventAnswer({
+  community,
+  space,
+  event,
+  isMember,
+  isSpaceMuted = false,
+  canManageReplay = false,
+  now,
+  onSaving,
+  onSaved,
+  onGone,
+}: EventAnswerProps) {
   const isVisitor = useIsVisitor();
   const id = useId();
   const sectionRef = useRef<HTMLElement>(null);
@@ -430,6 +449,12 @@ export function EventAnswer({ community, space, event, isMember, now, onSaving, 
         {event.places_left !== null && (
           <p id={placesId} data-slot="event-places" className="text-sm text-muted">
             {event.places_left === 0 ? EVENT_WORDS.full : EVENT_WORDS.placesLeft(event.places_left)}
+          </p>
+        )}
+        {/* The one place before the session that says what becomes of "Replay only" */}
+        {event.replay?.state === 'planned' && (
+          <p className="text-sm text-muted">
+            {EVENT_WORDS.replayComes(shown, { isMuted: isSpaceMuted, isFull: yesIsFull, isTeam: canManageReplay })}
           </p>
         )}
         <SaveStatus state={saveState} savedText={savedText} className="mt-0" />

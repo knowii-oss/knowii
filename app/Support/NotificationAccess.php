@@ -198,7 +198,8 @@ final class NotificationAccess
         $readsSession = [];
         $ofSessions = SessionChat::ofOpenSessions(array_values(array_filter($candidates->pluck('chat_message_id')->unique()->all(), is_int(...))))->keyBy('id');
 
-        $doomed = $candidates->filter(function (Notification $row) use ($spaces, $communities, $users, $ofCases, $behindQuiz, $aboutFilms, $ofSessions, &$readsSession): bool {
+        $loose = [];
+        $doomed = $candidates->filter(function (Notification $row) use ($spaces, $communities, $users, $ofCases, $behindQuiz, $aboutFilms, $ofSessions, &$readsSession, &$loose): bool {
             if ($row->moderation_case_id !== null) {
                 return ! isset($ofCases[$row->id]);
             }
@@ -207,8 +208,12 @@ final class NotificationAccess
             if ($user === null || $community === null) {
                 return false;
             }
-            if ($row->kind === KnowiiNotificationKind::ReplayGone) {
-                // About their own picture and voice: it needs no access to the event, as their list of recordings
+            if (in_array($row->kind, KnowiiNotificationKind::ofOwnReplay(), true)) {
+                // About their own picture and voice: it needs no access to the event, and leads to their list of recordings without it
+                if ($row->space_id !== null && ! self::canView($user, $community, $spaces->get($row->space_id))) {
+                    $loose[] = $row->id;
+                }
+
                 return false;
             }
             if ($row->storage_alert_id !== null) {
@@ -229,6 +234,10 @@ final class NotificationAccess
 
             return $ofSession !== null && ! ($readsSession[$user->id.':'.$ofSession->event_id] ??= SessionChat::reads($user, $ofSession));
         });
+        if ($loose !== []) {
+            // toBase: the update must not touch updated_at, which orders the list
+            Notification::query()->whereIn('id', Notification::query()->whereKey($loose)->orderBy('id')->lockForUpdate()->select('id'))->toBase()->update(['space_id' => null]);
+        }
         if ($doomed->isEmpty()) {
             return 0;
         }

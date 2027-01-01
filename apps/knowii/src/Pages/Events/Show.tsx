@@ -37,6 +37,7 @@ import { SessionChats } from '@/Components/Events/SessionChats';
 import { EventWhen } from '@/Components/Events/EventWhen';
 import { EVENT_WORDS } from '@/Components/Events/event-words';
 import { useNow } from '@/Components/Events/event-state';
+import { followSpaceOf } from '@/Components/Notifications/thread-follow-words';
 import type { InProgram } from '@/Components/Programs/InProgramLine';
 import { InProgramLine } from '@/Components/Programs/InProgramLine';
 import { programCrumb } from '@/Components/Programs/program-crumb';
@@ -206,11 +207,12 @@ export default function EventPage({
     },
   });
 
-  // A replay that is not published changed: the space hears nothing, and the people who run the event hear it on their own channel
+  // A replay that is not published changed: the space hears nothing. The people who run the event hear it on their own channel, and whoever
+  // went out of a film that is gone
   const userChannel = useMemo(() => ({ type: 'user' as const, userCuid: user?.cuid ?? '' }), [user?.cuid]);
   useSocket({
     channel: userChannel,
-    enabled: !!user && permissions.canUpdate,
+    enabled: !!user,
     event: 'event.replay.changed',
     callback: (_name, payload) => {
       if (payload.event_cuid === event.cuid) {
@@ -364,6 +366,8 @@ export default function EventPage({
                 <EventAnswer
                   community={community}
                   space={space}
+                  isSpaceMuted={followSpaceOf(space, spaceGroups).muted}
+                  canManageReplay={permissions.canUpdate}
                   event={event}
                   isMember={isMember}
                   now={now}

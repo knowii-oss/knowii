@@ -8,12 +8,14 @@ use App\Enums\KnowiiNotificationKind;
 use App\Enums\KnowiiPageKind;
 use App\Models\ChatMessage;
 use App\Models\Comment;
+use App\Models\Event;
 use App\Models\Notification;
 use App\Models\NotificationFollow;
 use App\Models\Page;
 use App\Models\Post;
 use App\Models\User;
 use App\Support\Films\FilmMessages;
+use App\Support\Rooms\OwnRecordings;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -42,7 +44,7 @@ use Illuminate\Support\Facades\DB;
 final class NotificationBundles
 {
     /**
-     * Load what the resource shows and set `bundledActors`, `others_count`, `items_count`, `follow_reason`, `report_cuid` and
+     * Load what the resource shows and set `bundledActors`, `others_count`, `items_count`, `follow_reason`, `report_cuid`, `in_the_replay` and
      * `reportReasons` on each row.
      *
      * @param  Collection<int, Notification>  $rows  the rows of one member
@@ -51,6 +53,8 @@ final class NotificationBundles
     {
         $rows->loadMissing(['community', 'space', 'actor', 'post', 'page', 'event', 'moderationCase.community', 'moderationCase.space', 'storageAlert', 'comment.post', 'comment.communityResource', 'comment.event', 'comment.page', 'chatMessage.parent', 'chatMessage.event', 'accessGroupGrant.accessGroup', 'memberAlert', 'ownershipOffer.member', 'ownershipOffer.owner']);
         FilmMessages::load($rows);
+        $ofReplays = $rows->filter(static fn (Notification $row): bool => in_array($row->kind, [KnowiiNotificationKind::EventReplay, KnowiiNotificationKind::EventReplayYes], true));
+        $parts = $ofReplays->isEmpty() ? [] : OwnRecordings::partsIn($user, new Collection($ofReplays->map(static fn (Notification $row): ?Event => $row->event)->filter()->unique('id')->all()));
 
         $blocked = array_values(DB::table('user_blocks')->where('blocker_id', $user->id)->pluck('blocked_id')->map(static fn ($id): int => is_numeric($id) ? (int) $id : 0)->all());
         $bundles = self::bundles($user, $rows, $blocked);
@@ -75,6 +79,7 @@ final class NotificationBundles
             $row->setAttribute('others_count', max(0, count($ids) - count($named)));
             $row->setAttribute('items_count', $bundles[$row->id]['count'] ?? 0);
             $row->setAttribute('follow_reason', $followReasons[$row->id] ?? null);
+            $row->setAttribute('in_the_replay', $ofReplays->contains($row) ? $parts[(int) $row->event_id] ?? null : null);
             $row->setAttribute('report_cuid', $row->kind === KnowiiNotificationKind::ReportResult && $row->moderation_case_id !== null ? $reportCuids[$row->moderation_case_id] ?? null : null);
             $row->reportReasons = $row->kind === KnowiiNotificationKind::ReportNew ? $reportReasons[$row->moderation_case_id ?? 0] ?? [] : [];
         }
@@ -132,7 +137,7 @@ final class NotificationBundles
             $host = $row->event?->host_id;
             if ($row->kind === KnowiiNotificationKind::EventNew && $row->event !== null) {
                 $bundles[$row->id] = ['authors' => $host === null || $host === $user->id || in_array($host, $blocked, true) ? [] : [$host], 'count' => 1];
-            } elseif ($row->event !== null && in_array($row->kind, [...KnowiiNotificationKind::ofEventAnswers(), KnowiiNotificationKind::EventRecording, KnowiiNotificationKind::ReplayGone], true)) {
+            } elseif ($row->event !== null && in_array($row->kind, [...KnowiiNotificationKind::ofEventAnswers(), KnowiiNotificationKind::EventRecording, ...KnowiiNotificationKind::ofOwnReplay()], true)) {
                 $bundles[$row->id] = ['authors' => [], 'count' => 1];
             }
         }

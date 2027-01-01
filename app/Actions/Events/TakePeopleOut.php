@@ -11,6 +11,7 @@ use App\Enums\KnowiiReplayState;
 use App\Events\Events\ReplayChanged;
 use App\Exceptions\ConflictException;
 use App\Jobs\TellAboutFilms;
+use App\Jobs\TellThatSomebodyIsOut;
 use App\Jobs\WriteRemoval;
 use App\Models\Event;
 use App\Models\Recording;
@@ -80,7 +81,7 @@ class TakePeopleOut implements TakesPeopleOut
             throw_if(Recordings::holdsSomebody($session, $mine), new ConflictException(self::RECORDED_NOW_MESSAGE));
         }
 
-        self::now($user, $event, isByTeam: false);
+        self::now($user, $event, $user, isByTeam: false);
     }
 
     final public function takeOut(User $user, Event $event, string $personCuid, ?ReplayRequest $asked = null): Event
@@ -93,33 +94,33 @@ class TakePeopleOut implements TakesPeopleOut
         $person = User::query()->where('cuid', $personCuid)
             ->whereIn('id', ReplayPerson::query()->whereNotNull('user_id')->whereIn('replay_id', $replays->select('id'))->select('user_id'))->firstOrFail();
 
-        return self::now($person, $event, isByTeam: true, asked: $asked);
+        return self::now($person, $event, $user, isByTeam: true, asked: $asked);
     }
 
     final public function takeOutFor(User $person, Event $event): void
     {
-        self::now($person, $event, isByTeam: true);
+        self::now($person, $event, null, isByTeam: true);
     }
 
     final public function takeOutAgain(User $person, Event $event, CarbonImmutable $at, bool $isByTeam): void
     {
-        self::write($person, $event, $isByTeam, $at, null);
+        self::write($person, $event, null, $isByTeam, $at, null);
     }
 
-    private static function now(User $person, Event $event, bool $isByTeam, ?ReplayRequest $asked = null): Event
+    private static function now(User $person, Event $event, ?User $by, bool $isByTeam, ?ReplayRequest $asked = null): Event
     {
         $session = RoomSessions::openOf($event);
         $lastYes = $session === null ? null : Recordings::drop($session, $person->cuid, $isByTeam);
         $list = RecorderList::nextNumber();
 
         // The yes can have the clock of another server
-        return self::write($person, $event, $isByTeam, max(CarbonImmutable::now(), $lastYes), $list, $lastYes !== null, $asked);
+        return self::write($person, $event, $by, $isByTeam, max(CarbonImmutable::now(), $lastYes), $list, $lastYes !== null, $asked);
     }
 
     /**
      * @param  ?int  $list  No yes of this list or of an older one counts any more. Null: no yes of `$at` or before
      */
-    private static function write(User $person, Event $event, bool $isByTeam, CarbonImmutable $at, ?int $list, bool $endedYes = false, ?ReplayRequest $asked = null): Event
+    private static function write(User $person, Event $event, ?User $by, bool $isByTeam, CarbonImmutable $at, ?int $list, bool $endedYes = false, ?ReplayRequest $asked = null): Event
     {
         $change = null;
         $isOnlyNames = false;
@@ -137,11 +138,14 @@ class TakePeopleOut implements TakesPeopleOut
                     WriteRemoval::soon(RemovalLine::person($person->cuid, $event->cuid, $at, $isByTeam));
                 }
 
-                $change = self::changeOf($locked, static function (?Replay $replay) use ($person, $locked, $at, $isNew, $asked, $canBeMadeAgain, $canNextBeMadeAgain, &$isOnlyNames): void {
+                // Whoever asked has the answer itself
+                $change = self::changeOf($locked, $person, $isByTeam, $asked?->user_id !== $person->id, static function (?Replay $replay) use ($person, $locked, $at, $isNew, $asked, $canBeMadeAgain, $canNextBeMadeAgain, &$isOnlyNames): bool {
                     $asked === null ? null : ReplayRequests::close($asked, $locked, KnowiiReplayAnswer::TakenOut);
                     // A request goes from the list of the team, whatever happens with the film
                     $isOnlyNames = self::takeOutOf($replay, $person, $at, $isNew, $canBeMadeAgain, isForGood: ! $at->addDays(FilmsThatGo::DAYS)->isFuture()) || $asked !== null;
                     self::takeOutOf($locked->nextReplay, $person, $at, $isNew, $canNextBeMadeAgain, isForGood: true);
+
+                    return $isNew;
                 });
 
                 return $locked->replay;
@@ -177,10 +181,12 @@ class TakePeopleOut implements TakesPeopleOut
             // Before the mark, as in `now`
             [$canBeMadeAgain, $canNextBeMadeAgain] = self::canBeMadeAgain($event);
             // The mark is a part of the change: nobody tells an account that goes that its film is gone
-            $change = self::changeOf($event, static function (?Replay $replay) use ($user, $event, $list, $canBeMadeAgain, $canNextBeMadeAgain): void {
+            $change = self::changeOf($event, $user, false, true, static function (?Replay $replay) use ($user, $event, $list, $canBeMadeAgain, $canNextBeMadeAgain): bool {
                 $isNew = self::mark($user, $event, isByTeam: false, endedYes: false, list: $list, at: CarbonImmutable::now());
                 self::takeOutOf($replay, $user, CarbonImmutable::now(), $isNew, $canBeMadeAgain, isForGood: true);
                 self::takeOutOf($event->nextReplay, $user, CarbonImmutable::now(), $isNew, $canNextBeMadeAgain, isForGood: true);
+
+                return $isNew;
             });
             // The account is gone then: an open page that hears nothing is no error of the deletion
             DB::afterCommit(static fn () => rescue(static fn () => $change->tell()));
@@ -198,19 +204,29 @@ class TakePeopleOut implements TakesPeopleOut
     }
 
     /**
-     * @param  Closure(?Replay): void  $write
+     * @param  bool  $isTold  The people who did not do it hear that this person went out (FilmMessages::tellOut)
+     * @param  Closure(?Replay): bool  $write  Gives whether a yes counted until now
      */
-    private static function changeOf(Event $locked, Closure $write): ReplayChange
+    private static function changeOf(Event $locked, User $person, bool $isByTeam, bool $isTold, Closure $write): ReplayChange
     {
         $before = array_map(static fn (?Replay $film): ?Replay => $film === null ? null : clone $film, [$locked->replay, $locked->nextReplay]);
-        $change = ReplayChange::in($locked, static function (Event $event, ?Replay $replay) use ($write): void {
-            $write($replay);
+        // The films that the team could download. Until the next one is stored, the names are the ones of the film before
+        $isIn = array_map(static fn (?Replay $film): bool => $film?->people()->where('user_id', $person->id)->exists() === true, $before);
+        $isNew = false;
+        $change = ReplayChange::in($locked, static function (Event $event, ?Replay $replay) use ($write, &$isNew): void {
+            $isNew = $write($replay);
         });
+        $isHeard = true;
         foreach ([$locked->replay, $locked->nextReplay] as $which => $film) {
-            if ($film !== null && $before[$which]?->path !== null && ($film->state === KnowiiReplayState::Failed || ($before[$which]->goes_at === null && $film->goes_at !== null))) {
+            $isGoing = $film !== null && $before[$which]?->path !== null && ($film->state === KnowiiReplayState::Failed || ($before[$which]->goes_at === null && $film->goes_at !== null));
+            if ($isGoing) {
                 // After the change, which takes the older messages away, and in the transaction of the state: there is no state without its message
                 TellAboutFilms::dispatch($film->id);
             }
+            $isHeard = $isHeard && ($isGoing || ! $isIn[$which]);
+        }
+        if ($isNew && $isTold && in_array(true, $isIn, true)) {
+            TellThatSomebodyIsOut::dispatch($locked->id, $person->id, $isByTeam, $isHeard);
         }
 
         return $change;

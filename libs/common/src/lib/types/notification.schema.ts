@@ -55,6 +55,8 @@ export const notificationKindSchema = z.enum([
   'event_recording',
   // The replay that the person went out of is deleted (#1941, level 0)
   'replay_gone',
+  // The people who run the event, or the site, took the person out of its replay (#1941, level 0)
+  'replay_out',
 ]);
 export type NotificationKind = z.infer<typeof notificationKindSchema>;
 
@@ -183,6 +185,9 @@ export const notificationSchema = z.object({
   goes_at: z.coerce.date().nullable().optional(),
   // The 1-hour reminder of an event with a meeting address says "Join" (#1482); false for the other kinds
   can_join: z.boolean().optional(),
+  // Whether the reader is in the replay of a line that says that it is ready (#1941); null when our server does not know it, and for the
+  // other kinds
+  in_the_replay: z.boolean().nullable().optional(),
   // The group and the end of a line about the end of an access (#1452); null for the other kinds
   access: endingAccessSchema.nullable().optional(),
   seen_at: z.coerce.date().nullable(),
@@ -257,6 +262,11 @@ export const EVENT_ANSWER_KINDS: readonly NotificationKind[] = [
   'event_replay',
   'event_replay_yes',
 ];
+
+/**
+ * The lines about the own voice and picture of the reader in a replay (#1941): no mute and no setting turns them off
+ */
+export const OWN_REPLAY_KINDS: readonly NotificationKind[] = ['replay_gone', 'replay_out'];
 
 /**
  * The lines about a report or a decision on it (#1480): the server gives their words, they name nobody, and no mute and no
@@ -359,6 +369,8 @@ export function notificationSentence(notification: Notification, zone?: string |
       return `${notification.message ?? 'The film of an event'}${notification.goes_at ? ` on ${accessEndInWords(notification.goes_at, zone)}` : ''}`;
     case 'replay_gone':
       return notification.message ?? 'A replay that you were in is deleted';
+    case 'replay_out':
+      return notification.message ?? 'You were taken out of a replay';
     case 'access_ends_soon':
     case 'access_ended':
       return accessEndSentence(notification, zone);
@@ -391,6 +403,7 @@ export interface EventAnswerLine {
   event_starts_at?: DateInput | null | undefined;
   event_ends_at?: DateInput | null | undefined;
   can_join?: boolean | undefined;
+  in_the_replay?: boolean | null | undefined;
 }
 
 /**
@@ -401,7 +414,7 @@ export interface EventAnswerLine {
  *   "Back on: <title>, <start> to <end>" (the range, so that a new end alone never shows the old start as the new time);
  * - a reminder: "Tomorrow, 17:00 Central European Standard Time: <title>" (an absolute time: "In 1 hour" goes stale in a
  *   list), and ". Join" after the 1-hour reminder of an event with a meeting address that the member sees;
- * - the replay: "The replay of <title> is ready".
+ * - the replay: "The replay of <title> is ready", and ". You are in it" or ". You are not in it" when our server knows it (#1941).
  */
 export function eventAnswerSentence(line: EventAnswerLine, zone?: string | null): string | null {
   const title = line.title === null ? null : isolate(line.title);
@@ -442,7 +455,10 @@ export function eventAnswerSentence(line: EventAnswerLine, zone?: string | null)
     }
     case 'event_replay':
     case 'event_replay_yes':
-      return title ? `The replay of ${title} is ready` : 'The replay of an event that you answered is ready';
+      if (!title) {
+        return 'The replay of an event that you answered is ready';
+      }
+      return `The replay of ${title} is ready${line.in_the_replay == null ? '' : `. You are ${line.in_the_replay ? '' : 'not '}in it`}`;
     default:
       return null;
   }
@@ -470,7 +486,7 @@ export function notificationSentenceHasTitle(notification: Notification): boolea
  * its event, and the text of the event says nothing about it.
  */
 export function notificationShowsItem(notification: Pick<Notification, 'kind' | 'items_count'>): boolean {
-  if (notification.kind === 'event_recording' || notification.kind === 'replay_gone') {
+  if (notification.kind === 'event_recording' || OWN_REPLAY_KINDS.includes(notification.kind)) {
     return false;
   }
   return !((notification.kind === 'space_post' || notification.kind === 'lesson_new') && notification.items_count > 1);
@@ -567,6 +583,8 @@ export const catchUpLineSchema = z.object({
   event_change: eventChangeSchema.nullable().optional(),
   event_starts_at: z.coerce.date().nullable().optional(),
   event_ends_at: z.coerce.date().nullable().optional(),
+  // As `in_the_replay` of a notification (#1941)
+  in_the_replay: z.boolean().nullable().optional(),
   // A line about the end of an access (#1452). Null for the other lines
   access: endingAccessSchema.nullable().optional(),
 });
@@ -596,7 +614,9 @@ export const NO_TEXT_TO_PREVIEW = 'No text to preview';
  */
 export function catchUpLineHeadline(
   line: Pick<CatchUpLine, 'title' | 'excerpt'> &
-    Partial<Pick<CatchUpLine, 'message' | 'notification_kind' | 'event_change' | 'event_starts_at' | 'event_ends_at' | 'access'>>,
+    Partial<
+      Pick<CatchUpLine, 'message' | 'notification_kind' | 'event_change' | 'event_starts_at' | 'event_ends_at' | 'in_the_replay' | 'access'>
+    >,
   zone?: string | null,
 ): string {
   // A line about an event that the member answered says what happened (#1482): "Cancelled: <title>"
