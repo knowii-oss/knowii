@@ -9,12 +9,15 @@ use App\Enums\KnowiiEventState;
 use App\Enums\KnowiiMediaSource;
 use App\Enums\KnowiiRoomEndReason;
 use App\Enums\KnowiiSpaceVisibility;
+use App\Events\Events\RoomEnded;
+use App\Events\Spaces\SpaceContentChanged;
 use App\Exceptions\RoomRemovedException;
 use App\Http\Controllers\API\EventRoomApiController;
 use App\Models\AccessGroup;
 use App\Models\AccessGroupGrant;
 use App\Models\AccessGroupMember;
 use App\Models\Event as EventModel;
+use App\Models\EventAnswer;
 use App\Models\RoomSession;
 use App\Models\RoomSessionRemoval;
 use App\Models\User;
@@ -136,6 +139,25 @@ test('a person whom the team removed gets a 404 that says so, until the session 
     roomCall('GET', '', 'member')->assertOk()->assertJsonPath('data.open', false);
     roomOpen();
     roomCall('POST', '/place', 'member')->assertCreated();
+});
+
+test('the end of a room is heard once, by the people who may know of it, with the event alone', function () {
+    roomOpen();
+    Event::fake([RoomEnded::class]);
+    roomCall('POST', '/end', 'host')->assertNoContent();
+    roomCall('POST', '/end', 'host');
+
+    $channel = "community.{$this->c['community']->cuid}.event.{$this->event->cuid}.room";
+    $heard = Event::dispatched(RoomEnded::class)->flatten(1)->map(fn (RoomEnded $event): array => [$event->broadcastAs(), $event->broadcastWith(), array_map(strval(...), $event->broadcastOn())])->all();
+    expect($heard)->toBe([['room.ended', ['event_cuid' => $this->event->cuid], ["private-{$channel}"]]]);
+
+    // Who may not join reads nothing about a room, here either: the place is for the people who said yes
+    $this->event->update(['location_visibility' => KnowiiEventLocationVisibility::Going]);
+    $may = fn (string $who): int => withCheckingBroadcaster(fn () => $this->actingAs($this->c[$who]->fresh())
+        ->postJson('/broadcasting/auth', ['channel_name' => "private-{$channel}", 'socket_id' => '1234.'.$this->c[$who]->id]))->getStatusCode();
+    expect(array_map($may, ['host', 'owner', 'member', 'outsider']))->toBe([200, 200, 403, 403]);
+    EventAnswer::factory()->to($this->event)->of($this->c['member'])->yes()->create();
+    expect($may('member'))->toBe(200);
 });
 
 test('the room opens from an hour before the start until two hours after the end', function (string $now, int $status) {
@@ -358,7 +380,7 @@ test('a token opens the room with its own ability only, and the reads need the o
         ->and($try(['rooms:join'], 'POST', '/end'))->toBe(403);
 });
 
-test('the application tells nobody live about a room: the channel of a space also reaches members who may not join', function () {
+test('the application tells nobody live about a room before its end, and then not the whole space: the channel of a space also reaches members who may not join', function () {
     $told = [];
     Event::listen('App\\Events\\*', static function (string $name) use (&$told): void {
         $told[] = $name;
@@ -370,10 +392,10 @@ test('the application tells nobody live about a room: the channel of a space als
     roomCall('DELETE', '/people/'.$this->c['member']->cuid, 'host')->assertNoContent();
     roomCall('POST', '/end', 'host')->assertNoContent();
 
-    expect($told)->toBe([])->and(DB::table('notifications')->count())->toBe(0);
+    expect($told)->toBe([RoomEnded::class])->and(DB::table('notifications')->count())->toBe(0);
     // The same ear hears a change of the event
     app(SetsEventStates::class)->setState($this->c['host'], $this->event, ['state' => 'cancelled']);
-    expect($told)->not->toBe([]);
+    expect($told)->toContain(SpaceContentChanged::class);
 });
 
 test('the note of a session goes with its end', function () {

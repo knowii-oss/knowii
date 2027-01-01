@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import type { ActiveVisit, Page } from '@inertiajs/core';
 import { HttpNetworkError } from '@inertiajs/core';
 import { router } from '@inertiajs/react';
-import { actionKey, actionWorked, couldNot, HttpStatus, useAppData, wordsOfRefusal } from '@knowii/common';
+import { actionKey, actionWorked, couldNot, hearPageAccount, HttpStatus, useAppData, wordsOfRefusal } from '@knowii/common';
 import { isServerFailure } from '@/Components/Spaces/refused-reload';
 import { leavesThePage, wordsOfVisit } from '@/visit-action';
 
@@ -64,6 +64,7 @@ const pathAfterForm = (data: unknown): string | null => {
  *    message, Inertia says nothing in the first case, and opens its error dialog, an empty white panel, in the second one. The page
  *    on the screen stays, so that the person can try again.
  * 3. A form that came too late (419) comes back as an error of the form: the message shows here, also on the pages of the sign-in.
+ * 4. The page belongs to another account than the one of now (ADR 0107): `PageOfAnotherAccount` says it, and the page stays.
  *
  * Each message goes when the same action works. One about a form also goes when another page opens: its form is gone. Only the visit that the person started speaks. A load in the background (a live
  * update) says nothing, and opens no empty panel. One that the server limits or cannot answer (a restart, a maintenance) leaves the
@@ -121,6 +122,9 @@ export function LostConnection() {
           visit.onNetworkError = (error) => (onNetworkError(error) === false || error instanceof HttpNetworkError ? false : undefined);
           // Nobody asked for this load: the page of a limit (429) or of a failure does not take the place of the open page
           visit.onHttpException = (response) => {
+            if (hearPageAccount(response.data, false)) {
+              return false;
+            }
             if (response.status === HttpStatus.TOO_MANY_REQUESTS || isServerFailure(response)) {
               ignored.add(response);
             }
@@ -152,6 +156,9 @@ export function LostConnection() {
         };
         visit.onHttpException = (response) => {
           isRefused = true;
+          if (hearPageAccount(response.data, true)) {
+            return false;
+          }
           const handled = onHttpException(response);
           if (handled === false) {
             return false;

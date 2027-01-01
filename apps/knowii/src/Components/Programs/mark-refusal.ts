@@ -2,6 +2,7 @@ import type { ApiResult, Community, Program, ProgramStep, ToastMessage } from '@
 import { actionThatFailedWith, HttpStatus, knowiiApiClient, LOGIN_URL, PROGRAM_URL, PROGRAMS_URL, REFUSAL_WORDS } from '@knowii/common';
 import { PLAN_REFUSAL_WORDS } from '@/Components/Communities/plan-refusal-words';
 import { FREE_PREVIEW_WORDS } from '@/Components/SpacePages/free-preview-words';
+import { comeBackHereAfterSignIn } from '@/page-account';
 import { isTried } from './program-steps';
 import { PROGRAM_WORDS } from './program-words';
 
@@ -70,12 +71,11 @@ export function markRefusalToast(refusal: Refusal, what: string, step: Pick<Prog
 }
 
 /**
- * Shows the message of a refusal. The sign-in leads back to the last page that this browser asked for without a session. A page
- * that visitors can read never sends to the sign-in by itself, so this page is asked for once before the link shows
+ * Shows the message of a refusal. A link to the sign-in leads back to this page
  */
 export async function showRefusal(showToast: (toast: ToastMessage) => void, { status }: Refusal, toast: ToastMessage): Promise<void> {
   if (status === HttpStatus.UNAUTHORIZED) {
-    await fetch(window.location.href, { headers: { Accept: 'text/html' } }).catch(() => undefined);
+    await comeBackHereAfterSignIn();
   }
   showToast(toast);
 }

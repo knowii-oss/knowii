@@ -304,6 +304,31 @@ test('the message comes once and the open pages hear it, also when the job runs 
     expect($heard())->toBe([[$this->c['owner']->cuid, $line->cuid], [$this->c['owner']->cuid, null]]);
 });
 
+test('a new owner has a line about it until they read it, and nobody else has one', function () {
+    ownerQuestion('asks', $this->c['owner'])->assertCreated();
+    Event::fake([NotificationsChanged::class]);
+    ownerQuestion('accepts', $this->c['member'])->assertSuccessful();
+
+    $line = Notification::query()->sole();
+    Event::assertDispatched(NotificationsChanged::class, fn (NotificationsChanged $event): bool => $event->userCuid === $this->c['member']->cuid && $event->notificationCuid === $line->cuid);
+    newBrowser();
+    $this->actingAs($this->c['member']->fresh());
+    $list = fn (): array => $this->getJson(ApiRoutes::path(ApiRoutes::NOTIFICATIONS))->assertOk()->json('data');
+    expect($list()[0])->toMatchArray(['kind' => 'ownership_received', 'level' => 1, 'reason' => 'manages_community', 'read_at' => null])
+        ->and($list()[0]['message'])->toBe("You are the owner of \u{2068}Writers Club\u{2069} now. \u{2068}{$this->c['owner']->name}\u{2069} gave it to you.");
+
+    // It stays with the days and the jobs, and the owner before reads nothing about a question without an answer
+    $this->travel(3)->days();
+    Artisan::call('ownership:settle');
+    expect($list())->toHaveCount(1)->and(unansweredLines($this->c['owner']))->toBe([])
+        ->and(OwnershipOffers::ended($this->c['owner']->fresh(), $this->community->fresh()))->toBeNull()
+        ->and(OwnershipOffers::ended($this->c['member']->fresh(), $this->community->fresh()))->toBeNull();
+
+    // Their own question to another member takes it away
+    ownerQuestion('asks', $this->c['member'], $this->c['admin'])->assertCreated();
+    expect(Notification::query()->count())->toBe(0);
+});
+
 test('the end of a question is looked at every 5 minutes, on one server', function () {
     $event = collect(app(Schedule::class)->events())->sole(fn (ScheduledEvent $event): bool => str_contains((string) $event->command, 'ownership:settle'));
     expect([$event->expression, $event->withoutOverlapping, $event->onOneServer])->toBe(['*/5 * * * *', true, true]);
@@ -1010,6 +1035,6 @@ test('two yes of one person for the last community that they can own: one is ref
 
         expect(changesAtTheSameMoment($second, $act('yes'), '/from "users" .* for update$/'))->toStartWith('You own 1 community,')
             ->and(Community::query()->where('owner_id', $c['member']->id)->pluck('id')->all())->toBe([$other['community']->id])
-            ->and(OwnershipOffer::query()->sole()->community_id)->toBe($c['community']->id);
+            ->and(openQuestions()->sole()->community_id)->toBe($c['community']->id);
     });
 });

@@ -262,7 +262,8 @@ final class FilmMessages
      */
     public static function standing(Collection $rows, Collection $users): array
     {
-        $rows = self::among($rows)->loadMissing(['event.replay', 'event.openReplayRequests', 'event.community', 'event.space']);
+        // All that the policy of an event reads (SpacePolicy), for the events of several spaces at once
+        $rows = self::among($rows)->loadMissing(['event.replay', 'event.openReplayRequests', 'event.community', 'event.space.community', 'event.space.accessGroups', 'event.space.spaceGroup.accessGroups']);
         $communities = $rows->map(static fn (Notification $row): ?Community => $row->event?->community)->filter()->unique('id')->values()->all();
 
         return CommunityRoles::withKnownAdminsIn($communities, array_values($rows->map(static fn (Notification $row): int => $row->user_id)->unique()->all()), static function () use ($rows, $users): array {

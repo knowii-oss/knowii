@@ -19,9 +19,9 @@ use Illuminate\Support\Facades\DB;
  * whether it is open. It ends after OWNERSHIP_QUESTION_DAYS days, and when its owner is not the owner of the community any more. A person
  * who leaves, or who is removed, loses it (Community::removeUser()), and a new password of the owner ends it (endOf()).
  *
- * The row of a yes and of a question that was taken back goes. The one of a no and of a question without an answer stays, for the
- * settings of the owner, until the next question or the daily deletion (OWNERSHIP_ENDS_DAYS). An end without an answer gives the owner
- * one message (tell()).
+ * The row of a question that was taken back goes. The one of a no and of a question without an answer stays, for the settings of the
+ * owner, until the next question or the daily deletion (OWNERSHIP_ENDS_DAYS). An end without an answer gives the owner one message
+ * (tell()). The one of a yes stays as long, for the line of the new owner (answeredYes()).
  *
  * Only the two people read it. Everybody else gets the answer of a community without a question.
  */
@@ -198,6 +198,23 @@ final class OwnershipOffers
     }
 
     /**
+     * The member said yes: the question is over, and the new owner gets a line, which stays until they read it. In the transaction that
+     * changes the owner. The caller tells the open pages after the commit
+     */
+    public static function answeredYes(OwnershipOffer $offer, User $newOwner): Notification
+    {
+        $offer->update(['ends_at' => now(), 'told_at' => now()]);
+
+        return Notification::query()->create([
+            'user_id' => $newOwner->id,
+            'community_id' => $offer->community_id,
+            'kind' => KnowiiNotificationKind::OwnershipReceived,
+            'ownership_offer_id' => $offer->id,
+            'dedupe_key' => KnowiiNotificationKind::OwnershipReceived->value.':'.$offer->id,
+        ]);
+    }
+
+    /**
      * Before a new question: what is left of the last one goes, with its message
      */
     public static function forget(Community $community): void
@@ -218,6 +235,9 @@ final class OwnershipOffers
             return null;
         }
         // The name of a person can have another direction than the sentence
+        if ($line->kind === KnowiiNotificationKind::OwnershipReceived) {
+            return "You are the owner of \u{2068}{$line->community->name}\u{2069} now. \u{2068}{$offer->owner->name}\u{2069} gave it to you.";
+        }
         $to = $offer->member === null ? '' : " to \u{2068}{$offer->member->name}\u{2069}";
 
         return "Your question{$to} about a new owner of \u{2068}{$line->community->name}\u{2069} ended without an answer. You can ask again.";

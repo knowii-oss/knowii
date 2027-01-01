@@ -1,4 +1,5 @@
 import { router } from '@inertiajs/react';
+import { setPageAccount } from '@knowii/common';
 import { forgetTypedTexts } from './typed-texts';
 import { forgetProgramDrafts } from './Components/Programs/stored-draft';
 import { forgetHistory } from './history-spaces';
@@ -14,7 +15,7 @@ import { forgetHistory } from './history-spaces';
  * are not saved (stored-draft.ts).
  *
  * The tab keeps only the cuid of the account of its last page, in memory and in its `sessionStorage`, which also lives
- * through a full load of the page. A tab that makes no request keeps what it shows until its next navigation.
+ * through a full load of the page. Each request of the page names this account (ADR 0107). A tab that makes no request keeps what it shows until its next navigation.
  */
 
 export const HISTORY_ACCOUNT_KEY = 'knowii:history-account';
@@ -54,6 +55,7 @@ function storedAccount(): string | null {
 
 function remember(account: string | null): void {
   lastAccount = account;
+  setPageAccount(account);
   try {
     if (account === null) {
       window.sessionStorage.removeItem(HISTORY_ACCOUNT_KEY);

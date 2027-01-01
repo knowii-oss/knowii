@@ -7,6 +7,7 @@ use App\Contracts\Communities\TransfersCommunityOwnership;
 use App\Enums\KnowiiApiResponseType;
 use App\Enums\KnowiiCommunityMemberRole;
 use App\Enums\KnowiiCommunityVisibility;
+use App\Enums\KnowiiNotificationKind;
 use App\Events\CommunityMembers\CommunityMembersChanged;
 use App\Exceptions\ConflictException;
 use App\Mail\CommunityOwnershipTransferred;
@@ -16,6 +17,7 @@ use App\Mail\OwnershipQuestionSent;
 use App\Models\AccessGroup;
 use App\Models\Community;
 use App\Models\MemberTag;
+use App\Models\Notification;
 use App\Models\OwnershipOffer;
 use App\Models\User;
 use App\Support\AccountDeletion;
@@ -127,7 +129,9 @@ test('after a deadlock the transfer runs again, and changes the owner and both m
         expect($ended)->toHaveCount(1)
             ->and($stored->owner_id)->toBe($c['admin']->id)
             ->and($given->owner_id)->toBe($c['admin']->id)
-            ->and(OwnershipOffer::query()->count())->toBe(0)
+            // The question is over, and the new owner has one line about it
+            ->and(OwnershipOffer::query()->where('ends_at', '>', now())->exists())->toBeFalse()
+            ->and(Notification::query()->sole()->only(['user_id', 'kind']))->toBe(['user_id' => $c['admin']->id, 'kind' => KnowiiNotificationKind::OwnershipReceived])
             ->and($stored->users()->whereKey($c['admin']->id)->exists())->toBeFalse()
             ->and($stored->getMemberById($c['owner']->id)?->role)->toBe(KnowiiCommunityMemberRole::Admin);
         Mail::assertQueued(CommunityOwnershipTransferred::class, 1);

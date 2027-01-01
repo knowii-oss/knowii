@@ -943,6 +943,12 @@ class Constants
 
     public const string WS_CHANNEL_SESSION_CHAT = 'community.{communityCuid}.event.{eventCuid}.session.{sessionCuid}';
 
+    public const string WS_CHANNEL_EVENT_ROOM_PARAM_COMMUNITY_CUID = '{communityCuid}';
+
+    public const string WS_CHANNEL_EVENT_ROOM_PARAM_EVENT_CUID = '{eventCuid}';
+
+    public const string WS_CHANNEL_EVENT_ROOM = 'community.{communityCuid}.event.{eventCuid}.room';
+
     // At most this many members in an online list (API and pages)
     public const int MAX_ONLINE_MEMBERS_LISTED = 100;
 }

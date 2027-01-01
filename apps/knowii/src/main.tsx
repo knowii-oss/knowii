@@ -15,11 +15,13 @@ import { ErrorBoundary, followSystemTheme, Toaster } from '@/Components/ui';
 import { ApplicationToolkitProvider } from '@/Components/ApplicationToolkit';
 import { LostConnection } from '@/Components/LostConnection';
 import { PageOfAddress } from '@/Components/PageOfAddress';
+import { PageOfAnotherAccount } from '@/Components/PageOfAnotherAccount';
 import { documentTitle } from './document-title';
 import { pageComponents } from './page-components';
 import { startPageViews } from './statistics';
 import { startHistoryOfOneAccount } from './history-account';
 import { startHistoryMoves } from './history-moves';
+import { startPageAccount } from './page-account';
 import { startHistoryOfReadableSpaces } from './history-spaces';
 import { startItemsInAddresses } from './item-in-address';
 
@@ -35,6 +37,9 @@ startPageViews();
 
 // Every page follows the theme of the device, also when the control of the theme is in a closed menu (#1580)
 followSystemTheme();
+
+// Each request names the account of the page (ADR 0107)
+startPageAccount();
 
 // Before Inertia listens to the history: a page can then answer "Back" between its own addresses (#1582)
 startHistoryMoves();
@@ -67,6 +72,8 @@ createInertiaApp({
             <Toaster />
             {/* A visit without an answer says so in a toast, never in an empty panel */}
             <LostConnection />
+            {/* The browser has another sign-in than this page: one message, and one way on */}
+            <PageOfAnotherAccount />
             {/* Last resort: a page that fails outside its content area (the layout) shows this instead of a blank screen */}
             <ErrorBoundary className="mt-10">
               {/* A page for another space or another item starts again, also when the visit keeps the state of the page */}

@@ -6,6 +6,7 @@ import type { SpaceEvent } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { startHistoryMoves } from '@/history-moves';
 import { EVENT_START, replayFixture } from '@/test-utils/events';
+import { emitSocketEvent } from '@/test-utils/fake-echo';
 import { ROOM_IDS, refused, refusedByPlan } from '@/test-utils/false-room-api';
 import type { RoomWorld } from '@/test-utils/room-page';
 import { endRoomWorld, passes, roomEvent, show, startRoomWorld } from '@/test-utils/room-page';
@@ -196,6 +197,19 @@ describe('the live room on the page of an event (#1933)', () => {
     await show(block());
     expect(region()).toHaveTextContent('This session is over. Nobody who can run it was there any more.');
     expect(screen.getByRole('button', { name: 'Open the room again' })).toBeVisible();
+  });
+
+  it('leaves "The room is open" within 2 seconds of the end, when this person is not in it', async () => {
+    vi.setSystemTime(START + 10 * MINUTE);
+    world.api.room = { open: true };
+    await show(block());
+    const isOver = () => region().textContent.includes('This session is over.');
+    world.api.room = { open: false, ended_at: new Date(START + 10 * MINUTE), ended_because: 'host' };
+    await passes(2000);
+    expect(isOver()).toBe(false);
+    emitSocketEvent(`community.${ROOM_IDS[0]}.event.${ROOM_IDS[2]}.room`, 'room.ended', { event_cuid: ROOM_IDS[2] });
+    await passes(2000);
+    expect(isOver()).toBe(true);
   });
 
   it('says one thing after a session that ended before the planned start (#1976)', async () => {

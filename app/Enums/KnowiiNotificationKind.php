@@ -59,6 +59,8 @@ enum KnowiiNotificationKind: string
     case MemberPlaces = 'member_places';
     // The question of the owner to a member about a new owner ended without an answer (#1910, ADR 0035)
     case OwnershipUnanswered = 'ownership_unanswered';
+    // The person said yes, and is the owner of the community now (#1910, ADR 0035)
+    case OwnershipReceived = 'ownership_received';
     // The film of a recorded session is ready to check, or there is none: for the people who run the event (#1940)
     case EventRecording = 'event_recording';
     // The film that the person went out of is deleted (#1941, ADR 0104): it could not be made again without them
@@ -71,7 +73,7 @@ enum KnowiiNotificationKind: string
     {
         return match ($this) {
             self::ModerationDecision, self::ReportResult, self::Storage, self::ReplayGone => 0,
-            self::PostComment, self::CommentReply, self::Mention, self::EventComment, self::LessonComment, self::EventChanged, self::EventReminder24h, self::EventReminder1h, self::EventReplay, self::ReportNew, self::AccessEndsSoon, self::AccessEnded, self::MemberPlaces, self::OwnershipUnanswered, self::EventRecording => 1,
+            self::PostComment, self::CommentReply, self::Mention, self::EventComment, self::LessonComment, self::EventChanged, self::EventReminder24h, self::EventReminder1h, self::EventReplay, self::ReportNew, self::AccessEndsSoon, self::AccessEnded, self::MemberPlaces, self::OwnershipUnanswered, self::OwnershipReceived, self::EventRecording => 1,
             self::ThreadComment, self::ThreadReply, self::SpacePost, self::SpaceChat, self::LessonNew, self::EventNew, self::EventReplayYes => 2,
         };
     }
@@ -148,7 +150,7 @@ enum KnowiiNotificationKind: string
             // The page of the case that the line opens
             self::ReportNew => 'moderation:read',
             // The one of the page "Storage", of the page "Plan" and of the settings, which the line opens
-            self::Storage, self::MemberPlaces, self::OwnershipUnanswered => 'communities:read',
+            self::Storage, self::MemberPlaces, self::OwnershipUnanswered, self::OwnershipReceived => 'communities:read',
             self::PostComment, self::CommentReply, self::Mention, self::ThreadComment, self::ThreadReply, self::SpacePost, self::SpaceChat,
             self::LessonNew, self::EventNew, self::EventComment, self::LessonComment, self::EventChanged, self::EventReminder24h, self::EventReminder1h,
             self::EventReplay, self::EventReplayYes, self::EventRecording, self::ReplayGone, self::AccessEndsSoon, self::AccessEnded => null,
@@ -176,7 +178,7 @@ enum KnowiiNotificationKind: string
             self::ModerationDecision => KnowiiNotificationReason::DecisionAboutYou,
             self::ReportResult => KnowiiNotificationReason::SentReport,
             self::ReportNew => KnowiiNotificationReason::ModeratesCommunity,
-            self::Storage, self::MemberPlaces, self::OwnershipUnanswered => KnowiiNotificationReason::ManagesCommunity,
+            self::Storage, self::MemberPlaces, self::OwnershipUnanswered, self::OwnershipReceived => KnowiiNotificationReason::ManagesCommunity,
             self::AccessEndsSoon, self::AccessEnded => KnowiiNotificationReason::HasAccess,
             self::EventRecording => KnowiiNotificationReason::RunsEvent,
             self::ReplayGone => KnowiiNotificationReason::WentOut,

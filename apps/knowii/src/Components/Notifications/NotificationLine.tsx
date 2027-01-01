@@ -85,7 +85,7 @@ export function NotificationLine(props: NotificationLineProps) {
   const isAboutOwnReplay = notification.kind === 'replay_gone';
   const isAboutEvent = EVENT_ANSWER_KINDS.includes(notification.kind) || notification.kind === 'event_recording' || isAboutOwnReplay;
   const isAboutMembers = notification.kind === 'member_places';
-  const isAboutOwner = notification.kind === 'ownership_unanswered';
+  const isAboutOwner = notification.kind === 'ownership_unanswered' || notification.kind === 'ownership_received';
   const mark = isAboutReport
     ? 'report'
     : isAboutStorage

@@ -119,6 +119,8 @@ export function OwnershipOfferCard({ community, offer }: OwnershipOfferCardProps
         ? { severity: 'info', summary: QUESTION_OVER }
         : {
             severity: 'success',
+            // It stays until the person read it: the community is theirs now
+            sticky: say === 'yes',
             summary: say === 'yes' ? sentence`You are the owner of ${community.name} now` : sentence`You said no to ${offer.owner.name}`,
           },
     );

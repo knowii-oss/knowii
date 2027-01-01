@@ -27,7 +27,7 @@ class OwnershipOfferApiController extends Controller
      * Ask a member of the community to become its owner (owner only, never for a personal community). Nothing changes before the member says
      * yes (`POST .../ownership-offer/acceptance`). The member reads the question on the home of the community, and gets an email about it. The
      * question ends after 7 days, when the member is not in the community any more, and when the owner gets a new password: the owner then
-     * gets the notification `ownership_unanswered`. A community has one open question: a second one gets a 409 until the
+     * gets the notification `ownership_unanswered`. After a yes, the new owner gets `ownership_received`. A community has one open question: a second one gets a 409 until the
      * owner takes the first one back.
      *
      * After the yes, the owner becomes an admin. When the community has a plan whose team has no free place at that moment, and the member is

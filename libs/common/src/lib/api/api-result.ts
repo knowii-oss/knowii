@@ -3,6 +3,7 @@ import { HttpStatus } from '../types/http-status.intf';
 import type { Paginated } from '../types/post.schema';
 import { paginationSchema } from '../types/post.schema';
 import { actionFailed, actionKey, actionWorked } from './failed-actions';
+import { hearPageAccount, pageAccountAnswered, pageAccountHeaders, saysOfPageAccount } from './page-account';
 import { planRefusalSchema } from '../types/plan-refusal.schema';
 
 /**
@@ -179,7 +180,8 @@ async function callApi(
 }
 
 /**
- * Send one request to the Knowii API (session cookie, JSON or a FormData) and read the envelope of the answer. Never throws.
+ * Send one request to the Knowii API (session cookie, JSON or a FormData) and read the envelope of the answer. It names the account of the
+ * page (ADR 0107). Never throws.
  */
 async function send(
   method: ApiMethod,
@@ -194,12 +196,19 @@ async function send(
       // fetch() uppercases GET, POST, DELETE... but not PATCH: servers reject a lowercase "patch" method
       method: method.toUpperCase(),
       // A FormData body (a file, #1390) gets no Content-Type: the browser sets the multipart boundary
-      headers: { ...(body instanceof FormData ? { Accept: 'application/json' } : jsonHeaders), ...socketHeaders() },
+      headers: {
+        ...(body instanceof FormData ? { Accept: 'application/json' } : jsonHeaders),
+        ...socketHeaders(),
+        ...pageAccountHeaders(),
+      },
       ...(body === undefined ? {} : { body: body instanceof FormData ? body : JSON.stringify(body) }),
       ...(signal === undefined ? {} : { signal }),
       ...(keepalive ? { keepalive } : {}),
     });
 
+    if (response.ok) {
+      pageAccountAnswered();
+    }
     if (response.status === HttpStatus.NO_CONTENT) {
       return { ok: true, status: response.status, message: '', envelope: null };
     }
@@ -210,6 +219,9 @@ async function send(
 
     if (!response.ok) {
       const { message, isRule } = wordsOfRefusal(response.status, envelope, failureMessage);
+      if (hearPageAccount(envelope, method !== 'get')) {
+        saysOfPageAccount(message);
+      }
       return {
         ok: false,
         status: response.status,

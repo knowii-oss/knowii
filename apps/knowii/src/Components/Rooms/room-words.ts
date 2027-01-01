@@ -131,7 +131,7 @@ export const ROOM_WORDS = {
   controls: 'Your controls',
 
   // The raised hands (#1935)
-  hand: (isUp: boolean) => (isUp ? 'Lower your hand' : 'Raise your hand'),
+  hand: (isUp: boolean) => (isUp ? 'Lower hand' : 'Raise hand'),
   handShort: (isUp: boolean) => (isUp ? 'Lower hand' : 'Raise hand'),
   handUp: 'hand raised',
   handNumber: (number: number) => `hand raised, number ${number}`,

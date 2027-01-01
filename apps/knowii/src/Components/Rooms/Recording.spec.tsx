@@ -170,10 +170,10 @@ describe('the question in the room (#1939)', () => {
     await goIn();
     world.api.recordingIs('starting');
     await passes();
-    // Nobody hears each second
-    expect(screen.getByText(ROOM_WORDS.beginsIn(5)).closest('button')).toHaveAccessibleName(
-      `${ROOM_WORDS.beginsIn(0)}. ${ROOM_WORDS.openOwnRecording}`,
-    );
+    // Its name holds the words that a person sees. It is in no live region, so nobody hears each second
+    const mark = screen.getByText(ROOM_WORDS.beginsIn(5)).closest('button');
+    expect(mark).toHaveAccessibleName(`${ROOM_WORDS.beginsIn(5)}. ${ROOM_WORDS.openOwnRecording}`);
+    expect(mark?.closest('[role=status], [aria-live]')).toBeNull();
     expect(screen.getByText(ROOM_WORDS.begins)).toBeInTheDocument();
     await passes(2100);
     expect(screen.getByText(ROOM_WORDS.beginsIn(3))).toBeInTheDocument();

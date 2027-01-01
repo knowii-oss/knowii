@@ -247,17 +247,19 @@ describe('the line about a full community, for the people who manage it (#1910)'
   });
 });
 
-describe('the line about a question to a new owner that ended without an answer (#1910)', () => {
+describe('the lines about the owner of a community (#1910)', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it('shows the words of the server, names nobody, and has no setting', async () => {
-    const text = 'Your question to Ursula about a new owner of Knowii ended without an answer. You can ask again.';
+  it.each([
+    ['ownership_unanswered', 'Your question to Ursula about a new owner of Knowii ended without an answer. You can ask again.', /#owner$/],
+    ['ownership_received', 'You are the owner of Knowii now. Olivia gave it to you.', /settings[^#]*$/],
+  ] as const)('shows the words of the server for %s, names nobody, and has no setting', async (kind, text, address) => {
     spyOnNotificationApi().list.mockResolvedValue(
       page([
         decisionLine('a', {
-          kind: 'ownership_unanswered',
+          kind,
           level: 1,
           reason: 'manages_community',
           message: text,
@@ -269,7 +271,7 @@ describe('the line about a question to a new owner that ended without an answer 
     renderBell();
     await user.click(screen.getByRole('button', { name: /^Notifications/ }));
 
-    expect(await within(panel()).findByRole('link', { name: new RegExp(text) })).toHaveAttribute('href', expect.stringMatching(/#owner$/));
+    expect(await within(panel()).findByRole('link', { name: new RegExp(text) })).toHaveAttribute('href', expect.stringMatching(address));
     expect(lineOf(text).querySelector('[data-line-icon="access"]')).toHaveAttribute('aria-hidden', 'true');
     expect(lineOf(text)).not.toHaveTextContent('Deleted member');
     await user.click(within(lineOf(text)).getByRole('button', { name: `More for: ${text}` }));

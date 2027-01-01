@@ -20,6 +20,8 @@ const SESSION_CHANNEL_PARAM_COMMUNITY_CUID = '{communityCuid}';
 const SESSION_CHANNEL_PARAM_EVENT_CUID = '{eventCuid}';
 const SESSION_CHANNEL_PARAM_SESSION_CUID = '{sessionCuid}';
 const SESSION_CHANNEL = `community.${SESSION_CHANNEL_PARAM_COMMUNITY_CUID}.event.${SESSION_CHANNEL_PARAM_EVENT_CUID}.session.${SESSION_CHANNEL_PARAM_SESSION_CUID}`;
+// The live room of an event (#1932). WARNING: aligned with WS_CHANNEL_EVENT_ROOM (Constants.php)
+const ROOM_CHANNEL = `community.${SESSION_CHANNEL_PARAM_COMMUNITY_CUID}.event.${SESSION_CHANNEL_PARAM_EVENT_CUID}.room`;
 
 // Define the channel types
 type Channel =
@@ -29,6 +31,8 @@ type Channel =
   | { type: 'conversation'; conversationCuid: string }
   // The chat of the open session of an event, for the people who have a place in it (#1935)
   | { type: 'session'; communityCuid: string; eventCuid: string; sessionCuid: string }
+  // The end of the live room of an event, for the people who may know of it (#1932)
+  | { type: 'room'; communityCuid: string; eventCuid: string }
   // The conversations of the current member, in every community (#1186)
   | { type: 'user'; userCuid: string };
 
@@ -117,6 +121,10 @@ export const SESSION_CHAT_EVENTS = [
 ] as const;
 export type SessionChatEvent = (typeof SESSION_CHAT_EVENTS)[number];
 
+// The live room of an event closed (#1932). WARNING: aligned with RoomEnded.php
+export const EVENT_ROOM_EVENTS = ['room.ended'] as const;
+export type EventRoomEvent = (typeof EVENT_ROOM_EVENTS)[number];
+
 export interface SessionChatPayload {
   event_cuid: string;
   message_cuid: string;
@@ -198,6 +206,7 @@ type AllEvents =
   | SpaceChannelEvent
   | ConversationEvent
   | SessionChatEvent
+  | EventRoomEvent
   | NotificationEvent
   | InvitationImportEvent
   | ModerationCaseEvent
@@ -225,6 +234,8 @@ type EventPayloadMap = {
 } & {
   [K in SessionChatEvent]: SessionChatPayload;
 } & {
+  [K in EventRoomEvent]: { event_cuid: string };
+} & {
   [K in NotificationEvent]: NotificationsChangedPayload;
 } & {
   [K in InvitationImportEvent]: InvitationImportChangedPayload;
@@ -245,7 +256,9 @@ type ChannelEvent<ChannelType extends Channel> = ChannelType['type'] extends 'co
       ? ConversationEvent | NotificationEvent | InvitationImportEvent | ModerationCaseEvent | ReplayEvent | OwnershipOfferEvent
       : ChannelType['type'] extends 'session'
         ? SessionChatEvent
-        : ConversationEvent;
+        : ChannelType['type'] extends 'room'
+          ? EventRoomEvent
+          : ConversationEvent;
 
 type UseSocketOptions<ChannelType extends Channel, EventType extends ChannelEvent<ChannelType>> = {
   channel: ChannelType;
@@ -274,6 +287,11 @@ const getChannelString = (channel: Channel): string => {
       return SESSION_CHANNEL.replace(SESSION_CHANNEL_PARAM_COMMUNITY_CUID, channel.communityCuid)
         .replace(SESSION_CHANNEL_PARAM_EVENT_CUID, channel.eventCuid)
         .replace(SESSION_CHANNEL_PARAM_SESSION_CUID, channel.sessionCuid);
+    case 'room':
+      return ROOM_CHANNEL.replace(SESSION_CHANNEL_PARAM_COMMUNITY_CUID, channel.communityCuid).replace(
+        SESSION_CHANNEL_PARAM_EVENT_CUID,
+        channel.eventCuid,
+      );
     case 'user':
       return USER_CHANNEL.replace(USER_CHANNEL_PARAM, channel.userCuid);
   }
@@ -295,6 +313,10 @@ const getAllEventsForChannelType = (channelType: Channel['type']): AllEvents[] =
 
   if (channelType === 'session') {
     return [...SESSION_CHAT_EVENTS];
+  }
+
+  if (channelType === 'room') {
+    return [...EVENT_ROOM_EVENTS];
   }
 
   return [...Object.values(ResourceEvents), ...SPACE_CONTENT_EVENTS];

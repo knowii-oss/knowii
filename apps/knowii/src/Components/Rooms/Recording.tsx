@@ -145,8 +145,8 @@ export function RecordingMark({ recording, onOpen, className }: { recording: Roo
     <button
       type="button"
       aria-haspopup="dialog"
-      // Without the seconds: the room says once that it begins
-      aria-label={`${isBeginning ? ROOM_WORDS.beginsIn(0) : mayBeIn ? ROOM_WORDS.recorded : ROOM_WORDS.recordedNotYou}. ${ROOM_WORDS.openOwnRecording}`}
+      // The name holds the words that a person sees. The room itself says once that it begins
+      aria-label={`${isBeginning ? ROOM_WORDS.beginsIn(seconds ?? 0) : mayBeIn ? ROOM_WORDS.recorded : ROOM_WORDS.recordedNotYou}. ${ROOM_WORDS.openOwnRecording}`}
       onClick={onOpen}
       className={cn(
         'flex h-9 max-w-full min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-md hover:bg-overlay/10',

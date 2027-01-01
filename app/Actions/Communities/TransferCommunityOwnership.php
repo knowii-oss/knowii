@@ -22,6 +22,7 @@ use App\Support\JoinGrants;
 use App\Support\LegalPages;
 use App\Support\LiveConnections;
 use App\Support\NewMemberGrants;
+use App\Support\NotificationEvents;
 use App\Support\OwnedCommunities;
 use App\Support\OwnershipOffers;
 use App\Support\PasswordTries;
@@ -202,7 +203,7 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
         Gate::forUser($user)->authorize('answerOwnershipOffer', $community);
         $question = self::questionOf($input);
 
-        [$transferred, $former, $formerRole, $toOwner, $toFormer, $offer] = DB::transaction(static function () use ($user, $community, $question): array {
+        [$transferred, $former, $formerRole, $toOwner, $toFormer, $offer, $line] = DB::transaction(static function () use ($user, $community, $question): array {
             // The community before the memberships; `for no key update`, as the change of its owner takes it. Each attempt
             // changes the row that it read under the lock: a model that an undone attempt changed would hide its change
             $gate = PlanGate::lockToChange($community);
@@ -244,13 +245,14 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
             if ($formerRole === KnowiiCommunityMemberRole::Member) {
                 JoinGrants::apply($locked, $former, NewMemberGrants::lockDefaults($locked), [], isNew: true);
             }
-            $offer->delete();
+            $line = OwnershipOffers::answeredYes($offer, $person);
 
             return [
                 $locked, $former, $formerRole,
                 (new CommunityOwnershipTransferred($person, $locked, $former, $formerRole))->recordDelivery($person),
                 (new OwnershipAnswered($former, $locked, $person, $formerRole))->recordDelivery($former),
                 $offer,
+                $line,
             ];
         }, self::ATTEMPTS);
         // The model of the caller tells the new owner, and the role of this request is the one of now
@@ -263,6 +265,7 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
         Log::info('Community ownership transferred', ['community' => $community->cuid, 'from' => $former->cuid, 'to' => $user->cuid, 'former_owner_role' => $formerRole->value]);
         CommunityMembersChanged::dispatch($community->cuid);
         OwnershipOffers::changed($offer, $community);
+        NotificationEvents::changed([$line]);
         // An admin reads every space, as the owner. A member does not: their live connections end (ADR 0075)
         if ($formerRole === KnowiiCommunityMemberRole::Member) {
             LiveConnections::endFor($former);

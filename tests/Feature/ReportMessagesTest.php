@@ -274,9 +274,9 @@ test('a token reads the kinds that need no other ability, and the others with th
     expect($query->getBindings())->toBe(array_column($kinds, 'value'))
         ->and($query->toSql())->toContain('"kind" in (')->not->toContain('not in');
 })->with([
-    'no other ability' => [['notifications:read'], [KnowiiNotificationKind::ModerationDecision, KnowiiNotificationKind::ReportResult, KnowiiNotificationKind::ReportNew, KnowiiNotificationKind::Storage, KnowiiNotificationKind::MemberPlaces, KnowiiNotificationKind::OwnershipUnanswered]],
-    'reports:read' => [['notifications:read', 'reports:read'], [KnowiiNotificationKind::ReportNew, KnowiiNotificationKind::Storage, KnowiiNotificationKind::MemberPlaces, KnowiiNotificationKind::OwnershipUnanswered]],
-    'moderation:read' => [['notifications:read', 'moderation:read'], [KnowiiNotificationKind::ModerationDecision, KnowiiNotificationKind::ReportResult, KnowiiNotificationKind::Storage, KnowiiNotificationKind::MemberPlaces, KnowiiNotificationKind::OwnershipUnanswered]],
+    'no other ability' => [['notifications:read'], [KnowiiNotificationKind::ModerationDecision, KnowiiNotificationKind::ReportResult, KnowiiNotificationKind::ReportNew, KnowiiNotificationKind::Storage, KnowiiNotificationKind::MemberPlaces, KnowiiNotificationKind::OwnershipUnanswered, KnowiiNotificationKind::OwnershipReceived]],
+    'reports:read' => [['notifications:read', 'reports:read'], [KnowiiNotificationKind::ReportNew, KnowiiNotificationKind::Storage, KnowiiNotificationKind::MemberPlaces, KnowiiNotificationKind::OwnershipUnanswered, KnowiiNotificationKind::OwnershipReceived]],
+    'moderation:read' => [['notifications:read', 'moderation:read'], [KnowiiNotificationKind::ModerationDecision, KnowiiNotificationKind::ReportResult, KnowiiNotificationKind::Storage, KnowiiNotificationKind::MemberPlaces, KnowiiNotificationKind::OwnershipUnanswered, KnowiiNotificationKind::OwnershipReceived]],
     'communities:read' => [['notifications:read', 'communities:read'], [KnowiiNotificationKind::ModerationDecision, KnowiiNotificationKind::ReportResult, KnowiiNotificationKind::ReportNew]],
     'all' => [['notifications:read', 'reports:read', 'moderation:read', 'communities:read'], []],
 ]);
