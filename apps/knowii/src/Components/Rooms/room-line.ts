@@ -34,7 +34,7 @@ export class Motion {
 
 const SECOND = 1000;
 // Less than this is a click that nobody notices
-const BROKEN = 0.05;
+export const BROKEN = 0.05;
 // The first sound of a new connection is never whole, also on a good line
 const STARTS_MS = 5 * SECOND;
 // The line needs a moment to get empty after a picture stopped: what is heard meanwhile says nothing about the pictures of now
@@ -44,6 +44,8 @@ const FIRST_WAIT_MS = 10 * SECOND;
 const LONGEST_WAIT_MS = 2 * 60 * SECOND;
 // A return that breaks the sound within this time came too early
 const TOO_EARLY_MS = 60 * SECOND;
+// So did one that fills the line for so many seconds, also when nobody speaks: the connection breaks off on a full line
+const FULL_FOR = 5;
 // Everything is back for so long, and the page says so. Longer for a line that goes up and down, so that nobody reads it again and again
 const SAYS_GOOD_MS = 20 * SECOND;
 // Good for so long, and the next weak moment is a new one
@@ -75,6 +77,8 @@ export class WeakLine {
   #at = 0;
   // The last three seconds. One of them alone says nothing: a computer that is busy for a moment does that too
   #broken: boolean[] = [];
+  // For how many seconds the line is full, and no voice says more about it
+  #full = 0;
   #startsUntil = 0;
   #changedAt = -Infinity;
   #goodSince = 0;
@@ -90,7 +94,7 @@ export class WeakLine {
    * Everything is back, and the sound stayed whole
    */
   isGood(now: number): boolean {
-    return this.#at === 0 && now - this.#cameBackAt >= Math.max(SAYS_GOOD_MS, this.#waitFor(0));
+    return this.#at === 0 && now - Math.max(this.#cameBackAt, this.#goodSince) >= Math.max(SAYS_GOOD_MS, this.#waitFor(0));
   }
 
   /**
@@ -98,18 +102,24 @@ export class WeakLine {
    */
   connects(now: number): void {
     this.#broken = [];
+    this.#full = 0;
     this.#startsUntil = now + STARTS_MS;
     this.#goodSince = now;
   }
 
-  hears(invented: number, people: readonly ConnectedPerson[], now: number): Stops {
+  hears(invented: number | null, people: readonly ConnectedPerson[], now: number): Stops {
+    const breaks = invented !== null && invented > BROKEN;
+    this.#full = invented === null ? this.#full + 1 : 0;
+    if (invented === null) {
+      this.#goodSince = now;
+    }
     if (now < this.#startsUntil || now - this.#changedAt <= SETTLES_MS) {
-      this.#goodSince = invented > BROKEN ? now : this.#goodSince;
+      this.#goodSince = breaks ? now : this.#goodSince;
       return this.stops;
     }
-    this.#broken = [...this.#broken.slice(-2), invented > BROKEN];
-    const isBroken = this.#broken.filter(Boolean).length > 1;
-    if (isBroken) {
+    this.#broken = [...this.#broken.slice(-2), breaks];
+    const isFull = this.#full >= FULL_FOR && now - this.#cameBackAt < TOO_EARLY_MS;
+    if (isFull || this.#broken.filter(Boolean).length > 1) {
       this.#goodSince = now;
       const next = STOPS.findIndex((stops, at) => at > this.#at && canStop(stops, people));
       if (now - this.#cameBackAt < TOO_EARLY_MS) {
@@ -139,6 +149,7 @@ export class WeakLine {
     this.#at = at;
     this.#changedAt = now;
     this.#broken = [];
+    this.#full = 0;
   }
 }
 
@@ -164,6 +175,7 @@ export class RoomLine extends Watched<RoomLineState> {
   #line = new WeakLine();
   #connection: RoomConnection | null = null;
   #timer: ReturnType<typeof setTimeout> | undefined;
+  #offSince = 0;
   readonly #says: (words: string) => void;
 
   constructor(says: (words: string) => void) {
@@ -189,6 +201,17 @@ export class RoomLine extends Watched<RoomLineState> {
   };
 
   readonly turnOff = (isOff: boolean): void => {
+    const now = performance.now();
+    if (isOff) {
+      this.#offSince = now;
+    } else {
+      // Without pictures, the line did not say if it has room for them: what it stopped before comes back one at a time
+      if (now - this.#offSince >= FORGETS_MS) {
+        this.#line = new WeakLine();
+        this.set({ isWeak: false });
+      }
+      this.#line.connects(now);
+    }
     this.set({ isOff });
     this.#applies();
   };
@@ -208,7 +231,7 @@ export class RoomLine extends Watched<RoomLineState> {
 
   async #looks(connection: RoomConnection): Promise<void> {
     const invented = await connection.invented();
-    if (this.#connection !== connection || connection.getState().status !== 'open') {
+    if (this.#connection !== connection || connection.getState().status !== 'open' || this.getState().isOff) {
       return;
     }
     const now = performance.now();
@@ -216,14 +239,11 @@ export class RoomLine extends Watched<RoomLineState> {
     if (this.#line.hears(invented, connection.getState().people, now) !== before) {
       this.#applies();
     }
-    const { isWeak, isOff } = this.getState();
     if (this.#line.stops !== 'nothing') {
       this.set({ isWeak: true });
-    } else if (isWeak && this.#line.isGood(now)) {
+    } else if (this.getState().isWeak && this.#line.isGood(now)) {
       this.set({ isWeak: false });
-      if (!isOff) {
-        this.#says(ROOM_WORDS.lineIsGood);
-      }
+      this.#says(ROOM_WORDS.lineIsGood);
     }
   }
 }

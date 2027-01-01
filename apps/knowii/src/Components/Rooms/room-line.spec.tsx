@@ -14,6 +14,8 @@ const WEAK = 'Your connection is weak. We stopped the pictures to keep the sound
 const GOOD = 'Your connection is good again. The pictures are back.';
 const WHOLE = 0;
 const BROKEN = 0.4;
+// The line is full, and no voice says so
+const FULL = null;
 
 const person = (cuid: string, more: Partial<ConnectedPerson> = {}): ConnectedPerson => ({
   cuid,
@@ -32,7 +34,7 @@ const EVERYBODY = [person('me'), person('a'), person('b', { screen: true })];
 /**
  * A line, and what it says second by second: each stop with the second in which it came
  */
-function hears(sound: (second: number, stops: Stops) => number, seconds: number, people = EVERYBODY): [number, Stops][] {
+function hears(sound: (second: number, stops: Stops) => number | null, seconds: number, people = EVERYBODY): [number, Stops][] {
   const line = new WeakLine();
   // It is connected for some seconds
   line.connects(-5000);
@@ -82,6 +84,39 @@ describe('what stops for the sound, and what comes back (#1934, rooms design 6.1
     // The first minutes try, and the rest stays as it is
     expect(seen.filter(([, stops]) => stops === 'nothing').length).toBeLessThanOrEqual(4);
     expect(seen.filter(([second]) => second > 300)).toEqual([]);
+  });
+
+  it('brings nothing back while the line is full, and stops nothing for it', () => {
+    expect(hears(() => FULL, 60)).toEqual([]);
+    expect(order(hears((_second, stops) => (stops === 'nothing' ? BROKEN : FULL), 120))).toEqual(['small']);
+  });
+
+  it('takes back a return that fills the line, also when nobody speaks', () => {
+    const seen = hears((second, stops) => (second < 5 ? BROKEN : stops === 'nothing' ? FULL : WHOLE), 42);
+    expect(order(seen)).toEqual(['small', 'nothing', 'small', 'nothing']);
+    const [, back = 0, again = 0, later = 0] = seen.map(([second]) => second);
+    expect(again - back).toBeLessThanOrEqual(8);
+    expect(later - again).toBeGreaterThanOrEqual(20);
+  });
+
+  it('does not say that a line is good while it is full', () => {
+    const line = new WeakLine();
+    line.connects(-5000);
+    let second = 0;
+    const passes = (sound: number | null, seconds: number) => {
+      for (let each = 0; each < seconds; each += 1) {
+        second += 1;
+        line.hears(sound, EVERYBODY, second * 1000);
+      }
+      return [line.stops, line.isGood(second * 1000)];
+    };
+    expect(passes(BROKEN, 2)).toEqual(['small', false]);
+    expect(passes(WHOLE, 15)).toEqual(['nothing', false]);
+    expect(passes(WHOLE, 10)).toEqual(['nothing', false]);
+    // A tunnel: nothing comes for some seconds
+    expect(passes(FULL, 4)).toEqual(['nothing', false]);
+    expect(passes(WHOLE, 15)).toEqual(['nothing', false]);
+    expect(passes(WHOLE, 6)).toEqual(['nothing', true]);
   });
 
   it('leaves out what has nothing to stop', () => {
@@ -249,9 +284,17 @@ describe('a weak line in the room (#1934)', () => {
     const shared = () => screen.getByRole('region', { name: /Ben Host.* shares the screen/ });
     expect(shared().querySelector('video')).not.toBeNull();
     world.api.connection.misses = BROKEN;
-    await passes(20_000);
+    // The people first
+    await passes(7000);
+    expect(world.session.line.getState().stops).toBe('people');
+    expect(shared().querySelector('video')).not.toBeNull();
+    await passes(13_000);
     expect(shared().querySelector('video')).toBeNull();
     expect(shared()).toHaveTextContent('We stopped this picture to keep the sound. It comes back by itself.');
+    world.session.stopPictures(true);
+    await passes(100);
+    expect(shared()).toHaveTextContent('You stopped the pictures. You can turn them on again in "More".');
+    expect(screen.queryByText(WEAK)).not.toBeInTheDocument();
   });
 
   it('ends the large view of a shared screen that stops, and does not open it again by itself', async () => {
@@ -292,6 +335,7 @@ describe('a weak line in the room (#1934)', () => {
     await closes();
     expect([isSeen('Ben Host'), isSeen('Cem Aksoy')]).toEqual([false, false]);
     expect(screen.queryByText(WEAK)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Camera off' })).toHaveAttribute('aria-disabled', 'true');
     // Neither a press nor a good line turns a picture on
     await press('Camera off');
     await press('Share screen');
@@ -304,5 +348,52 @@ describe('a weak line in the room (#1934)', () => {
     await closes();
     expect([isSeen('Ben Host'), isSeen('Cem Aksoy')]).toEqual([true, true]);
     expect(sends()).toEqual([]);
+  });
+
+  it('begins anew after "Leave": neither the line of before nor the switch holds for the next session', async () => {
+    world.api.connection.misses = BROKEN;
+    await passes(20_000);
+    world.session.stopPictures(true);
+    await world.session.leave();
+    await passes(1000);
+    world.session.toDoor();
+    await passes(100);
+    await press('Join');
+    await passes(1000);
+    expect(world.session.line.getState()).toEqual({ stops: 'nothing', isWeak: false, isOff: false });
+    expect([isSeen('Ben Host'), isSeen('Cem Aksoy')]).toEqual([true, true]);
+  });
+
+  it('brings back one at a time what the line had stopped, when the person wants the pictures again', async () => {
+    const turns = () => {
+      fireEvent.click(screen.getByRole('switch', { name: 'Stop the pictures' }));
+      return passes(1000);
+    };
+    world.api.connection.misses = BROKEN;
+    await passes(20_000);
+    world.api.connection.misses = WHOLE;
+    await press('More');
+    await turns();
+    // The sound is whole without the pictures: this says nothing about the room for them
+    await passes(60_000);
+    await turns();
+    await closes();
+    expect([isSeen('Ben Host'), isSeen('Cem Aksoy')]).toEqual([false, false]);
+    expect(screen.getByText(WEAK)).toBeVisible();
+    await passes(20_000);
+    expect([isSeen('Ben Host'), isSeen('Cem Aksoy')].filter(Boolean)).toHaveLength(1);
+    await passes(15_000);
+    expect([isSeen('Ben Host'), isSeen('Cem Aksoy')]).toEqual([true, true]);
+    // After a long time, nobody knows the line any more
+    world.api.connection.misses = BROKEN;
+    await passes(20_000);
+    world.api.connection.misses = WHOLE;
+    await press('More');
+    await turns();
+    await passes(5 * 60_000);
+    await turns();
+    await closes();
+    expect([isSeen('Ben Host'), isSeen('Cem Aksoy')]).toEqual([true, true]);
+    expect(screen.queryByText(WEAK)).not.toBeInTheDocument();
   });
 });

@@ -135,10 +135,11 @@ export interface RoomConnection {
    */
   stops: (what: Stops) => void;
   /**
-   * The part of the sound that the browser had to invent since the last question, because it did not arrive in time: from 0 to 1, of the
-   * voice that came worst. 0 also when nobody else is there, or when the browser does not know
+   * The part of the sound that the browser had to invent since the last question, because the line of this person did not bring it in time:
+   * from 0 to 1, of the voice that came worst. 0 also when only the line of somebody else is weak, or when nobody else is there. Null: the
+   * line is full or brings nothing, and no voice says so, or nobody can say whose line it is. It is not good then
    */
-  invented: () => Promise<number>;
+  invented: () => Promise<number | null>;
   /**
    * Also while `connect` is on its way: it ends then. The media server can hear of it some seconds later, so our server takes the person
    * out (RoomSession)
