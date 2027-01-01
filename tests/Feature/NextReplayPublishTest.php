@@ -21,6 +21,7 @@ use App\Models\Replay;
 use App\Models\Space;
 use App\Models\User;
 use App\Support\Files\LooseFiles;
+use App\Support\Films\FilmMessages;
 use App\Support\Films\MediaDisk;
 use App\Support\LargestFiles;
 use App\Support\NotificationAccess;
@@ -148,6 +149,17 @@ test('a change of the replay of now leaves the line about the newer film', funct
     app(SavesReplays::class)->save(nppUser('host'), $this->event->fresh(), ['published' => false]);
 
     expect(nppLines())->toContain('event_recording:next');
+});
+
+test('a person has a line about the replay of now and one about the newer film', function () {
+    app(SavesReplays::class)->save(nppUser('host'), $this->event->fresh(), ['published' => false]);
+    FilmMessages::tell($this->film->id);
+    $ofNow = nppLines();
+    expect($ofNow)->toHaveCount(1);
+
+    ($this->ready)();
+
+    expect(nppLines())->toBe([...$ofNow, 'event_recording:next']);
 });
 
 test('the line about a newer film stays for the team as long as that film waits for them', function () {

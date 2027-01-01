@@ -10,12 +10,14 @@ use App\Enums\KnowiiReplayState;
 use App\Jobs\CheckRecordingParts;
 use App\Jobs\HoldFilmsBack;
 use App\Jobs\WriteRemoval;
+use App\Models\RecordingTrack;
 use App\Models\Replay;
 use App\Models\ReplayRequest;
 use App\Models\User;
 use App\Support\AccountDeletion;
 use App\Support\Removals\RemovalLine;
 use App\Support\Removals\RemovalList;
+use App\Support\Rooms\RecordingList;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -345,6 +347,18 @@ test('a newer film with a deleted account that stays in it is never made again w
     nrpOut('other');
     expect(nrpFilm(true))->state->toBe(KnowiiReplayState::Failed)->failed_reason->toBe(KnowiiFilmProblem::TakenOut)->path->toBeNull();
 });
+
+test('a newer film with a file that is gone goes at once with a person who goes out, and the replay of now is made again', function (bool $isWithAccount) {
+    nrpReady();
+    // A file of somebody else, in the later session: only the newer film needs it
+    $file = RecordingTrack::query()->where('recording_id', $this->later->id)->where('user_id', $this->c['owner']->id)->sole()->file;
+    Storage::disk(RecordingList::DISK)->delete(RecordingList::FOLDER."/{$this->later->cuid}/{$file}");
+
+    $isWithAccount ? nrpDelete('other', 'take_out') : nrpOut('other');
+
+    expect(nrpFilm())->state->toBe(KnowiiReplayState::Waiting)->path->toBeNull()
+        ->and(nrpFilm(true))->state->toBe(KnowiiReplayState::Failed)->failed_reason->toBe(KnowiiFilmProblem::TakenOut)->path->toBeNull();
+})->with(['"Take me out"' => false, 'the account is deleted' => true]);
 
 test('a newer film that was made before a person went out is not stored, also before anything stopped it', function () {
     nrpAsk();
