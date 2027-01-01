@@ -1,6 +1,6 @@
 # Cohorts design for the Knowii Platform (2027-01-01)
 
-Status: Draft (2027-01-01). Designed, not built. Tracking issue: #1835. Decision record: [ADR 0108](../../adr/0108-a-cohort-is-one-run-of-a-program-with-its-hosts-and-its-spaces.md). Extends section 11 of [Programs and cohorts](../programs/design.md).
+Status: Accepted (2027-01-01). Built: Co1, a cohort by the API (#2062). The rest is not built. Tracking issue: #1835. Decision record: [ADR 0108](../../adr/0108-a-cohort-is-one-run-of-a-program-with-its-hosts-and-its-spaces.md). Extends section 11 of [Programs and cohorts](../programs/design.md).
 
 A cohort is a group of people who do a program together. It has a start, a rhythm, live sessions, spaces of its own and an end. It works for 8 people and for 60, with one host or with several, in every community and on every self-hosted instance, also on one without live rooms.
 
@@ -35,7 +35,7 @@ What holds from before, and is not repeated here: the eight decisions in #1835, 
 
 Never in a text of the product: late, behind, missed, overdue, absent, failed, "catch up". A test reads the words of the cohorts for them.
 
-A cohort has three stored states: `draft` (only the managers and its hosts see it), `open` (people can enter) and `closed` (nobody new). "Starts on", "Running" and "Ended" come from the dates. It ended when its last day is over in its time zone.
+A cohort has three stored states: `draft` (only the managers and its hosts see it), `open` (people can enter) and `closed` (nobody new). A draft cannot be closed, and nothing goes back to a draft. A cohort is made and opened for a published program only. "Starts on", "Running" and "Ended" come from the dates. It ended when its last day is over in its time zone.
 
 ## 3. The person
 
@@ -181,6 +181,11 @@ Two people and one place: the second waits for the lock and reads "All places ar
 
 A cohort owns one access group. It is in no list of groups, no form of a space, no invite link, no rule, no import and no export: one scope, `AccessGroup::ofPeople()`, takes it out, and the writers refuse it with `cohort_group`. Only the actions of the cohorts change its members. A host is in the group too, with a reason of the same kind.
 
+1. The group takes the reason `cohort` of its own cohort only, and no other group takes that reason. `AccessGroupMemberships::give` checks both under the lock of the group.
+2. A save of the groups of a space or of a space group keeps the group of a cohort that is there. The form does not show it, so its absence in a request says nothing.
+3. The group does not count for the limit of the groups of a community, and a new member never gets it.
+4. The address of the group is a 404 for a read. A person who can manage the groups and tries to change it gets the 409 with its words.
+
 ### 6.2 The spaces
 
 1. They are made with the cohort, in a space group with its name, with the visibility of groups, and for its group only. The form of such a space does not offer another group, and `cohort_spaces` says to which cohort it belongs.
@@ -221,7 +226,7 @@ A cohort owns one access group. It is in no list of groups, no form of a space, 
 | A person deletes the account   | Every row goes with the account. The hosts see one person fewer                                                                                                                                                                                      |
 | A refund (#1916)               | The place ends. The hosts read "left", never why                                                                                                                                                                                                     |
 | A host leaves or is taken away | The row and the access go. The sessions of this host go to another host of the cohort, else the managers read "January 2027 has no host" on the page of the program. Nothing stops                                                                   |
-| The program                    | It cannot be deleted while it has cohorts, or go back to a draft while one is open or runs. It can be archived                                                                                                                                       |
+| The program                    | It cannot be deleted or go back to a draft while it has a cohort, in any state. It can be archived. So a program with a cohort is never a draft                                                                                                      |
 | The cohort is deleted          | By who can manage the program. The people lose the access, and the spaces stay for the owner and the admins, or go with it: the question asks                                                                                                        |
 
 **The space for former members** is an ordinary space. The host opens one of the spaces of the community for the group of this cohort, with the action of 6.3. Nothing is made, and nobody is added later by itself: each cohort is opened one time. "Make the next one" remembers the choice and proposes it at the end.
@@ -263,7 +268,7 @@ Columns on tables of today:
 
 Every key of a person cascades with the account, except `given_by_id`, `sent_by_id` and `feedback_by_id` (set null). Every other key goes to the cohort or the community with both columns and cascades. A delete of the community works with cohorts in it: tried.
 
-Order of the locks: community, account, membership, cohort, group, room slots. An action that changes many people takes the accounts in the order of their ids.
+Order of the locks: community, program, account, cohort, membership, group, room slots. An action that changes many people takes the accounts in the order of their ids.
 
 ## 10. The numbers
 
@@ -312,31 +317,33 @@ After the end, "Write in its spaces" is no for everybody, the owner too. Who man
 
 **The end of the writing** is one question, `SpacePolicy::isToRead`, asked by `contribute`, and by the comment, the reaction, the chat and the answer to an event, which ask `view` today. A list of routes in a test names each way to write in a space.
 
-**Plans**: the feature `cohorts` is asked when a cohort is made, copied or opened. One that is open goes on after a change of the plan, to its end, with everything in it.
+**Plans**: the feature `cohorts` is asked when a cohort is made, copied or opened. One that is open goes on after a change of the plan, to its end, with everything in it. It can also get a later last day. A cohort that is over and gets a later last day runs again, so this asks the plan as an opening does. There is no limit on the number of cohorts.
 
 ## 12. The API
 
 Under `/api/v1/communities/{community}/programs/{program}/cohorts`, with the scopes of the programs for a token. A token of a person never gets the progress of other people: these routes need the session of a host.
 
-| Route                                                                                                  | What                                                    | Slice |
-| ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- | ----- |
-| `GET /`, `POST /`                                                                                      | The cohorts that the person can see. Make one           | Co1   |
-| `GET`, `PATCH`, `DELETE /{cohort}`                                                                     | One cohort. `DELETE` takes `spaces`: `keep` or `delete` | Co1   |
-| `POST /{cohort}/open`, `/close`                                                                        | The state                                               | Co1   |
-| `GET`, `PUT /{cohort}/hosts`                                                                           | The hosts                                               | Co1   |
-| `GET /{cohort}/people`, `POST /{cohort}/places`, `DELETE /{cohort}/places/{user}`                      | Who is in it, the kept places                           | Co2   |
-| `POST /{cohort}/entry` with `notice_version`, `DELETE /{cohort}/entry`, `POST /{cohort}/place/decline` | Yes, leave, "No, thank you"                             | Co2   |
-| `DELETE /{cohort}/people/{user}`                                                                       | Take out                                                | Co2   |
-| `GET /{cohort}/check`, `POST /{cohort}/open-spaces`                                                    | Closed steps                                            | Co3   |
-| `POST /{cohort}/sessions`, `POST /{cohort}/sessions/answer`, `GET /{cohort}/calendar`                  | The batch, "all of them", the file                      | Co5   |
-| `PUT /{cohort}/plan`                                                                                   | The week of each step                                   | Co6   |
-| `GET /{cohort}/progress`, `GET /{cohort}/progress/{user}`                                              | For the hosts                                           | Co7   |
-| `POST /{cohort}/messages`, `POST /{cohort}/move` (`from_week`, `days`, `dry_run`)                      | Write to everybody, move                                | Co8   |
-| `PUT /{cohort}/stages/{stage}/result`, `PUT /{cohort}/people/{user}/stages/{stage}/feedback`           | Results                                                 | Co10  |
+| Route                                                                                                  | What                                                              | Slice |
+| ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------- | ----- |
+| `GET /`, `POST /`                                                                                      | The cohorts that the person can see. Make one                     | Co1   |
+| `GET`, `PATCH`, `DELETE /{cohort}`                                                                     | One cohort. From Co4, `DELETE` takes `spaces`: `keep` or `delete` | Co1   |
+| `POST /{cohort}/open`, `/close`                                                                        | The state                                                         | Co1   |
+| `GET`, `PUT /{cohort}/hosts`                                                                           | The hosts                                                         | Co1   |
+| `GET /{cohort}/people`, `POST /{cohort}/places`, `DELETE /{cohort}/places/{user}`                      | Who is in it, the kept places                                     | Co2   |
+| `POST /{cohort}/entry` with `notice_version`, `DELETE /{cohort}/entry`, `POST /{cohort}/place/decline` | Yes, leave, "No, thank you"                                       | Co2   |
+| `DELETE /{cohort}/people/{user}`                                                                       | Take out                                                          | Co2   |
+| `GET /{cohort}/check`, `POST /{cohort}/open-spaces`                                                    | Closed steps                                                      | Co3   |
+| `POST /{cohort}/sessions`, `POST /{cohort}/sessions/answer`, `GET /{cohort}/calendar`                  | The batch, "all of them", the file                                | Co5   |
+| `PUT /{cohort}/plan`                                                                                   | The week of each step                                             | Co6   |
+| `GET /{cohort}/progress`, `GET /{cohort}/progress/{user}`                                              | For the hosts                                                     | Co7   |
+| `POST /{cohort}/messages`, `POST /{cohort}/move` (`from_week`, `days`, `dry_run`)                      | Write to everybody, move                                          | Co8   |
+| `PUT /{cohort}/stages/{stage}/result`, `PUT /{cohort}/people/{user}/stages/{stage}/feedback`           | Results                                                           | Co10  |
 
-Refusals, each with its words: 404 for who may not know of it, 403 `plan_required`, `not_available`, 409 `cohort_full`, `cohort_closed`, `cohort_ended`, `cohort_group`, `is_host`, `notice_changed` (with the new text), `program_has_cohorts`, 422 `last_day_before_session`, `too_many_messages`, `rooms_not_free` (with the free times).
+Refusals, each with its words: 404 for who may not know of it, 403 `plan_required`, `not_available`, 409 `cohort_full`, `cohort_closed`, `cohort_ended`, `cohort_draft`, `cohort_no_host`, `cohort_changed` (with the cohort of now), `cohort_group`, `is_host`, `notice_changed` (with the new text), `program_not_published`, `program_has_cohorts`, 422 `last_day_before_session`, `too_many_messages`, `rooms_not_free` (with the free times).
 
-`PATCH`, `plan` and `move` take `version_at`, the `updated_at` that the page knows. Two hosts at the same time: the second reads what the first one changed.
+`PATCH`, `plan` and `move` take `version_at`, the `updated_at` that the page knows. Two hosts at the same time: the second reads what the first one changed. Each change makes `updated_at` at least one second later, so two changes in one second are two versions. Without `version_at`, a request replaces what is stored.
+
+The days of a cohort: at most 731 in all. Without `time_zone`, a new cohort takes the zone of the person who makes it. Without `entry_until`, the entry by the door ends 7 days after the first day, and it moves with the first day. It is never after the last day. Null means the last day. Without `hosts`, the person who makes the cohort is its host. A cohort has 1 to 10 hosts when somebody names them, and can lose the last one when this person leaves.
 
 Live changes: a cohort with `door` uses the message of the programs that exists. Everything else goes to the private channel of each person in the cohort and of each host, with the cuid and no name. A page reads again what it may see. The channel of the community never says that a cohort with `named` exists.
 
