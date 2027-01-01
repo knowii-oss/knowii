@@ -77,6 +77,10 @@ class ProgramApiController extends Controller
 
     private const string MESSAGE_WITH_ERRORS = 'array{message: string, errors: array<string, list<string>>}';
 
+    private const string REFUSAL = 'array{message: string, metadata: array{reason: string}}';
+
+    private const string HAS_COHORTS = 'The program has cohorts, in any state (`metadata.reason` is `program_has_cohorts`)';
+
     private const string FORBIDDEN = 'A member without the right to write the programs, or a token without the ability `programs:write`';
 
     // One text for every route that a plan can refuse (PlanRefusalException)
@@ -334,11 +338,12 @@ class ProgramApiController extends Controller
 
     /**
      * Take a published program back to draft: the members no longer see it. `published_at` keeps the date of the first
-     * publication, and the `version` rises. A second request changes nothing.
+     * publication, and the `version` rises. A second request changes nothing. A program with a cohort cannot go back: archive it.
      *
      * @throws AuthenticationException
      */
     #[OpenApiResponse(403, self::FORBIDDEN, type: self::MESSAGE)]
+    #[OpenApiResponse(409, self::HAS_COHORTS, type: self::REFUSAL)]
     final public function unpublish(Request $request, Community $community, Program $program): JsonResponse
     {
         $user = self::user($request);
@@ -387,11 +392,12 @@ class ProgramApiController extends Controller
     }
 
     /**
-     * Delete a program with its path. The pages of its steps stay. It cannot be undone.
+     * Delete a program with its path. The pages of its steps stay. It cannot be undone. A program with a cohort cannot be deleted.
      *
      * @throws AuthenticationException
      */
     #[OpenApiResponse(403, self::FORBIDDEN, type: self::MESSAGE)]
+    #[OpenApiResponse(409, self::HAS_COHORTS, type: self::REFUSAL)]
     final public function destroy(Request $request, Community $community, Program $program): Response
     {
         app(DeletesPrograms::class)->delete(self::user($request), $program);

@@ -1,6 +1,8 @@
 <?php
 
 use App\Enums\KnowiiCohortState;
+use App\Events\AccessGroups\AccessGroupsChanged;
+use App\Events\Spaces\SpaceTreeChanged;
 use App\Models\AccessGroup;
 use App\Models\AccessGroupGrant;
 use App\Models\Cohort;
@@ -9,6 +11,7 @@ use App\Models\Community;
 use App\Models\Program;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Testing\TestResponse;
 
 /*
@@ -190,6 +193,18 @@ test('a change with the version of before is refused with the cohort of now, als
     expect(Cohort::query()->sole()->updated_at->equalTo($at))->toBeTrue();
 });
 
+test('each field of a cohort is kept as it was sent, and the limit of places can go again', function () {
+    $made = ['entry' => 'door', 'time_zone' => 'America/New_York', 'places' => 12];
+    $path = '/'.cohortCall('owner', 'POST', '', [...COHORT_FIELDS, ...$made])->assertCreated()->assertJson(['data' => $made])->json('data.cuid');
+    $changed = ['entry' => 'named', 'time_zone' => 'Asia/Tokyo', 'places' => null];
+    cohortCall('owner', 'PATCH', $path, $changed)->assertOk()->assertJson(['data' => $changed]);
+    cohortCall('owner', 'GET', $path)->assertJson(['data' => $changed]);
+});
+
+test('the words for a wrong day say how to write one', function (mixed $day) {
+    cohortCall('owner', 'POST', '', [...COHORT_FIELDS, 'starts_on' => $day])->assertBadRequest()->assertJsonPath('errors.starts_on', ['Write a day as 2027-03-01']);
+})->with(['another order' => '01/03/2027', 'a number' => 20270301, 'too early' => '1999-12-31', 'too late' => '2100-01-01']);
+
 // ---------------------------------------------------------------------------------------------------------------------
 // The states and the hosts
 // ---------------------------------------------------------------------------------------------------------------------
@@ -240,16 +255,25 @@ test('only a published program gets a cohort, and a program with one stays publi
 test('a new list of hosts gives and takes the rights and the access at once', function () {
     $cohort = aCohort('draft');
     [$host, $member] = [$this->c['host'], $this->c['member']];
+    Event::fake([AccessGroupsChanged::class, SpaceTreeChanged::class]);
     cohortCall('owner', 'PUT', "/{$cohort->cuid}/hosts", ['hosts' => [$member->cuid]])->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.cuid', $member->cuid);
     cohortCall('host', 'GET', '/'.$cohort->cuid)->assertNotFound();
     cohortCall('member', 'PATCH', '/'.$cohort->cuid, ['places' => 3])->assertOk();
     expect(reasonsFor($cohort->accessGroup, $host))->toBe([])->and(reasonsFor($cohort->accessGroup, $member))->toBe(['cohort']);
+
+    Event::assertDispatched(AccessGroupsChanged::class, 1);
+    Event::assertDispatched(SpaceTreeChanged::class, 1);
 
     // One person who is no member refuses the whole list, and eleven are too many
     foreach ([[$host->cuid, $this->c['outsider']->cuid], [...array_map(static fn (int $n): string => 'person'.$n, range(1, 11))]] as $hosts) {
         cohortCall('owner', 'PUT', "/{$cohort->cuid}/hosts", ['hosts' => $hosts])->assertBadRequest()->assertJsonStructure(['errors' => ['hosts']]);
     }
     expect($cohort->hosts()->pluck('users.id')->all())->toBe([$member->id]);
+
+    // The open pages hear of the end of the cohort too
+    cohortCall('owner', 'DELETE', '/'.$cohort->cuid)->assertNoContent();
+    Event::assertDispatched(AccessGroupsChanged::class, 2);
+    Event::assertDispatched(SpaceTreeChanged::class, 2);
 });
 
 // ---------------------------------------------------------------------------------------------------------------------

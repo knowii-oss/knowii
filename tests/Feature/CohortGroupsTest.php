@@ -2,6 +2,7 @@
 
 use App\ApiRoutes;
 use App\Contracts\Communities\ExportsCommunities;
+use App\Contracts\Users\ExportsUsers;
 use App\Enums\KnowiiModeratorPermission;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
@@ -202,7 +203,8 @@ test('the address of the group is one of nothing for a reader, and no file of in
 
     $file = UploadedFile::fake()->createWithContent('people.csv', "email,access_groups\nnew@example.com,{$this->group->name}\n");
     $this->post('/api/v1/communities/'.$this->community->cuid.'/invitation-imports', ['file' => $file], ['Accept' => 'application/json'])->assertCreated();
-    expect(DB::table('invitation_import_rows')->sole()->access_group_cuids ?? '[]')->not->toContain($this->group->cuid);
+    // The answer of a name that nobody has
+    expect(DB::table('invitation_import_rows')->sole()->reason)->toBe('unknown_access_group');
 });
 
 test('a save of the groups of a space or of a space group leaves the group of a cohort where it is', function () {
@@ -216,6 +218,12 @@ test('a save of the groups of a space or of a space group leaves the group of a 
     }
     // The member is not in the club's place any more, and reads the space as a host
     expect($this->c['member']->fresh()->can('view', $this->space->fresh()))->toBeTrue();
+
+    // A space of a cohort alone: the list of its groups is empty, and a save sends it back
+    $this->spaceGroup->accessGroups()->detach();
+    $this->space->accessGroups()->sync([$this->group->id]);
+    $this->patchJson('/api/v1/communities/'.$this->community->cuid.'/spaces/'.$this->space->cuid, ['name' => 'Qxspace', 'access_groups' => []])->assertOk()->assertJsonPath('data.access_groups', []);
+    expect($this->space->accessGroups()->pluck('access_groups.id')->all())->toBe([$this->group->id]);
 });
 
 test('the group of a cohort does not count for the limit, and a new member never gets it', function () {
@@ -235,6 +243,18 @@ test('the exports have the cohort and its hosts, and never its group', function 
     expect(implode('', $files))->not->toContain($this->group->cuid)->not->toContain($this->group->name)
         ->and($programs['programs'][0]['cohorts'])->toHaveCount(1)
         ->and($programs['programs'][0]['cohorts'][0])->toMatchArray(['cuid' => $this->cohort->cuid, 'state' => 'open', 'hosts' => [$this->c['member']->cuid]]);
+});
+
+test('the export of a host has the cohort that they lead, and never its group', function () {
+    $zip = new ZipArchive;
+    expect($zip->open(app(ExportsUsers::class)->export($this->c['member'])))->toBeTrue();
+    $files = array_map(static fn (int $index): string => (string) $zip->getFromIndex($index), range(0, $zip->numFiles - 1));
+    $activity = json_decode((string) $zip->getFromName('activity.json'), true);
+    $zip->close();
+
+    expect(implode('', $files))->toContain('Qxclub')->not->toContain($this->group->cuid)->not->toContain($this->group->name)
+        ->and($activity['cohorts_led'])->toHaveCount(1)
+        ->and($activity['cohorts_led'][0])->toMatchArray(['cohort' => $this->cohort->cuid, 'program' => $this->program->cuid, 'title' => $this->cohort->title]);
 });
 
 // ---------------------------------------------------------------------------------------------------------------------

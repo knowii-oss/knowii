@@ -166,7 +166,7 @@ It says the outcome, the dates, the time for each week, the sessions in the zone
 
 In this order, the same for the yes of a person, the yes after a purchase and a new yes of a person who left:
 
-1. Lock the community (shared), the account and the membership, as `AccessGroupMemberships` does. Then the cohort, `FOR UPDATE`.
+1. Lock the community (shared), the account, the cohort `FOR UPDATE`, then the membership: the order of section 9.
 2. Refuse when it is a draft, ended, closed or past its entry, when the person is one of its hosts, or when the version of the notice is not the current one.
 3. Without a kept place: refuse when it is not `door`, when `ProgramDoor` refuses, or when the places are taken.
 4. Write the row of `cohort_members`, and delete the kept place.
