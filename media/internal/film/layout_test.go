@@ -71,12 +71,15 @@ func TestWhoIsSeen(t *testing.T) {
 		{"a camera that begins in a moment", []File{file("t1-1", "ben", mic, 1, 200), file("t2-1", "ben", cam, 1.9, 200)}, nil, "0 | 1 ben"},
 		{"a camera that begins later", []File{file("t1-1", "ben", mic, 0, 200), file("t2-1", "ben", cam, 6, 200)}, nil, "0 ben* | 5 ben"},
 		{"another size of the camera", []File{file("t1-1", "ben", cam, 0, 20), file("t1-2", "ben", cam, 20.2, 200)}, nil, "0 ben | 20 ben"},
+		{"no pictures between two files of a camera", []File{file("t1-1", "ben", cam, 0, 20, []int64{20000, 38000}), file("t1-2", "ben", cam, 38, 200, []int64{20000, 38000}), file("t2-1", "ben", mic, 0, 200)}, nil,
+			"0 ben | 20 ben* | 38 ben"},
 		{"a shared screen, with the one who shares it", []File{ben, ana, file("t3-1", "ana", screen, 10, 30)}, map[string][]turn{"ben": talks(0, 200)}, "0 ben | 10 [ana] ben ana | 30 ben"},
 		{"who shares without a camera and without a word", []File{ben, file("t3-1", "ana", screen, 10, 30)}, nil, "0 ben | 10 [ana] ana* | 30 ben"},
 		{"two screens: the one that began last", []File{ben, ana, file("t3-1", "ben", screen, 10, 50), file("t4-1", "ana", screen, 20, 40)}, map[string][]turn{"ben": talks(0, 200)},
 			"0 ben | 10 [ben] ben | 20 [ana] ben ana | 40 [ben] ben | 50 ben"},
-		{"a screen of another size goes on", []File{ben, file("t3-1", "ben", screen, 10, 20), file("t3-2", "ben", screen, 20.1, 40)}, nil, "0 ben | 10 [ben] ben | 20 [ben] ben | 40 ben"},
-		{"a screen that waits for its next size", []File{ben, file("t3-1", "ben", screen, 10, 20), file("t3-3", "ben", screen, 23, 40)}, nil, "0 ben | 10 [ben] ben | 20 [ben] ben | 40 ben"},
+		{"a screen of another size goes on", []File{ben, file("t3-1", "ben", screen, 10, 20), file("t3-2", "ben", screen, 20.2, 40)}, nil, "0 ben | 10 [ben] ben | 20.2 [ben] ben | 40 ben"},
+		{"the last picture of a screen stays until its next size", []File{ben, file("t3-1", "ben", screen, 10, 20), file("t3-3", "ben", screen, 33, 50)}, nil, "0 ben | 10 [ben] ben | 33 [ben] ben | 50 ben"},
+		{"a screen that is off before its next size", []File{ben, file("t3-1", "ben", screen, 10, 20, []int64{25000, 30000}), file("t3-2", "ben", screen, 33, 50)}, nil, "0 ben | 10 [ben] ben | 25 ben | 33 [ben] ben | 50 ben"},
 		{"a screen that is off", []File{ben, file("t3-1", "ben", screen, 10, 40, []int64{20000, 30000})}, nil, "0 ben | 10 [ben] ben | 20 ben | 30 [ben] ben | 40 ben"},
 	} {
 		r := Recording{Folder: folder, End: 90000, Files: c.files}
@@ -190,7 +193,7 @@ func TestNoBoxOutsideAYes(t *testing.T) {
 						continue
 					}
 					own := stage.files[slices.IndexFunc(stage.files, func(o *seen) bool { return o.Name == b.File })]
-					if own.Person != b.Person || f >= own.at.To || f < own.at.From-soon && !own.whole.has(f) || own.isOff(f) {
+					if own.Person != b.Person || f >= own.at.To && !(b.Screen && own.whole.has(f)) || f < own.at.From-soon && !own.whole.has(f) || b.Screen && f < own.at.From || own.isOff(f) {
 						t.Fatalf("seed %d: %s shows %s at %d", seed, b.Person, b.File, f)
 					}
 				}
@@ -201,6 +204,30 @@ func TestNoBoxOutsideAYes(t *testing.T) {
 		}
 		if end != 900 {
 			t.Fatalf("seed %d: the shots end at %d", seed, end)
+		}
+	}
+}
+
+// When a camera sends no picture for more than two seconds, its person is a card, and nothing comes and goes.
+func TestACameraWithoutPictures(t *testing.T) {
+	for _, c := range []struct {
+		what string
+		seen []turn
+		want [][]int64
+	}{
+		{"all the time", talks(0, 60), nil},
+		{"two seconds are nothing", talks(0, 20, 22, 60), nil},
+		{"more than two seconds", talks(0, 20, 22.1, 60), [][]int64{{20000, 22100}}},
+		{"two times, in any order", talks(23, 40, 0, 20, 58, 90), [][]int64{{20000, 23000}, {40000, 58000}}},
+		{"pictures for a moment between two times", talks(0, 20, 25, 28.9, 40, 60), [][]int64{{20000, 40000}}},
+		{"pictures for four seconds", talks(0, 20, 25, 29, 40, 60), [][]int64{{20000, 25000}, {29000, 40000}}},
+		{"pictures for a moment after the card", talks(0, 20, 22.5, 27.9, 40, 60), [][]int64{{20000, 40000}}},
+		{"pictures for a moment at the start", talks(5, 6, 10, 60), [][]int64{{0, 10000}}},
+		{"pictures for a moment at the end", talks(0, 20, 30, 31), [][]int64{{20000, 32000}}},
+		{"a camera that is on for a moment", talks(5, 6), nil},
+	} {
+		if got := quiet(c.seen); !slices.EqualFunc(got, c.want, slices.Equal) {
+			t.Errorf("%s: %v, want %v", c.what, got, c.want)
 		}
 	}
 }

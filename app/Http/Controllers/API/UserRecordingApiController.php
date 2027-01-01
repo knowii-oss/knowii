@@ -30,7 +30,7 @@ class UserRecordingApiController extends Controller
 
     /**
      * The events where you said yes to a recording, or told the host that you did not agree to be in the replay, the newest first, also of a community that you left. `replay` is `published`,
-     * `other` (a link or a film that the people who run the event added: nobody knows who is in it), `not_published` or `none`, and `in_the_replay` says whether its film shows you now. `taken_out_at` is null while your yes counts.
+     * `other` (a link or a film that the people who run the event added: nobody knows who is in it), `not_published` or `none`, and `in_the_replay` says whether its film shows you now. `in_a_newer_replay` says it for a film that no member can watch yet: when you go out, it is made again or deleted at once. `taken_out_at` is null while your yes counts.
      * `can_be_made_again` says what "Take me out" does with a replay that shows you: it is made again without you, or it stays offline and is deleted 7 days later.
      * `is_alone` says that nobody else is in it, so nothing is made again after you. `files_deleted` says that nothing of you is in the raw files any more, and `kept_by_team` that the people who run the event still have
      * the replay that shows you, because it could not be made again.
@@ -94,6 +94,6 @@ class UserRecordingApiController extends Controller
         $user = $request->user() ?? throw new AuthenticationException;
         $asked = app(AsksAboutReplays::class)->ask($user, $event, $request->only(['at_ms', 'sentence']));
 
-        return self::success('Sent', null, UserRecordingResource::make(OwnRecordings::of($user, $asked->event)));
+        return self::success('Sent', null, UserRecordingResource::make(OwnRecordings::of($user, $asked->event, isOfNow: true)));
     }
 }

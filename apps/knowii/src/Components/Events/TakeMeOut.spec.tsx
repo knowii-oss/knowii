@@ -58,6 +58,7 @@ const UNSEEN = { replay: 'not_published' } as const;
 const NO_YES = { agreed_at: null, in_the_replay: false, can_be_made_again: null, files_deleted: true, can_ask: true };
 const ASKED = { sent_at: '2026-11-18T10:00:00Z', due_at: '2026-11-25T10:00:00Z', answer: null, reason: null };
 const TOLD = 'You told the host on 18 November 2026 that you are in this replay and did not agree.';
+const NEWER = { in_the_replay: false, in_a_newer_replay: true } as const;
 const NO_REPLAY = { replay: 'none', in_the_replay: false, can_be_made_again: null } as const;
 
 describe('before the press', () => {
@@ -84,6 +85,9 @@ describe('before the press', () => {
     // Null is "nobody knows", and nobody promises then that it comes back
     ['one of which nobody knows it', { can_be_made_again: null }, WORDS.isIn, WORDS.questionReplay, WORDS.staysOffline(true, false)],
     ['a replay that is not published', UNSEEN, WORDS.isInUnseen, WORDS.questionReplay, WORDS.notSeen],
+    ['only a newer replay', NEWER, WORDS.isInNewer, WORDS.questionReplay, WORDS.newer(true)],
+    ['a newer one of this person alone', { ...NEWER, is_alone: true }, WORDS.isInNewer, WORDS.questionReplay, WORDS.newer(false)],
+    ['and not again', { ...NEWER, can_be_made_again: false }, WORDS.isInNewer, WORDS.questionReplay, WORDS.newer(false)],
     ['a recording without a replay', NO_REPLAY, WORDS.saidYes, WORDS.questionRecording, WORDS.notSeen],
     [
       'another replay that the team added, and nobody knows who is in it',

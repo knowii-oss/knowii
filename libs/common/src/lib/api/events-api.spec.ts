@@ -132,6 +132,17 @@ describe('the calls of events (#1514, ADR 0053)', () => {
     expect(result.ok && result.data.items[0]?.space?.slug).toBe('office-hours');
   });
 
+  it.each([
+    ['makeNext', 'POST', '', '{"expected_version":"n1"}'],
+    ['publishNext', 'PATCH', '', '{"published":true,"expected_version":"n1"}'],
+    ['removeNext', 'DELETE', '?expected_version=n1', undefined],
+  ] as const)('%s names the version of the newer replay that the person saw (#1941)', async (call, method, query, body) => {
+    const fetchMock = answer({ data: null });
+    await knowiiApiClient.communities.events.replay[call]('c1', 's1', 'e1', 'n1');
+    const { url, options } = callOf(fetchMock);
+    expect([options.method, url, options.body]).toEqual([method, `/api/v1/communities/c1/spaces/s1/events/e1/replay/next${query}`, body]);
+  });
+
   it('gets one event', async () => {
     const fetchMock = answer({ data: { ...event, body: 'Bring **questions**', body_html: '<p>Bring <strong>questions</strong></p>' } });
 
@@ -491,6 +502,7 @@ describe('the calls of events (#1514, ADR 0053)', () => {
         taken_out_by_team: false,
         replay: 'none',
         in_the_replay: false,
+        in_a_newer_replay: false,
         can_be_made_again: null,
         is_alone: false,
         kept_by_team: false,
@@ -547,6 +559,7 @@ describe('the calls of events (#1514, ADR 0053)', () => {
           can_be_made_again: null,
           taken_out_at: null,
           goes_at: null,
+          next: null,
           url: 'https://example.com',
           video: null,
           film: null,

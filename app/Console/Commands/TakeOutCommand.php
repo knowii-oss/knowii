@@ -45,6 +45,7 @@ class TakeOutCommand extends Command
                 $one->goesAt !== null => 'Out. The film is deleted on '.$one->goesAt->toDateString(),
                 $one->takenOutAt !== null => 'Out',
                 $one->isInReplay => 'In the replay',
+                $one->isInNewer => 'In a newer replay, which is not published',
                 default => 'Recorded, and in no replay',
             },
         ], array_values($wanted === [] ? $said : array_intersect_key(self::recordingsOf($person), array_flip($wanted)))));

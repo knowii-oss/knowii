@@ -21,6 +21,13 @@ function replayMigration(): object
     return require database_path('migrations/2027_01_02_100000_create_replays_table.php');
 }
 
+/** The model asks for a column that came later (#1941) */
+function replayUp(object $migration): void
+{
+    $migration->up();
+    Schema::table('replays', static fn ($table) => $table->boolean('is_next')->default(false));
+}
+
 /**
  * The column of before, on an event of before
  */
@@ -69,7 +76,7 @@ test('the table takes a link, "there is no replay", and a film in each of its st
 test('an event has at most one replay, which goes with the event and the community, and stays when the person who published it leaves Knowii', function () {
     $person = User::factory()->create();
     [$first, $second] = [Replay::factory()->create(['published_by_id' => $person->id]), Replay::factory()->create()];
-    expect(fn () => DB::transaction(fn () => Replay::factory()->of($first->event)->create()))->toThrow(QueryException::class, 'replays_event_id_unique');
+    expect(fn () => DB::transaction(fn () => Replay::factory()->of($first->event)->create()))->toThrow(QueryException::class, 'replays_event_id_is_next_unique');
 
     DB::table('users')->where('id', $person->id)->delete();
     expect($first->fresh()->published_by_id)->toBeNull()->and($first->fresh()->published_at)->not->toBeNull();
@@ -77,6 +84,19 @@ test('an event has at most one replay, which goes with the event and the communi
     DB::table('events')->where('id', $first->event_id)->delete();
     DB::table('communities')->where('id', $second->community_id)->delete();
     expect(Replay::query()->count())->toBe(0);
+});
+
+test('a newer film is beside the replay, at most one, from a recording, and never published (#1941)', function () {
+    $event = Event::factory()->past()->create();
+    $next = ['is_next' => true, 'published_at' => null, 'recordings' => ['a' => 0]];
+    $film = Replay::factory()->film()->of($event);
+    [$film->create(), $film->create($next)];
+    expect($event->replay->is_next)->toBeFalse()->and($event->nextReplay->is_next)->toBeTrue();
+
+    foreach ([[...$next, 'published_at' => now()], [...$next, 'recordings' => null], [...$next, 'goes_at' => now(), 'taken_out_at' => now()], [...$next, 'source' => KnowiiReplaySource::File]] as $wrong) {
+        expect(fn () => DB::transaction(fn () => Replay::factory()->film()->create($wrong)))->toThrow(QueryException::class, 'replays_next_check');
+    }
+    expect(fn () => DB::transaction(fn () => $film->create($next)))->toThrow(QueryException::class, 'replays_event_id_is_next_unique');
 });
 
 test('up: each event with a link gets a published row, a cancelled one too, and an event without a link gets none', function () {
@@ -89,7 +109,7 @@ test('up: each event with a link gets a published row, a cancelled one too, and 
     DB::table('events')->where('id', $untold->id)->update(['replay_url' => 'https://example.com/untold', 'updated_at' => '2026-11-06 10:00:00']);
     DB::table('events')->where('id', $blank->id)->update(['replay_url' => '  ']);
 
-    $migration->up();
+    replayUp($migration);
 
     expect(Schema::hasColumn('events', 'replay_url'))->toBeFalse()
         ->and(Replay::query()->count())->toBe(2)
@@ -112,7 +132,7 @@ test('up: a link of an event without a day stays published', function () {
     $event = Event::factory()->past()->create();
     DB::table('events')->where('id', $event->id)->update(['replay_url' => 'https://example.com/no-day', 'replay_notified_at' => null, 'updated_at' => null]);
 
-    $migration->up();
+    replayUp($migration);
 
     expect($event->fresh()->publishedReplay()?->url)->toBe('https://example.com/no-day');
 });
@@ -125,7 +145,7 @@ test('up: more events than one chunk', function () {
     unset($row['id']);
     DB::table('events')->insert(array_map(static fn (int $n): array => [...$row, 'cuid' => 'copy'.$n, 'slug' => 'copy-'.$n, 'replay_url' => 'https://example.com/'.$n], range(1, 501)));
 
-    $migration->up();
+    replayUp($migration);
 
     expect(Replay::query()->count())->toBe(501)->and(Replay::query()->distinct()->count('url'))->toBe(501);
 });
@@ -144,7 +164,7 @@ test('down: only the published links go back to the events, and up brings them a
         ->and(replayOldLink($none))->toBeNull()
         ->and(replayOldLink($film))->toBeNull();
 
-    replayMigration()->up();
+    replayUp(replayMigration());
 
     expect(Replay::query()->sole()->event_id)->toBe($published->id)
         ->and($published->fresh()->publishedReplay()?->url)->toBe('https://example.com/published');

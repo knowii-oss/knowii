@@ -39,10 +39,12 @@ final class OwnRecordings
 
     /**
      * What is true for this person and this event, also for one who said yes to nothing
+     *
+     * @param  bool  $isOfNow  Only about the replay that the event has now: on its page, a member reads nothing about a newer one
      */
-    public static function of(User $user, Event $event): OwnRecording
+    public static function of(User $user, Event $event, bool $isOfNow = false): OwnRecording
     {
-        return self::load($user, new Collection([$event]))[0];
+        return self::load($user, new Collection([$event]), $isOfNow)[0];
     }
 
     /**
@@ -76,25 +78,25 @@ final class OwnRecordings
      * @param  Collection<int, Event>  $events
      * @return list<OwnRecording>
      */
-    public static function load(User $user, Collection $events): array
+    public static function load(User $user, Collection $events, bool $isOfNow = false): array
     {
         // The policy of an event reads the groups of its space, for the events of several spaces at once
-        $events->loadMissing(['community', 'space.community', 'space.accessGroups', 'space.spaceGroup.accessGroups', 'replay']);
+        $events->loadMissing(['community', 'space.community', 'space.accessGroups', 'space.spaceGroup.accessGroups', 'replay', 'nextReplay']);
         $requests = ReplayRequest::query()->where('user_id', $user->id)->whereIn('event_id', $events->modelKeys())->orderBy('id')->get()->groupBy('event_id');
         $yeses = RecordingPerson::query()->where('user_id', $user->id)->with('recording')->whereRelation('recording', static fn (Builder $its): Builder => $its->whereIn('event_id', $events->modelKeys()))->orderBy('agreed_at')->get();
         $films = ReplayPerson::query()->where('user_id', $user->id)->get(['replay_id'])->keyBy('replay_id');
         $withFiles = RecordingTrack::query()->where('user_id', $user->id)->distinct()->get(['recording_id'])->keyBy('recording_id');
 
-        return array_values($events->map(static function (Event $event) use ($user, $yeses, $films, $withFiles, $requests): OwnRecording {
+        return array_values($events->map(static function (Event $event) use ($user, $yeses, $films, $withFiles, $requests, $isOfNow): OwnRecording {
             $mine = $yeses->filter(static fn (RecordingPerson $yes): bool => $yes->recording->event_id === $event->id);
             $counts = $mine->whereNull('taken_out_at')->isNotEmpty();
             $last = $mine->sortBy('taken_out_at')->last();
-            $film = $event->replay?->path !== null && isset($films[$event->replay->id]) ? $event->replay : null;
+            [$film, $newer] = array_map(static fn (?Replay $film): ?Replay => $film?->path !== null && isset($films[$film->id]) ? $film : null, [$event->replay, $event->nextReplay]);
             // Whoever else is in it is still in it
             $isKeptByTeam = $film !== null && in_array($user->id, self::goneFrom($film), true);
             $asked = $requests->get($event->id, new Collection);
             $isIn = $film !== null;
-            $film = $isKeptByTeam ? null : $film;
+            [$film, $newer] = [$isKeptByTeam ? null : $film, $isOfNow ? null : $newer];
 
             return new OwnRecording(
                 event: $event,
@@ -103,6 +105,7 @@ final class OwnRecordings
                 takenOutAt: $counts ? null : $last?->taken_out_at,
                 isTakenOutByTeam: ! $counts && $last?->taken_out_by_team === true,
                 isInReplay: $film !== null,
+                isInNewer: $film === null && $newer !== null,
                 replay: match (true) {
                     // The people who run the event added a link or a film of their own: nobody knows who is in it
                     $event->hasPublishedReplay() => $event->replay?->source === KnowiiReplaySource::Recording ? 'published' : 'other',
@@ -111,12 +114,13 @@ final class OwnRecordings
                     $event->replay?->source === KnowiiReplaySource::Recording && ! in_array($event->replay->failed_reason, [KnowiiFilmProblem::Empty, KnowiiFilmProblem::TakenOut], true) => 'not_published',
                     default => 'none',
                 },
-                canBeMadeAgain: $film === null ? null : FilmMaking::canMakeAgain($film),
+                // Somebody who is only in the newer film can go out of it as of each other one
+                canBeMadeAgain: ($film ?? $newer) === null ? null : FilmMaking::canMakeAgain($film ?? $newer),
                 // A deleted account that stays in it is somebody too
-                isAlone: $film?->people()->count() === 1,
+                isAlone: ($film ?? $newer)?->people()->count() === 1,
                 isKeptByTeam: $isKeptByTeam,
                 canManageReplay: Gate::forUser($user)->check('manageReplay', $event),
-                goesAt: $isKeptByTeam ? $event->replay->goes_at : null,
+                goesAt: $isKeptByTeam ? $event->replay?->goes_at : null,
                 areFilesDeleted: $mine->every(static fn (RecordingPerson $yes): bool => ! isset($withFiles[$yes->recording_id])
                     && ($yes->recording->parts_deleted_at !== null || ($yes->recording->ended_at !== null && $yes->recording->parts_checked_at !== null))),
                 canAsk: ReplayRequests::mayAsk($user, $event, $isIn, $mine->isEmpty() ? null : ! $counts, $asked),

@@ -8,6 +8,7 @@ use App\Enums\KnowiiFilmProblem;
 use App\Enums\KnowiiReplaySource;
 use App\Enums\KnowiiReplayState;
 use App\Models\Event;
+use App\Models\Recording;
 use App\Models\Replay;
 use App\Models\ReplayRequest;
 use App\Models\User;
@@ -20,6 +21,7 @@ use App\Support\InvitationGrants;
 use App\Support\Rooms\OwnRecordings;
 use App\Support\Rooms\RecordingParts;
 use App\Support\VideoEmbed;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
@@ -36,6 +38,8 @@ use Illuminate\Support\Facades\Gate;
  * Where the film of a recording is, and why there is none (#1940), is in `team` only: `progress`, `reason`, `is_recorded`,
  * `can_try_again`, `recording_until`, `missing_ms`, and when somebody went out (#1941) `is_made_again`, `made_again_at`, `has_unwatched_session`, `taken_out_at`,
  * `goes_at`, `can_be_made_again` and `people`, who is in it. `is_recorded`, `recording_until`, `has_unwatched_session`, `can_be_made_again`, `people` and `mine` are large fields: a list would ask event by event. The names also need the ability `events:read`: a token that only writes gets this answer too.
+ *
+ * `team.next` is a newer replay (MakeNextReplay), or what it would be: only in the read of one event, as the other large fields.
  *
  * WARNING: aligned with eventReplaySchema (event.schema.ts)
  *
@@ -78,15 +82,11 @@ class EventReplayResource extends AbstractKnowiiJsonResource
                 'source' => $event->replay?->source?->value,
                 ...$this->making($event->replay, $event->id, $readsNames),
                 ...self::media($event->replay),
-                'film' => $event->replay === null || ! self::isFilm($event->replay) ? null : [
-                    'url' => self::filmUrl($event, $event->replay),
-                    // The same film as a file to save, named as the event
-                    'download_url' => self::filmUrl($event, $event->replay, isDownload: true),
-                    'duration_ms' => $event->replay->duration_ms,
-                    'size_bytes' => (int) $event->replay->size_bytes,
-                ],
+                'film' => self::filmOf($event, $event->replay),
                 // Who says that they are in it and did not agree, and has no answer yet, the first day first. After `due_at` nobody publishes the replay before the answer. Null as `people`
                 'requests' => $this->serializeLargeFields && $readsNames ? self::requestsOf($event) : null,
+                // A newer replay: it is made, or ready to check, or the team can ask for it. Null: none, and in a list
+                'next' => $this->serializeLargeFields ? $this->next($event, $readsNames) : null,
                 // What this is now. A change names it (`expected_version`)
                 'version' => $event->replayVersion(),
                 // The members who answered are told once
@@ -101,13 +101,13 @@ class EventReplayResource extends AbstractKnowiiJsonResource
      */
     private function mine(Event $event, ?User $user, bool $isTeam): ?UserRecordingResource
     {
-        $own = $this->serializeLargeFields && $user !== null && InvitationGrants::tokenAllows($user, 'user:read') ? OwnRecordings::of($user, $event) : null;
+        $own = $this->serializeLargeFields && $user !== null && InvitationGrants::tokenAllows($user, 'user:read') ? OwnRecordings::of($user, $event, isOfNow: ! $isTeam) : null;
         if ($own === null) {
             return null;
         }
         // While it is made again, whoever said yes can still go out: their question stays open when somebody else goes first
         $isRead = $own->canAsk || $own->request !== null || ($event->replay?->source === KnowiiReplaySource::Recording && $own->agreedAt !== null
-            && ($own->takenOutAt !== null || $event->replayState() === KnowiiEventReplayState::Again || ($own->isInReplay && ($isTeam || $event->hasPublishedReplay()))));
+            && ($own->takenOutAt !== null || $event->replayState() === KnowiiEventReplayState::Again || $own->isInNewer || ($own->isInReplay && ($isTeam || $event->hasPublishedReplay()))));
 
         return $isRead ? UserRecordingResource::make($own) : null;
     }
@@ -204,6 +204,56 @@ class EventReplayResource extends AbstractKnowiiJsonResource
         /** @var list<array{cuid: ?string, name: ?string, username: ?string, is_out: bool}> */
         return $film->people()->leftJoin('users', 'users.id', '=', 'replay_people.user_id')->orderByRaw('lower(users.name) NULLS LAST')->orderBy('replay_people.id')
             ->toBase()->get(['users.id', 'users.cuid', 'users.name', 'users.username'])->map(static fn (object $person): array => ['cuid' => $person->cuid, 'name' => $person->name, 'username' => $person->username, 'is_out' => in_array($person->id, $gone, true)])->all();
+    }
+
+    /**
+     * A newer replay of this event (#1941), with the parts that it has or would have, and the ones of the replay of now that it has not
+     *
+     * @return array{state: ?string, can_be_made: bool, progress: ?int, reason: ?string, recording_until: ?\DateTimeInterface, missing_ms: ?int, can_be_made_again: ?bool, people: list<array{cuid: ?string, name: ?string, is_out: bool}>|null, film: array{url: string, download_url: string, duration_ms: ?int, size_bytes: int}|null, parts: list<array{started_at: string, from_ms: ?int, is_new: bool}>, left_out: list<string>, deleted_people: int, version: string}|null
+     */
+    private function next(Event $event, bool $readsNames): ?array
+    {
+        $next = $event->nextReplay;
+        $possible = $next === null || $next->state === KnowiiReplayState::Failed ? FilmMaking::nextOf($event) : new Collection;
+        if ($next === null && $possible->isEmpty()) {
+            return null;
+        }
+        $making = $this->making($next, $event->id, $readsNames);
+        $inReplay = $event->replay->recordings ?? [];
+        // What a new try would have, and not what the one that failed had
+        $has = $possible->isEmpty() ? $next->recordings ?? [] : array_fill_keys($possible->map(static fn (Recording $part): string => $part->cuid)->all(), null);
+        $recorded = Recording::query()->where('event_id', $event->id)->whereIn('cuid', array_keys([...$inReplay, ...$has]))->orderBy('id')->get(['cuid', 'started_at']);
+        $parts = $recorded->filter(static fn (Recording $part): bool => array_key_exists($part->cuid, $has));
+        // What is in the film of now and not in the newer one: its film is there and has nothing of it, or nobody can use it any more
+        $leftOut = $recorded->filter(static fn (Recording $part): bool => isset($inReplay[$part->cuid]) && ! ($next?->path === null ? array_key_exists($part->cuid, $has) : isset($has[$part->cuid])));
+        $deleted = static fn (?Replay $film): int => $film?->people()->whereNull('user_id')->count() ?? 0;
+
+        return [
+            // waiting, making, ready or failed: then the team can ask once more (`can_be_made`). Null: it can ask for it
+            'state' => $next?->state->value,
+            'can_be_made' => $possible->isNotEmpty(),
+            'progress' => $making['progress'], 'reason' => $next === null ? null : $making['reason'], 'recording_until' => $making['recording_until'],
+            'missing_ms' => $making['missing_ms'], 'can_be_made_again' => $making['can_be_made_again'], 'people' => $making['people'],
+            'film' => self::filmOf($event, $next),
+            // In their order, and where each one begins in the film (null: the film is not there, or nothing of it could be read)
+            'parts' => array_values($parts->map(static fn (Recording $part): array => ['started_at' => (string) $part->started_at?->toJSON(), 'from_ms' => $has[$part->cuid] ?? null, 'is_new' => $event->replay?->recordings !== null && ! array_key_exists($part->cuid, $inReplay)])->all()),
+            // What only the replay of now has: parts whose recording is gone or goes within a day, and people who deleted their account
+            'left_out' => array_values($leftOut->map(static fn (Recording $part): string => (string) $part->started_at?->toJSON())->all()),
+            'deleted_people' => max(0, $deleted($event->replay) - $deleted($next)),
+            'version' => $event->nextReplayVersion(),
+        ];
+    }
+
+    /** @return array{url: string, download_url: string, duration_ms: ?int, size_bytes: int}|null */
+    private static function filmOf(Event $event, ?Replay $film): ?array
+    {
+        return $film === null || ! self::isFilm($film) ? null : [
+            'url' => self::filmUrl($event, $film),
+            // The same film as a file to save, named as the event
+            'download_url' => self::filmUrl($event, $film, isDownload: true),
+            'duration_ms' => $film->duration_ms,
+            'size_bytes' => (int) $film->size_bytes,
+        ];
     }
 
     private static function isFilm(Replay $replay): bool

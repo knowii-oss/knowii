@@ -171,7 +171,7 @@ class FinishFilms implements FinishesFilms
 
         FilmMaking::forget($film->cuid);
         $stored->tell();
-        Log::info('A film is stored', ['replay' => $film->cuid, 'size_bytes' => $state->bytes, 'duration_ms' => $state->lengthMs, 'missing_ms' => $stored->event->replay?->missing_ms]);
+        Log::info('A film is stored', ['replay' => $film->cuid, 'size_bytes' => $state->bytes, 'duration_ms' => $state->lengthMs, 'missing_ms' => Replay::query()->whereKey($film->id)->value('missing_ms')]);
 
         return true;
     }
@@ -213,12 +213,12 @@ class FinishFilms implements FinishesFilms
                         'size_bytes' => $state->bytes,
                         'duration_ms' => $state->lengthMs,
                         'missing_ms' => $state->missingMs + $order->missingMs,
-                        // Its first film has no list yet. A later one is made again without somebody (#1941)
-                        'made_again_at' => $now->recordings === null ? null : now(),
+                        // The people of the film of before stay until now: this one is made again without somebody (#1941)
+                        'made_again_at' => $now->people()->exists() ? now() : null,
                         // The day of somebody who did not agree is over, and FilmsThatGo::takeOffline did not come yet
                         ...ReplayRequests::isHeld($event) ? ['published_at' => null, 'published_by_id' => null] : [],
-                        // One that is in the order and not in the film stays in the list: its files could not be read
-                        'recordings' => [...array_fill_keys($folders, null), ...$state->recordings],
+                        // One that could not be read stays in the list, or that is in no order: nobody is asked for a newer film because of it
+                        'recordings' => [...array_fill_keys([...array_keys($now->recordings ?? []), ...$folders], null), ...$state->recordings],
                         'progress' => null, 'failed_reason' => null, 'work_path' => null, 'work_order' => null, 'work_sum' => null,
                         'tries' => 0, 'waiting_since' => null, 'next_try_at' => null,
                     ]);

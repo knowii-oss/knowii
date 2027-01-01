@@ -412,7 +412,7 @@ test('a film that goes while the export runs does not stop it (#1937)', function
         if ($isRead) {
             Storage::disk('replays')->delete((string) $films[0]->path);
         }
-        $isRead = $isRead || str_contains($query->sql, 'from "replays" where "replays"."event_id"');
+        $isRead = $isRead || str_contains($query->sql, '"replays"."event_id"');
     });
 
     $files = runCommunityExport($community, options: ['--with-films' => true]);

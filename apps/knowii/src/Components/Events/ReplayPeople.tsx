@@ -20,13 +20,15 @@ export interface PersonInReplay {
  */
 export function ReplayPeople({
   people,
+  inFilm,
   onAsk,
 }: {
   people: NonNullable<EventReplay['team']>['people'];
+  inFilm?: (names: string) => string;
   onAsk: (person: PersonInReplay) => void;
 }) {
   const own = useTypedPage().props.auth.user?.cuid;
-  const names = peopleInWords(people);
+  const names = peopleInWords(people, inFilm);
   if (people === null || names === null) {
     return null;
   }

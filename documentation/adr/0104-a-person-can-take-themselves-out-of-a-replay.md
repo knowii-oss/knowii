@@ -1,6 +1,6 @@
 # 0104. A person can take themselves out of a replay
 
-- Status: Accepted (2026-12-31). Built: who and what is in a film (points 5, 6 and 9), "Take me out" with its screens (points 1 to 4, 7, 8, 12 and 17), the question before an account goes (point 10), "I did not agree" (point 11) and the list of removals (point 14). A second film of an event, for a later session, comes with the last slice of #1941
+- Status: Accepted (2026-12-31). Built: who and what is in a film (points 5, 6 and 9), "Take me out" with its screens (points 1 to 4, 7, 8, 12 and 17), the question before an account goes (point 10), "I did not agree" (point 11), the list of removals (point 14) and a newer replay with a later session (point 19)
 - Date: 2026-12-31
 - Issue: #1941
 - Replaces: point 8 of [ADR 0095](0095-only-a-person-who-says-yes-is-in-a-recording.md) where they differ, and says how its points 9 and 10 are done. Its other points stay. Also how long the files stay, in point 5 of [ADR 0094](0094-a-recording-stores-the-tracks-and-the-film-comes-after.md)
@@ -45,10 +45,11 @@ A person who said yes to a recording can change their mind after the session. Th
 16. No instance records before all of this is built.
 17. A person whom the host removes from a session is not recorded from this moment on, whatever they said before. What was recorded before has their yes, and it stays until they take themselves out.
 18. **A new number of the notice asks again.** The notice names the way out, who downloads the film, and that the whole replay goes when it cannot be made again, so its number is 2. A yes to number 1 puts nobody into a recording any more, also in a session that runs (ADR 0095, point 3). The proof of a session that is over keeps its number: this yes counts for its film, and the way out is the same.
+19. **A session that is recorded after the film is in no replay by itself.** The people who run the event ask for a newer replay (`replays.is_next`), look at it, and publish it in the place of the one of now, which is deleted then, or they delete it. Until then the members keep the replay of now, and only the team knows of the newer one, and each person who is in it, in their own list. It is made from every recording whose files stay for a day more at least, so the question names what only the replay of now has. Somebody who goes out goes out of both at the same moment: each one is made again, the one of the members first, and a newer one that cannot be made again, or that has nobody else, is deleted at once. Nobody is told about the publication a second time.
 
 ## Consequences
 
-1. The program needs no second place for a film that is made again: the old one is gone before the new one begins. A second film of an event, for a later session, is another matter and comes last.
+1. The program needs no second place for a film that is made again: the old one is gone before the new one begins. A newer film of an event, for a later session, has a row of its own beside it (point 19).
 2. A replay is away for about half an hour for each hour of the session, and longer while live rooms are open. The members read that it is made again. They do not read why.
 3. A host can lose a film after 7 days of silence, so this message goes by mail too, at once and again two days before the end. It never says who went out. The person who went out gets one when the film is gone.
 4. A copy that a host downloaded is out of reach. The page asks them to delete it. A request for the film that began before the press runs to its end, and each later one finds no film.

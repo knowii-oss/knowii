@@ -17,6 +17,8 @@ const REPLAY_WAYS = [
     // The relation, and the table in a query of text
     '/->replay\b/',
     '/\breplays\b/i',
+    // The newer film, for the team alone (#1941)
+    '/\bnextReplay\b/',
     // Who is in the film (#1941)
     '/\bReplayPerson\b/',
     '/\breplay_people\b/',
@@ -69,6 +71,7 @@ test('only these classes see the row of a replay', function () {
         'app/Actions/DeleteUser.php',
         // The writers
         'app/Actions/Events/AskAboutReplay.php',
+        'app/Actions/Events/MakeNextReplay.php',
         'app/Actions/Events/RemoveReplay.php',
         'app/Actions/Events/ReplayChange.php',
         'app/Actions/Events/SaveReplay.php',

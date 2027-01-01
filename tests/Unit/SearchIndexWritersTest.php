@@ -127,7 +127,8 @@ test('an event, a resource and a space stay where they were made (#123)', functi
         'app/Actions/Events/AskAboutReplay.php', // A person who did not agree to be in a replay
         'app/Actions/Events/CreateEvent.php',
         'app/Actions/Events/DuplicateEvent.php',
-        // The replay of an event
+        // The replay of an event, and a newer one
+        'app/Actions/Events/MakeNextReplay.php',
         'app/Actions/Events/SaveReplay.php',
         'app/Actions/Resources/CreateCommunityResource.php',
         'app/Actions/Spaces/CreateSpace.php',

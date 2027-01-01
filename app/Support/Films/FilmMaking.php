@@ -20,9 +20,11 @@ use App\Models\Event;
 use App\Models\Recording;
 use App\Models\Replay;
 use App\Models\RoomSession;
+use App\Support\Retention;
 use App\Support\Rooms\RecordingParts;
 use App\Support\Rooms\Recordings;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -37,6 +39,7 @@ use Illuminate\Support\Facades\Log;
  * 1. The live room comes first: a session that opens stops the film. After two hours a film is made beside the sessions.
  * 2. A film that fails has three tries. A film that waits for a machine, or for files that are away, counts none.
  * 3. A film that is stored is never made again by itself: the members would lose it for that time.
+ * 4. A session that is recorded after the film is in no film until the team asks for a newer one (`nextOf`, MakeNextReplay).
  */
 final class FilmMaking
 {
@@ -100,6 +103,24 @@ final class FilmMaking
             && RecordingParts::lastDayOf($film)?->gt(now()->addDay()) === true
             && array_all($names, RecordingParts::isWhole(...))
             && $film->people()->whereNull('user_id')->doesntExist();
+    }
+
+    /**
+     * What a newer film of this event would be made from (#1941): each recording with files, for a day more at least, when one of them is not in
+     * the replay of now. Empty: nobody can ask for one. While a session is open or its files are checked, it is not known yet
+     *
+     * @return Collection<int, Recording>
+     */
+    public static function nextOf(Event $event): Collection
+    {
+        $inReplay = $event->replay?->source === KnowiiReplaySource::Recording ? $event->replay->recordings : null;
+        if ($inReplay === null || ! self::isOn() || self::isRecorded(self::firstOf($event->id))) {
+            return new Collection;
+        }
+        $recordings = FilmWork::recordingsWithFiles(self::firstOf($event->id))->where('ended_at', '>', now()->subDays(Retention::recordingPartsDays() - 1))->get()
+            ->filter(static fn (Recording $recording): bool => RecordingParts::isWhole($recording->cuid))->values();
+
+        return $recordings->contains(static fn (Recording $recording): bool => ! array_key_exists($recording->cuid, $inReplay)) ? $recordings : new Collection;
     }
 
     /**
@@ -321,7 +342,8 @@ final class FilmMaking
             return;
         }
         $new = Recording::query()->whereNotNull('started_at')->whereNotNull('ended_at')->whereNotNull('parts_checked_at')->whereNull('parts_deleted_at')->where('size_bytes', '>', 0)
-            ->whereRaw('NOT EXISTS (SELECT 1 FROM replays WHERE replays.event_id = recordings.event_id AND NOT ('
+            // A newer film that failed says nothing about the replay of now
+            ->whereRaw("NOT EXISTS (SELECT 1 FROM replays WHERE replays.event_id = recordings.event_id AND NOT (replays.is_next AND replays.state = 'failed') AND NOT ("
                 ."(replays.state IN ('none', 'failed') AND replays.updated_at < recordings.started_at) "
                 ."OR (replays.state = 'failed' AND replays.failed_reason IN ('expired', 'empty') AND replays.recordings IS NOT NULL AND replays.recordings -> recordings.cuid IS NULL)))");
         foreach ($new->clone()->distinct()->pluck('event_id') as $id) {
@@ -333,6 +355,9 @@ final class FilmMaking
 
                 // A line that says "There is no film" is about the one of before. So is a day of publication: nobody saw this session yet
                 app(PrunesNotifications::class)->forEventFilm($event);
+                // A newer film that failed is not newer than this one. One that is on its way holds this step back (`$new`)
+                app(PrunesNotifications::class)->forEventFilm($event, FilmMessages::KEY_OF_NEXT);
+                $event->nextReplay?->delete();
 
                 return $event->replay()->updateOrCreate([], [
                     'community_id' => $event->community_id, 'source' => KnowiiReplaySource::Recording, ...self::fromTheStart(),
@@ -383,13 +408,14 @@ final class FilmMaking
     }
 
     /**
-     * The film that waits longest gets its order. One that failed comes after the others
+     * The film that waits longest gets its order, and one that failed comes after the others. A newer film of an event comes after all of them,
+     * because its members have a replay
      */
     private static function orderNext(): void
     {
         $films = self::pending()->where('state', KnowiiReplayState::Waiting)
             ->where(static fn (Builder $due): Builder => $due->whereNull('next_try_at')->orWhere('next_try_at', '<=', now()))
-            ->reorder('tries')->orderBy('waiting_since')->orderBy('id')->get();
+            ->reorder('is_next')->orderBy('tries')->orderBy('waiting_since')->orderBy('id')->get();
         $end = now()->addSeconds(self::ORDER_SECONDS);
         foreach ($films as $film) {
             if (now()->gt($end)) {

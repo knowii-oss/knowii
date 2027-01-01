@@ -398,6 +398,7 @@ export const EVENT_WORDS = {
     list: 'Your recordings',
     isIn: 'You are in this replay.',
     isInUnseen: 'You are in this replay. Members cannot watch it now.',
+    isInNewer: 'You are in a new replay of this event. Members cannot watch it yet.',
     saidYes: 'You said yes to this recording. You are not in a replay now.',
     // While the replay is made again without somebody else
     comesAgain: 'You said yes to this recording. If you were in the replay before, you are in the new one too.',
@@ -419,6 +420,8 @@ export const EVENT_WORDS = {
     staysOffline: (isPublished: boolean, isTeam: boolean) =>
       `${isPublished ? 'It goes offline now, and the members cannot watch it any more.' : 'The members cannot watch it, now or later.'} We cannot make it again without you. ${isTeam ? 'You and everybody else who runs this event have 7 days at most to cut you out of it with another tool, or to delete it. Then we delete it.' : 'The people who run this event have 7 days at most to cut you out of it with another tool. Then we delete it.'}`,
     notSeen: 'The members cannot see it now. We delete your voice, your camera and your screen. If a replay comes, you are not in it.',
+    newer: (canBeMadeAgain: boolean) =>
+      `We delete your voice, your camera and your screen. ${canBeMadeAgain ? 'Then we make the new replay again without you.' : 'We cannot make the new replay again without you, so we delete it now.'} Nothing changes for the members.`,
     whatStays: (isTeam: boolean) =>
       `What others said or showed of you can stay. ${isTeam ? 'A copy that somebody downloaded before stays too. Everybody who runs this event can see that you went out.' : 'A copy that the host downloaded before stays with them. The host can see that you went out.'} We cannot put you back.`,
     isOut: 'You are out.',
@@ -466,6 +469,52 @@ export const EVENT_WORDS = {
     reportIfOpen: 'you can report the event on its page, if you can open it',
     takenOut: 'They took somebody out of the replay because of it.',
     isGone: 'That replay is not there any more.',
+  },
+  // [W] A newer replay (#1941, ADR 0104), for the people who run the event: a session was recorded after the film
+  nextReplay: {
+    isMissing: (count: number) => (count === 1 ? 'A recording is not in this replay' : `${count} recordings are not in this replay`),
+    offer: 'You can make a new replay with the recordings below. You look at it first.',
+    membersKeep: 'Members keep this replay until you publish the new one.',
+    membersWait: 'Members see it only after you publish it.',
+    people: (names: string) => `In the new replay: ${names}.`,
+    parts: 'Its recordings:',
+    isNew: 'new',
+    nothingOf: 'nothing of it could be used',
+    leftOut: (parts: string) => `Only in this replay, because we cannot use the recording any more: ${parts}.`,
+    deletedPeople: (count: number) =>
+      count === 1
+        ? 'A person in this replay deleted their account. They are not in the new one.'
+        : `${count} people in this replay deleted their accounts. They are not in the new one.`,
+    make: 'Make a new replay',
+    making: 'A new replay is on its way',
+    stop: 'Stop, and keep this replay',
+    ready: 'The new replay is ready to check',
+    film: (title: string) => `New replay: ${isolate(title)}`,
+    publish: 'Publish the new replay',
+    // `film`: "1 h 2 min, 412 MB"
+    publishWhat: (film: string | null) =>
+      `It takes the place of this replay, which is deleted for good${film === null ? '' : ` (${film})`}. This cannot be undone.`,
+    delete: 'Delete the new replay',
+    question: { publish: 'Publish the new replay?', delete: 'Delete the new replay?' },
+    deleteWhat: 'Its film is deleted, and this replay stays as it is. You can make a new one again while the recordings are here.',
+    failed: 'There is no new replay',
+    failedBroken: 'The new replay could not be made.',
+    failedEmpty: 'The recordings have no picture and no sound that we can use.',
+    failedExpired: 'A recording stays for a limited time, and this time is over.',
+    failedTakenOut: 'Somebody was taken out of the new replay, and we could not make it again without them. So we deleted it.',
+    stays: 'This replay stays as it is.',
+    keep: 'Keep this replay',
+    goesToo: 'The new replay goes too.',
+    outComes: (name: string) => `We make the new replay again without ${isolate(name)}.`,
+    outQuestion: (name: string) => `Take ${isolate(name)} out of the new replay?`,
+    outDone: (name: string) => `${isolate(name)} is out of the new replay.`,
+    outGoes: (name: string) => `We cannot make the new replay again without ${isolate(name)}, so we delete it.`,
+    done: {
+      make: 'We make a new replay.',
+      stop: 'This replay stays.',
+      publish: 'The new replay is published.',
+      delete: 'The new replay is deleted.',
+    },
   },
   // [W] The same for the people who run the event
   replayRequests: {

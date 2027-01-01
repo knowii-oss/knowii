@@ -16,6 +16,8 @@ const (
 	longHole   = 5 * fps // a time without anybody that is longer
 	shortHole  = 2 * fps // takes this long in the film
 	between    = fps     // two recordings
+
+	stillFor = 2 * second // ms: a camera that sends no picture for longer is as one that is off
 )
 
 // box is a place in the picture: a person, or a shared screen. Without a file it is the card with the letters of the person.
@@ -146,6 +148,9 @@ func newStage(width, height int, r Recording, turns map[string][]turn) *stage {
 		one := &seen{File: f, at: span{a, b}, whole: whole}
 		for _, off := range f.Off {
 			o := span{int(off[0] * fps / second), int((off[1]*fps + second - 1) / second)}
+			if f.Kind == track.Screen && o.From >= b {
+				o.To = max(o.To, whole.To) // its last picture does not come back: the next one is in another file
+			}
 			one.off = append(one.off, o)
 			s.moments = append(s.moments, o.From, o.To)
 		}
@@ -209,14 +214,15 @@ func (s *stage) camera(person string, f int) string {
 	return now.Name
 }
 
-// screen gives the shared screen at f: the one that began last.
+// screen gives the shared screen at f: the one that began last. When its next picture does not come, the last one stays, however long: a
+// slide can be read, and a card says nothing. The next file of its track is never shown before its time.
 func (s *stage) screen(f int) *seen {
 	var best *seen
 	for _, one := range s.files {
-		if one.Kind != track.Screen || !one.whole.has(f) || one.isOff(f) || !one.at.has(f) && !one.waits(f) {
+		if one.Kind != track.Screen || !one.whole.has(f) || one.isOff(f) || one.at.From > f {
 			continue
 		}
-		if best == nil || one.whole.From > best.whole.From || one.whole == best.whole && one.at.From < best.at.From {
+		if best == nil || one.whole.From > best.whole.From || one.whole == best.whole && one.at.From > best.at.From {
 			best = one
 		}
 	}
@@ -270,6 +276,39 @@ func (s *stage) who(f int, shares string) []string {
 		all = here
 	}
 	return all[:min(mostSeen, len(all))]
+}
+
+// quiet says when a camera sent no picture for long, from its times with pictures in all files of its track: the line of its person had no room
+// for them, or their phone was in the background. For the film such a time is one in which the camera was off. Pictures that come back for less
+// than holdFor, after the card had its own time, count as none: else the card would come and go.
+func quiet(seen []turn) (off [][]int64) {
+	slices.SortFunc(seen, func(a, b turn) int { return cmp.Compare(a.From, b.From) })
+	var times []turn
+	for _, t := range seen {
+		if n := len(times); n > 0 && t.From-times[n-1].To <= stillFor {
+			times[n-1].To = max(times[n-1].To, t.To)
+		} else {
+			times = append(times, t)
+		}
+	}
+	if len(times) < 2 {
+		return nil
+	}
+	from, card := int64(0), times[0].From // the card stays until then
+	for i, t := range times {
+		if t.To-max(t.From, card) < holdFor*second/fps {
+			card = max(card, times[0].From+holdFor*second/fps)
+			continue
+		}
+		if i > 0 {
+			off = append(off, []int64{from, t.From})
+		}
+		from, card = t.To, t.To+holdFor*second/fps
+	}
+	if last := times[len(times)-1].To; from < last {
+		off = append(off, []int64{from, last + second})
+	}
+	return off
 }
 
 func even(x int) int { return x &^ 1 }

@@ -19,6 +19,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * row for an event, and no row means that nobody added anything. Whether the members have a replay is asked to the event
  * only: Event::hasPublishedReplay(), Event::publishedReplay() and Event::replayState().
  *
+ * An event can have one newer film beside it (`is_next`, #1941), which only the people who run it see (MakeNextReplay).
+ *
  * SaveReplay and RemoveReplay write it, and FilmMaking and FinishFilms while it is the film of a recording (#1939). To make, to publish or to
  * remove it, each one locks the row of the event first.
  *
@@ -50,6 +52,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property ?Carbon $goes_at When this film is deleted, because of `taken_out_at` (FilmsThatGo)
  * @property int $goes_told How many of the messages about it the people who run the event have
  * @property ?Carbon $made_again_at When its film was stored, if it is one that was made again without somebody (#1941)
+ * @property bool $is_next The newer film, that nobody published yet
  * @property ?Carbon $created_at
  * @property ?Carbon $updated_at
  * @property-read Event $event
@@ -104,7 +107,11 @@ class Replay extends Model
         'goes_at',
         'goes_told',
         'made_again_at',
+        'is_next',
     ];
+
+    /** @var array<string, bool> */
+    protected $attributes = ['is_next' => false];
 
     /**
      * @var list<string>
@@ -140,6 +147,7 @@ class Replay extends Model
             'taken_out_at' => 'datetime',
             'goes_at' => 'datetime',
             'made_again_at' => 'datetime',
+            'is_next' => 'boolean',
         ];
     }
 
@@ -160,11 +168,12 @@ class Replay extends Model
     }
 
     /**
-     * Its film is made again without somebody (#1941), or that failed: only a film that was stored has the list of its recordings
+     * Its film is made again without somebody (#1941), or that failed: only a film that was stored has the list of its recordings, and the
+     * next one, which nobody waits for
      */
     final public function isMadeAgain(): bool
     {
-        return $this->source === KnowiiReplaySource::Recording && $this->recordings !== null && $this->state !== KnowiiReplayState::Ready;
+        return ! $this->is_next && $this->source === KnowiiReplaySource::Recording && $this->recordings !== null && $this->state !== KnowiiReplayState::Ready;
     }
 
     /**

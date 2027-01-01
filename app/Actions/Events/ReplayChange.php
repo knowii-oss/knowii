@@ -15,6 +15,7 @@ use App\Jobs\TellThatAFilmIsGone;
 use App\Models\Event;
 use App\Models\Replay;
 use App\Models\User;
+use App\Support\Films\FilmMessages;
 use App\Support\Films\FilmResponse;
 use App\Support\Films\ReplayRequests;
 use App\Support\Rooms\OwnRecordings;
@@ -48,6 +49,8 @@ final readonly class ReplayChange
      */
     public const string FILM_CAME_MEANWHILE = 'The replay changed meanwhile, and nothing was saved.';
 
+    public const string NEXT_CHANGED_MEANWHILE = 'The new replay or the replay of now changed meanwhile, and nothing was saved. Look at both again.';
+
     /**
      * @param  bool  $isRead  The members read something else than before
      * @param  bool  $isFirst  The event has a published replay for the first time
@@ -57,19 +60,20 @@ final readonly class ReplayChange
     /**
      * @param  ?string  $expectedVersion  The version that the person saw; null: none was sent
      * @param  Closure(Event, ?Replay): void  $write  Gets the locked event and its replay of now
+     * @param  bool  $isNext  The change is about the newer film (MakeNextReplay), and the version is the one of both
      *
      * @throws ConflictException
      */
-    public static function of(User $user, Event $event, ?string $expectedVersion, Closure $write): Event
+    public static function of(User $user, Event $event, ?string $expectedVersion, Closure $write, bool $isNext = false): Event
     {
-        $change = DB::transaction(static function () use ($event, $expectedVersion, $write): self {
+        $change = DB::transaction(static function () use ($event, $expectedVersion, $write, $isNext): self {
             $locked = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
-            if ($expectedVersion !== null && ! hash_equals($locked->replayVersion(), $expectedVersion)) {
-                throw new ConflictException(self::whatIsThere($locked->replay));
+            if ($expectedVersion !== null && ! hash_equals($isNext ? $locked->nextReplayVersion() : $locked->replayVersion(), $expectedVersion)) {
+                throw new ConflictException($isNext ? self::NEXT_CHANGED_MEANWHILE : self::whatIsThere($locked->replay));
             }
             $change = self::in($locked, $write);
             $event->setRawAttributes($locked->getAttributes(), true);
-            $event->setRelation('replay', $locked->replay);
+            $event->setRelation('replay', $locked->replay)->setRelation('nextReplay', $locked->nextReplay);
 
             return $change;
         });
@@ -86,11 +90,11 @@ final readonly class ReplayChange
     public static function in(Event $locked, Closure $write): self
     {
         $before = self::whatMembersRead($locked);
-        $versionBefore = $locked->replayVersion();
+        [$versionBefore, $bothBefore, $nextBefore] = [$locked->replayVersion(), $locked->nextReplayVersion(), [$locked->nextReplay?->id, $locked->nextReplay?->path]];
         [$filmBefore, $sourceBefore] = [$locked->replay?->path, $locked->replay?->source];
         $out = $locked->replay === null ? [] : OwnRecordings::goneFrom($locked->replay);
         $write($locked, $locked->replay);
-        $locked->unsetRelation('replay');
+        $locked->unsetRelation('replay')->unsetRelation('nextReplay');
         ReplayRequests::follow($locked, $sourceBefore);
         if ($out !== [] && $locked->replay?->path !== $filmBefore) {
             TellThatAFilmIsGone::dispatch($locked->id, $out, substr(hash('sha256', (string) $filmBefore), 0, 16));
@@ -101,12 +105,14 @@ final readonly class ReplayChange
             $locked->timestamps = false;
             $locked->update(['replay_notified_at' => now()]);
         }
-        $isChanged = $locked->replayVersion() !== $versionBefore;
-        if ($isChanged) {
+        if ($locked->replayVersion() !== $versionBefore) {
             app(PrunesNotifications::class)->forEventFilm($locked);
         }
+        if ([$locked->nextReplay?->id, $locked->nextReplay?->path] !== $nextBefore) {
+            app(PrunesNotifications::class)->forEventFilm($locked, FilmMessages::KEY_OF_NEXT);
+        }
 
-        return new self($locked, self::whatMembersRead($locked) !== $before, $isChanged, $isFirst);
+        return new self($locked, self::whatMembersRead($locked) !== $before, $locked->nextReplayVersion() !== $bothBefore, $isFirst);
     }
 
     /**

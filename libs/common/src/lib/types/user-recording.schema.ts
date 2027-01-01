@@ -23,7 +23,9 @@ export const userRecordingSchema = z.object({
   // `not_published`: also a replay that is made again, or that failed
   replay: z.enum(['published', 'other', 'not_published', 'none']),
   in_the_replay: z.boolean(),
-  // Whether the replay can be made again without them. Null: they are in none
+  // Only a newer replay shows them, and no member can watch it
+  in_a_newer_replay: z.boolean(),
+  // Whether the replay, or else the newer one, can be made again without them. Null: they are in none
   can_be_made_again: z.boolean().nullable(),
   // Nobody else is in the replay: after them, there is none
   is_alone: z.boolean(),

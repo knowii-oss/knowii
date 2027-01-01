@@ -1016,7 +1016,7 @@ final class ExportUser implements ExportsUsers
     private function recordings(User $user): Generator
     {
         // While a film is made again, the names are still the ones of the film before
-        $films = Replay::query()->where('state', KnowiiReplayState::Ready)->whereHas('people', static fn (Builder $people): Builder => $people->where('user_id', $user->id))->get(['event_id', 'recordings', 'goes_at'])->keyBy('event_id');
+        $films = Replay::query()->where('state', KnowiiReplayState::Ready)->whereHas('people', static fn (Builder $people): Builder => $people->where('user_id', $user->id))->get(['event_id', 'recordings', 'goes_at'])->groupBy('event_id');
         foreach (RecordingPerson::query()->where('user_id', $user->id)->with('recording.event.space')->lazyById(self::CHUNK) as $yes) {
             yield [
                 'cuid' => $yes->recording->cuid,
@@ -1029,8 +1029,9 @@ final class ExportUser implements ExportsUsers
                 'ended_at' => $this->date($yes->recording->ended_at),
                 'taken_out_at' => $this->date($yes->taken_out_at),
                 'taken_out_by_the_team' => $yes->taken_out_by_team,
-                'in_the_replay' => $yes->taken_out_at === null && isset(($films->get($yes->recording->event_id)->recordings ?? [])[$yes->recording->cuid]),
-                'replay_deleted_at_the_latest' => $yes->taken_out_at === null ? null : $this->date($films->get($yes->recording->event_id)?->goes_at),
+                // Also in a newer one that is not published yet
+                'in_the_replay' => $yes->taken_out_at === null && $films->get($yes->recording->event_id)?->contains(static fn (Replay $film): bool => isset($film->recordings[$yes->recording->cuid])) === true,
+                'replay_deleted_at_the_latest' => $yes->taken_out_at === null ? null : $this->date($films->get($yes->recording->event_id)?->firstWhere('goes_at', '!=', null)?->goes_at),
             ];
         }
     }

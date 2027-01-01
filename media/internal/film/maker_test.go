@@ -456,6 +456,49 @@ func TestTwoRecordings(t *testing.T) {
 	}
 }
 
+// A session stops its recording and starts it again, for its small groups: each part is there in its order, with one second of the ground and
+// of silence before it, and says where it begins. Ana is in the first part and in the third one, and in no other.
+func TestThePartsOfASession(t *testing.T) {
+	t.Parallel()
+	for _, n := range []int{3, 8} {
+		s := newSession(t, 4000)
+		people := []string{"ben", "ana", "eli"}
+		isIn := func(who string, part int) bool {
+			return who == "ben" || who == "ana" && (part == 0 || part == 2) || who == "eli" && part == n-1
+		}
+		var want []Begin
+		for i := range n {
+			if i > 0 {
+				s.another(fmt.Sprintf("part%016d", i), 4000)
+			}
+			for _, who := range people {
+				if isIn(who, i) {
+					s.is(who, 0, 4000)
+				}
+			}
+			want = append(want, Begin{s.last().Folder, int64(i) * 5000})
+		}
+		got := s.makes(s.maker())
+		if got.LengthMs != int64(5*n-1)*second || got.MissingMs != 0 || !slices.Equal(got.Recordings, want) {
+			t.Errorf("%d parts: %+v", n, got)
+		}
+		f := heart(t, s.film())
+		for _, who := range people {
+			for each, all := range map[int][]int{5 * fps: f.seen[who], 50: f.heard[who]} {
+				times := make([]int, 5*n) // in each second of the film. The last one of five is between two parts
+				for _, x := range all {
+					times[x*5/each]++
+				}
+				for i, got := range times {
+					if here := i%5 < 4 && isIn(who, i/5); here && got < each*2/25 || !here && got > 0 {
+						t.Errorf("%d parts: %s is %d times of %d in the second %d", n, who, got, each/5, i)
+					}
+				}
+			}
+		}
+	}
+}
+
 // Many people come and go for hours: more sounds than FFmpeg gets at once.
 func TestManySounds(t *testing.T) {
 	t.Parallel()

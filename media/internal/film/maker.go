@@ -229,9 +229,14 @@ func (r *run) look() error {
 	for i, one := range all {
 		r.missing[i] = map[string]turn{}
 		files := make([]File, 0, len(one.Files))
+		cameras := map[string][]turn{} // by the track: when it has pictures
 		for _, f := range one.Files {
 			path := filepath.Join(r.Recordings, one.Folder, f.Name)
-			parts, err := matroska.Runs(path, longPause)
+			pause := int64(longPause)
+			if f.Kind == track.Camera {
+				pause = stillFor
+			}
+			parts, err := matroska.Runs(path, pause)
 			if err != nil && !errors.Is(err, matroska.ErrNothing) && !errors.Is(err, fs.ErrNotExist) {
 				return errors.Join(errBroken, err)
 			}
@@ -246,13 +251,23 @@ func (r *run) look() error {
 				continue
 			case last < f.To-cutShort:
 				r.missing[i][f.Name] = turn{last, f.To}
-				f.To = last
+				if f.Kind != track.Screen { // its last picture stays
+					f.To = last
+				}
 			}
 			files = append(files, f)
 			for _, part := range parts {
 				if in := (turn{max(f.From, part.First), min(to, part.Last+lastSound)}); f.Kind.Sound() && in.From < in.To {
 					r.sounds[path] = append(r.sounds[path], in)
 				}
+				if in := (turn{max(f.From, part.First), min(to, part.Last)}); f.Kind == track.Camera && in.From <= in.To {
+					cameras[f.track()] = append(cameras[f.track()], in)
+				}
+			}
+		}
+		for j, f := range files {
+			if off := quiet(cameras[f.track()]); off != nil {
+				files[j].Off = append(slices.Clone(f.Off), off...)
 			}
 		}
 		all[i].Files = files

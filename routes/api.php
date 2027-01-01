@@ -318,6 +318,9 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
             Route::get(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY_FILM, [EventReplayApiController::class, 'film'])->middleware('ability:events:read');
             Route::patch(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY, [EventReplayApiController::class, 'update'])->middleware('ability:events:write');
             Route::delete(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY, [EventReplayApiController::class, 'destroy'])->middleware('ability:events:write');
+            Route::post(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY_NEXT, [EventReplayApiController::class, 'makeNext'])->middleware('ability:events:write');
+            Route::patch(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY_NEXT, [EventReplayApiController::class, 'publishNext'])->middleware('ability:events:write');
+            Route::delete(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY_NEXT, [EventReplayApiController::class, 'dropNext'])->middleware('ability:events:write');
             Route::delete(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY_PERSON, [EventReplayApiController::class, 'takeOut'])->middleware('ability:events:write');
             Route::patch(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY_REQUEST, [EventReplayApiController::class, 'answer'])->middleware('ability:events:write');
             // The live room of an event (#1931, ADR 0092 and 0093). `rooms:join` never runs a room, and `rooms:run` gives no place

@@ -60,6 +60,16 @@ beforeEach(function () {
     $this->film = new Replay(['event_id' => $this->event->id]);
 });
 
+test('a shared screen that is off between two of its files is off in the first one too, whose last picture stays (#1941)', function () {
+    filmListOf($this->recording, [['member', 't1-1.mkv', 0, 5000], ['member', 't1-2.mkv', 20_000, 30_000]]);
+    [$disk, $list] = [Storage::disk(RecordingList::DISK), "recordings/{$this->recording->cuid}/list.jsonl"];
+    $off = '{"type":"off","track":"t1","at":8000}'."\n".'{"type":"on","track":"t1","at":19000}'."\n".'{"type":"stop"';
+    $disk->put($list, str_replace(['"microphone"', '"codec":"opus"', '{"type":"stop"'], ['"screen"', '"codec":"vp8","width":640,"height":360', $off], $disk->get($list)));
+    RecordingParts::check($this->recording);
+
+    expect(array_column(FilmOrder::ofFilm($this->film)->content['recordings'][0]['files'], 'off'))->toBe([[[8000, 19_000]], []]);
+});
+
 test('only a file with a row, an account and a proof for its list is in the order', function () {
     [$member, $other, $host] = [$this->c['member'], $this->c['other'], $this->c['host']];
     // A copy of the folder came back: two files that the check would delete, and the proofs of one person name another list

@@ -68,6 +68,7 @@ use App\Actions\Events\AskAboutReplay;
 use App\Actions\Events\CreateEvent;
 use App\Actions\Events\DeleteEvent;
 use App\Actions\Events\DuplicateEvent;
+use App\Actions\Events\MakeNextReplay;
 use App\Actions\Events\RemindEvents;
 use App\Actions\Events\RemoveReplay;
 use App\Actions\Events\SaveReplay;
@@ -253,6 +254,7 @@ use App\Contracts\Events\AsksAboutReplays;
 use App\Contracts\Events\CreatesEvents;
 use App\Contracts\Events\DeletesEvents;
 use App\Contracts\Events\DuplicatesEvents;
+use App\Contracts\Events\MakesNextReplays;
 use App\Contracts\Events\RemindsEvents;
 use App\Contracts\Events\RemovesReplays;
 use App\Contracts\Events\SavesReplays;
@@ -661,6 +663,7 @@ class AppServiceProvider extends ServiceProvider
         app()->singleton(ModeratesRooms::class, ModerateRoom::class);
         app()->singleton(RecordsRooms::class, RecordRoom::class);
         app()->singleton(RemovesReplays::class, RemoveReplay::class);
+        app()->singleton(MakesNextReplays::class, MakeNextReplay::class);
         app()->singleton(TakesPeopleOut::class, TakePeopleOut::class);
         app()->singleton(AsksAboutReplays::class, AskAboutReplay::class);
         // The answers of members to events (#1515, ADR 0053)

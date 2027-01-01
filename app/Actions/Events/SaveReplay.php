@@ -186,7 +186,7 @@ class SaveReplay implements SavesReplays
     /**
      * @throws ValidationException
      */
-    private static function assertOver(Event $locked, string $field): void
+    public static function assertOver(Event $locked, string $field): void
     {
         if ($locked->state !== KnowiiEventState::Published || ! $locked->isPast()) {
             throw ValidationException::withMessages([$field => self::TOO_EARLY_MESSAGE]);

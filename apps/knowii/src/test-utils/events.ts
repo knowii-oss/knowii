@@ -48,6 +48,7 @@ const NO_FILM = {
   taken_out_at: null,
   goes_at: null,
   requests: null,
+  next: null,
 };
 
 /**
@@ -64,6 +65,7 @@ export function ownRecordingFixture(changes: Partial<Record<keyof UserRecording,
     taken_out_by_team: false,
     replay: 'published',
     in_the_replay: true,
+    in_a_newer_replay: false,
     can_be_made_again: true,
     is_alone: false,
     kept_by_team: false,
