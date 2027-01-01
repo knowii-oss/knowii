@@ -48,6 +48,11 @@ final readonly class LiveKitMediaServer implements MediaServer
     private const int REMOVAL_SECONDS = 10;
 
     /**
+     * How long each try of a removal waits: together as long as two normal calls
+     */
+    private const array REMOVAL_TRIES_SECONDS = [0.5, 0.5, 0.5, 0.5, 2];
+
+    /**
      * The attribute of a person that says since when their hand is up. WARNING: aligned with HAND_ATTRIBUTE in livekit-connection.ts
      */
     private const string HAND = 'hand';
@@ -124,16 +129,23 @@ final readonly class LiveKitMediaServer implements MediaServer
         MediaRoom::checkName($room);
         MediaPerson::checkIdentity($identity);
 
-        try {
-            $this->remove($room, $identity);
-        } catch (MediaServerUnavailableException $exception) {
-            // The media server answers about a name with an open connection. Our server holds one for a moment, and asks again
-            $connection = $this->comeInAs($room, $identity) ?? throw $exception;
+        // The media server answers about a name with an open connection. Our server holds one for a moment, and asks again. A browser that
+        // comes back at the same moment closes ours, or is gone for a moment: so there are some short tries
+        $connection = null;
+        $last = count(self::REMOVAL_TRIES_SECONDS) - 1;
+        foreach (self::REMOVAL_TRIES_SECONDS as $try => $seconds) {
             try {
-                $this->remove($room, $identity);
+                $this->remove($room, $identity, $seconds);
+
+                return;
+            } catch (MediaServerUnavailableException $exception) {
+                if ($try === $last) {
+                    throw $exception;
+                }
             } finally {
-                $connection->toPsrResponse()->getBody()->close();
+                $connection?->toPsrResponse()->getBody()->close();
             }
+            $connection = $this->comeInAs($room, $identity);
         }
     }
 
@@ -225,10 +237,10 @@ final readonly class LiveKitMediaServer implements MediaServer
         return CarbonImmutable::instance($date);
     }
 
-    private function remove(string $room, string $identity): void
+    private function remove(string $room, string $identity, int|float $seconds): void
     {
         // The media server compares in whole seconds: from the next one on, so that a place of this second is refused too
-        $this->askAbout($room, 'RemoveParticipant', ['identity' => $identity, 'revoke_token_ts' => now()->getTimestamp() + 1]);
+        $this->askAbout($room, 'RemoveParticipant', ['identity' => $identity, 'revoke_token_ts' => now()->getTimestamp() + 1], $seconds);
     }
 
     /**
@@ -271,9 +283,9 @@ final readonly class LiveKitMediaServer implements MediaServer
     /**
      * @param  array<string, string|int|bool|stdClass>  $body
      */
-    private function askAbout(string $room, string $method, array $body): ?stdClass
+    private function askAbout(string $room, string $method, array $body, int|float $seconds = self::TIMEOUT_SECONDS): ?stdClass
     {
-        return $this->ask($method, ['room' => $room, ...$body], ['roomAdmin' => true, 'room' => $room]);
+        return $this->ask($method, ['room' => $room, ...$body], ['roomAdmin' => true, 'room' => $room], $seconds);
     }
 
     /**
@@ -281,14 +293,14 @@ final readonly class LiveKitMediaServer implements MediaServer
      * @param  array<string, string|bool>  $right
      * @return stdClass|null The answer, or null when the room or the person does not exist
      */
-    private function ask(string $method, array $body, array $right): ?stdClass
+    private function ask(string $method, array $body, array $right, int|float $seconds = self::TIMEOUT_SECONDS): ?stdClass
     {
         $token = $this->sign($right, self::CALL_SECONDS);
         $answer = $this->send(static fn (PendingRequest $request): Response => $request
             ->withToken($token)
             // An object, also when it is empty or has numbers as names
             ->withBody(json_encode((object) $body, JSON_THROW_ON_ERROR), 'application/json')
-            ->post('/twirp/livekit.RoomService/'.$method));
+            ->post('/twirp/livekit.RoomService/'.$method), $seconds);
 
         if ($answer->unauthorized()) {
             throw new MediaServerRefusedException(self::refusal($answer->body()));
@@ -311,12 +323,12 @@ final readonly class LiveKitMediaServer implements MediaServer
     /**
      * @param  callable(PendingRequest): Response  $call
      */
-    private function send(callable $call): Response
+    private function send(callable $call, int|float $seconds = self::TIMEOUT_SECONDS): Response
     {
         try {
             return $call($this->http->baseUrl($this->apiUrl)
                 ->connectTimeout(self::CONNECT_TIMEOUT_SECONDS)
-                ->timeout(self::TIMEOUT_SECONDS)
+                ->timeout($seconds)
                 ->withoutRedirecting()
                 ->acceptJson());
         } catch (HttpClientException) {

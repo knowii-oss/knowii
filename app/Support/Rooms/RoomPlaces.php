@@ -25,6 +25,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Sleep;
 use Laravel\Sanctum\Contracts\HasAbilities;
 use Laravel\Sanctum\PersonalAccessToken;
 
@@ -47,6 +48,11 @@ final class RoomPlaces
      * After so many calls without an answer, one run asks no more: each of them waits some seconds
      */
     private const int NO_ANSWERS = 3;
+
+    /**
+     * After a removal, the room is read again after each of these waits, in milliseconds
+     */
+    private const array LOOKS_AFTER_REMOVAL_MS = [0, 50, 150];
 
     public const string TRY_AGAIN_MESSAGE = 'Your sign-in changed meanwhile. Try again.';
 
@@ -263,12 +269,40 @@ final class RoomPlaces
         if ($looksAgain && $taken !== []) {
             CheckRoomPlaces::dispatch($session->cuid, true)->delay(1);
         }
+        if ($taken !== []) {
+            self::keepOut($session, $taken);
+        }
 
         $stay = array_values(array_filter($people, static fn (MediaPerson $person): bool => ! array_key_exists($person->identity, $taken)));
         RoomSources::trim($session, $stay);
         RoomHands::trim($session, $stay);
 
         return $stay;
+    }
+
+    /**
+     * A place that was taken back opens no room. The media server refuses it from the end of the removal on, and a connection that was on its
+     * way at that moment goes as soon as it is there. Without an answer, the second look of the job finds it
+     *
+     * @param  array<string, ?float>  $taken  By the name of each person who was taken out
+     */
+    private static function keepOut(RoomSession $session, array $taken): void
+    {
+        try {
+            foreach (self::LOOKS_AFTER_REMOVAL_MS as $wait) {
+                Sleep::for($wait)->milliseconds();
+                $back = array_values(array_filter(
+                    app(MediaServer::class)->people($session->room_name), static fn (MediaPerson $person): bool => array_key_exists($person->identity, $taken),
+                ));
+                // The right of now: somebody can have a new one meanwhile
+                $entries = $back === [] ? [] : array_intersect_key(RoomNote::seen($session, $back), $taken);
+                foreach (self::withoutRight($session, $entries) as $cuid) {
+                    app(MediaServer::class)->removePerson($session->room_name, $cuid);
+                }
+            }
+        } catch (MediaServerException|LockTimeoutException) {
+            return;
+        }
     }
 
     /**
