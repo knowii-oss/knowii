@@ -47,9 +47,11 @@ class DuplicateEvent implements DuplicatesEvents
             ? $host->id
             : $user->id;
 
+        // 3 attempts: the end of an account locks the same rows in another order, and the database then stops one of the two
         $copy = DB::transaction(function () use ($user, $event, $startsAt, $endsAt, $hostId) {
             $now = RightOfNow::lockEvent($user, $event, 'update');
             Gate::forUser(RightOfNow::person($user))->authorize('contribute', $now->space);
+            CreateEvent::assertMayStart($user, $now->community, $startsAt);
             $copy = Event::create([
                 'community_id' => $event->community_id,
                 'space_id' => $event->space_id,
@@ -83,7 +85,7 @@ class DuplicateEvent implements DuplicatesEvents
             $copy->syncUploads();
 
             return $copy;
-        });
+        }, 3);
 
         Log::info('Event duplicated', ['event' => $event->cuid, 'copy' => $copy->cuid, 'creator' => $user->cuid]);
 

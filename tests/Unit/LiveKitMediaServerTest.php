@@ -254,6 +254,28 @@ test('a removal without an answer is asked again some short times, whatever the 
     'no answer at all' => [5, true, 101],
 ]);
 
+test('a slow media server gets its long try early: a removal waits no longer than before for it', function () {
+    $this->freezeTime();
+    $waits = [];
+    Http::fake(function (Request $request, array $options) use (&$waits) {
+        $method = basename((string) parse_url($request->url(), PHP_URL_PATH));
+        if ($method === 'RemoveParticipant') {
+            $waits[] = $options['timeout'];
+            $this->travel((int) ($options['timeout'] * 1000))->milliseconds();
+
+            return $options['timeout'] < 1 ? throw new ConnectionException('no answer') : Http::response('{}');
+        }
+        $this->travel(1900)->milliseconds();
+
+        return $method === 'rtc' ? Http::response('', 101) : Http::response('{"participants":[{"identity":"p"}]}');
+    });
+    $start = now();
+
+    mediaServer()->removePerson('a', 'p');
+
+    expect($waits)->toBe([0.5, 2])->and($start->diffInSeconds(now()))->toBeLessThan(8);
+});
+
 test('no call follows an address elsewhere or waits long', function () {
     $seen = [];
     Http::fake(function (Request $request, array $options) use (&$seen) {

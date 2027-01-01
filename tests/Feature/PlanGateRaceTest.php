@@ -369,7 +369,7 @@ test('a transfer that waits reads the team, the new owner and their communities 
         config()->set('communities.max_owned', 1);
         User::query()->whereKey($member->id)->lockForUpdate()->value('id');
         Community::factory()->create(['owner_id' => $member->id, 'visibility' => KnowiiCommunityVisibility::Private]);
-    }, false, 'You own 1 community, which is the most that one account can own here. You can say yes when you own fewer.', '/from "users" .* for update$/'],
+    }, false, 'You own 1 community, which is the most that one account can own here. You can say yes when you own fewer.', '/from "users" .* for no key update$/'],
 ]);
 
 test('two runs of the job of a message, or of its email, at the same moment write one line and one email for each manager', function (bool $isAboutTheEmail) {

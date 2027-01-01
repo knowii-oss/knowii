@@ -307,7 +307,7 @@ test('two people act at the same moment: the second one waits, then sees what th
 test('the write takes the locks in the order of the other changes of a space: the community, the space, the page', function () {
     $locks = [];
     DB::listen(function ($query) use (&$locks) {
-        if (preg_match('/from "(\w+)".* for (share|update)$/', $query->sql, $match) === 1) {
+        if (preg_match('/from "(\w+)".* for (share|key share|no key update|update)$/', $query->sql, $match) === 1) {
             $locks[] = $match[1].' '.$match[2];
         }
     });

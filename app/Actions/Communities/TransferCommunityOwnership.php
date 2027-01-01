@@ -209,8 +209,9 @@ class TransferCommunityOwnership implements TransfersCommunityOwnership
             $locked = $gate->community;
             // Then the rows of both accounts, always in the order of their numbers. A create locks the one of the person too (ADR 0077): a
             // create or another yes of the same account at the same moment counts one after the other. A new password locks the one of
-            // the owner, and ends the question: it is read after this lock
-            $people = User::query()->whereKey([$locked->owner_id, $user->id])->orderBy('id')->lockForUpdate()->get();
+            // the owner, and ends the question: it is read after this lock. `for no key update` waits for all of these, and not for an act
+            // that only needs the account to stay: "Take me out" and the end of a film hold it and then ask for the community
+            $people = User::query()->whereKey([$locked->owner_id, $user->id])->orderBy('id')->lock('for no key update')->get();
             $offer = OwnershipOffers::open($locked);
             // The role again, with the row locked: a change of the role or a removal at the same moment comes before or after
             $role = $offer?->cuid === $question && $offer->user_id === $user->id ? self::lockMembership($locked, $user) : null;

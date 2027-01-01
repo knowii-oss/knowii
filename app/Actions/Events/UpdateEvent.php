@@ -156,7 +156,7 @@ class UpdateEvent implements UpdatesEvents
         [$change, $startMoved, $formerHostId, $isNewSession] = DB::transaction(function () use ($user, $event, $community, $changes, $newEndsAt, $notes, $mayNeedPlan): array {
             $isNewSession = false;
             // The community first, as its deletion, the end of its plan and a change of a right do
-            $gate = $mayNeedPlan ? PlanGate::lockForPlan($community) : null;
+            $gate = $mayNeedPlan ? PlanGate::lockForPlan($community, asksRight: true) : null;
             // A change of the limit waits for the answers that are being written, and they wait for it (#1515): the lock
             // of the row of the event, as in AnswerEvent. The times, the notes (#1516) and the replay (#1936) are decided
             // from the locked row: a change of state that runs at the same moment comes before or after, never between.
@@ -168,6 +168,9 @@ class UpdateEvent implements UpdatesEvents
             $locked = RightOfNow::lockEvent($user, $event, 'update');
             if (array_key_exists('host_id', $changes) && $changes['host_id'] !== $locked->host_id) {
                 self::assertMayGive($user, $locked);
+            }
+            if (isset($changes['starts_at']) && ! $changes['starts_at']->equalTo($locked->starts_at)) {
+                CreateEvent::assertMayStart($user, $locked->community, $changes['starts_at']);
             }
             self::assertAfterTheEvent($locked, $newEndsAt, $notes);
             $event->setRawAttributes($locked->getAttributes(), true);

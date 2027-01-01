@@ -81,7 +81,7 @@ test('the row of the community comes before a moderation case, the groups and th
 
     $steps = [];
     foreach ($statements as ['sql' => $sql]) {
-        if (preg_match('/from "communities" where .* for (update|no key update|key share)$/', $sql) === 1) {
+        if (preg_match('/from "communities" where .* for (update|no key update|share|key share)$/', $sql) === 1) {
             $steps[] = 'community';
         } elseif (preg_match('/^(insert into|update|delete from) "(access_groups|access_group_\w+|community_members|community_invitation_access_groups)"/', $sql) === 1
             || preg_match('/from "(access_groups|community_members)" where .* for (update|share|key share)$/', $sql) === 1) {
@@ -170,7 +170,7 @@ test('a reminder of an end locks the community and the account before the row of
 
     $steps = [];
     foreach (loStatements(fn () => AccessReminders::send()) as ['sql' => $sql]) {
-        if (preg_match('/from "(communities|users|access_group_members)" where .* for (?:update|no key update|key share)$/', $sql, $match) === 1) {
+        if (preg_match('/from "(communities|users|access_group_members)" where .* for (?:update|no key update|share|key share)$/', $sql, $match) === 1) {
             $steps[] = $match[1];
         } elseif (str_starts_with($sql, 'insert into "notifications"')) {
             $steps[] = 'the line';

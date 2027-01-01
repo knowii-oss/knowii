@@ -16,6 +16,7 @@ use App\Models\ModerationCase;
 use App\Models\User;
 use App\Support\ContentFiles;
 use App\Support\RemovalReason;
+use App\Support\RightOfNow;
 use App\Support\Rooms\RoomSessions;
 use Closure;
 use Illuminate\Support\Facades\DB;
@@ -48,12 +49,15 @@ class DeleteEvent implements DeletesEvents
         EventPublication::assertVisible($user, $event);
         $reason = self::reason($user, $event, $input);
         if ($reason === null) {
-            self::apply($user, $event, static function (Event $locked) use ($user, $input): void {
-                self::reason($user, $locked, $input);
-                if (self::isExpected($locked)) {
-                    throw new BusinessException(self::CANCEL_FIRST_MESSAGE);
-                }
-            });
+            DB::transaction(static function () use ($user, $event, $input): void {
+                $now = RightOfNow::lockEvent($user, $event, 'delete');
+                self::apply($user, $event, static function (Event $locked) use ($user, $now, $input): void {
+                    self::reason(RightOfNow::person($user), $now, $input);
+                    if (self::isExpected($locked)) {
+                        throw new BusinessException(self::CANCEL_FIRST_MESSAGE);
+                    }
+                });
+            }, TeamRemovals::ATTEMPTS);
 
             return;
         }
@@ -61,7 +65,7 @@ class DeleteEvent implements DeletesEvents
         TeamRemovals::remove(
             $user, $event->community, KnowiiReportItemKind::Event, $event, $reason, KnowiiModerationContentAction::Removed, false,
             static fn (Event $item, ModerationCase $case) => self::apply($user, $item, static function (Event $locked) use ($user, $input, $case): void {
-                Gate::forUser($user)->authorize('delete', $locked);
+                Gate::forUser(RightOfNow::person($user))->authorize('delete', $locked);
                 // The rule is for another person: the host of this moment, or the author of the case that was open under the
                 // lock. A case that another person of the team decided meanwhile leaves no rule to name for an own event
                 RemovalReason::forContent($input, self::isAnotherPerson($user, $locked->host_id) || self::isAnotherPerson($user, $case->author_id));

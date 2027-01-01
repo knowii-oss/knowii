@@ -813,3 +813,25 @@ test('the migration of the answers goes down and up again', function () {
         ->and(array_column(Schema::getIndexes('event_answers'), 'columns'))->toContain(['community_id'])
         ->and(EventModel::query()->findOrFail($this->event->id)->replay_expected)->toBeFalse();
 });
+
+test('an answer and its end take the community before the event, and run again after a deadlock', function () {
+    withoutTestTransaction(function (): void {
+        $c = communityWithMembers();
+        $space = Space::factory()->create(['community_id' => $c['community']->id, 'type' => KnowiiSpaceType::Events]);
+        $event = EventModel::factory()->inSpace($space)->hostedBy($c['owner'])->create();
+        $locks = [];
+        DB::listen(static function (QueryExecuted $query) use (&$locks): void {
+            if (preg_match('/^select .* from "(communities|events)" .* (for .*)$/', $query->sql, $found) === 1) {
+                $locks[] = $found[1].' '.$found[2];
+            }
+        });
+        foreach (['insert into "event_answers"' => static fn () => eanAnswer($c['member'], $event, 'yes'), 'delete from "event_answers"' => static fn () => eanClear($c['member'], $event)] as $statement => $act) {
+            $locks = [];
+            $ended = deadlockOnce($statement);
+            $act();
+            $once = ['communities for key share', 'events for update'];
+            expect(count($ended))->toBe(1)->and($locks)->toBe([...$once, ...$once])
+                ->and(EventAnswer::query()->count())->toBe($statement === 'insert into "event_answers"' ? 1 : 0);
+        }
+    });
+});

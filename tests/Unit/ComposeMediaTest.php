@@ -154,6 +154,8 @@ test('the media server starts only with a list of addresses that the relay can g
     'the address of the server' => ['203.0.113.6/32,203.0.113.5/32', 'The relay needs it: take it out'],
     'a network' => ['203.0.113.0/24', 'Write each address with /32'],
     'an address without its range' => ['203.0.113.6', 'Write each address with /32'],
+    'an IPv6 network' => ['203.0.113.6/32, 2001:db8::1/32', 'Write an IPv6 address with /128'],
+    'an IPv4 address with the range of IPv6' => ['203.0.113.6/128', 'Write each address with /32'],
 ]);
 
 test('the media server tells the application about a room, by its name in the network of the application (#1931)', function () {

@@ -21,6 +21,7 @@ use App\Support\CommunityRoles;
 use App\Support\RemovalReason;
 use App\Support\ReportableItem;
 use App\Support\ReportableItems;
+use App\Support\RightOfNow;
 use Closure;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
@@ -91,8 +92,12 @@ final class TeamRemovals
     ) {
         return DB::transaction(static function () use ($user, $community, $kind, $item, $reason, $action, $memberRemoved, $apply) {
             // The community before the membership, as every action that locks memberships. A removal of a member takes the lock of an
-            // accepted invitation and of an invite link: nobody comes in until the block is there (#1486)
-            Community::query()->whereKey($community->id)->lock($memberRemoved ? 'for no key update' : 'for key share')->first(['id']);
+            // accepted invitation and of an invite link: nobody comes in until the block is there (#1486). Every other removal waits for a
+            // change of a right, and has the rights of now (RightOfNow)
+            $community = $memberRemoved
+                ? Community::query()->whereKey($community->id)->lock('for no key update')->firstOrFail()
+                : RightOfNow::hold($community);
+            $user = RightOfNow::person($user);
             $case = self::openCase($community, $kind, $item->cuid);
             $locked = self::lockedItem($community, $kind, $item->cuid);
             // A first report can arrive before the item is locked

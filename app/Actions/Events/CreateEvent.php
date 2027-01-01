@@ -88,9 +88,14 @@ class CreateEvent implements CreatesEvents
         $body = (string) ($validated['body'] ?? '');
 
         // 3 attempts: the end of an account locks the same rows in another order, and the database then stops one of the two
-        $event = DB::transaction(function () use ($user, $space, $community, $validated, $times, $host, $coverId, $state, $body, $hasRoom) {
-            $gate = $hasRoom ? PlanGate::lockForPlan($community) : null;
-            RightOfNow::lockSpace($user, $space, 'contribute');
+        $event = DB::transaction(function () use ($user, $space, $community, $validated, $times, $host, $coverId, $state, $body, $hasRoom, $notifyNow) {
+            $gate = $hasRoom ? PlanGate::lockForPlan($community, asksRight: true) : null;
+            $now = RightOfNow::lockSpace($user, $space, 'contribute', ...($notifyNow ? ['moderate'] : []));
+            // What only the owner and the admins may send is asked again too
+            if ($host->id !== $user->id) {
+                self::assertMayNameHost($user, $now->community);
+            }
+            self::assertMayStart($user, $now->community, $times['starts_at']);
             if ($gate !== null) {
                 $gate->room($user);
                 RoomSize::assertFits(self::capacity($validated['capacity'] ?? null));
@@ -240,7 +245,17 @@ class CreateEvent implements CreatesEvents
         if ($startsAt->diffInSeconds($endsAt) > Constants::MAX_EVENT_DURATION_HOURS * 3600) {
             throw ValidationException::withMessages(['ends_at' => 'An event lasts '.Constants::MAX_EVENT_DURATION_HOURS.' hours at most']);
         }
-        if ($startChanged && $startsAt->isPast() && ! CommunityRoles::isOwnerOrAdmin($user, $community)) {
+        if ($startChanged) {
+            self::assertMayStart($user, $community, $startsAt);
+        }
+    }
+
+    /**
+     * @throws ValidationException
+     */
+    public static function assertMayStart(User $user, Community $community, CarbonImmutable $startsAt): void
+    {
+        if ($startsAt->isPast() && ! CommunityRoles::isOwnerOrAdmin($user, $community)) {
             throw ValidationException::withMessages(['starts_at' => 'Choose a start in the future']);
         }
     }
@@ -252,11 +267,19 @@ class CreateEvent implements CreatesEvents
      */
     public static function otherHost(User $user, Space $space, string $cuid): User
     {
-        if (! CommunityRoles::isOwnerOrAdmin($user, $space->community)) {
-            throw ValidationException::withMessages(['host_cuid' => self::HOST_MANAGERS_ONLY_MESSAGE]);
-        }
+        self::assertMayNameHost($user, $space->community);
 
         return self::host($space, $cuid);
+    }
+
+    /**
+     * @throws ValidationException
+     */
+    private static function assertMayNameHost(User $user, Community $community): void
+    {
+        if (! CommunityRoles::isOwnerOrAdmin($user, $community)) {
+            throw ValidationException::withMessages(['host_cuid' => self::HOST_MANAGERS_ONLY_MESSAGE]);
+        }
     }
 
     /**

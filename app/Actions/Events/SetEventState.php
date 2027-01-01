@@ -73,9 +73,9 @@ class SetEventState implements SetsEventStates
         }
 
         // 3 attempts: the end of an account locks the same rows in another order, and the database then stops one of the two
-        $from = DB::transaction(function () use ($user, $event, $target): ?KnowiiEventState {
+        $from = DB::transaction(function () use ($user, $event, $target, $notifyNow): ?KnowiiEventState {
             // The community first, as its deletion, the end of its plan and a change of a right do
-            $gate = $target === KnowiiEventState::Published ? PlanGate::lockForPlan($event->community) : null;
+            $gate = $target === KnowiiEventState::Published ? PlanGate::lockForPlan($event->community, asksRight: true) : null;
             $community = RightOfNow::hold($event->community);
             // A change of state waits for the answers that are being written, and they wait for it (#1515): an answer
             // never passes a cancel that runs at the same moment. The lock of the row of the event, as in AnswerEvent
@@ -86,6 +86,9 @@ class SetEventState implements SetsEventStates
             $event->setRawAttributes($locked->getAttributes(), true);
             $event->setRelation('community', $community)->setRelation('space', $event->space()->firstOrFail()->setRelation('community', $community));
             self::assertMay(RightOfNow::person($user), $event, $target);
+            if ($notifyNow) {
+                Gate::forUser(RightOfNow::person($user))->authorize('moderate', $event->space);
+            }
 
             $from = $event->state;
             if ($target === $from) {

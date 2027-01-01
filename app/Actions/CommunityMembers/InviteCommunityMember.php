@@ -16,6 +16,7 @@ use App\Support\CommunityRoles;
 use App\Support\InvitationGrants;
 use App\Support\InvitationMailCaps;
 use App\Support\PlanGate;
+use App\Support\RightOfNow;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -92,9 +93,9 @@ class InviteCommunityMember implements InvitesCommunityMembers
 
         /** @var CommunityInvitation $invitation */
         [$invitation, $groups, $tags] = DB::transaction(static function () use ($user, $community, $email, $role, $groups, $tags, $days): array {
-            $gate = PlanGate::lockForPlan($community);
-            // The right of now: with plans, a change of a role comes before or after this, not at the same time
-            Gate::forUser($user)->authorize('addCommunityMember', $gate->community);
+            $gate = PlanGate::lockForPlan($community, asksRight: true);
+            // The right of now: a change of a role comes before or after this, not at the same time
+            Gate::forUser(RightOfNow::person($user))->authorize('addCommunityMember', $gate->community);
             if (! CommunityRoles::canGrant($user, $gate->community, $role)) {
                 throw new AuthorizationException(self::CANNOT_GRANT);
             }

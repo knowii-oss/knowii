@@ -246,7 +246,7 @@ function spaceSteps(Closure $act): array
         if (! $isOn) {
             return;
         }
-        if (preg_match('/ from "communities" where .* for (update|no key update|key share)$/', $sql, $match) === 1) {
+        if (preg_match('/ from "communities" where .* for (update|no key update|share|key share)$/', $sql, $match) === 1) {
             $steps[] = 'lock '.$match[1].$where;
         } elseif (preg_match('/^select count\(\*\) .*from "spaces"/', $sql) === 1) {
             $steps[] = 'count'.$where;
@@ -367,7 +367,7 @@ test('a space group that goes while the space waits is an error of the field, an
 test('the group of a new space stays until the space is there, named or not: it is read under a lock', function () {
     $locks = [];
     DB::listen(function (QueryExecuted $query) use (&$locks): void {
-        if (preg_match('/ from "(communities|space_groups)" .* for (no key update|key share)$/', $query->sql, $match) === 1) {
+        if (preg_match('/ from "(communities|space_groups)" .* for (no key update|share|key share|update)$/', $query->sql, $match) === 1) {
             $locks[] = "{$match[1]} for {$match[2]}";
         }
     });

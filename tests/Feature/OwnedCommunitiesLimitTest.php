@@ -168,7 +168,7 @@ function oclUserLocks(User $user, Closure $callback): array
     DB::listen(function (QueryExecuted $query) use (&$locks, $user): void {
         // A lock of several rows has their numbers in the statement and not in the bindings
         $ids = preg_match('/"id" in \(([\d, ]+)\)/', $query->sql, $found) === 1 ? array_map(intval(...), explode(',', $found[1])) : $query->bindings;
-        if (str_contains($query->sql, 'from "users"') && str_contains($query->sql, 'for update') && in_array($user->id, $ids, true)) {
+        if (str_contains($query->sql, 'from "users"') && preg_match('/ for (no key )?update$/', $query->sql) === 1 && in_array($user->id, $ids, true)) {
             $locks[] = $query->sql;
         }
     });

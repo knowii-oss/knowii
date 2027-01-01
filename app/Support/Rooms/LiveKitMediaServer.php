@@ -53,6 +53,11 @@ final readonly class LiveKitMediaServer implements MediaServer
     private const array REMOVAL_TRIES_SECONDS = [0.5, 0.5, 0.5, 0.5, 2];
 
     /**
+     * After so long, the next try of a removal is the last one: the calls between two tries wait too when the media server is slow
+     */
+    private const int REMOVAL_LAST_TRY_SECONDS = 2;
+
+    /**
      * The attribute of a person that says since when their hand is up. WARNING: aligned with HAND_ATTRIBUTE in livekit-connection.ts
      */
     private const string HAND = 'hand';
@@ -132,21 +137,22 @@ final readonly class LiveKitMediaServer implements MediaServer
         // The media server answers about a name with an open connection. Our server holds one for a moment, and asks again. A browser that
         // comes back at the same moment closes ours, or is gone for a moment: so there are some short tries
         $connection = null;
-        $last = count(self::REMOVAL_TRIES_SECONDS) - 1;
-        foreach (self::REMOVAL_TRIES_SECONDS as $try => $seconds) {
+        $tries = self::REMOVAL_TRIES_SECONDS;
+        $longest = array_pop($tries);
+        $lastFrom = now()->addSeconds(self::REMOVAL_LAST_TRY_SECONDS);
+        do {
+            $seconds = now()->lt($lastFrom) ? array_shift($tries) : null;
             try {
-                $this->remove($room, $identity, $seconds);
+                $this->remove($room, $identity, $seconds ?? $longest);
 
                 return;
             } catch (MediaServerUnavailableException $exception) {
-                if ($try === $last) {
-                    throw $exception;
-                }
+                throw_if($seconds === null, $exception);
             } finally {
                 $connection?->toPsrResponse()->getBody()->close();
             }
             $connection = $this->comeInAs($room, $identity);
-        }
+        } while (true);
     }
 
     public function mute(string $room, string $identity, KnowiiMediaSource $source): bool

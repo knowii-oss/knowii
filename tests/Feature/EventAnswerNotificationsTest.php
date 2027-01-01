@@ -524,7 +524,7 @@ test('a chunk locks the community before the event, as the deletion of a communi
 
     Queue::pushed(NotifyEventAnswers::class)->sole()->handle(app(Notifies::class));
 
-    $locks = array_values(preg_grep('/ from "(communities|events)" .* for (key share|update)$/', $sql));
+    $locks = array_values(preg_grep('/ from "(communities|events)" .* for (share|key share|no key update|update)$/', $sql));
     expect($locks)->toHaveCount(2)->and($locks[0])->toContain('from "communities"')->and($locks[1])->toContain('from "events"');
 });
 

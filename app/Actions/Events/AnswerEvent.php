@@ -9,6 +9,7 @@ use App\Enums\KnowiiEventLocationVisibility;
 use App\Enums\KnowiiEventState;
 use App\Events\Spaces\SpaceContentChanged;
 use App\Exceptions\BusinessException;
+use App\Models\Community;
 use App\Models\Event;
 use App\Models\EventAnswer;
 use App\Models\User;
@@ -55,6 +56,11 @@ class AnswerEvent implements AnswersEvents
 
     public const string NO_REPLAY_MESSAGE = 'This event has no replay.';
 
+    /**
+     * The transaction runs again after a deadlock, at most this many times in all
+     */
+    private const int ATTEMPTS = 3;
+
     final public function answer(User $user, Event $event, array $input): EventAnswer
     {
         Log::info('Processing request to answer an event', ['event' => $event->cuid]);
@@ -97,7 +103,7 @@ class AnswerEvent implements AnswersEvents
                 $limit !== null && $wasYes !== ($target === KnowiiEventAnswer::Yes),
                 $wasYes && $target !== KnowiiEventAnswer::Yes,
             ];
-        });
+        }, self::ATTEMPTS);
 
         $event->forgetAnswers();
         Log::info('Event answered', ['event' => $event->cuid]);
@@ -127,7 +133,7 @@ class AnswerEvent implements AnswersEvents
 
             // A member who leaves a Yes frees a place. Nobody is promoted: there is no waiting list
             return [$wasYes && $locked->placesLimit() !== null, $wasYes];
-        });
+        }, self::ATTEMPTS);
 
         $event->forgetAnswers();
         Log::info('Event answer cleared', ['event' => $event->cuid]);
@@ -192,9 +198,12 @@ class AnswerEvent implements AnswersEvents
      * request loaded, and a leave or a lost access group may have passed since. The row of the membership is locked for
      * the length of the transaction: a leave that runs at the same moment waits for the commit and then deletes the
      * answer with the others (Community::removeUser), or it ends first and the answer is refused here.
+     *
+     * The community comes before its event, as in every action: the answer names both. Only the deletion of the community makes it wait.
      */
     private static function lock(User $user, Event $event): Event
     {
+        Community::query()->whereKey($event->community_id)->lock('for key share')->first(['id']);
         $locked = Event::query()->whereKey($event->id)->lockForUpdate()->first()
             ?? throw (new ModelNotFoundException)->setModel(Event::class, [$event->cuid]);
 
