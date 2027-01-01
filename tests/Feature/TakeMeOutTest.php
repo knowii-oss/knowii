@@ -751,10 +751,10 @@ test('nobody says who is in a replay that the team added in place of the one of 
     expect(tmoMine('member')['replay'])->toBe('none')->and($film->fresh())->toBeNull();
     $link = static fn (bool $isPublished) => tmoCall('PATCH', tmoEvent(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY), 'host', input: ['url' => 'https://example.com/cut', 'published' => $isPublished])->assertOk();
     $link(true);
-    foreach (['other', 'member'] as $reader) {
-        expect(tmoMine($reader))->toMatchArray(['replay' => 'other', 'in_the_replay' => false, 'kept_by_team' => false])
-            // Under this one, "You are out" would be a promise that nobody can keep
-            ->and(tmoCall('GET', tmoEvent(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY), $reader)->json('data'))->toMatchArray(['state' => 'published', 'mine' => null]);
+    // Nobody knows who is in this one. A person who went out can still be in it, and tells the host there
+    foreach (['other' => true, 'member' => false] as $reader => $canAsk) {
+        expect(tmoMine($reader))->toMatchArray(['replay' => 'other', 'in_the_replay' => false, 'kept_by_team' => false, 'can_ask' => $canAsk])
+            ->and(tmoCall('GET', tmoEvent(ApiRoutes::COMMUNITY_SPACE_EVENT_REPLAY), $reader)->json('data'))->toMatchArray(['state' => 'published', 'mine' => $canAsk ? tmoMine($reader) : null]);
     }
     // For the members there is none that is not published
     $link(false);
@@ -1980,7 +1980,7 @@ test('a member who is in the replay without a yes tells the host, the replay sta
     foreach (['host', 'owner', 'admin'] as $reader) {
         expect(tmoReplay($reader)['team'])->toMatchArray(['requests' => [[
             'cuid' => $request->cuid, 'name' => $this->c['moderator']->name, 'username' => $this->c['moderator']->username, 'at_ms' => 760_000, 'sentence' => 'I walk behind Zoltan',
-            'sent_at' => $request->created_at->toJSON(), 'due_at' => $due,
+            'sent_at' => $request->created_at->toJSON(), 'due_at' => $due, 'is_changed' => false, 'asked_before' => false,
         ]]]);
     }
     // A token that changes the replay and cannot read, and each other member
@@ -2508,8 +2508,8 @@ test('the person finds it in their export, the community exports nothing of it, 
     expect(ReplayRequest::query()->count())->toBe(0);
 })->with(['account', 'event']);
 
-test('an answer, the day and another person at the same moment: one after the other, and never half of it', function (string $first, string $standsAt, string $second) {
-    withoutTestTransaction(function () use ($first, $standsAt, $second): void {
+test('an answer, the day and another person at the same moment: one after the other, and never half of it', function (string $first, string $standsAt, string $second, bool $isLocked = true) {
+    withoutTestTransaction(function () use ($first, $standsAt, $second, $isLocked): void {
         tmoSetUp($this);
         $film = ($this->stored)();
         $ask = fn () => app(AsksAboutReplays::class)->ask($this->c['moderator']->fresh(), $this->event->cuid, []);
@@ -2526,7 +2526,7 @@ test('an answer, the day and another person at the same moment: one after the ot
             'they ask twice' => $ask,
         ];
         $first === 'they ask twice' ? $request->delete() : null;
-        NewFileWriters::together($acts[$first], $standsAt, $acts[$second]);
+        NewFileWriters::together($acts[$first], $standsAt, $acts[$second], $isLocked);
         $now = ReplayRequest::query()->sole();
         expect([$now->answer?->value, $now->reason, $film->refresh()->published_at !== null, $film->state->value])->toBe(match (true) {
             // After the day somebody publishes it again, whether the minute or the answer was first
@@ -2537,7 +2537,9 @@ test('an answer, the day and another person at the same moment: one after the ot
         })->and(Notification::query()->where('user_id', $this->c['host']->id)->where('dedupe_key', 'like', FilmMessages::KEY_OF_REQUESTS.'%')->count())->toBe($now->answer === null ? 1 : 0);
     });
 })->with([
-    ['not in it', '/^update "replay_requests"/', 'the day'],
+    ['not in it', '/^update "replays"/', 'the day'],
+    // The answer took the replay offline before it, so the minute finds nothing to do
+    ['not in it', '/^update "replay_requests"/', 'the day', false],
     ['the day', '/^update "replays"/', 'not in it'],
     ['not in it', '/^update "replay_requests"/', 'the owner says it too'],
     ['not in it', '/^update "replay_requests"/', 'the owner takes somebody out'],

@@ -168,7 +168,8 @@ final class NewFileWriters
             $waits = false;
             for ($tries = 0; $isLocked && $tries < 1000 && ! $waits; $tries++) {
                 usleep(10_000);
-                $waits = DB::table('pg_stat_activity')->where('application_name', 'the second one')->where('wait_event_type', 'Lock')->exists();
+                // Only in this database: the same test can run beside it in another one
+                $waits = DB::table('pg_stat_activity')->whereRaw('datname = current_database()')->where('application_name', 'the second one')->where('wait_event_type', 'Lock')->exists();
             }
             expect($waits)->toBe($isLocked, 'the second one waits for a row of the first');
             $signals = $isLocked ? [] : [pcntl_waitpid($two, $status) === $two ? pcntl_wtermsig($status) : null];

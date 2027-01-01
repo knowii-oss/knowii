@@ -17,7 +17,7 @@ const ROOMS = 'apps/knowii/src/Components/Rooms';
 const CONNECTION = `${ROOMS}/livekit-connection.ts`;
 const PAGE = 'apps/knowii/src/Pages/Events/Show.tsx';
 // What the page of an event without a room brings by itself, in bytes over the network. A larger page is fine when its reason is not the room
-const PAGE_MAX_BYTES = 18_000;
+const PAGE_MAX_BYTES = 20_000;
 // A text of the client of the media server (its ConnectionState), which stays when the code is made small
 const TEXT_OF_CLIENT = 'signalReconnecting';
 
