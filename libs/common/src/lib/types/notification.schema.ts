@@ -353,7 +353,7 @@ export function notificationSentence(notification: Notification, zone?: string |
       // [W] "The replay of <event> will be deleted on 7 January, 10:12" (#1941)
       return `${notification.message ?? 'The film of an event'}${notification.goes_at ? ` on ${accessEndInWords(notification.goes_at, zone)}` : ''}`;
     case 'replay_gone':
-      return notification.message ?? 'A replay that you went out of is deleted';
+      return notification.message ?? 'A replay that you were in is deleted';
     case 'access_ends_soon':
     case 'access_ended':
       return accessEndSentence(notification, zone);
@@ -526,7 +526,7 @@ export function notificationReasonSentence(notification: Pick<Notification, 'rea
     case 'runs_event':
       return 'You are one of the people who run this event, so you are told about its film.';
     case 'went_out':
-      return 'You went out of this replay.';
+      return 'You were in this replay.';
   }
 }
 

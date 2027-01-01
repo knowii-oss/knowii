@@ -150,6 +150,21 @@ describe('the replays that show the person (#1941)', () => {
       [AGAIN, KEPT, ALONE],
       'They go offline now. We make 1 of them again without you. We cannot do that with the other 2, so they are deleted now, for everybody.',
     ],
+    [
+      'one that the members never had',
+      [{ ...KEPT, replay: 'not_published' }],
+      'We cannot make it again without you, so it is deleted now, for everybody.',
+    ],
+    [
+      'three, one of them is published',
+      [AGAIN, { ...AGAIN, replay: 'not_published' }, { ...AGAIN, replay: 'not_published' }],
+      'The one that is published goes offline now. We make them again without you.',
+    ],
+    [
+      'three, two of them are published',
+      [AGAIN, AGAIN, { ...AGAIN, replay: 'not_published' }],
+      'The 2 that are published go offline now. We make them again without you.',
+    ],
   ])('says what "Take me out" does: %s', async (_case, changes, words) => {
     await open(films(...changes));
     expect(answer('Take me out')).toHaveAccessibleDescription(`${words} A copy that somebody downloaded before stays with them.`);

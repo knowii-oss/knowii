@@ -143,6 +143,8 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
   // Somebody was taken out (#1941): it is made again without them, or it cannot be made again and nobody can publish it any more
   const isMadeAgain = team.is_made_again && isComing && status !== 'failed';
   const isKept = team.taken_out_at !== null;
+  // After its last day, until the next minute deletes it: nobody gets the film any more
+  const isOver = isKept && film === null;
   // Its film is gone, or it goes then: a link takes its place, and nothing has to be removed first
   const isGone = team.reason === 'taken_out';
   const goes = team.goes_at === null ? null : accessEndInWords(team.goes_at, zone);
@@ -339,7 +341,8 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
   };
 
   const askOut = ({ cuid, name }: PersonInReplay) => {
-    const isLast = (team.people ?? []).filter((person) => person.cuid !== null).length === 1;
+    // A deleted account that stayed is somebody, and whoever is out is not
+    const isLast = (team.people ?? []).every((person) => person.cuid === cuid || person.is_out);
     const canCome = team.can_be_made_again === true;
     // The replay of a cancelled event comes back with its event: there is no "Publish" for it
     const later = notYet === null ? `${OUT.comes(name)} ${OUT.afterPublish}` : OUT.comes(name);
@@ -379,7 +382,13 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
     filmSays,
     isMadeAgain && replay.state === 'again' ? (team.has_unwatched_session ? OUT.unwatched : OUT.byItself) : null,
     isKept ? OUT.kept(new Intl.ListFormat('en').format(out.length === 0 ? [OUT.somebody] : out), out.length > 1) : null,
-    goes === null ? null : (team.people ?? []).some((person) => !person.is_out) ? OUT.keptWhat(goes) : OUT.keptNobody(goes),
+    isOver
+      ? OUT.isOver
+      : goes === null
+        ? null
+        : (team.people ?? []).some((person) => !person.is_out)
+          ? OUT.keptWhat(goes)
+          : OUT.keptNobody(goes),
     (isKept || isGone) && notYet !== null ? OUT.linkLater : null,
     status === 'published' ? EVENT_WORDS.replayPublishedWho : null,
     canPublish ? (film === null ? EVENT_WORDS.replayUnpublishedWho : EVENT_WORDS.replayReadyToCheck) : null,
@@ -397,7 +406,7 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
   const isForm = status === 'missing' || changing;
   const hint =
     !changing || isKept || isGone
-      ? `${isKept ? `${OUT.linkReplaces} ` : ''}${EVENT_WORDS.replayAtOnce} ${tells}`
+      ? `${isKept && !isOver ? `${OUT.linkReplaces} ` : ''}${EVENT_WORDS.replayAtOnce} ${tells}`
       : isPublished
         ? EVENT_WORDS.replayNewLinkAtOnce
         : EVENT_WORDS.replayNewLinkLater;
@@ -436,7 +445,7 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
         // The names of who is out can be long
         <p className="text-sm wrap-anywhere">{[...says, ...readsNow].join(' ')}</p>
       )}
-      {team.state === 'ready' && !changing && (
+      {team.state === 'ready' && !isOver && !changing && (
         <div className="flex flex-col gap-2">
           <ReplayMedia ids={ids} media={team} title={title} onChanged={onChanged} />
           {filmIs !== null && (
@@ -586,7 +595,7 @@ export function EventReplay({ ids, title, replay: given, team: givenTeam, onChan
                 {EVENT_WORDS.replayTakeBack}
               </Button>
             )}
-            {team.state === 'ready' && (
+            {team.state === 'ready' && !isOver && (
               <>
                 {film !== null && (
                   <a href={film.download_url} download className={cn(buttonClasses({ variant: 'secondary' }), 'h-11 md:h-10')}>

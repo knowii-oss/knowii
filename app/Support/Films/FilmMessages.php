@@ -165,7 +165,7 @@ final class FilmMessages
         }
         $title = "\u{2068}{$notification->event->title}\u{2069}";
         if ($notification->kind === KnowiiNotificationKind::ReplayGone) {
-            return "The replay of {$title} that you went out of is deleted";
+            return "The replay of {$title} that you were in is deleted";
         }
 
         $film = $notification->event->replay;

@@ -73,7 +73,7 @@ final class OwnRecordings
      */
     public static function load(User $user, Collection $events): array
     {
-        $events->loadMissing(['community', 'space', 'replay']);
+        $events->loadMissing(['community', 'space.community', 'replay']);
         $yeses = RecordingPerson::query()->where('user_id', $user->id)->with('recording')->whereRelation('recording', static fn (Builder $its): Builder => $its->whereIn('event_id', $events->modelKeys()))->orderBy('agreed_at')->get();
         $films = ReplayPerson::query()->where('user_id', $user->id)->get(['replay_id'])->keyBy('replay_id');
         $withFiles = RecordingTrack::query()->where('user_id', $user->id)->distinct()->get(['recording_id'])->keyBy('recording_id');

@@ -475,7 +475,9 @@ test('an export that the server may not open so many films for says what to do, 
 test('an export needs two times the space of the images and of the course files, and the space of the films only with them (#1937)', function (bool $withFilms) {
     ['community' => $community] = communityExportFilms();
     $material = StorageFiles::material($community->owner, StorageFiles::space($community, KnowiiSpaceType::Course));
-    // The image of the fixture has 9 bytes, and the two films have 30 KB
+    // No export has a film with a last day (#1941), so it needs no space for it
+    StorageFiles::film(StorageFiles::event($community), 50, ['published_at' => null, 'published_by_id' => null, 'taken_out_at' => now(), 'goes_at' => now()->addWeek()]);
+    // The image of the fixture has 9 bytes, and the two other films have 30 KB
     $needs = 2 * (9 + (int) $material->size_bytes) + ($withFilms ? 30 * 1024 : 0);
     $stays = $withFilms ? MediaDisk::MIN_FREE_BYTES : ExportRoom::STAYS_FREE_BYTES;
     $free = $stays + $needs - 1;
