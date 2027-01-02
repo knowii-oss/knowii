@@ -401,6 +401,8 @@ describe('a first program', () => {
     await picker.findByRole('checkbox', { name: /Why notes are lost/ });
     await user.keyboard('{ArrowDown} {ArrowDown} {ArrowDown} {Enter}');
     await waitFor(() => expect(rows()).toHaveLength(3));
+    // The window gives the focus back after it closed. A press before that would race with it for the focus
+    await waitFor(() => expect(button('Add steps')).toHaveFocus());
 
     await user.click(button('Publish'));
     await saysOnly('Published');
