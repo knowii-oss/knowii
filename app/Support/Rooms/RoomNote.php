@@ -206,14 +206,18 @@ final class RoomNote
         });
     }
 
-    /** Nobody can open this room any more, or this account cannot. Who took their last place for it, or has no other room, holds none */
+    /**
+     * Nobody can open this room any more, or this account cannot. Who took their last place for it, or has no other room, holds none. A place
+     * for another room, from before, can still open that one: it ends with its token all the same
+     */
     public static function roomEnded(RoomSession $session, string $room, ?string $account = null): void
     {
         self::change($session, static function (array $entries) use ($room, $account): array {
             foreach ($entries as $cuid => $entry) {
                 if ($account === null || $account === $cuid) {
-                    $rooms = $account === null && array_key_last($entry['rooms']) === $room ? [] : array_diff_key($entry['rooms'], [$room => true]);
-                    $entries[$cuid] = $rooms === [] ? [...$entry, 'given' => null, 'tokens' => [], 'rooms' => []] : [...$entry, 'device' => end($rooms) ?? $entry['device'], 'rooms' => $rooms];
+                    $others = array_diff_key($entry['rooms'], [$room => true]);
+                    $rooms = $account === null && array_key_last($entry['rooms']) === $room ? [] : $others;
+                    $entries[$cuid] = $rooms === [] ? [...$entry, 'given' => null, 'tokens' => $others === [] ? [] : $entry['tokens'], 'rooms' => []] : [...$entry, 'device' => end($rooms) ?? $entry['device'], 'rooms' => $rooms];
                 }
             }
 

@@ -54,6 +54,24 @@ test('it is no schedule in which everybody meets everybody: each person has some
     }
 })->with([[6, 2], [7, 2], [8, 2], [9, 3], [12, 3], [16, 4]]);
 
+test('in groups of three and more, most people have two whom they do not meet, also when many had to meet again', function (int $people, int $size) {
+    foreach (range(1, 3) as $session) {
+        [, $met] = splitRounds($people, $size, 12, session: $session);
+        $strangers = array_map(static fn (array $others): int => $people - 1 - count(array_filter($others)), $met);
+        expect(max(array_map(max(...), $met)))->toBeGreaterThan(1)->and(min($strangers))->toBeGreaterThan(0)
+            ->and(count(array_filter($strangers, static fn (int $of): bool => $of > 1)) * 3)->toBeGreaterThan($people * 2);
+    }
+})->with([[12, 3], [20, 4]]);
+
+test('a second person whom nobody meets is no reason to meet somebody again', function () {
+    foreach (range(1, 10) as $session) {
+        [, $met] = splitRounds(8, 2, 6, session: $session);
+        $repeats[] = array_sum(array_map(static fn (array $others): int => array_sum($others) - count(array_filter($others)), $met));
+    }
+    // Six rounds of pairs leave one of the seven others: most sessions need no repeat at all
+    expect(count(array_filter($repeats)))->toBeLessThan(3);
+});
+
 test('two people stay apart in 200 splits when the sizes allow it, and two stay together in each one', function (int $people, int $size) {
     foreach (range(1, 200) as $session) {
         [[$groups]] = splitRounds($people, $size, 1, [1 => [2 => 1], 2 => [1 => 1]], [3, 4], $session);

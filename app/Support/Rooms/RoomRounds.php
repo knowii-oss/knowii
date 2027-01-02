@@ -58,6 +58,18 @@ final class RoomRounds
         return self::openOf($session)?->groups()->with('people:id,cuid')->where($column, $value)->first();
     }
 
+    /** The group of the open round where the person was last. Its room can have a new name since: first the rows, then the names, as they change */
+    private static function groupOfBefore(RoomSession $session, ?string $room): ?RoomGroup
+    {
+        if ($room === null) {
+            return null;
+        }
+        $groups = self::openOf($session)?->groups()->with('people:id,cuid')->get()->all() ?? [];
+        $names = $groups === [] ? [] : SessionRooms::namesOf($room);
+
+        return array_find($groups, static fn (RoomGroup $group): bool => in_array($group->room_name, $names, true));
+    }
+
     /** Whether this person goes to this group: it is their own one, or they moderate the session that they are in */
     public static function goesTo(User $user, Event $event, ?RoomGroup $group, bool $isIn = true): bool
     {
@@ -78,7 +90,7 @@ final class RoomRounds
             return null;
         }
         $entry = RoomNote::read($session)[$user->cuid] ?? null;
-        $wanted = $group === false ? self::groupWith($session, 'room_name', array_key_last($entry['rooms'] ?? [])) : self::groupWith($session, 'cuid', $group);
+        $wanted = $group === false ? self::groupOfBefore($session, array_key_last($entry['rooms'] ?? [])) : self::groupWith($session, 'cuid', $group);
         $mayGo = self::goesTo($user, $event, $wanted, isset($entry['given']));
         throw_if(! $mayGo && ! $isAgain, new RoomChangedException(self::NO_PLACE_MESSAGE));
 
@@ -117,10 +129,12 @@ final class RoomRounds
             foreach ($names as $name) {
                 app(MediaServer::class)->makeRoom($name, RoomsSettings::MEDIA_ROOM_PLACES);
             }
-            $isNew = self::inOrder($user, $event, $session, static fn (RoomSession $now): bool => self::write($now, $closesAt, $split, $names), $ids);
+            $isNew = self::inOrder($user, $event, $session, static fn (RoomSession $now, Event $event): bool => self::write($now, $event, $closesAt, $split, $names), $ids);
         } finally {
-            if (! $isNew) {
-                EndRooms::dispatch($names);
+            // An error after the commit ends no room of the round: it is open
+            $unused = $isNew ? [] : array_values(array_diff($names, RoomGroup::query()->whereIn('room_name', $names)->get(['room_name'])->map(static fn (RoomGroup $group): string => $group->room_name)->all()));
+            if ($unused !== []) {
+                EndRooms::dispatch($unused);
             }
         }
         if ($isNew) {
@@ -135,11 +149,14 @@ final class RoomRounds
      * @param  list<list<int>>  $split  The accounts of each group
      * @param  list<string>  $names  The rooms of the groups
      */
-    private static function write(RoomSession $session, CarbonImmutable $closesAt, array $split, array $names): bool
+    private static function write(RoomSession $session, Event $event, CarbonImmutable $closesAt, array $split, array $names): bool
     {
         if (self::openOf($session) !== null) {
             return false;
         }
+        // The right of now: somebody can be out since the split
+        $mayJoin = User::query()->with(['communities', 'accessGroups'])->whereKey(array_merge(...$split))->get()->every(static fn (User $one): bool => Gate::forUser($one)->allows('joinRoom', $event));
+        throw_if(! $mayJoin, new RoomChangedException(RoomPlaces::ROOM_CHANGED_MESSAGE));
         self::closeOverdue($session);
         Recordings::stopForGroups($session);
         $round = RoomRound::query()->create(['community_id' => $session->community_id, 'room_session_id' => $session->id, 'closes_at' => $closesAt]);
@@ -221,13 +238,16 @@ final class RoomRounds
     {
         $session = RoomSessions::openOf($event) ?? throw new RoomRefusedException(RoomPlaces::NOT_OPEN_MESSAGE);
         $people = MediaPerson::counted(SessionRooms::people($session));
-        throw_if(! in_array($user->cuid, $people, true) && ! isset(RoomNote::read($session)[$user->cuid]['given']), new RoomRefusedException(self::JOIN_FIRST_MESSAGE));
+        $entry = RoomNote::read($session)[$user->cuid] ?? null;
+        // On the way in, or a connection that broke off a moment ago. Somebody else who once had a place learns nothing here
+        $isComing = $entry !== null && $entry['given'] !== null && RoomPlaces::canOpen($entry['seen']);
+        throw_if(! in_array($user->cuid, $people, true) && ! $isComing, new RoomRefusedException(self::JOIN_FIRST_MESSAGE));
 
         return [$session, $people];
     }
 
     /**
-     * @param  Closure(RoomSession): bool  $change  Its answer comes back
+     * @param  Closure(RoomSession, Event): bool  $change  With the rows of now. Its answer comes back
      * @param  list<int>  $ids  The accounts that it is about: locked first, as the deletion of an account does. One that is gone stops it
      */
     private static function inOrder(User $user, Event $event, RoomSession $session, Closure $change, array $ids = []): bool
@@ -235,9 +255,9 @@ final class RoomRounds
         return DB::transaction(static function () use ($user, $event, $session, $change, $ids): bool {
             $there = $ids === [] ? [] : User::query()->whereKey($ids)->orderBy('id')->lock('for key share')->pluck('id')->all();
             throw_if(count($there) !== count($ids), new RoomChangedException(RoomPlaces::ROOM_CHANGED_MESSAGE));
-            RightOfNow::lockEvent($user, $event, 'runRoom');
+            $now = RightOfNow::lockEvent($user, $event, 'runRoom');
 
-            return $change(RoomSession::query()->open()->whereKey($session->id)->lockForUpdate()->first() ?? throw new RoomRefusedException(RoomPlaces::NOT_OPEN_MESSAGE));
+            return $change(RoomSession::query()->open()->whereKey($session->id)->lockForUpdate()->first() ?? throw new RoomRefusedException(RoomPlaces::NOT_OPEN_MESSAGE), $now);
         });
     }
 }
