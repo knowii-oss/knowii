@@ -189,6 +189,8 @@ test('one run stores the films at a time', function () {
     config(['database.connections.second_run' => config('database.connections.'.config('database.default'))]);
     DB::connection('second_run')->select('select pg_advisory_lock(?, 0)', [AdvisoryLocks::FINISH_FILMS]);
     expect(app(FinishesFilms::class)->finish())->toBeNull();
+    // Given back before the connection closes: PostgreSQL sees the end of a connection a moment later, and keeps the lock until then
+    DB::connection('second_run')->select('select pg_advisory_unlock(?, 0)', [AdvisoryLocks::FINISH_FILMS]);
     DB::purge('second_run');
 
     expect(app(FinishesFilms::class)->finish())->toBe(1);

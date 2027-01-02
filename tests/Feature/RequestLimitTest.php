@@ -235,14 +235,21 @@ test('a body over 1 MB is refused from its length before the framework reads or 
     $server = ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/'.ApiRoutes::path(ApiRoutes::AUTH_LOGIN), 'CONTENT_TYPE' => 'application/json', 'CONTENT_LENGTH' => (string) strlen($body), 'HTTP_ACCEPT' => 'application/json'];
     $read = false;
 
-    memory_reset_peak_usage();
-    $before = memory_get_usage();
-    $answer = LimitRequestBodySize::answerBeforeTheFramework($server, function () use (&$read) {
-        $read = true;
+    // The collector of cycles starts by itself, and its own memory (about 0.5 MB in a long run) is not the one of the answer
+    gc_collect_cycles();
+    gc_disable();
+    try {
+        memory_reset_peak_usage();
+        $before = memory_get_usage();
+        $answer = LimitRequestBodySize::answerBeforeTheFramework($server, function () use (&$read) {
+            $read = true;
 
-        return false;
-    });
-    $used = memory_get_peak_usage() - $before;
+            return false;
+        });
+        $used = memory_get_peak_usage() - $before;
+    } finally {
+        gc_enable();
+    }
 
     expect($answer['status'] ?? null)->toBe(413)
         ->and(json_decode((string) ($answer['body'] ?? ''), true)['type'] ?? null)->toBe('httpIssue')
