@@ -24,7 +24,9 @@ use App\Jobs\CheckRecordingParts;
 use App\Jobs\CheckRoomPlaces;
 use App\Jobs\EndRooms;
 use App\Jobs\HoldFilmsBack;
+use App\Jobs\TellAboutCohort;
 use App\Jobs\TellAboutFilms;
+use App\Mail\CohortNews;
 use App\Mail\PlanNotice;
 use App\Models\CohortHost;
 use App\Models\CohortMember;
@@ -112,6 +114,9 @@ final readonly class FeatureParts
                     ApiRoutes::COMMUNITY_PROGRAM_COHORT_OPEN,
                     ApiRoutes::COMMUNITY_PROGRAM_COHORT_CLOSE,
                     ApiRoutes::COMMUNITY_PROGRAM_COHORT_HOSTS,
+                    ApiRoutes::COMMUNITY_PROGRAM_COHORTS_CHECK,
+                    ApiRoutes::COMMUNITY_PROGRAM_COHORT_CHECK,
+                    ApiRoutes::COMMUNITY_PROGRAM_COHORT_OPEN_SPACES,
                     ApiRoutes::COMMUNITY_PROGRAM_COHORT_PEOPLE,
                     ApiRoutes::COMMUNITY_PROGRAM_COHORT_PERSON,
                     ApiRoutes::COMMUNITY_PROGRAM_COHORT_PLACES,
@@ -166,6 +171,9 @@ final readonly class FeatureParts
                     ApiRoutes::COMMUNITY_PROGRAM_COHORT_OPEN,
                     ApiRoutes::COMMUNITY_PROGRAM_COHORT_CLOSE,
                     ApiRoutes::COMMUNITY_PROGRAM_COHORT_HOSTS,
+                    ApiRoutes::COMMUNITY_PROGRAM_COHORTS_CHECK,
+                    ApiRoutes::COMMUNITY_PROGRAM_COHORT_CHECK,
+                    ApiRoutes::COMMUNITY_PROGRAM_COHORT_OPEN_SPACES,
                     ApiRoutes::COMMUNITY_PROGRAM_COHORT_PEOPLE,
                     ApiRoutes::COMMUNITY_PROGRAM_COHORT_PERSON,
                     ApiRoutes::COMMUNITY_PROGRAM_COHORT_PLACES,
@@ -174,6 +182,10 @@ final readonly class FeatureParts
                     ApiRoutes::COMMUNITY_PROGRAM_COHORT_PLACE_DECLINE,
                     ApiRoutes::USER_COHORTS,
                 ],
+                notificationKinds: [KnowiiNotificationKind::CohortPlace, KnowiiNotificationKind::CohortHost, KnowiiNotificationKind::CohortTakenOut],
+                mailKinds: [KnowiiMailKind::Cohorts],
+                mails: [CohortNews::class],
+                jobs: [TellAboutCohort::class],
                 events: [CohortChanged::class],
                 words: ['cohort'],
                 holdsPersonalData: static fn (): bool => CohortHost::query()->exists() || CohortMember::query()->exists() || CohortPlace::query()->exists(),

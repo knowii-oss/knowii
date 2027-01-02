@@ -103,14 +103,17 @@ import {
   COMMUNITY_PROGRAM_STAGE_RESULT_API_PATH,
   COMMUNITY_API_PARAM_COHORT,
   COMMUNITY_PROGRAM_COHORT_API_PATH,
+  COMMUNITY_PROGRAM_COHORT_CHECK_API_PATH,
   COMMUNITY_PROGRAM_COHORT_CLOSE_API_PATH,
   COMMUNITY_PROGRAM_COHORT_ENTRY_API_PATH,
   COMMUNITY_PROGRAM_COHORT_HOSTS_API_PATH,
   COMMUNITY_PROGRAM_COHORT_OPEN_API_PATH,
+  COMMUNITY_PROGRAM_COHORT_OPEN_SPACES_API_PATH,
   COMMUNITY_PROGRAM_COHORT_PEOPLE_API_PATH,
   COMMUNITY_PROGRAM_COHORT_PLACE_DECLINE_API_PATH,
   COMMUNITY_PROGRAM_COHORT_PLACES_API_PATH,
   COMMUNITY_PROGRAM_COHORTS_API_PATH,
+  COMMUNITY_PROGRAM_COHORTS_CHECK_API_PATH,
   COMMUNITY_PROGRAM_STEP_MARK_API_PATH,
   COMMUNITY_PROGRAMS_API_PATH,
   COMMUNITY_MEMBER_TAG_API_PATH,
@@ -279,8 +282,8 @@ import {
   programTargetsSchema,
   userProgramSchema,
 } from '../types/program.schema';
-import type { Cohort, CohortChanges, CohortInput, CohortPerson, CohortPlace, UserCohort } from '../types/cohort.schema';
-import { cohortPersonSchema, cohortPlaceSchema, cohortSchema, userCohortSchema } from '../types/cohort.schema';
+import type { Cohort, CohortChanges, CohortCheck, CohortInput, CohortPerson, CohortPlace, UserCohort } from '../types/cohort.schema';
+import { cohortCheckSchema, cohortPersonSchema, cohortPlaceSchema, cohortSchema, userCohortSchema } from '../types/cohort.schema';
 import type { ApiMetadataResult, ApiRemovalResult, ApiReplaceResult, ApiResult, ApiTextResult } from './api-result';
 import type { TextKey } from './text-key';
 import {
@@ -2349,6 +2352,29 @@ export const knowiiApiClient = {
           z.array(authorSchema),
           couldNot('save the hosts'),
           { hosts },
+        ),
+      /**
+       * The steps that are closed for the people of the cohort (#2064). Without a cohort: for one that is not made yet
+       */
+      check: (communityCuid: string, programCuid: string, cohortCuid: string | null): Promise<ApiResult<CohortCheck>> =>
+        apiRequest(
+          'get',
+          cohortCuid === null
+            ? programPath(communityCuid, programCuid, COMMUNITY_PROGRAM_COHORTS_CHECK_API_PATH)
+            : cohortPath(communityCuid, programCuid, cohortCuid, COMMUNITY_PROGRAM_COHORT_CHECK_API_PATH),
+          cohortCheckSchema,
+          couldNot('check the steps'),
+        ),
+      /**
+       * Opens closed spaces of the program for the people of the cohort, and gives the new check
+       */
+      openSpaces: (communityCuid: string, programCuid: string, cohortCuid: string, spaces: string[]): Promise<ApiResult<CohortCheck>> =>
+        apiRequest(
+          'post',
+          cohortPath(communityCuid, programCuid, cohortCuid, COMMUNITY_PROGRAM_COHORT_OPEN_SPACES_API_PATH),
+          cohortCheckSchema,
+          couldNot('open the spaces'),
+          { spaces },
         ),
       /**
        * Yes, with the `notice.key` of the cohort that the person read. When they cannot enter now, or when the text changed (409), `current`

@@ -203,7 +203,13 @@ test('a token reads the cohorts of a program with programs:read and writes them 
     // A yes lets the hosts read what the person does, so a token that only reads does not say it (#2063)
     $routes = ['programs:read' => [['GET', $list], ['GET', $one], ['GET', $one.'/people'], ['GET', '/api/v1/user/cohorts']],
         'programs:write' => [['POST', $list], ['PATCH', $one], ['PUT', $one.'/hosts'], ['POST', $one.'/open'], ['POST', $one.'/close'], ['POST', $one.'/entry'], ['DELETE', $one.'/entry'], ['POST', $one.'/place/decline'],
-            ['POST', $one.'/places'], ['DELETE', $one.'/places/nobody'], ['DELETE', $one.'/people/nobody'], ['DELETE', $one]]];
+            ['POST', $one.'/places'], ['DELETE', $one.'/places/nobody'], ['DELETE', $one.'/people/nobody'],
+            // They read and change what a group opens too (#2064)
+            ['GET', $list.'/check'], ['GET', $one.'/check'], ['POST', $one.'/open-spaces'], ['DELETE', $one]]];
+    foreach ([['groups:write', 'GET', $list.'/check'], ['groups:write', 'GET', $one.'/check'], ['groups:read', 'POST', $one.'/open-spaces']] as [$other, $method, $url]) {
+        Sanctum::actingAs($this->c['owner'], ['programs:write', 'programs:read', $other]);
+        expect($this->json($method, $url)->status())->toBe(403, "{$other}: {$method} {$url}");
+    }
 
     foreach (['programs:read', 'programs:write'] as $has) {
         Sanctum::actingAs($this->c['owner'], [$has, 'communities:read', 'groups:read', 'groups:write']);

@@ -40,6 +40,11 @@ enum KnowiiPlanGate: string
     case Rooms = 'rooms';
 
     /**
+     * A new cohort of a program (#2064)
+     */
+    case Cohorts = 'cohorts';
+
+    /**
      * A community that becomes private
      */
     case Private = 'private';

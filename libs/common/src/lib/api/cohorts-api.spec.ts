@@ -57,6 +57,29 @@ describe('the calls of the cohorts (#2062, ADR 0108)', () => {
     vi.unstubAllGlobals();
   });
 
+  it('checks the steps of a cohort, also before it is made, and opens spaces for it (#2064)', async () => {
+    const space = { cuid: 's1', slug: 'basics', name: 'Note basics' };
+    const check = {
+      steps_count: 2,
+      closed: [{ space, steps: [{ cuid: 't1', number: 1, title: 'Write one' }] }],
+      drafts: [],
+      unknown: [{ cuid: 't2', number: 2 }],
+      opened_spaces: [],
+      can_open_spaces: true,
+      openers: [host],
+      can_let_people_in: true,
+    };
+    let fetchMock = answer({ message: 'Check', data: check });
+    expect(await cohorts.check('c1', 'p1', null)).toMatchObject({ ok: true, data: check });
+    expect(callOf(fetchMock)).toEqual(['GET', `${path}/check`, undefined]);
+    fetchMock = answer({ message: 'Check', data: check });
+    expect(await cohorts.check('c1', 'p1', 'k1')).toMatchObject({ ok: true, data: check });
+    expect(callOf(fetchMock)).toEqual(['GET', `${path}/k1/check`, undefined]);
+    fetchMock = answer({ message: 'Spaces opened', data: { ...check, closed: [], opened_spaces: [space] } });
+    expect(await cohorts.openSpaces('c1', 'p1', 'k1', ['s1'])).toMatchObject({ ok: true, data: { opened_spaces: [space] } });
+    expect(callOf(fetchMock)).toEqual(['POST', `${path}/k1/open-spaces`, { spaces: ['s1'] }]);
+  });
+
   it('reads a page of the list, and a cohort as a member gets it', async () => {
     let fetchMock = answer({ message: 'Cohorts', metadata: { pagination }, data: [cohort] });
     expect(await cohorts.list('c1', 'p1', 20, 0)).toMatchObject({ ok: true });

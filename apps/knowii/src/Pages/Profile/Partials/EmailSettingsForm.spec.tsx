@@ -222,6 +222,18 @@ describe('the email settings of a member (#1393)', () => {
   });
 
   describe('what the emails are about', () => {
+    it('has the switch about cohorts only when the settings hold it (#2064)', async () => {
+      const save = vi.spyOn(api, 'updateEmailSettings').mockResolvedValue(accepts({ groups: { ...stored.groups, cohorts: false } }));
+      const { unmount } = await renderForm();
+      expect(screen.queryByText('Cohorts')).not.toBeInTheDocument();
+      unmount();
+
+      await renderForm({ groups: { ...stored.groups, cohorts: true } });
+      await userEvent.click(toggle('Cohorts'));
+      expect(save).toHaveBeenCalledExactlyOnceWith({ groups: { cohorts: false } });
+      expect(toggle('Cohorts')).not.toBeChecked();
+    });
+
     it('has the switch about the places for members only when the settings hold it (#1910)', async () => {
       const { unmount } = await renderForm();
       expect(screen.getAllByRole('switch')).toHaveLength(2);

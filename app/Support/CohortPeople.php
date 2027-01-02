@@ -69,6 +69,7 @@ final class CohortPeople
         if ($ended === 0) {
             return false;
         }
+        CohortMessages::settle($cohort, [$userId]);
         AccessGroupMemberships::releaseCohort($cohort->accessGroup->id, $userId);
         self::tellAboutSpaces($cohort);
         LiveConnections::endForIds([$userId]);

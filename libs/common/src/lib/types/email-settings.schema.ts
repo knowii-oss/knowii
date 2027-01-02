@@ -12,6 +12,7 @@ export type NotificationEmailPause = z.infer<typeof notificationEmailPauseSchema
  * wall times ("22:00") in the time zone of the account: the same value twice means no quiet hours. A group is true when
  * the member did not turn it off, also with the rhythm `never`. `paused_until` is null without a pause.
  * `member_places` is there only for the owner and the admins of a community, on an instance with plans (#1910).
+ * `cohorts` is there only for a person who is in a cohort or has a kept place (#2064).
  * `stopped_communities`: the communities of the member whose email they stopped. `time_zone`: the zone of the times, the one
  * of the account, or of the instance when the account has none.
  * WARNING: aligned with App\Http\Resources\NotificationEmailSettingsResource
@@ -19,7 +20,12 @@ export type NotificationEmailPause = z.infer<typeof notificationEmailPauseSchema
 export const notificationEmailSettingsSchema = z.object({
   rhythm: notificationEmailRhythmSchema,
   quiet_hours: z.object({ from: z.string(), until: z.string() }),
-  groups: z.object({ replies_and_mentions: z.boolean(), direct_messages: z.boolean(), member_places: z.boolean().optional() }),
+  groups: z.object({
+    replies_and_mentions: z.boolean(),
+    direct_messages: z.boolean(),
+    member_places: z.boolean().optional(),
+    cohorts: z.boolean().optional(),
+  }),
   paused_until: z.string().nullable(),
   stopped_communities: z.array(z.object({ cuid: z.string(), name: z.string(), slug: z.string() })),
   time_zone: z.string(),

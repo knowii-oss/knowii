@@ -11,6 +11,7 @@ export const NOTIFICATION_EMAIL_GROUPS = [
   'weekly_summary',
   'events',
   'member_places',
+  'cohorts',
 ] as const;
 export const notificationEmailGroupSchema = z.enum(NOTIFICATION_EMAIL_GROUPS);
 export type NotificationEmailGroup = z.infer<typeof notificationEmailGroupSchema>;

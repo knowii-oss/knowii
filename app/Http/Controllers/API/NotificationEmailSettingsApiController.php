@@ -32,7 +32,8 @@ class NotificationEmailSettingsApiController extends Controller
      * direct messages. `quiet_hours`: no notification email goes between `from` and `until`, two wall times in the time zone
      * of the account; the same value twice means no quiet hours. `groups`: true when the
      * member did not turn the group off, also with the rhythm `never`. `groups.member_places` (a community that is nearly full or
-     * full) is there only for the owner and the admins of a community, on an instance with plans. `paused_until`: the end of the pause, null without a
+     * full) is there only for the owner and the admins of a community, on an instance with plans, and `groups.cohorts` (a kept place, a new host) only for a
+     * person who is or was in a cohort, or has a place in one that is open. `paused_until`: the end of the pause, null without a
      * pause. `stopped_communities`: the communities of the member whose notification email they stopped, by name.
      * `time_zone`: the zone of these times, the one of the account, or of the instance when the account has none.
      *
@@ -52,7 +53,7 @@ class NotificationEmailSettingsApiController extends Controller
      */
     #[BodyParameter('rhythm', description: 'When the emails about replies, mentions and direct messages go: `soon`, `twice_a_day` or `never`', required: false, type: 'string', example: 'twice_a_day')]
     #[BodyParameter('quiet_hours', description: 'No notification email between these two times (`HH:MM`, in the time zone of the account). A time that is not given does not change, and an object without a time is refused. The same value twice: no quiet hours', required: false, type: 'array{from?: string, until?: string}', example: ['from' => '22:00', 'until' => '08:00'])]
-    #[BodyParameter('groups', description: 'false: the member turns the group off. true: the group is on, and its emails follow the rhythm. A group that is not given does not change. `member_places` works only when the settings of the account hold it', required: false, type: 'array{replies_and_mentions?: bool, direct_messages?: bool, member_places?: bool}', example: ['direct_messages' => false])]
+    #[BodyParameter('groups', description: 'false: the member turns the group off. true: the group is on, and its emails follow the rhythm. A group that is not given does not change. `member_places` and `cohorts` work only when the settings of the account hold them', required: false, type: 'array{replies_and_mentions?: bool, direct_messages?: bool, member_places?: bool, cohorts?: bool}', example: ['direct_messages' => false])]
     final public function update(Request $request): JsonResponse
     {
         $user = self::user($request);

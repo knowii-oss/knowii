@@ -1,0 +1,19 @@
+meta {
+  name: Cohorts - Check the steps before it is made
+  type: http
+  seq: 373
+}
+
+get {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/programs/<program cuid>/cohorts/check
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  The same answer as `.../cohorts/<cohort cuid>/check` for a cohort that is not made yet (#2064). For the people who write the programs. Token abilities: programs:write and groups:read.
+}

@@ -37,6 +37,7 @@ const PLAN_GATE_FILES = [
         'app/Actions/InvitationImports/ConfirmInvitationImport.php' => 'asks',
     ]],
     'a space' => ['Space', 'spaces', 'spaces', [
+        'app/Actions/Cohorts/OpenCohortSpaces.php' => 'never: it opens spaces that are there',
         'app/Actions/Spaces/CreateSpace.php' => 'asks',
     ]],
     'an event' => ['Event', 'events', 'events', [

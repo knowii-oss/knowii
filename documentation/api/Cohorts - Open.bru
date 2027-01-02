@@ -15,5 +15,5 @@ headers {
 }
 
 docs {
-  Opens a cohort (#2062): a draft, or a closed one. A second request changes nothing. 409 with metadata.reason: cohort_ended, program_not_published or cohort_no_host. For its hosts and the people who write the programs. On an instance with plans, a plan without cohorts refuses it: a 403 with metadata.reason. One that is open goes on without the plan. Token ability: programs:write.
+  Opens a cohort (#2062): a draft, or a closed one. A second request changes nothing. 409 with metadata.reason: cohort_ended, program_not_published, cohort_no_host or cohort_spaces. Each person with a kept place gets one message now. For its hosts and the people who write the programs. On an instance with plans, a plan without cohorts refuses it: a 403 with metadata.reason. One that is open goes on without the plan. Token ability: programs:write.
 }

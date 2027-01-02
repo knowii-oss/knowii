@@ -39,6 +39,8 @@ export const COHORT_REFUSALS = [
   'program_door',
   'is_host',
   'notice_changed',
+  'cohort_spaces',
+  'not_in_cohort',
 ] as const;
 export type CohortRefusal = (typeof COHORT_REFUSALS)[number];
 
@@ -141,6 +143,36 @@ export const cohortPlaceSchema = z.object({
   declined_at: z.coerce.date().nullable(),
 });
 export type CohortPlace = z.infer<typeof cohortPlaceSchema>;
+
+const checkedStepSchema = z.object({
+  cuid: z.string(),
+  // As the page of the program numbers it. Null for an optional step
+  number: z.number().int().nullable(),
+  title: z.string().nullable(),
+});
+const checkedSpaceSchema = z.object({ cuid: z.string(), slug: z.string(), name: z.string() });
+
+/**
+ * The steps that a cohort does not open, and who can open them (#2064). WARNING: aligned with CohortCheckResource.php
+ */
+export const cohortCheckSchema = z.object({
+  // The steps that count
+  steps_count: z.number().int(),
+  // By space, in the order of the path: "Open <space> for this cohort"
+  closed: z.array(z.object({ space: checkedSpaceSchema, steps: z.array(checkedStepSchema) })),
+  // Steps to an event that is a draft: no space opens them
+  drafts: z.array(checkedStepSchema),
+  // Steps that the reader cannot open: nothing else here is about them
+  unknown: z.array(z.object({ cuid: z.string(), number: z.number().int() })),
+  // Open for this cohort already, among the spaces that the reader can open
+  opened_spaces: z.array(checkedSpaceSchema),
+  can_open_spaces: z.boolean(),
+  // Who can: the owner, then the admins
+  openers: z.array(authorSchema),
+  // False: the cohort opens a space that the reader cannot open, so they let nobody in (`cohort_spaces`)
+  can_let_people_in: z.boolean(),
+});
+export type CohortCheck = z.infer<typeof cohortCheckSchema>;
 
 /**
  * The fields of a new cohort: the ones that are absent take their default. `hosts` are cuids of members

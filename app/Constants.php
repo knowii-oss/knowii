@@ -145,6 +145,11 @@ class Constants
     // Kept places in one request (#2063)
     public const int MAX_COHORT_PLACES_AT_ONCE = 100;
 
+    // The spaces that one request opens for a cohort (#2064), and the people whom the check names as the ones who can
+    public const int MAX_SPACES_OPENED_AT_ONCE = 50;
+
+    public const int MAX_OPENERS_NAMED = 10;
+
     // After this many days from the last day, the hosts read nothing of a person any more, and the rows of who left and of the kept places go
     // (#2063). The notice and the privacy policies say the number, so no configuration changes it
     public const int COHORT_DAYS_AFTER_THE_END = 30;

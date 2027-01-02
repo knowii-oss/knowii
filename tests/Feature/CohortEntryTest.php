@@ -28,6 +28,7 @@ use App\Support\AccessReason;
 use App\Support\CohortAccess;
 use App\Support\CohortNotice;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Testing\TestResponse;
@@ -356,6 +357,20 @@ test('a kept place goes with the membership, and who left the cohort before they
     expect(CohortPlace::query()->count() + CohortMember::query()->count())->toBe(0);
 });
 
+test('a yes after an end writes its row in one statement: a deletion at that moment comes before it or after it', function () {
+    runningCohort();
+    entryCall('in', 'DELETE', '/entry')->assertNoContent();
+    $writes = [];
+    DB::listen(static function (QueryExecuted $query) use (&$writes): void {
+        if (preg_match('/^(select \*|insert|update|delete).* "cohort_members"/', $query->sql) === 1) {
+            $writes[] = $query->sql;
+        }
+    });
+    saysYes('in')->assertOk()->assertJsonPath('data.mine.state', 'in');
+    expect($writes)->toHaveCount(1)->and($writes[0])->toStartWith('insert')->toContain('on conflict')
+        ->and(CohortMember::query()->sole()->only(['user_id', 'ended_at', 'end_reason']))->toBe(['user_id' => $this->c['in']->id, 'ended_at' => null, 'end_reason' => null]);
+});
+
 test('who was taken out stays so after a leave, a "No, thank you" and a place that is taken back', function () {
     runningCohort();
     $cuid = $this->c['in']->cuid;
@@ -456,7 +471,7 @@ test('a cohort never has fewer places than people and kept places, and a place t
         entryCall('host', 'DELETE', '/places/'.$cuid)->assertNoContent();
     }
     entryCall('host', 'PATCH', '', ['places' => 1])->assertOk();
-    entryCall('host', 'DELETE', '/people/nobody')->assertNoContent();
+    entryCall('host', 'DELETE', '/people/nobody')->assertConflict()->assertJsonPath('metadata.reason', 'not_in_cohort');
 });
 
 // ---------------------------------------------------------------------------------------------------------------------

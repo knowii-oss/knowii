@@ -57,6 +57,10 @@ export const notificationKindSchema = z.enum([
   'replay_gone',
   // The people who run the event, or the site, took the person out of its replay (#1941, level 0)
   'replay_out',
+  // A place in a cohort is kept for the person, a host came after their entry, and the person was taken out (#2064, level 1)
+  'cohort_place',
+  'cohort_host',
+  'cohort_taken_out',
 ]);
 export type NotificationKind = z.infer<typeof notificationKindSchema>;
 
@@ -92,6 +96,10 @@ export const notificationReasonSchema = z.enum([
   'runs_event',
   // The person went out of the replay (#1941)
   'went_out',
+  // A place in the cohort is kept for the person, they are in it, or they were (#2064)
+  'has_place',
+  'in_cohort',
+  'was_in_cohort',
 ]);
 export type NotificationReason = z.infer<typeof notificationReasonSchema>;
 
@@ -140,6 +148,9 @@ export const notificationTargetSchema = z.object({
   member_alert_cuid: z.string().optional(),
   // A line about a question to a new owner (#1910): the settings open it. Only such a line has the key
   ownership_offer_cuid: z.string().optional(),
+  // A line about a cohort (#2064): its page opens it, or the page of its program without `cohort_slug`. Only such a line has the keys
+  program_slug: z.string().optional(),
+  cohort_slug: z.string().optional(),
 });
 export type NotificationTarget = z.infer<typeof notificationTargetSchema>;
 
@@ -280,6 +291,11 @@ export const MODERATION_KINDS: readonly NotificationKind[] = ['moderation_decisi
 export const ACCESS_KINDS: readonly NotificationKind[] = ['access_ends_soon', 'access_ended'];
 
 /**
+ * The lines about a cohort (#2064): the server gives their words
+ */
+export const COHORT_KINDS: readonly NotificationKind[] = ['cohort_place', 'cohort_host', 'cohort_taken_out'];
+
+/**
  * The word of the marker of an unread line, shown before its sentence: no sentence starts with it (#1799)
  */
 export const NOTIFICATION_NEW_MARKER = 'New';
@@ -371,6 +387,12 @@ export function notificationSentence(notification: Notification, zone?: string |
       return notification.message ?? 'A replay that you were in is deleted';
     case 'replay_out':
       return notification.message ?? 'You were taken out of a replay';
+    case 'cohort_place':
+      return notification.message ?? 'A place in a cohort is kept for you';
+    case 'cohort_host':
+      return notification.message ?? 'Your cohort has a new host';
+    case 'cohort_taken_out':
+      return notification.message ?? 'You are not in a cohort any more';
     case 'access_ends_soon':
     case 'access_ended':
       return accessEndSentence(notification, zone);
@@ -548,6 +570,13 @@ export function notificationReasonSentence(notification: Pick<Notification, 'rea
       return 'You are one of the people who run this event, so you are told about its film.';
     case 'went_out':
       return 'You were in this replay.';
+    // [W] #2064
+    case 'has_place':
+      return 'A host keeps a place for you in this cohort.';
+    case 'in_cohort':
+      return 'You are in this cohort, so you are told who sees what you do. This message cannot be turned off.';
+    case 'was_in_cohort':
+      return 'You were in this cohort, and a host took you out of it.';
   }
 }
 

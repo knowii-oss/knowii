@@ -11,6 +11,7 @@ use App\Jobs\SendInvitationImportMail;
 use App\Mail\AccessEndsSoon;
 use App\Mail\AccountNotice;
 use App\Mail\BackupAlert;
+use App\Mail\CohortNews;
 use App\Mail\CommunityInvitation;
 use App\Mail\CommunityOwnershipTransferred;
 use App\Mail\ConfirmNewEmailAddress;
@@ -37,6 +38,7 @@ use App\Mail\SecondFactorLocked;
 use App\Mail\SignUpAccountExists;
 use App\Mail\StorageNotice;
 use App\Models\AccessGroup;
+use App\Models\Cohort;
 use App\Models\Community;
 use App\Models\CommunityPlanGrant;
 use App\Models\Event as EventModel;
@@ -180,6 +182,12 @@ function mailQueuedCase(string $class): Closure
             $person = $account();
 
             return $queue((new ReplayNotice($person, EventModel::factory()->create(), ReplayNotice::GONE))->recordDelivery($person));
+        case CohortNews::class:
+            $kept = $account();
+            $cohort = Cohort::factory()->open()->keepingPlacesFor($kept)->create();
+            $line = Notification::query()->create(['user_id' => $kept->id, 'community_id' => $cohort->community_id, 'kind' => KnowiiNotificationKind::CohortPlace, 'cohort_id' => $cohort->id, 'dedupe_key' => 'cohort_place:'.$cohort->id]);
+
+            return $queue(new CohortNews($kept, $line));
         case MemberPlaces::class:
             $owner = $account();
             plansConfigured();

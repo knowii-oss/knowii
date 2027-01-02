@@ -570,6 +570,13 @@ final class ApiRoutes
 
     public const COMMUNITY_PROGRAM_COHORT_HOSTS = self::COMMUNITY_PROGRAM_COHORT.'/hosts';
 
+    // The steps that are closed for its people, and the spaces that it opens (#2064)
+    public const COMMUNITY_PROGRAM_COHORTS_CHECK = self::COMMUNITY_PROGRAM_COHORTS.'/check';
+
+    public const COMMUNITY_PROGRAM_COHORT_CHECK = self::COMMUNITY_PROGRAM_COHORT.'/check';
+
+    public const COMMUNITY_PROGRAM_COHORT_OPEN_SPACES = self::COMMUNITY_PROGRAM_COHORT.'/open-spaces';
+
     // Its people (#2063)
     public const COMMUNITY_PROGRAM_COHORT_ENTRY = self::COMMUNITY_PROGRAM_COHORT.'/entry';
 

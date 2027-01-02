@@ -296,7 +296,7 @@ test('the settings of the notification email and its pause are documented, each 
         ->and($change['required'] ?? [])->toBe([])
         ->and(array_keys($change['properties']['quiet_hours']['properties'] ?? []))->toEqualCanonicalizing(['from', 'until'])
         ->and($change['properties']['quiet_hours']['required'] ?? [])->toBe([])
-        ->and(array_keys($change['properties']['groups']['properties'] ?? []))->toEqualCanonicalizing(['replies_and_mentions', 'direct_messages', 'member_places'])
+        ->and(array_keys($change['properties']['groups']['properties'] ?? []))->toEqualCanonicalizing(['replies_and_mentions', 'direct_messages', 'member_places', 'cohorts'])
         ->and($pause)->toHaveKeys(['put', 'delete'])
         ->and($pause['put']['requestBody']['content']['application/json']['schema']['required'] ?? [])->toBe(['duration'])
         // "Stop all email from this community" names the community in its address, and takes no body
@@ -640,7 +640,7 @@ test('each route of a feature says that it answers 404 when the instance has the
         }
     }
 
-    expect($says)->toEqualCanonicalizing($routes)->toHaveCount(60)
+    expect($says)->toEqualCanonicalizing($routes)->toHaveCount(63)
         ->and($paths['/v1/features']['get']['responses'])->toHaveKey(200);
 });
 

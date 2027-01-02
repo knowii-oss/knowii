@@ -7,8 +7,8 @@ import type { EmailSettingsPartProps } from './EmailSettingsForm';
 type Group = keyof NotificationEmailSettings['groups'];
 
 // The groups that have an email: the slice that builds the email of another group adds it. The settings hold `member_places` only for
-// a person who can get its email (#1910)
-const GROUPS: readonly Group[] = ['replies_and_mentions', 'direct_messages', 'member_places'];
+// a person who can get its email (#1910), and `cohorts` too (#2064)
+const GROUPS: readonly Group[] = ['replies_and_mentions', 'direct_messages', 'member_places', 'cohorts'];
 
 /**
  * What the emails are about (#1393): one switch for each group, saved at once

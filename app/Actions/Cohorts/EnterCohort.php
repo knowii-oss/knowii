@@ -11,6 +11,7 @@ use App\Models\CohortPlace;
 use App\Models\User;
 use App\Support\AccessGroupMemberships;
 use App\Support\AccessReason;
+use App\Support\CohortMessages;
 use App\Support\CohortNotice;
 use App\Support\CohortPeople;
 use App\Support\CohortSeat;
@@ -53,15 +54,19 @@ class EnterCohort implements EntersCohorts
 
             // A step that the person marks at this moment comes before the whole entry or after it, so the program is complete when all is done
             ProgramLocks::member($user, $stored->community_id);
-            CohortMember::query()->updateOrCreate(['cohort_id' => $stored->id, 'user_id' => $user->id], [
+            // One statement: `retention:prune` deletes an ended row without the lock of the cohort
+            CohortMember::query()->upsert([
+                'cohort_id' => $stored->id,
+                'user_id' => $user->id,
                 'community_id' => $stored->community_id,
                 'notice_at' => now(),
                 'notice_version' => CohortNotice::VERSION,
                 'entered_at' => now(),
                 'ended_at' => null,
                 'end_reason' => null,
-            ]);
+            ], ['cohort_id', 'user_id'], ['notice_at', 'notice_version', 'entered_at', 'ended_at', 'end_reason']);
             CohortPlace::query()->where('cohort_id', $stored->id)->where('user_id', $user->id)->delete();
+            CohortMessages::settle($stored, [$user->id]);
             AccessGroupMemberships::give($stored->accessGroup, $user, AccessReason::cohort($stored->id));
             StartedProgram::begin($user, $stored->community_id, $stored->program_id);
 
@@ -84,6 +89,7 @@ class EnterCohort implements EntersCohorts
         DB::transaction(static function () use ($user, $cohort): void {
             $stored = CohortPeople::lock($user, $cohort, 'view');
             if (CohortPlace::query()->where('cohort_id', $stored->id)->where('user_id', $user->id)->whereNull('declined_at')->update(['declined_at' => now()]) > 0) {
+                CohortMessages::settle($stored, [$user->id]);
                 CohortPeople::tell($stored, [$user->id]);
             }
         }, AccessGroupMemberships::ATTEMPTS);

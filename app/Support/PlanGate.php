@@ -450,6 +450,9 @@ final readonly class PlanGate
         if ($gate === KnowiiPlanGate::Rooms) {
             return self::isOnlyInALargerPlan($community, KnowiiFeature::Rooms) ? PlanRefusals::noticeOf(PlanRefusals::room($community, $reader)) : null;
         }
+        if ($gate === KnowiiPlanGate::Cohorts) {
+            return self::isOnlyInALargerPlan($community, KnowiiFeature::Cohorts) ? PlanRefusals::noticeOf(PlanRefusals::cohorts($community, $reader)) : null;
+        }
         // Also for a community that is private, or by invitation, already: the question before it opens says that there is no way back
         if ($gate === KnowiiPlanGate::Private || $gate === KnowiiPlanGate::Invitation) {
             return Features::canBePrivate($community) ? null
@@ -506,7 +509,7 @@ final readonly class PlanGate
     private static function canPass(User $reader, Community $community, KnowiiPlanGate $gate): bool
     {
         return match ($gate) {
-            KnowiiPlanGate::Programs, KnowiiPlanGate::Steps => Gate::forUser($reader)->allows('manage', [Program::class, $community]),
+            KnowiiPlanGate::Programs, KnowiiPlanGate::Steps, KnowiiPlanGate::Cohorts => Gate::forUser($reader)->allows('manage', [Program::class, $community]),
             // No plan limits a personal community
             KnowiiPlanGate::Spaces => $community->visibility !== KnowiiCommunityVisibility::Personal && Gate::forUser($reader)->allows('manageSpaces', $community),
             // The people who can invite somebody

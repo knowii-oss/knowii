@@ -1,0 +1,26 @@
+meta {
+  name: Cohorts - Open spaces
+  type: http
+  seq: 374
+}
+
+post {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/programs/<program cuid>/cohorts/<cohort cuid>/open-spaces
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "spaces": ["<space cuid>"]
+  }
+}
+
+docs {
+  Opens 1 to 50 closed spaces of the program for the people of the cohort (#2064), all of them or none (400 otherwise). For the owner and the admins. Answers with the new check. Token abilities: programs:write and groups:write.
+}

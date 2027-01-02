@@ -3,7 +3,9 @@
 use App\Contracts\Cohorts\ClosesCohorts;
 use App\Contracts\Cohorts\CreatesCohorts;
 use App\Contracts\Cohorts\DeletesCohorts;
+use App\Contracts\Cohorts\KeepsCohortPlaces;
 use App\Contracts\Cohorts\OpensCohorts;
+use App\Contracts\Cohorts\OpensCohortSpaces;
 use App\Contracts\Cohorts\SetsCohortHosts;
 use App\Contracts\Cohorts\UpdatesCohorts;
 use App\Contracts\Communities\DeletesCommunities;
@@ -13,14 +15,24 @@ use App\Contracts\Programs\ArchivesPrograms;
 use App\Contracts\Programs\DeletesPrograms;
 use App\Contracts\Programs\UnpublishesPrograms;
 use App\Enums\KnowiiCommunityMemberRole;
+use App\Enums\KnowiiSpaceType;
+use App\Enums\KnowiiSpaceVisibility;
 use App\Exceptions\ConflictException;
 use App\Exceptions\PlanRefusalException;
+use App\Jobs\TellAboutCohort;
 use App\Models\AccessGroup;
 use App\Models\AccessGroupGrant;
 use App\Models\Cohort;
 use App\Models\CohortHost;
+use App\Models\CohortPlace;
 use App\Models\Community;
+use App\Models\MailDelivery;
+use App\Models\Notification;
+use App\Models\Page;
 use App\Models\Program;
+use App\Models\ProgramStage;
+use App\Models\ProgramStep;
+use App\Models\Space;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -120,6 +132,49 @@ test('the one that comes second reads what the first one left', function (string
     'two openings' => ['open it', 'open it', 'cohorts', 'done', fn () => expect(Cohort::query()->sole()->state->value)->toBe('open')],
     'no cohort any more, then a change' => ['delete it', 'change it', 'communities', 'ModelNotFoundException', fn () => expect(Cohort::query()->count())->toBe(0)],
     'no community any more, then a cohort' => ['delete the community', 'make a cohort', 'communities', 'ModelNotFoundException', fn () => expect(Cohort::query()->count() + Program::query()->count())->toBe(0)],
+]);
+
+test('two presses at the same moment, and a job that runs again, tell each person one time', function (string $act) {
+    withoutTestTransaction(function () use ($act): void {
+        cohortRaceSetUp();
+        ['cohort' => $cohort, 'member' => $host, 'moderator' => $kept] = $this->c;
+        if ($act === 'open it') {
+            CohortPlace::query()->create(['cohort_id' => $cohort->id, 'community_id' => $cohort->community_id, 'user_id' => $kept->id, 'given_at' => now()]);
+        } else {
+            $cohort->update(['state' => 'open', 'opened_at' => now()]);
+        }
+        $acts = [...cohortActs(), 'keep a place' => fn () => app(KeepsCohortPlaces::class)->keep(User::query()->findOrFail($host->id), Cohort::query()->findOrFail($cohort->id), ['people' => [$kept->cuid]])];
+
+        expect(changesAtTheSameMoment($acts[$act], fn (): string => cohortAnswer($acts[$act]), '/from "cohorts" .* for /'))->toBe('done');
+        (new TellAboutCohort([Notification::query()->sole()->id]))->handle();
+        expect(Notification::query()->sole()->user_id)->toBe($kept->id)->and(MailDelivery::query()->count())->toBe(1);
+    });
+})->with(['open it', 'keep a place']);
+
+test('a person who cannot open a space any more opens it for nobody', function (string $second, string $answer) {
+    plansConfigured();
+    withoutTestTransaction(function () use ($second, $answer): void {
+        cohortRaceSetUp();
+        ['owner' => $owner, 'admin' => $admin, 'community' => $community, 'program' => $program, 'cohort' => $cohort] = $this->c;
+        $community->update(['moderator_permissions' => [...$community->moderatorPermissions(), 'manage_spaces' => true]]);
+        [$opened, $closed] = Space::factory()->count(2)->create(['community_id' => $community->id, 'visibility' => KnowiiSpaceVisibility::Groups, 'type' => KnowiiSpaceType::Pages])->all();
+        ProgramStep::factory()->inStage(ProgramStage::factory()->ofProgram($program)->create())->toPage(Page::factory()->inSpace($closed)->create())->create();
+        $cohort->accessGroup->spaces()->attach($opened);
+        $person = static fn (int $id): User => User::query()->findOrFail($id);
+        $one = static fn (): Cohort => Cohort::query()->findOrFail($cohort->id);
+        $acts = [
+            'open the cohort' => fn () => app(OpensCohorts::class)->open($person($admin->id), $one()),
+            'open a space for it' => fn () => app(OpensCohortSpaces::class)->open($person($admin->id), $one(), ['spaces' => [$closed->cuid]]),
+        ];
+
+        // A moderator who writes the programs: they change the cohort, and open no space for some groups
+        $smaller = fn () => app(UpdatesCommunityMemberRoles::class)->update($person($owner->id), Community::query()->findOrFail($community->id), $admin->cuid, ['role' => 'moderator']);
+        expect(changesAtTheSameMoment($smaller, fn (): string => cohortAnswer($acts[$second]), '/from "communities" .* for /'))->toBe($answer);
+        expect($one()->state->value)->toBe('draft')->and($cohort->accessGroup->spaces()->pluck('spaces.id')->all())->toBe([$opened->id]);
+    });
+})->with([
+    'the cohort opens' => ['open the cohort', 'cohort_spaces'],
+    'a space is opened for it' => ['open a space for it', 'AuthorizationException'],
 ]);
 
 test('the owner gives the community away, then makes a cohort with the right of before: refused', function () {

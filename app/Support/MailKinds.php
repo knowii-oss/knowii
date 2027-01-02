@@ -6,6 +6,7 @@ use App\Enums\KnowiiMailKind;
 use App\Mail\AccessEndsSoon;
 use App\Mail\AccountNotice;
 use App\Mail\BackupAlert;
+use App\Mail\CohortNews;
 use App\Mail\CommunityInvitation;
 use App\Mail\CommunityOwnershipTransferred;
 use App\Mail\ConfirmNewEmailAddress;
@@ -52,6 +53,7 @@ final class MailKinds
         NotificationMail::class => null,
         NeedsYou::class => null,
         MemberPlaces::class => null,
+        CohortNews::class => null,
         NewReports::class => KnowiiMailKind::NewReport,
         AccessEndsSoon::class => KnowiiMailKind::AccessEndsSoon,
         // A person asked for it a moment ago: always handed to the mailer, after a removal from the list of the provider

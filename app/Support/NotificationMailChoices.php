@@ -48,13 +48,18 @@ final readonly class NotificationMailChoices
 
     /**
      * The groups that the settings of this account turn on and off. The one about the places for members (#1910) is there for a person who
-     * can get its email: they manage a community, on an instance with plans
+     * can get its email: they manage a community, on an instance with plans. The one about cohorts (#2064) for a person who is in one or has a
+     * kept place
      *
      * @return list<KnowiiNotificationEmailGroup>
      */
     public static function settingsGroupsOf(User $user): array
     {
-        return MemberAlerts::concern($user) ? [...self::SETTINGS_GROUPS, KnowiiNotificationEmailGroup::MemberPlaces] : self::SETTINGS_GROUPS;
+        return [
+            ...self::SETTINGS_GROUPS,
+            ...(MemberAlerts::concern($user) ? [KnowiiNotificationEmailGroup::MemberPlaces] : []),
+            ...(CohortMessages::concern($user) ? [KnowiiNotificationEmailGroup::Cohorts] : []),
+        ];
     }
 
     /**

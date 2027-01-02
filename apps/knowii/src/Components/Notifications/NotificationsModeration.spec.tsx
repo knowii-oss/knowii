@@ -216,6 +216,27 @@ describe('the line about a full community, for the people who manage it (#1910)'
     vi.restoreAllMocks();
   });
 
+  it('shows the line about a kept place with the picture of who keeps it, or with a mark when it names nobody (#2064)', async () => {
+    const target = { ...decisionLine('a', {}).target, decision_cuid: null, program_slug: 'basics', cohort_slug: 'january' };
+    const line = { kind: 'cohort_place', level: 1, reason: 'has_place', target } as const;
+    const ben = { cuid: 'u1', name: 'Ben', username: 'ben', avatar_url: null };
+    spyOnNotificationApi().list.mockResolvedValue(
+      page([
+        decisionLine('a', { ...line, message: 'A host keeps a place for you in January' }),
+        decisionLine('b', { ...line, message: 'Ben keeps a place for you in February', actor: ben, actors: [ben] }),
+      ]),
+    );
+    renderBell();
+    await userEvent.click(screen.getByRole('button', { name: /^Notifications/ }));
+
+    expect(await within(panel()).findByRole('link', { name: /A host keeps a place for you in January/ })).toHaveAttribute(
+      'href',
+      '/programs.cohort?communitySlug=knowii&programSlug=basics&cohortSlug=january',
+    );
+    expect(lineOf('A host keeps a place for you in January').querySelector('[data-line-icon="members"]')).not.toBeNull();
+    expect(lineOf('Ben keeps a place for you in February').querySelector('[data-line-icon]')).toBeNull();
+  });
+
   it('shows the words of the server with a link to the page "Plan", names nobody, and leads to the setting of its email', async () => {
     const text = 'Knowii has 400 of 500 members. Nothing changes until the last place is taken.';
     spyOnNotificationApi().list.mockResolvedValue(

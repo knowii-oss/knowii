@@ -118,7 +118,8 @@ class CohortPeopleApiController extends Controller
     }
 
     /**
-     * Say "No, thank you" to the place that a host keeps for you: it is free again, and the hosts read it. A host can keep a place for you again.
+     * Say "No, thank you" to the place that a host keeps for you: it is free again, and the hosts read it. A host can keep a place for you again:
+     * you read it in the cohort and in the same line of your notifications, and you get at most one email about a place in this cohort in 14 days.
      * Without a kept place, nothing changes.
      *
      * @throws AuthenticationException
@@ -167,7 +168,8 @@ class CohortPeopleApiController extends Controller
 
     /**
      * Keep a place for members of the community: for all of them, or for nobody when one cannot have it. A kept place counts as a place until the
-     * person answers. In a draft, they learn of it when the cohort opens. A person who said "No, thank you", who left or who was taken out can
+     * person answers. Each of them gets one message: in an open cohort now, in a draft when it opens, and at most one line and one email
+     * in 14 days for the same cohort. A person who said "No, thank you", who left or who was taken out can
      * have a place again. One who is in the cohort, or who has a place, keeps what they have. The answer is the cohort.
      *
      * @throws AuthenticationException
@@ -175,7 +177,7 @@ class CohortPeopleApiController extends Controller
     #[BodyParameter(KeepCohortPlaces::FIELD_PEOPLE, description: 'The cuids of the members, 1 to '.Constants::MAX_COHORT_PLACES_AT_ONCE, required: true, type: 'list<string>', example: ['tz4a98xxat96iws9zmbrgj3a'])]
     #[OpenApiResponse(400, 'The list is empty or too long, or one of the people is not a member of the community (`errors.people`)', type: self::MESSAGE_WITH_ERRORS)]
     #[OpenApiResponse(403, self::RUNNERS_ONLY, type: self::MESSAGE)]
-    #[OpenApiResponse(409, 'Nobody got a place. `metadata.reason` says why: `cohort_full`, `cohort_ended` or `is_host` (one of them is a host)', type: 'array{message: string, metadata: array{reason: string}}')]
+    #[OpenApiResponse(409, 'Nobody got a place. `metadata.reason` says why: `cohort_full`, `cohort_ended` or `is_host` (one of them is a host), or `cohort_spaces` (the cohort opens a space that you cannot open)', type: 'array{message: string, metadata: array{reason: string}}')]
     final public function keep(Request $request, Community $community, Program $program, Cohort $cohort): JsonResponse
     {
         $user = self::user($request);
@@ -198,11 +200,12 @@ class CohortPeopleApiController extends Controller
 
     /**
      * Take a person out of a cohort: they lose its spaces at once, and keep their program. They can enter again only when a host keeps a place for
-     * them. For a person who is not in it, nothing changes.
+     * them, and they get one message without a reason.
      *
      * @throws AuthenticationException
      */
     #[OpenApiResponse(403, self::RUNNERS_ONLY, type: self::MESSAGE)]
+    #[OpenApiResponse(409, 'The person is not in the cohort now, for example because they left it a moment ago: nothing changed (`metadata.reason`: `not_in_cohort`)', type: 'array{message: string, metadata: array{reason: string}}')]
     final public function takeOut(Request $request, Community $community, Program $program, Cohort $cohort, string $userCuid): Response
     {
         app(KeepsCohortPlaces::class)->takeOut(self::user($request), $cohort, $userCuid);

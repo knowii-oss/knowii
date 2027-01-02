@@ -6,7 +6,7 @@ use App\Enums\KnowiiNotificationEmailGroup;
 use App\Models\NotificationEmailChoice;
 use App\Models\User;
 use App\Support\EmailSuppression;
-use App\Support\MemberAlerts;
+use App\Support\NotificationMailChoices;
 use Illuminate\Http\Request;
 
 /**
@@ -27,11 +27,12 @@ class EmailStatusResource extends AbstractKnowiiJsonResource
         $user = $this->resource;
         $row = EmailSuppression::rowFor($user);
         $choices = NotificationEmailChoice::query()->where('user_id', $user->id)->pluck('state', 'group');
-        // The group about the places for members (#1910) is there for the people who can get its email
-        $hasPlaces = MemberAlerts::concern($user);
+        // The groups about the places for members (#1910) and about cohorts (#2064) are there for the people who can get their email
+        $offered = NotificationMailChoices::settingsGroupsOf($user);
+        $hidden = array_filter([KnowiiNotificationEmailGroup::MemberPlaces, KnowiiNotificationEmailGroup::Cohorts], static fn (KnowiiNotificationEmailGroup $group): bool => ! in_array($group, $offered, true));
         $groups = [];
         foreach (KnowiiNotificationEmailGroup::cases() as $group) {
-            if ($hasPlaces || $group !== KnowiiNotificationEmailGroup::MemberPlaces) {
+            if (! in_array($group, $hidden, true)) {
                 $groups[] = ['group' => $group->value, 'state' => is_string($state = $choices->get($group->value)) ? $state : NotificationEmailChoice::STATE_DEFAULT];
             }
         }

@@ -1,8 +1,9 @@
 # 0108. A cohort is one run of a program, with its hosts and its spaces
 
-- Status: Accepted. Built: a cohort by the API (#2062), and the entry by the API (#2063). The pages and the spaces are not built yet
+- Status: Accepted. Built: a cohort by the API (#2062), the entry with its pages (#2063), and by the API the messages, the closed steps and their spaces (#2064). The pages of the host and the spaces of a cohort are not built yet
 - Date: 2027-01-01
 - Issue: #1835
+- Amends: [ADR 0042](0042-notifications.md) and [ADR 0084](0084-the-rules-of-the-notification-email.md), with three kinds of messages and one group of emails (#2064)
 - Extends: [ADR 0085](0085-a-program-points-at-its-steps-and-opens-nothing.md), points 8 and 12, and [ADR 0088](0088-each-access-keeps-its-reasons-and-one-row-says-who-is-in-a-group.md), point 1
 - Design: [Cohorts](../design/cohorts/design.md)
 

@@ -67,6 +67,8 @@ test('a switch never decides who reads: only these files ask for one', function 
         'app/Http/Controllers/Inertia/CommunityController.php',
         // Which choices of "Where" the form of an event offers to a person who may edit it (#1933)
         'app/Http/Controllers/Inertia/EventController.php',
+        // Whether the page of a program says that a cohort needs a larger plan (#2064)
+        'app/Http/Controllers/Inertia/ProgramController.php',
         // The name of the application for its media server (#1931)
         'app/Http/Middleware/AnswerOnlyForOwnHostNames.php',
         'app/Http/Middleware/EnsureFeatureExists.php',
@@ -75,9 +77,13 @@ test('a switch never decides who reads: only these files ask for one', function 
         // The jobs of the live rooms call nobody without a media server (#1931). While the feature is off, `rooms:settle` ends every room
         'app/Jobs/CheckRoomPlaces.php',
         'app/Jobs/EndRooms.php',
+        // No message about a cohort goes out while the cohorts are off (#2064)
+        'app/Jobs/TellAboutCohort.php',
         // No email about a plan goes out while the plans are off (#1910)
         'app/Mail/PlanNotice.php',
         'app/Support/AccountPlaces.php',
+        // No email about a cohort, and no switch of these emails, while they are off (#2064)
+        'app/Support/CohortMessages.php',
         'app/Support/CohortPages.php',
         // It writes the plan of a community, only where there are plans (#1910)
         'app/Support/CommunityPlan.php',

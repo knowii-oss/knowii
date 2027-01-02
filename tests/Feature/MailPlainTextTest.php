@@ -7,6 +7,7 @@ use App\Enums\KnowiiNotificationEmailGroup;
 use App\Enums\KnowiiNotificationKind;
 use App\Mail\AccessEndsSoon;
 use App\Mail\BackupAlert;
+use App\Mail\CohortNews;
 use App\Mail\CommunityInvitation;
 use App\Mail\CommunityOwnershipTransferred;
 use App\Mail\ConfirmNewEmailAddress;
@@ -31,6 +32,7 @@ use App\Mail\SecondFactorLocked;
 use App\Mail\SignUpAccountExists;
 use App\Mail\StorageNotice;
 use App\Models\AccessGroup;
+use App\Models\Cohort;
 use App\Models\Community;
 use App\Models\CommunityPlanGrant;
 use App\Models\Event;
@@ -39,6 +41,7 @@ use App\Models\ModerationCase;
 use App\Models\Notification;
 use App\Models\OwnershipOffer;
 use App\Models\Post;
+use App\Models\Program;
 use App\Models\Report;
 use App\Models\Space;
 use App\Models\StorageAlert;
@@ -273,6 +276,27 @@ function mailPlainTextCase(string $class): array
                 'values' => 1,
                 'subject' => 'The replay of "'.MAIL_PLAIN_TEXT_PRINTED.'" is deleted',
                 'anchors' => [['See your recordings', 'https://knowii.test/user/profile#recordings', true]],
+            ];
+        case CohortNews::class:
+            $kept = $person();
+            $community = Community::factory()->create(['name' => MAIL_PLAIN_TEXT_TYPED, 'slug' => 'notes']);
+            $community->users()->attach($kept, ['role' => 'member']);
+            $program = Program::factory()->published()->create(['community_id' => $community->id, 'slug' => 'basics']);
+            $cohort = Cohort::factory()->of($program)->open()->keepingPlacesFor($kept)->create(['slug' => 'january']);
+            $line = Notification::query()->create(['user_id' => $kept->id, 'community_id' => $community->id, 'kind' => KnowiiNotificationKind::CohortPlace, 'cohort_id' => $cohort->id, 'dedupe_key' => 'cohort_place:'.$cohort->id]);
+            // The tables take at most 100 characters for a title, so the long ones are in memory only
+            $line->setRelation('cohort', $cohort->setRelation('program', $program->setAttribute('title', MAIL_PLAIN_TEXT_TYPED))->setAttribute('title', MAIL_PLAIN_TEXT_TYPED));
+
+            return [
+                'send' => $to(new CohortNews($kept, $line)),
+                // The line, the program and why the email came
+                'values' => 3,
+                'subject' => 'A host keeps a place for you in '.MAIL_PLAIN_TEXT_PRINTED,
+                'anchors' => [
+                    ['Open the cohort', 'https://knowii.test/community/notes/program/basics/cohort/january', true],
+                    ['Stop emails like this', MailStopLink::for($kept, [KnowiiNotificationEmailGroup::Cohorts], $community)->address(), false],
+                    ['Settings', 'https://knowii.test/user/notifications', false],
+                ],
             ];
         case MemberPlaces::class:
             $owner = $person();
