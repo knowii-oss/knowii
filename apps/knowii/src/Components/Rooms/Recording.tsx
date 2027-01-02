@@ -87,8 +87,9 @@ export function TwoAnswers({
  */
 export function RecordingQuestion({ session, isMine }: { session: RoomSession; isMine: boolean }) {
   const { recording } = session;
-  const { isAsked } = useRecording(recording);
   const { room } = useSyncExternalStore(session.subscribe, session.getState);
+  // The opening of small groups ends the recording, and its question goes with it (#2049): one question at a time
+  const isAsked = useRecording(recording).isAsked && room?.groups === undefined;
   const now = room?.recording;
   // The words stay while the dialog closes
   const [words, setWords] = useState<{ notice: Notice; title: string } | null>(null);
@@ -335,7 +336,8 @@ export function RecordingReminder({
   }, [isTogether]);
   const of = room?.session ?? null;
   const hasCome = of !== null && seen.remindedOf === of;
-  const isTrue = !isAway && isForMe && isMissing(seen, room) && room?.recording?.can_start === true && whyEnded(room) === undefined;
+  const canStart = room?.recording?.can_start === true && room.groups === undefined;
+  const isTrue = !isAway && isForMe && isMissing(seen, room) && canStart && whyEnded(room) === undefined;
   const comes = isTrue && isDue && !waits && !hasCome;
   useEffect(() => {
     if (comes && of !== null) {
@@ -375,7 +377,9 @@ export const FocusStays = ({ children, className }: { children: ReactNode; class
  * Why the last recording ended by itself, for the people who can record. Undefined: a person stopped it, or there was none
  */
 const whyEnded = (room: EventRoom | null): string | undefined =>
-  room?.recording?.last_ended_because ? ROOM_WORDS.stoppedBecause[room.recording.last_ended_because] : undefined;
+  room?.recording?.last_ended_because && room.groups === undefined
+    ? ROOM_WORDS.stoppedBecause[room.recording.last_ended_because]
+    : undefined;
 
 /**
  * What a person must know about the recording now. `Banner` is the line of the room

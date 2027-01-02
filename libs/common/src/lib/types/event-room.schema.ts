@@ -16,6 +16,8 @@ export const roomPersonSchema = z.object({
   hand_raised_at: z.coerce.date().nullable(),
   // Whether the reader can remove this person from the session. Only for a reader who can moderate
   can_remove: z.boolean().optional(),
+  // Only while small groups are open (#2048): this person is in another room than the reader, and nothing is said of what they send
+  in_other_room: z.boolean().optional(),
 });
 export type RoomPerson = z.infer<typeof roomPersonSchema>;
 
@@ -67,6 +69,31 @@ export const roomRecordingSchema = z.object({
 export type RoomRecording = z.infer<typeof roomRecordingSchema>;
 
 /**
+ * A small group of the open round (#2048, ADR 0106): the people who belong to it, and whether each of them is in its room now
+ */
+export const roomGroupSchema = z.object({
+  id: z.string(),
+  number: z.number().int().positive(),
+  people: z.array(z.object({ author: authorSchema, is_there: z.boolean() })),
+});
+export type RoomGroup = z.infer<typeof roomGroupSchema>;
+
+/**
+ * The open round of small groups. The page counts from `now`, the clock of our server
+ */
+export const roomGroupsSchema = z.object({
+  id: z.string(),
+  opened_at: z.coerce.date(),
+  closes_at: z.coerce.date(),
+  now: z.coerce.date(),
+  // The group of the reader. Null: they have none
+  yours: roomGroupSchema.nullable(),
+  // Each group, only for a reader who can moderate
+  all: z.array(roomGroupSchema).optional(),
+});
+export type RoomGroups = z.infer<typeof roomGroupsSchema>;
+
+/**
  * The live room of an event (#1931, ADR 0092), for the members who can join it and the people who run it. Everybody else, and
  * a person who was removed from the open session, gets the answer of an event that does not exist (404). For the removed person it
  * says why. WARNING: aligned with EventRoomResource.php
@@ -101,6 +128,8 @@ export const eventRoomSchema = z.object({
   cannot_open: planNoticeSchema.optional(),
   // Only on an instance with a recorder
   recording: roomRecordingSchema.optional(),
+  // Only while small groups are open, and only for a person who is in the session. The list of the people has no order then
+  groups: roomGroupsSchema.optional(),
 });
 export type EventRoom = z.infer<typeof eventRoomSchema>;
 
@@ -114,6 +143,8 @@ export const roomPlaceSchema = z.object({
   expires_at: z.coerce.date(),
   // Only on an instance with a recorder: the name of the place, for an answer about the recording
   id: z.string().optional(),
+  // The small group whose room this place opens (#2048). Null or absent: the session
+  group: roomGroupSchema.pick({ id: true, number: true }).nullable().optional(),
 });
 export type RoomPlace = z.infer<typeof roomPlaceSchema>;
 

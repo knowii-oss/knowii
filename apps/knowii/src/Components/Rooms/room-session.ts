@@ -3,6 +3,8 @@ import { REFUSAL_WORDS, knowiiApiClient, toDate } from '@knowii/common';
 import { planNoticeOf } from '@/Components/Communities/plan-refusal-words';
 import type { ClosedBecause, ConnectedPerson, MakesConnection, RoomConnection } from './connection';
 import { CannotConnect } from './connection';
+import type { GroupRef } from './room-groups';
+import { RoomGroups } from './room-groups';
 import type { RoomDeviceKind } from './room-devices';
 import { ROOM_DEVICE_KINDS, RoomDevices } from './room-devices';
 import { RoomLine } from './room-line';
@@ -123,6 +125,8 @@ const NO_ANSWER_LATER_MS = 30 * SECOND;
 const LIMIT_MS = MINUTE;
 // After the word that the room closed: the pages that are not in it ask within this time
 const END_LOOK_MS = 1.5 * SECOND;
+// And the ones in it, after the word that the small groups changed (rooms design 18.9)
+const GROUPS_LOOK_MS = SECOND;
 // A host who only lost the line is back by then, most of the time. Until then nobody reads that the host left
 const HOST_COMES_BACK_MS = 20 * SECOND;
 // WARNING: aligned with RoomSessions::WITHOUT_HOST_MINUTES
@@ -232,6 +236,7 @@ export class RoomSession extends Watched<RoomSessionState> {
   readonly screen: RoomScreen;
   readonly recording: RoomRecording;
   readonly line = new RoomLine((words) => this.say(words));
+  readonly groups: RoomGroups;
   readonly #return: RoomReturn;
   readonly #ids: RoomIds;
   readonly #makes: MakesConnection;
@@ -239,8 +244,8 @@ export class RoomSession extends Watched<RoomSessionState> {
   readonly #device = Array.from(crypto.getRandomValues(new Uint8Array(16)), (one) => one.toString(16).padStart(2, '0')).join('');
   #times: EventTimes | null = null;
   #lookTimer: ReturnType<typeof setTimeout> | undefined;
-  // The word that the room closed came after the last question to our server
-  #isEndHeard = false;
+  // A live word about the room came after the last question to our server. The next one comes within this time
+  #looksWithin: number | null = null;
   #againTimer: ReturnType<typeof setTimeout> | undefined;
   #noticeTimer: ReturnType<typeof setTimeout> | undefined;
   // The newest answer wins, whatever the order in which they come
@@ -341,7 +346,33 @@ export class RoomSession extends Watched<RoomSessionState> {
         this.#dropScreen();
       },
       isOver: (because) => this.#end(because),
-      comesIn: (connection) => this.#comesBack(connection),
+      comesIn: (connection, group) => this.#comesBack(connection, group),
+    });
+    this.groups = new RoomGroups({
+      ids,
+      device: this.#device,
+      makes,
+      devices: this.devices,
+      recording: this.recording,
+      connection,
+      look: this.look,
+      says: (words) => this.say(words),
+      goesOnWith: (next, id) => {
+        const { connection: before } = this.getState();
+        this.#stopFollowing();
+        // In this order: nothing of this person goes into two rooms, and no voice comes from two. A shared screen ends with its room
+        void before?.close();
+        this.screen.letGo();
+        this.recording.takesPlace(id);
+        this.#hand = null;
+        this.#lowersHand = false;
+        this.#goesOnWith(next, {});
+      },
+      isOver: () => {
+        this.screen.stop();
+        this.#send();
+      },
+      ends: (because) => this.#end(because),
     });
     this.screen = new RoomScreen({
       ids,
@@ -402,7 +433,7 @@ export class RoomSession extends Watched<RoomSessionState> {
    */
   readonly look = async (): Promise<EventRoom | null> => {
     clearTimeout(this.#lookTimer);
-    this.#isEndHeard = false;
+    this.#looksWithin = null;
     const turn = (this.#asked += 1);
     const said = this.recording.asks();
     const answer = await knowiiApiClient.communities.events.room.get(...this.#ids, this.recording.place());
@@ -417,9 +448,9 @@ export class RoomSession extends Watched<RoomSessionState> {
         this.recording.hears(answer.data.recording?.your_answer, said);
       }
     }
-    if (this.#isEndHeard) {
-      // This answer can be older than the end
-      this.lookAtEnd();
+    if (this.#looksWithin !== null) {
+      // This answer can be older than the word
+      this.#looksSoon(this.#looksWithin);
     } else {
       this.#lookLater();
     }
@@ -430,13 +461,18 @@ export class RoomSession extends Watched<RoomSessionState> {
    * The live connection says that the room closed. The page asks a moment later, and 100 pages not all at the same one. In the room, the
    * media server says it
    */
-  readonly lookAtEnd = (): void => {
+  readonly lookAtEnd = (): void => this.#looksSoon(END_LOOK_MS);
+
+  // Small groups opened or closed. The word says no more, and comes to the people who are in the session
+  readonly lookAtGroups = (): void => this.#looksSoon(GROUPS_LOOK_MS);
+
+  #looksSoon(within: number): void {
     if (this.#times !== null) {
-      this.#isEndHeard = true;
+      this.#looksWithin = within;
       clearTimeout(this.#lookTimer);
-      this.#lookTimer = setTimeout(() => void this.look(), Math.random() * END_LOOK_MS);
+      this.#lookTimer = setTimeout(() => void this.look(), Math.random() * within);
     }
-  };
+  }
 
   #hears(answer: ApiResult<EventRoom>): void {
     this.#learnsFrom(answer);
@@ -454,6 +490,7 @@ export class RoomSession extends Watched<RoomSessionState> {
         noAnswer: people === null,
         outWords: null,
       });
+      this.groups.hears(answer.data);
       if (!answer.data.open) {
         // The room closed while this person stood at the door, or was in it: our server says it, also when the media server is late
         this.#end('over');
@@ -496,7 +533,10 @@ export class RoomSession extends Watched<RoomSessionState> {
   /**
    * "The host left" waits: the host can have lost the line too, and come back
    */
-  #withSureHost(room: EventRoom): EventRoom {
+  #withSureHost(answer: EventRoom): EventRoom {
+    // The people of several rooms come in no order
+    const byName = answer.groups && answer.people?.toSorted((a, b) => a.author.name.localeCompare(b.author.name));
+    const room = byName ? { ...answer, people: byName } : answer;
     if (!room.open || room.closes_at === null || room.closes_because !== 'no_host') {
       this.#saysHostLeftAt = null;
       return room;
@@ -535,7 +575,7 @@ export class RoomSession extends Watched<RoomSessionState> {
   /**
    * From the 9th person on, a person goes in with the microphone off (design 3.2)
    */
-  readonly isCrowded = (): boolean => (this.getState().room?.people?.length ?? 0) >= CROWD;
+  readonly isCrowded = (): boolean => (this.getState().room?.people ?? []).filter((one) => !one.in_other_room).length >= CROWD;
 
   /**
    * Opens the room and goes to the door. Returns the words of a refusal
@@ -632,9 +672,10 @@ export class RoomSession extends Watched<RoomSessionState> {
   }
 
   /**
-   * `recorded`: what this person says about the recording, when the door asks for it (#1939)
+   * `recorded`: what this person says about the recording, when the door asks for it (#1939). `to`: the small group to which they come back,
+   * after the page was loaded again (#2049)
    */
-  readonly join = async (recorded: boolean | null = null): Promise<void> => {
+  readonly join = async (recorded: boolean | null = null, to: GroupRef | null = null): Promise<void> => {
     if (this.getState().step !== 'door') {
       return;
     }
@@ -645,7 +686,7 @@ export class RoomSession extends Watched<RoomSessionState> {
     this.devices.stopAsking();
     this.set({ step: 'joining', refusal: null });
     let connection: RoomConnection | null = null;
-    let isLate = false;
+    let came: { isLate: boolean; group: GroupRef | null };
     try {
       connection = await this.#makes();
       if (turn === this.#join) {
@@ -653,7 +694,7 @@ export class RoomSession extends Watched<RoomSessionState> {
       }
       // As near to the press as it can be: a phone gives sound to a press only
       void connection.unlockSound();
-      isLate = await this.#connect(connection, turn);
+      came = await this.#connect(connection, turn, to);
     } catch (error) {
       await connection?.close();
       if (turn === this.#join) {
@@ -666,9 +707,10 @@ export class RoomSession extends Watched<RoomSessionState> {
     this.#isLeaving = false;
     this.#place = null;
     this.#return.starts();
+    const words = this.groups.isIn(came.group);
     this.#goesOnWith(connection, { step: 'in' });
-    if (isLate) {
-      this.say(ROOM_WORDS.microphoneTurnedOff);
+    if (came.isLate || words !== null) {
+      this.say(words ?? ROOM_WORDS.microphoneTurnedOff);
     }
     void this.look();
   };
@@ -700,10 +742,11 @@ export class RoomSession extends Watched<RoomSessionState> {
   /**
    * "Connecting again": nobody hears this person from now on, and what they turn on or off waits
    */
-  #goesAway(): void {
+  #goesAway(isGroupOver = false): void {
     if (this.getState().isAway) {
       return;
     }
+    this.groups.breaks(isGroupOver);
     this.devices.hush(true);
     this.#hasLostScreen = false;
     ROOM_DEVICE_KINDS.forEach((kind) => clearTimeout(this.#awayTimers[kind]));
@@ -723,7 +766,7 @@ export class RoomSession extends Watched<RoomSessionState> {
    * A new connection is open. First our server says what the team turned off, then the page says that the person is connected, and what they
    * send goes out after it. False: it went away again
    */
-  async #comesBack(connection: RoomConnection): Promise<boolean> {
+  async #comesBack(connection: RoomConnection, group: GroupRef | null): Promise<boolean> {
     const { away } = this.#return;
     if (away === null) {
       return false;
@@ -752,7 +795,10 @@ export class RoomSession extends Watched<RoomSessionState> {
     this.#return.isBack();
     this.#isQuiet = true;
     const hand = connection.getState().people.find((one) => one.isMe)?.hand ?? null;
-    const words = ROOM_WORDS.isBack(this.devices.getState().microphone.on, this.#hasLostScreen, this.#hand !== null && hand === null);
+    // The groups can have closed meanwhile: our server says in which room this person is
+    const words =
+      this.groups.isIn(group) ??
+      ROOM_WORDS.isBack(this.devices.getState().microphone.on, this.#hasLostScreen, this.#hand !== null && hand === null);
     this.#hand = hand;
     // One change: "Connecting again" and "You are connected again" never stand on the page together
     this.#goesOnWith(connection, { isAway: false, kept: null, notice: words });
@@ -783,15 +829,16 @@ export class RoomSession extends Watched<RoomSessionState> {
   }
 
   /**
-   * Returns true when the microphone went off on the way, because the network was away for too long
+   * `isLate`: the microphone went off on the way, because the network was away for too long. `group`: the one in whose room this person is
    */
-  async #connect(connection: RoomConnection, turn: number): Promise<boolean> {
+  async #connect(connection: RoomConnection, turn: number, to: GroupRef | null): Promise<{ isLate: boolean; group: GroupRef | null }> {
     const assertStays = () => {
       if (turn !== this.#join) {
         throw new WentBack();
       }
     };
     const cut = new CutAtDoor();
+    let wanted = to;
     try {
       // What goes out would close this connection, or take its place away
       await this.#goingOut;
@@ -799,12 +846,18 @@ export class RoomSession extends Watched<RoomSessionState> {
         assertStays();
         const place = await knowiiApiClient.communities.events.room.join(...this.#ids, {
           device: this.#device,
+          ...(wanted === null ? {} : { group: wanted.id }),
           ...this.recording.answer(),
         });
         if (place.ok) {
           this.#getsPlace(place.data);
         }
         assertStays();
+        if (wanted !== null && !place.ok && place.status === 409 && !wantsAnswer(place)) {
+          // The groups closed while this person stood at the door: they go to the session
+          wanted = null;
+          continue;
+        }
         let error: unknown;
         if (place.ok) {
           try {
@@ -813,7 +866,7 @@ export class RoomSession extends Watched<RoomSessionState> {
             assertStays();
             this.#isConnecting = false;
             this.#holdsTimes(cut);
-            return cut.tookMicrophone;
+            return { isLate: cut.tookMicrophone, group: place.data.group ?? null };
           } catch (failure) {
             assertStays();
             this.#isConnecting = false;
@@ -994,8 +1047,9 @@ export class RoomSession extends Watched<RoomSessionState> {
     if (connection === null || isAway) {
       return;
     }
+    const { isOver } = this.groups.getState();
     ROOM_DEVICE_KINDS.forEach((kind) => {
-      const track = this.devices.outgoing(kind);
+      const track = isOver ? null : this.devices.outgoing(kind);
       if (this.#sent[kind] === track || (track !== null && (this.#isGated || (kind === 'microphone' && this.#isQuiet)))) {
         return;
       }
@@ -1082,16 +1136,18 @@ export class RoomSession extends Watched<RoomSessionState> {
     const state = connection.getState();
     if (state.status === 'closed') {
       // Our server knows which device has the place: a new try of this one says it
-      const isUnsure = state.closed === 'elsewhere' && performance.now() - this.#cameInAt < OTHER_COMES_WITHIN_MS;
+      const isUnsure =
+        (state.closed === 'elsewhere' && performance.now() - this.#cameInAt < OTHER_COMES_WITHIN_MS) ||
+        (state.closed !== null && this.groups.isOneOfMany(state.closed));
       if (state.closed !== null && state.closed !== 'lost' && !isUnsure) {
         this.#end(state.closed);
         return;
       }
       this.#stopFollowing();
-      this.#goesAway();
+      this.#goesAway(state.closed === 'over');
       if (this.getState().isAway) {
         this.set({ kept: this.#people.map((one) => ({ ...one, camera: false, screen: false, speaking: false, weak: false })) });
-        void this.#return.tries();
+        void this.#triesAfter(state.closed === 'over');
       }
       return;
     }
@@ -1125,6 +1181,19 @@ export class RoomSession extends Watched<RoomSessionState> {
       }
     });
   };
+
+  /**
+   * @param isGroupOver The room of a small group closed. The whole session can have ended in the same second, and our server says it
+   */
+  async #triesAfter(isGroupOver: boolean): Promise<void> {
+    const { away } = this.#return;
+    if (isGroupOver) {
+      await Promise.race([this.look(), wait(ASKS_MS)]);
+    }
+    if (this.#return.away === away) {
+      void this.#return.tries();
+    }
+  }
 
   #followHand(hand: number | null, people: readonly ConnectedPerson[]): void {
     const isNew = hand !== this.#hand;
@@ -1191,7 +1260,7 @@ export class RoomSession extends Watched<RoomSessionState> {
   #letGo(): RoomConnection | null {
     this.#stopFollowing();
     // The next "Join" comes after what is still on its way in
-    this.#goingOut = this.#return.stops();
+    this.#goingOut = Promise.all([this.#return.stops(), this.groups.stops()]).then(() => undefined);
     void this.#comingBack?.close();
     this.#comingBack = null;
     this.#isQuiet = false;

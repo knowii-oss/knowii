@@ -351,6 +351,10 @@ describe('the calls of events (#1514, ADR 0053)', () => {
         can_moderate: true,
         turned_off: [],
         access_ends_at: '2026-11-18T17:00:00.000000Z',
+        groups: {
+          ...{ id: 'r1', opened_at: '2026-11-18T16:30:00Z', closes_at: '2026-11-18T16:40:00Z', now: '2026-11-18T16:31:00Z' },
+          yours: { id: 'g2', number: 2, people: [{ author: event.host, is_there: true }] },
+        },
         people: [
           {
             author: event.host,
@@ -370,6 +374,7 @@ describe('the calls of events (#1514, ADR 0053)', () => {
       const read = await client.get('c1', 's1', 'e1');
       expect(read.ok && read.data.opened_at).toBeInstanceOf(Date);
       expect(read.ok && read.data.people?.[0]?.can_remove).toBe(false);
+      expect(read.ok && read.data.groups).toMatchObject({ now: new Date('2026-11-18T16:31:00Z'), yours: { number: 2 } });
       expect(callOf(fetchMock)).toMatchObject({ url: base, options: { method: 'GET' } });
       fetchMock = answer({ message: 'Room', data: room });
       await client.get('c1', 's1', 'e1', 'p1');
@@ -422,6 +427,13 @@ describe('the calls of events (#1514, ADR 0053)', () => {
         url: '/api/v1/communities/c1/spaces/s1/events/e1/room/place',
         options: { method: 'POST', body: '{"device":"d1"}' },
       });
+      // Into a small group, and back to the session (#2049)
+      for (const group of [{ id: 'g2', number: 2 }, null]) {
+        fetchMock = answer({ message: 'Place', data: { url: 'wss://a', token: 'a', expires_at: '2026-11-18T16:12:00Z', group } }, 201);
+        const there = await client.join('c1', 's1', 'e1', { device: 'd1', group: group?.id ?? null });
+        expect(there.ok && there.data.group).toEqual(group);
+        expect(callOf(fetchMock).options.body).toBe(JSON.stringify({ device: 'd1', group: group?.id ?? null }));
+      }
 
       // The page comes back by itself, and the reader went on with another device (#1934)
       fetchMock = answer({ message: 'You went on with another device.', metadata: { elsewhere: true } }, 409);

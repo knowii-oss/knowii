@@ -5,6 +5,7 @@ import { FaVideoSlash } from 'react-icons/fa6';
 import { Avatar, Button, Callout, cn, useAccountTimeZone } from '@/Components/ui';
 import { DeviceControls, OwnPicture, useDevices } from './DeviceControls';
 import { PeopleThere, othersOf } from './PeopleThere';
+import { GROUP_WORDS } from './group-words';
 import { RecordingNotice, TwoAnswers } from './Recording';
 import { ROOM_WORDS, roomTime } from './room-words';
 import type { RoomSession } from './room-session';
@@ -51,6 +52,8 @@ export function Door({ session, me, hostName, endsAt }: DoorProps) {
   const isJoining = step === 'joining';
   // The door asks about the recording: two buttons go in, and each one is an answer (#1939)
   const notice = session.recording.isAskedAtDoor() ? session.recording.notice() : null;
+  // The page was loaded again while small groups are open: their own one has a place for them (#2049)
+  const group = isFresh ? (room?.groups?.yours ?? null) : null;
   const { microphone, camera } = devices;
   const joinsWith = microphone.on ? (camera.on ? 'both' : 'microphone') : camera.on ? 'camera' : 'none';
 
@@ -127,25 +130,36 @@ export function Door({ session, me, hostName, endsAt }: DoorProps) {
           </p>
           {notice !== null ? (
             <>
-              {isElsewhere && !isJoining && <p className="text-sm">{ROOM_WORDS.moveHere}:</p>}
+              {(isElsewhere || group) && !isJoining && (
+                <p className="text-sm">{group ? GROUP_WORDS.comeBack(group) : ROOM_WORDS.moveHere}:</p>
+              )}
               <TwoAnswers
                 yes={ROOM_WORDS.joinRecorded}
                 no={ROOM_WORDS.joinNotRecorded}
                 loading={isJoining}
-                onSay={(said) => void session.join(said)}
+                onSay={(said) => void session.join(said, group)}
               />
               <p className="text-sm">{notice.no}</p>
             </>
           ) : (
-            <Button size="lg" fullWidth loading={isJoining} onClick={() => void session.join()}>
-              {isJoining
-                ? ROOM_WORDS.joining
-                : refusal && !refusal.hasPlace
-                  ? ROOM_WORDS.tryAgain
-                  : isElsewhere
-                    ? ROOM_WORDS.moveHere
-                    : ROOM_WORDS.join}
-            </Button>
+            <>
+              <Button size="lg" fullWidth className="h-auto min-h-12" loading={isJoining} onClick={() => void session.join(null, group)}>
+                {isJoining
+                  ? ROOM_WORDS.joining
+                  : refusal && !refusal.hasPlace
+                    ? ROOM_WORDS.tryAgain
+                    : group
+                      ? GROUP_WORDS.comeBack(group)
+                      : isElsewhere
+                        ? ROOM_WORDS.moveHere
+                        : ROOM_WORDS.join}
+              </Button>
+              {group && !isJoining && (
+                <Button variant="secondary" fullWidth className="h-11" onClick={() => void session.join()}>
+                  {GROUP_WORDS.back}
+                </Button>
+              )}
+            </>
           )}
           {/* With the button, so that nobody goes in without a look at it */}
           <p className="text-sm text-muted">

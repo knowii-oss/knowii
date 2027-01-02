@@ -186,6 +186,11 @@ export interface ReplayChangedPayload {
   event_cuid: string;
 }
 
+// The small groups of a live session changed (#2048): the people who are in the session hear it, each on their own channel. Identifiers only,
+// the page of the room reads it again. WARNING: aligned with RoomGroupsChanged.php
+export const ROOM_GROUPS_EVENTS = ['session.groups.changed'] as const;
+export type RoomGroupsEvent = (typeof ROOM_GROUPS_EVENTS)[number];
+
 // The question about a new owner of a community came, got its answer or ended (#1910): each of its two people hears it on their own channel.
 // Identifiers only. WARNING: aligned with OwnershipOfferChanged.php
 export const OWNERSHIP_OFFER_EVENTS = ['ownership_offer.changed'] as const;
@@ -224,6 +229,7 @@ type AllEvents =
   | InvitationImportEvent
   | ModerationCaseEvent
   | ReplayEvent
+  | RoomGroupsEvent
   | OwnershipOfferEvent;
 
 // Map events to their payload types
@@ -255,7 +261,7 @@ type EventPayloadMap = {
 } & {
   [K in ModerationCaseEvent]: ModerationCasesChangedPayload;
 } & {
-  [K in ReplayEvent]: ReplayChangedPayload;
+  [K in ReplayEvent | RoomGroupsEvent]: ReplayChangedPayload;
 } & {
   [K in OwnershipOfferEvent]: OwnershipOfferChangedPayload;
 } & {
@@ -273,6 +279,7 @@ type ChannelEvent<ChannelType extends Channel> = ChannelType['type'] extends 'co
         | InvitationImportEvent
         | ModerationCaseEvent
         | ReplayEvent
+        | RoomGroupsEvent
         | OwnershipOfferEvent
         | CohortEvent
       : ChannelType['type'] extends 'session'
@@ -325,7 +332,14 @@ const getAllEventsForChannelType = (channelType: Channel['type']): AllEvents[] =
   }
 
   if (channelType === 'user') {
-    return [...CONVERSATION_EVENTS, ...NOTIFICATION_EVENTS, ...INVITATION_IMPORT_EVENTS, ...MODERATION_CASE_EVENTS, ...REPLAY_EVENTS];
+    return [
+      ...CONVERSATION_EVENTS,
+      ...NOTIFICATION_EVENTS,
+      ...INVITATION_IMPORT_EVENTS,
+      ...MODERATION_CASE_EVENTS,
+      ...REPLAY_EVENTS,
+      ...ROOM_GROUPS_EVENTS,
+    ];
   }
 
   if (channelType === 'conversation') {

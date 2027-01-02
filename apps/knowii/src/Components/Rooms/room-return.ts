@@ -2,6 +2,7 @@ import type { ApiMetadataResult, RoomPlace } from '@knowii/common';
 import { knowiiApiClient } from '@knowii/common';
 import type { ClosedBecause, MakesConnection, RoomConnection } from './connection';
 import type { RoomRecording } from './room-recording';
+import type { GroupRef } from './room-groups';
 import type { RoomIds } from './room-session';
 
 /*
@@ -55,6 +56,12 @@ export class CutAtDoor {
   }
 }
 
+/**
+ * Our server gave the last place to another device of this person
+ */
+export const isElsewhere = ({ status, metadata }: Extract<ApiMetadataResult<unknown>, { ok: false }>): boolean =>
+  status === 409 && typeof metadata === 'object' && metadata !== null && 'elsewhere' in metadata && metadata.elsewhere === true;
+
 export interface ReturnWorld {
   ids: RoomIds;
   device: string;
@@ -69,9 +76,14 @@ export interface ReturnWorld {
   isLong: () => void;
   isOver: (because: ClosedBecause) => void;
   /**
-   * A new connection is there. False: it went away again, and the next try comes
+   * A new connection is there, in the small group `group` or in the session (null, #2049). False: it went away again, and the next try comes
    */
-  comesIn: (connection: RoomConnection) => Promise<boolean>;
+  comesIn: (connection: RoomConnection, group: GroupRef | null) => Promise<boolean>;
+}
+
+interface Back {
+  connection: RoomConnection;
+  group: GroupRef | null;
 }
 
 interface Away {
@@ -187,8 +199,8 @@ export class RoomReturn {
       if (this.#away !== away) {
         return;
       }
-      const connection = await this.#try(away);
-      if (connection !== null && (await this.#world.comesIn(connection))) {
+      const back = await this.#try(away);
+      if (back !== null && (await this.#world.comesIn(back.connection, back.group))) {
         return;
       }
     }
@@ -225,10 +237,10 @@ export class RoomReturn {
     }
   }
 
-  async #try(away: Away): Promise<RoomConnection | null> {
+  async #try(away: Away): Promise<Back | null> {
     const limit = { isOver: false };
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const connection = await Promise.race([
+    const back = await Promise.race([
       this.#goesIn(away, limit).catch(() => null),
       new Promise<null>((done) => {
         timer = setTimeout(() => {
@@ -238,14 +250,14 @@ export class RoomReturn {
       }),
     ]);
     clearTimeout(timer);
-    if (connection === null) {
+    if (back === null) {
       // It is out before the next one comes in: the media server has one connection for each person
       await this.#closes();
     }
-    return connection;
+    return back;
   }
 
-  async #goesIn(away: Away, limit: { isOver: boolean }): Promise<RoomConnection | null> {
+  async #goesIn(away: Away, limit: { isOver: boolean }): Promise<Back | null> {
     const goesOn = () => this.#away === away && !limit.isOver;
     if (navigator.onLine) {
       // Without a network the question does not leave the browser
@@ -277,7 +289,7 @@ export class RoomReturn {
     }
     this.#coming = null;
     this.#place = null;
-    return connection;
+    return { connection, group: place.data.group ?? null };
   }
 
   /**
@@ -292,9 +304,9 @@ export class RoomReturn {
     }
   }
 
-  #isRefused({ status, metadata }: Extract<ApiMetadataResult<RoomPlace>, { ok: false }>): void {
-    const isElsewhere = typeof metadata === 'object' && metadata !== null && 'elsewhere' in metadata && metadata.elsewhere === true;
-    if (status === 409 && isElsewhere) {
+  #isRefused(place: Extract<ApiMetadataResult<RoomPlace>, { ok: false }>): void {
+    const { status } = place;
+    if (isElsewhere(place)) {
       this.#world.isOver('elsewhere');
     } else if (status === 404) {
       this.#world.isOver('out');

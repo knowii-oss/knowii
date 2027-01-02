@@ -40,6 +40,7 @@ import {
 import ActionSection from '@/Components/ActionSection';
 import { OwnedCommunitiesNotice } from '@/Pages/Profile/Partials/OwnedCommunitiesNotice';
 import type { MakesConnection } from '@/Components/Rooms/connection';
+import { GROUP_WORDS } from '@/Components/Rooms/group-words';
 import { RoomFrame } from '@/Components/Rooms/RoomFrame';
 import { RoomSession } from '@/Components/Rooms/room-session';
 import { ROOM_DEVICES_KEY } from '@/Components/Rooms/room-devices';
@@ -231,6 +232,11 @@ const isBusy = async (api: FalseRoomApi) => {
     }
     await wait(500);
   }
+};
+const groups = async (api: FalseRoomApi, session: RoomSession) => {
+  api.opensGroups([['u1', 'u2', 'u3', 'u4']]);
+  session.lookAtGroups();
+  await wait(1200);
 };
 const BAR = ['Microphone', leave];
 
@@ -472,6 +478,11 @@ const CASES: Record<string, Case> = {
     stays: BAR,
   },
   'the question about the recording': { show: room({ recording: {}, presses: [join], then: (api) => runs(api) }) },
+  'the question of the small groups': { show: room({ presses: [join], then: groups }) },
+  'a small group': {
+    show: room({ presses: [join], then: (api, session) => groups(api, session).then(() => press('Go to')) }),
+    stays: [...BAR, GROUP_WORDS.back],
+  },
   '"More"': { show: room({ presses: [join, more] }) },
   '"More" of a host, recorded': {
     show: room({

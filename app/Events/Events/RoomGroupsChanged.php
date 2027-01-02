@@ -16,7 +16,7 @@ use Illuminate\Contracts\Events\ShouldDispatchAfterCommit;
 /**
  * The small groups of a live session changed (#2048, ADR 0106): its pages read the room again. It goes to the channel of each person
  * (`user.{cuid}`) who is in the session or whom the round expects, and not to the one of the room: a page that left the session still hears
- * that. It names no person and no group. Without live rooms it is not sent. No page listens yet: the screens add it to use-socket.ts.
+ * that. It names no person and no group. Without live rooms it is not sent. WARNING: aligned with use-socket.ts.
  */
 class RoomGroupsChanged implements ShouldBroadcast, ShouldDispatchAfterCommit
 {

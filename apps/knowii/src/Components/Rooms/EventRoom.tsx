@@ -155,6 +155,13 @@ function EventRoomBlock({ session, event, ids, now, isHere, takesFocus, onNow, c
   const roomChannel = { type: 'room' as const, communityCuid: ids[0], eventCuid: ids[2] };
   useSocket({ channel: roomChannel, enabled: isOpen && !isIn, event: 'room.ended', callback: session.lookAtEnd });
   useSocketHeard(roomChannel, session.lookAtEnd, isOpen && !isIn);
+  // Small groups opened or closed (#2049): the people who are in the session hear it, each on their own channel
+  useSocket({
+    channel: { type: 'user', userCuid: user?.cuid ?? '' },
+    enabled: step !== 'page' && user !== null,
+    event: 'session.groups.changed',
+    callback: (_, { event_cuid: eventCuid }) => eventCuid === ids[2] && session.lookAtGroups(),
+  });
 
   // What this account typed in the chat, and no room takes any more. It stays in the memory of the tab, and nobody else reads it
   const [, setClosed] = useState(0);

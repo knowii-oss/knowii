@@ -6,7 +6,7 @@ const HOLD_MS = 250;
 // In a text, a Mac deletes with Ctrl+D and goes to the end of the line with Ctrl+E
 const isMac = (): boolean => /\bMac OS X\b/.test(navigator.userAgent);
 
-const isTyping = (target: EventTarget | null): boolean =>
+export const isTyping = (target: EventTarget | null): boolean =>
   target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 
 /**
