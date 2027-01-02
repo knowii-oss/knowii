@@ -107,8 +107,9 @@ export function PostComposer({
   const { load: loadKeptText, change: keepText } = kept;
   // Kept with the text: a try after a reload, or in another tab, is a try of the same post (#1981)
   const [key] = useState({ value: '' });
-  // A try with this key had no answer, so the post can be there already. Kept with the text too
-  const [wasSent, setWasSent] = useState(false);
+  // A try with this key had no answer, so the post can be there already. Null: the kept text says it
+  const [wasSentNow, setWasSent] = useState<boolean | null>(null);
+  const wasSent = wasSentNow ?? kept.restored?.['was_sent'] === true;
   const notifyNow = notifyNowChoice ?? kept.restored?.['notify_now'] === true;
 
   useEffect(() => {
@@ -118,7 +119,6 @@ export function PostComposer({
     form.reset({ title: post?.title ?? '', body: post?.body ?? '' });
     const fields = loadKeptText();
     startTextKey(key, text(fields?.['key']));
-    setWasSent(fields?.['was_sent'] === true);
     if (fields) {
       // The start of the form stays the default: the kept text counts as a change, and a close asks first (#1563)
       form.reset({ title: text(fields['title']), body: text(fields['body']) }, { keepDefaultValues: true });
@@ -145,6 +145,7 @@ export function PostComposer({
   // The choice does not stay for the next post
   const close = () => {
     setNotifyNow(null);
+    setWasSent(null);
     onClose();
   };
 
@@ -193,8 +194,7 @@ export function PostComposer({
       close();
       return;
     }
-    // Not when the page went away: the person can write in the next one by now
-    if (!post && fields.current !== null) {
+    if (!post) {
       // After a 409, the next press sends a second post, with a key of its own. Another refusal says nothing about an earlier try
       const isRefusal = result.status >= HttpStatus.BAD_REQUEST && result.status < HttpStatus.INTERNAL_SERVER_ERROR;
       const canBeThere = !isRefusal || (wasSent && result.status !== HttpStatus.CONFLICT);

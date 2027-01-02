@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Author, Comment, Community, Space } from '@knowii/common';
-import { AppDataProvider, REFUSAL_WORDS, TEXT_KEY_HEADER } from '@knowii/common';
+import { AppDataProvider, KEPT_TEXT_WRITE_INTERVAL_MS, REFUSAL_WORDS, TEXT_KEY_HEADER } from '@knowii/common';
 import { ChatSpace } from '@/Components/Chat/ChatSpace';
 import { CommentSection } from '@/Components/Comments/CommentSection';
 import { ConversationView } from '@/Components/Messages/ConversationView';
@@ -384,14 +384,37 @@ describe('a text that goes out again after a lost answer (#1981)', () => {
     cleanup();
 
     show(composer());
-    await userEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+    const discard = await screen.findByRole('button', { name: 'Discard' });
+    await publish();
+    await sent(2, REFUSAL_WORDS.noAnswer);
+    await userEvent.click(discard);
     await writePost();
     cleanup();
     show(composer());
     expect(await screen.findByText(NOT_SENT)).toBeInTheDocument();
     await publish();
-    await waitFor(() => expect(posts).toHaveLength(2));
-    expect(posts[1]).not.toBe(posts[0]);
+    await waitFor(() => expect(posts).toHaveLength(3));
+    expect(posts[1]).toBe(posts[0]);
+    expect(posts[2]).not.toBe(posts[0]);
+  });
+
+  it('a post whose answer comes after the person left changes nothing that they wrote since', async () => {
+    let fails: () => void = () => undefined;
+    answer = () => new Promise((_resolve, reject) => (fails = () => reject(new TypeError('Failed to fetch'))));
+    show(composer());
+    await writePost();
+    await publish();
+    await waitFor(() => expect(posts).toHaveLength(1));
+    cleanup();
+
+    show(composer());
+    await waitFor(() => expect(box('Post')()).toHaveValue('Hello'));
+    await write(box('Post')(), ', and more');
+    const kept = () => Object.values({ ...window.localStorage }).join();
+    await waitFor(() => expect(kept()).toContain('Hello, and more'), { timeout: 5_000 });
+    fails();
+    await new Promise((resolve) => setTimeout(resolve, KEPT_TEXT_WRITE_INTERVAL_MS + 300));
+    expect(kept()).toContain('Hello, and more');
   });
 
   const refusal = (status: number) => () => Promise.resolve(new Response('{}', { status }));

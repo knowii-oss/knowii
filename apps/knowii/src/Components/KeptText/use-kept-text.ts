@@ -41,7 +41,8 @@ export interface KeptTextControl {
    */
   load: () => KeptTextFields | null;
   /**
-   * The person changed the form: the text is written at most once a second
+   * The person changed the form: the text is written at most once a second. Nothing once the form went away: the person can write in the
+   * next one by then
    */
   change: (values: KeptTextFields) => void;
   /**
@@ -98,6 +99,7 @@ export function useKeptText({ kind, place, start, updatedAt }: UseKeptTextOption
   const pending = useRef<{ values: KeptTextFields; at: number } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const paused = useRef(false);
+  const isThere = useRef(false);
   const latest = useRef({ target, start, base });
   // Before the effects of the form, which read it when the dialog opens
   useLayoutEffect(() => {
@@ -132,7 +134,7 @@ export function useKeptText({ kind, place, start, updatedAt }: UseKeptTextOption
 
   const change = useCallback(
     (values: KeptTextFields) => {
-      if (!latest.current.target) {
+      if (!latest.current.target || !isThere.current) {
         return;
       }
       pending.current = { values, at: Date.now() };
@@ -185,8 +187,10 @@ export function useKeptText({ kind, place, start, updatedAt }: UseKeptTextOption
 
   // A closed tab, a reload or a visit to another page: the last change is written first
   useEffect(() => {
+    isThere.current = true;
     window.addEventListener('pagehide', flush);
     return () => {
+      isThere.current = false;
       window.removeEventListener('pagehide', flush);
       flush();
     };
