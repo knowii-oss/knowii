@@ -1,7 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import axe from 'axe-core';
 import { AppDataProvider } from '@knowii/common';
+import { startHistoryMoves } from '@/history-moves';
 import { emitSocketEvent, fakeEcho } from '@/test-utils/fake-echo';
 import { EVENT_END } from '@/test-utils/events';
 import { ROOM_IDS } from '@/test-utils/false-room-api';
@@ -66,6 +67,8 @@ async function goToGroup(minutes = 10) {
   return group?.room ?? '';
 }
 
+// As main.tsx, before the application
+beforeAll(() => startHistoryMoves());
 beforeEach(() => {
   world = startRoomWorld();
   world.api.openRoom();
@@ -197,7 +200,7 @@ describe('the small groups on the screen of a member (#2049)', () => {
 
   it('says where the others are to a host and to a person who comes during a round', async () => {
     world.api.room = { can_run: true, can_moderate: true };
-    world.api.records({ is_planned: true });
+    world.api.records({ is_planned: true, last_ended_because: 'groups' });
     await world.api.comesIn('u2');
     const [group] = world.api.opensGroups([['u2', 'u3']]);
     await world.api.comesIn('u3', group?.room);
@@ -208,9 +211,14 @@ describe('the small groups on the screen of a member (#2049)', () => {
     // Our server refuses a recording now
     expect(screen.queryByRole('button', { name: 'Record' })).toBeNull();
     expect(screen.queryByText('Not recorded yet')).toBeNull();
-    await passes(10 * MINUTE + 31_000);
+    await world.api.comesIn('u4');
+    await passes(MINUTE + 1000);
+    const ofRecording = /a replay is planned|The small groups opened/;
+    expect(aloud().join()).not.toMatch(ofRecording);
+    await passes(9 * MINUTE + 30_000);
     expect(screen.queryByText(/small groups until/)).toBeNull();
     expect(screen.getAllByRole('button', { name: 'Record' })[0]).toBeVisible();
+    expect(aloud().join()).toMatch(ofRecording);
   });
 
   it('hears on the own channel that groups opened, for this event only', async () => {
@@ -231,6 +239,106 @@ describe('the small groups on the screen of a member (#2049)', () => {
     emitSocketEvent('user.u1', 'session.groups.changed', { community_cuid: 'c1', event_cuid: 'e1' });
     await passes(1100);
     expect(question()).not.toBeNull();
+  });
+
+  it('names who runs the session, also beside others who come in, and asks again for another round', async () => {
+    const room = await goToGroup();
+    await act(async () => void (await Promise.all(['u3', 'u2'].map((one) => world.api.comesIn(one, room)))));
+    await passes(50);
+    expect(aloud().join()).toContain('Ben Host, who runs the session, came in.');
+    world.api.media.remove(room, 'u3');
+    await passes(1100);
+    await world.api.comesIn('u3', room);
+    await passes(50);
+    expect(aloud().join()).toContain('Ben Host, who runs the session, came in.');
+    world.api.closesGroups();
+    await opens([['u4'], ['u1', 'u5']]);
+    await passes(3000);
+    expect(question()).toHaveTextContent('With Eli Stone.');
+  });
+
+  it('asks nothing about a recording while groups are open', async () => {
+    world.api.records();
+    await goIn();
+    world.api.recordingIs('running');
+    await passes(1100);
+    expect(screen.getByRole('dialog', { name: /record this session/ })).toBeVisible();
+    await opens();
+    await passes(500);
+    // Also not below the question about the group
+    expect(screen.queryByText(/wants to record this session/)).toBeNull();
+  });
+
+  it('asks where to after "Back" of the browser, and a person who runs the session before they leave it', async () => {
+    world.api.room = { can_run: true };
+    await goToGroup();
+    window.history.back();
+    await passes(1000);
+    expect(screen.getByRole('dialog', { name: 'Where do you want to go?' })).toBeVisible();
+    await press('Leave the session');
+    expect(screen.getByRole('dialog', { name: 'Leave the session?' })).toBeVisible();
+    expect(world.session.getState().step).toBe('in');
+  });
+
+  it('asks nothing over another question, nor after the time', async () => {
+    await goIn();
+    world.api.isOffline = true;
+    world.api.connection.end('lost');
+    await passes(100);
+    world.api.opensGroups([['u4'], ['u1', 'u3']], 1);
+    world.api.isOffline = false;
+    world.api.connectsAfter = new Promise((done) => setTimeout(done, 5000));
+    world.session.lookAtGroups();
+    await passes(3000);
+    expect(world.session.getState()).toMatchObject({ isAway: true, room: { groups: { yours: { number: 2 } } } });
+    expect(question()).toBeNull();
+    await passes(5000);
+    expect(question()).not.toBeNull();
+    world.api.isOffline = true;
+    await passes(MINUTE);
+    expect(question()).toBeNull();
+  });
+
+  it('has one line for the way back while the line is lost, and takes no focus out of a text', async () => {
+    await goToGroup();
+    await press('Chat');
+    const field = await screen.findByRole('textbox');
+    field.focus();
+    world.api.isOffline = true;
+    world.api.connection.end('lost');
+    await passes(100);
+    expect(aloud().join()).toContain('Connecting again');
+    void world.session.groups.goTo(null);
+    await passes(100);
+    expect(aloud().join()).toContain('You are going back to the session.');
+    expect(aloud().join()).not.toContain('Connecting again');
+    world.api.isOffline = false;
+    await passes(6000);
+    expect(aloud().join()).toContain('You are back in the session.');
+    expect(field).toHaveFocus();
+  });
+
+  it('has "Hear the others" when a phone refuses the sound after the way back, which has no press', async () => {
+    await goToGroup(1);
+    await passes(MINUTE + 2100);
+    expect(aloud().join()).toContain('You are back in the session.');
+    world.api.connection.holdSound();
+    await passes(50);
+    await press('Hear the others');
+    expect(screen.queryByRole('button', { name: 'Hear the others' })).toBeNull();
+  });
+
+  it.each(['Group 2', 'Review'])('has both ways at a door that asks about the recording: %s', async (name) => {
+    world.api.records({ is_planned: true });
+    world.api.opensGroups([['u4'], ['u1', 'u3']]);
+    await toDoor();
+    expect(aloud()).toContain('Come back to Group 2:');
+    if (name === 'Review') {
+      await press('Back to the session');
+      expect(aloud()).toContain('Back to the session:');
+    }
+    await press('Join without being recorded');
+    expect(screen.getByRole('heading', { name })).toBeVisible();
   });
 
   it.each([

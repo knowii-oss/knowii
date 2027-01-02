@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { knowiiApiClient } from '@knowii/common';
 import type { FalseMediaDevices } from '@/test-utils/false-devices';
 import type { FalseRoomApi } from '@/test-utils/false-room-api';
-import { refused } from '@/test-utils/false-room-api';
+import { refused, roomPerson } from '@/test-utils/false-room-api';
 import { ROOM_TIMES, endRoomWorld, startRoomWorld } from '@/test-utils/room-page';
 import { CannotConnect } from './connection';
 import type { GroupRef } from './room-groups';
@@ -22,6 +22,8 @@ const settle = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
 const state = () => session.getState();
 const where = () => session.groups.getState();
 const peopleIn = (room: string) => api.media.people(room);
+// A track that is there and holds silence is not heard
+const isHeard = () => api.connection.sent('microphone')?.enabled === true;
 
 beforeEach(async () => {
   ({ api, browser, session } = startRoomWorld());
@@ -70,8 +72,12 @@ describe('the way to a small group and back (#2049)', () => {
     expect(state().room?.groups?.yours).toMatchObject({ id: group.id, number: 2 });
     let comesIn = () => undefined as void;
     api.connectsAfter = new Promise((done) => (comesIn = done));
+    expect(state().room?.people?.map(({ author }) => author.name)).toEqual(['Ada Lovelace', 'Ben Host']);
     const gone = session.groups.goTo(group);
+    void session.groups.goTo(group);
+    void session.groups.goTo(null);
     await settle(3000);
+    expect(calls.join).toHaveBeenCalledTimes(2);
     // Until the new room is there, this person is heard and seen in the session
     expect(where()).toMatchObject({ group: null, moving: { to: { id: group.id }, isLate: true } });
     expect([before.sent('microphone'), before.sent('camera')]).not.toContain(undefined);
@@ -158,10 +164,13 @@ describe('the way to a small group and back (#2049)', () => {
   it('goes to the session when the room of the group is over before the page', async () => {
     await goIn(['microphone']);
     const group = await goToGroup();
-    api.next.get = [refused(503)];
+    api.isOffline = true;
     api.round = null;
     api.media.endRoom(group.room);
-    await settle();
+    await settle(100);
+    expect(where()).toMatchObject({ group: { id: group.id }, moving: { to: null } });
+    api.isOffline = false;
+    await settle(5000);
     expect(where().group).toBeNull();
     expect(state()).toMatchObject({ step: 'in', isAway: false, notice: BACK });
   });
@@ -234,6 +243,120 @@ describe('the way to a small group and back (#2049)', () => {
   });
 });
 
+describe('each person ends where they can go on, as they left their sound and camera (#2049)', () => {
+  it('is heard in the next room, also in the first second after a lost connection', async () => {
+    await goIn(['microphone']);
+    const group = await opens();
+    for (const to of [group, null]) {
+      api.connection.end('lost');
+      await settle(100);
+      expect(state()).toMatchObject({ isAway: false });
+      await session.groups.goTo(to);
+      await session.devices.turnOn('microphone');
+      await settle(1500);
+      expect(where().group?.id).toBe(to?.id);
+      expect(isHeard()).toBe(true);
+    }
+  });
+
+  it('leaves the group of a round that is over when another one opens at once', async () => {
+    await goIn(['microphone']);
+    const first = await goToGroup();
+    api.closesGroups();
+    const second = await opens();
+    await settle(100);
+    expect([peopleIn(first.room), peopleIn(second.room), peopleIn(api.name)]).toEqual([[], [], ['u2', 'u1']]);
+    expect(state().notice).toBe(BACK);
+    expect(session.groups.msLeft()).toBeGreaterThan(9 * MINUTE);
+  });
+
+  it('stays in a group of others, as a person who moderates, and gives back only the place that nobody used', async () => {
+    api.room = { can_moderate: true };
+    await goIn();
+    const [one, other] = api.opensGroups([['u4'], ['u1', 'u3']], 1);
+    await session.groups.goTo(one ?? null);
+    await session.look();
+    await settle(MINUTE - 10_000);
+    expect(where()).toMatchObject({ group: { id: one?.id }, isOver: false });
+    let comesIn = () => undefined as void;
+    api.connectsAfter = new Promise((done) => (comesIn = done));
+    void session.groups.goTo(other ?? null);
+    await settle();
+    const unused = new Date(Date.now() + 120_000);
+    api.connectsAfter = new Promise((done) => setTimeout(done, 12_000));
+    // The end, and the way back has its own place before the first connection is closed
+    await settle(10_100);
+    comesIn();
+    await settle(4000);
+    expect(where()).toMatchObject({ group: null, isOver: false });
+    expect(vi.mocked(calls.giveBack).mock.calls.map(([, , , place]) => place)).toEqual([{ expires_at: unused }]);
+  });
+
+  it('asks our server for the time again after the page stood still', async () => {
+    await goIn(['microphone']);
+    const group = await goToGroup(2);
+    // A laptop that slept: the wall clock went on, and the one of the page did not
+    vi.setSystemTime(Date.now() + 2 * MINUTE);
+    await settle(1100);
+    expect(where().group).toBeNull();
+    expect(peopleIn(group.room)).toEqual([]);
+  });
+
+  it.each(['back', 'to the group', 'to a group that closed'])('goes where the person pressed while the line was lost: %s', async (way) => {
+    await goIn(['microphone']);
+    const group = way === 'back' ? await goToGroup() : await opens();
+    api.isOffline = true;
+    api.connection.end('lost');
+    await settle(100);
+    void session.groups.goTo(way === 'back' ? null : group);
+    expect(where().moving).toMatchObject({ to: way === 'back' ? null : { id: group.id } });
+    if (way === 'to a group that closed') api.closesGroups();
+    api.isOffline = false;
+    await settle(5000);
+    expect(where()).toMatchObject({ group: way === 'to the group' ? { id: group.id } : null, moving: null, notMoved: null });
+    expect(state()).toMatchObject({ step: 'in', isAway: false });
+    expect(state().notice).toMatch({ back: BACK, 'to the group': 'You are in Group 2.' }[way] ?? 'We could not bring you to Group 2.');
+  });
+
+  it('keeps off what the team turned off a moment before', async () => {
+    await goIn(['microphone']);
+    const group = await opens();
+    api.media.mute(api.name, 'u1');
+    await session.groups.goTo(group);
+    await settle(2000);
+    expect(state().notice).toBe('You are in Group 2. Your microphone is off.');
+    expect(isHeard()).toBe(false);
+  });
+
+  it('keeps the camera of the session when the line was lost on the way to the group', async () => {
+    await goIn(['camera']);
+    const group = await opens();
+    api.connectsAfter = new Promise(() => undefined);
+    void session.groups.goTo(group);
+    await settle(100);
+    api.connectsAfter = Promise.resolve();
+    api.made[0]?.end('lost');
+    await settle(2000);
+    expect(where().group?.id).toBe(group.id);
+    await session.groups.goTo(null);
+    await settle(100);
+    expect(api.connection.sent('camera')).toBeDefined();
+  });
+
+  it('brings nothing into the session that was for a group, when it closed while the person stood at the door', async () => {
+    const group = await opens();
+    session.toDoor();
+    await session.devices.turnOn('microphone');
+    await session.devices.turnOn('camera');
+    api.closesGroups();
+    await session.join(null, group);
+    await settle(1500);
+    expect(state()).toMatchObject({ step: 'in', notice: BACK });
+    expect([api.connection.sent('microphone'), api.connection.sent('camera')]).toEqual([undefined, undefined]);
+    expect(session.devices.getState()).toMatchObject({ microphone: { on: false }, camera: { on: false } });
+  });
+});
+
 describe('a lost connection, a second device and a page that is loaded again (#2049)', () => {
   it('comes back into the group while it is open, and into the session after it', async () => {
     await goIn(['microphone']);
@@ -270,11 +393,15 @@ describe('a lost connection, a second device and a page that is loaded again (#2
     expect(calls.join).toHaveBeenCalledTimes(asked);
   });
 
-  it('is out when the team removed them in a group', async () => {
+  it.each(['in a group', 'on the way'])('is out when the team removed them %s', async (when) => {
     await goIn();
-    const group = await goToGroup();
+    const group = when === 'on the way' ? await opens() : await goToGroup();
     api.next.join = [refused(404)];
-    api.media.remove(group.room, 'u1');
+    if (when === 'on the way') {
+      await session.groups.goTo(group);
+    } else {
+      api.media.remove(group.room, 'u1');
+    }
     await settle(100);
     expect(state()).toMatchObject({ step: 'page', back: 'out' });
   });
@@ -290,6 +417,53 @@ describe('a lost connection, a second device and a page that is loaded again (#2
     await settle(1100);
     expect(state()).toMatchObject({ step: 'in', isAway: false });
     expect(where().group?.id).toBe(group.id);
+  });
+
+  it('stays in the group while the media server does not answer, and goes back one time after the end', async () => {
+    await goIn();
+    const group = await goToGroup(2);
+    const { groups: _, ...silent } = { ...api.answer(), people: null };
+    api.next.get = [{ ok: true, data: silent } as never];
+    await session.look();
+    expect(session.groups.msLeft()).toBeGreaterThan(MINUTE);
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    await settle(2 * MINUTE + 500);
+    expect(where()).toMatchObject({ group: { id: group.id }, isOver: true });
+    // An answer meanwhile moves nothing
+    await session.look();
+    await settle(700);
+    expect(where()).toMatchObject({ group: null, isOver: false });
+  });
+
+  it('asks a person at the door about the recording, and takes their answer along to each room', async () => {
+    api.records({ is_planned: true });
+    const group = await opens();
+    session.toDoor();
+    await settle();
+    await session.join(null, group);
+    // A question is not a closed group
+    expect(calls.join).toHaveBeenCalledOnce();
+    expect(state().step).toBe('door');
+    await session.join(false, group);
+    await settle();
+    expect(where().group?.id).toBe(group.id);
+    await session.groups.goTo(null);
+    await settle();
+    api.recordingIs('running');
+    session.recording.yes();
+    await settle(100);
+    expect(api.joins.at(-1)).toMatchObject({ group: null, recorded: false });
+    expect(api.answers.at(-1)).toMatchObject({ place: `p${api.joins.length}`, recorded: true });
+  });
+
+  it('counts only the people of the own room for "many people are here"', async () => {
+    const people = Array.from({ length: 8 }, (_, at) => roomPerson(`p${at}`, { in_other_room: at > 0 }));
+    api.room = { people };
+    await session.look();
+    expect(session.isCrowded()).toBe(false);
+    api.room = { people: people.map((one) => ({ ...one, in_other_room: false })) };
+    await session.look();
+    expect(session.isCrowded()).toBe(true);
   });
 
   it('goes through the door back to the group, and to the session when it closed meanwhile', async () => {

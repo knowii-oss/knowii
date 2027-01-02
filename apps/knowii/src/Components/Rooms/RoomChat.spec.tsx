@@ -571,6 +571,32 @@ describe('the chat of a live room (#1935)', () => {
     expect(within(log()).queryByRole('link')).toBeNull();
   });
 
+  it('says in a small group that everybody reads a reply too, and sends one time what is sent again there (#2049)', async () => {
+    writes('How long are your titles?', 'u3', { reply_count: 1 });
+    writes('Two words', 'u2', { parent_cuid: 'm1' });
+    await goIn();
+    world.api.opensGroups([['u1', 'u3']]);
+    world.session.lookAtGroups();
+    await passes(1100);
+    await press('Go to Group 1');
+    await press('Chat');
+    await press('1 reply to Cem Aksoy');
+    expect(reply()).toHaveAccessibleDescription(expect.stringContaining('not only your group'));
+    fireEvent.keyDown(reply(), { key: 'Escape' });
+    await passes(200);
+    // A text that is sent again after the way back has the key of the first try (#1981)
+    vi.mocked(api.create).mockResolvedValueOnce(refused(500, 'We could not send it.'));
+    fireEvent.change(field(), { target: { value: 'We are ready' } });
+    await press('Send to everybody');
+    await act(() => world.session.groups.goTo(null));
+    await passes(200);
+    expect(field()).toHaveValue('We are ready');
+    await press(/^Send/);
+    const sent = vi.mocked(api.create).mock.calls;
+    expect(sent.map(([, { body }]) => body)).toEqual(['We are ready', 'We are ready']);
+    expect(sent[1]?.[2]).toBe(sent[0]?.[2]);
+  });
+
   it('says in its own thread why a reply was not sent, and reads no reply by itself', async () => {
     writes('How long are your titles?', 'u3', { reply_count: 1 });
     writes('Two words', 'u2', { parent_cuid: 'm1' });
