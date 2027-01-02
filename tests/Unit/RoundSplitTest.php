@@ -72,6 +72,15 @@ test('a second person whom nobody meets is no reason to meet somebody again', fu
     expect(count(array_filter($repeats)))->toBeLessThan(3);
 });
 
+test('four people in pairs are with two others in turn', function () {
+    foreach (range(1, 5) as $session) {
+        [, $met] = splitRounds(4, 2, 10, session: $session);
+        foreach ($met as $others) {
+            expect(array_values(array_filter($others)))->toBe([5, 5]);
+        }
+    }
+});
+
 test('two people stay apart in 200 splits when the sizes allow it, and two stay together in each one', function (int $people, int $size) {
     foreach (range(1, 200) as $session) {
         [[$groups]] = splitRounds($people, $size, 1, [1 => [2 => 1], 2 => [1 => 1]], [3, 4], $session);

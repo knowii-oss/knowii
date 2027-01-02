@@ -132,6 +132,19 @@ test('the same message twice, late, for a session that ended, or never: the same
     expect($session->refresh()->getAttributes())->toBe($row)->and(RoomSession::query()->count())->toBe(1);
 });
 
+test('a message about the room of a small group looks at its session, until the session ends', function () {
+    $session = roomOpen();
+    $room = roomGroups($session, ['member'], ['other'])->groups[0]->room_name;
+    Queue::fake();
+    hookSend(hookBody($room))->assertOk();
+    Queue::assertPushed(CheckRoomPlaces::class, fn (CheckRoomPlaces $job): bool => $job->session === $session->cuid);
+    RoomSessions::end($session, KnowiiRoomEndReason::Host);
+    Queue::fake();
+    hookSend(hookBody($room))->assertOk();
+    hookSend(hookBody($session->room_name))->assertOk();
+    Queue::assertNothingPushed();
+});
+
 test('a person who comes in with a place of before the loss goes out at the message, also when the cache was emptied', function () {
     $session = roomOpen();
     $place = roomCall('POST', '/place', 'member')->assertCreated()->json('data.token');
