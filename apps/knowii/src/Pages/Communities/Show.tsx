@@ -8,6 +8,7 @@ import type {
   CommunityResource,
   GettingStarted,
   AfterProgram,
+  UserCohort,
   UserProgram,
   SpaceEvent,
   NavigationSpaceGroup,
@@ -42,6 +43,7 @@ import {
 import { CatchUpCard } from '@/Components/Notifications/CatchUpCard';
 import { NextEvents } from '@/Components/Events/NextEvents';
 import { AfterProgramCard } from '@/Components/Programs/AfterProgramCard';
+import { cohortOfProgram, KeptPlaceCards, keptPlacesOf } from '@/Components/Programs/CohortCards';
 import { UserProgramCard } from '@/Components/Programs/UserProgramCard';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 import { FirstSpaceDialog } from '@/Components/Spaces/FirstSpaceDialog';
@@ -68,6 +70,8 @@ interface Props {
   runningProgram: UserProgram | null;
   // After the last program that runs: what comes next (#1868)
   afterProgram: AfterProgram | null;
+  // The kept places here, and the cohort of the program that runs (#2063)
+  cohorts?: UserCohort[];
 }
 
 // What the spaces that the member can open give to the home, and the link to the settings: they follow the navigation
@@ -80,6 +84,7 @@ const TREE_PROPS = [
   'closed_gates',
   'runningProgram',
   'afterProgram',
+  'cohorts',
   'ownershipOffer',
 ];
 
@@ -124,6 +129,9 @@ export default function CommunityPage(props: Props) {
   useFocusAfterEmptyBox(content, props.nextStep === 'first_space' && noSpaceInThePlan === undefined);
   useFocusAfterEmptyBox(content, noSpaceInThePlan !== undefined);
   useFocusAfterEmptyBox(content, props.nextStep === 'invite');
+  const cohorts = props.cohorts ?? [];
+  const hasKeptPlace = keptPlacesOf(cohorts).length > 0;
+  useFocusAfterEmptyBox(content, hasKeptPlace);
 
   return (
     <AppLayout
@@ -172,13 +180,15 @@ export default function CommunityPage(props: Props) {
             {/* A question that waits for an answer of this person (#1910) */}
             <OwnershipOfferCard key={`owner-${props.community.cuid}`} community={props.community} offer={props.ownershipOffer ?? null} />
 
+            <KeptPlaceCards cohorts={cohorts} />
             {/* The program of the member (#1864): one press to the next step. It is first, because the member came back for it */}
             {props.runningProgram ? (
               <UserProgramCard
                 key={props.runningProgram.cuid}
                 program={props.runningProgram}
-                reloads={['runningProgram', 'afterProgram']}
-                isFirst
+                reloads={['runningProgram', 'afterProgram', 'cohorts']}
+                isFirst={!hasKeptPlace}
+                cohort={cohortOfProgram(cohorts, props.runningProgram.cuid)}
               />
             ) : (
               <AfterProgramCard community={props.community} after={props.afterProgram} />

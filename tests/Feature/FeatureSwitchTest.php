@@ -105,7 +105,7 @@ function switchVisit(string $role, string $method, string $url): TestResponse
 function switchAddress(string $uri): string
 {
     $values = [
-        '{communitySlug}' => test()->community->slug, '{programSlug}' => test()->program->slug,
+        '{communitySlug}' => test()->community->slug, '{programSlug}' => test()->program->slug, '{cohortSlug}' => test()->cohort->slug,
         '{community}' => test()->community->cuid, '{program}' => test()->program->cuid, '{stage}' => test()->stage->cuid,
         '{step}' => test()->step->cuid, '{cohort}' => test()->cohort->cuid, '{course}' => test()->course->cuid,
         '{space}' => test()->roomEvent->space->cuid, '{event}' => test()->roomEvent->cuid, '{userCuid}' => test()->c['member']->cuid,
@@ -179,8 +179,8 @@ dataset('switches', static function (): array {
 });
 
 test('the walk has the programs, and each feature that needs another one', function () {
-    expect(FeatureParts::of(KnowiiFeature::Programs)->pages)->toHaveCount(6)
-        ->and(switchRoutes(FeatureParts::of(KnowiiFeature::Programs)))->toHaveCount(45);
+    expect(FeatureParts::of(KnowiiFeature::Programs)->pages)->toHaveCount(7)
+        ->and(switchRoutes(FeatureParts::of(KnowiiFeature::Programs)))->toHaveCount(46);
 });
 
 test('a feature that is off has no page, no route, no job, no command and no live event', function (KnowiiFeature $feature, KnowiiFeature $switch) {

@@ -2,7 +2,7 @@ import AppLayout from '@/Layouts/AppLayout';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
 import CommunityBox, { NewCommunityBox } from '@/Components/Communities/CommunityBox';
-import type { Community, CommunityVisibility, GettingStarted, NewSharedCommunity, UserProgram } from '@knowii/common';
+import type { Community, CommunityVisibility, GettingStarted, NewSharedCommunity, UserCohort, UserProgram } from '@knowii/common';
 import { MY_PROGRAMS_URL, COMMUNITY_URL, communityDescription, communityVisibilityOptions } from '@knowii/common';
 import { useImmer } from 'use-immer';
 import { useRoute } from 'ziggy-js';
@@ -12,6 +12,7 @@ import CreateCommunityDialog from '@/Components/Communities/CreateCommunityDialo
 import { StartCard } from '@/Components/Communities/StartCard';
 import { FaSearch } from 'react-icons/fa';
 import { Link } from '@inertiajs/react';
+import { cohortOfProgram, KeptPlaceCards, keptPlacesOf } from '@/Components/Programs/CohortCards';
 import { PROGRAM_WORDS } from '@/Components/Programs/program-words';
 import { useReloadAtFocus } from '@/Components/ShownAgain/use-reload-at-focus';
 import { UserProgramCard } from '@/Components/Programs/UserProgramCard';
@@ -46,6 +47,8 @@ interface Props {
    * The 3 programs of the last activity that the person did not complete (#1868)
    */
   programs: UserProgram[];
+  /** The kept places of the person, and the cohort of each program that they do with others (#2063) */
+  cohorts?: UserCohort[];
   showCommunity: boolean;
 }
 
@@ -69,12 +72,14 @@ export default function DashboardPage(props: Props) {
   // The person can have made or joined a community, or done a step of "Getting started", since the tab kept this page
   useEffect(() => {
     if (cameFromHistory()) {
-      router.reload({ only: ['communities', 'showCommunity', 'gettingStarted', 'programs'] });
+      router.reload({ only: ['communities', 'showCommunity', 'gettingStarted', 'programs', 'cohorts'] });
     }
   }, []);
 
   // The managers can take a program back while this page is open: it has no live updates
-  useReloadAtFocus(useCallback(() => router.reload({ only: ['programs'], onHttpException: () => false, onNetworkError: () => false }), []));
+  useReloadAtFocus(
+    useCallback(() => router.reload({ only: ['programs', 'cohorts'], onHttpException: () => false, onNetworkError: () => false }), []),
+  );
 
   const [creatingCommunity, setCreatingCommunity] = useState(false);
   const [communities, setCommunities] = useImmer<Community[]>(props.communities);
@@ -86,6 +91,8 @@ export default function DashboardPage(props: Props) {
   }
   const [searchTerm, setSearchTerm] = useState('');
   const [visibilityFilter, setVisibilityFilter] = useState<CommunityVisibility | null>(null);
+
+  const cohorts = props.cohorts ?? [];
 
   const openCreateCommunityModal = () => {
     setCreatingCommunity(true);
@@ -120,7 +127,8 @@ export default function DashboardPage(props: Props) {
     <>
       <AppLayout browserPageTitle={PAGE_NAMES.home}>
         <PageHeading className="mb-4 md:mb-6">{PAGE_NAMES.home}</PageHeading>
-        <div className="mb-8 empty:hidden">
+        <div className="mb-8 flex flex-col gap-4 empty:hidden">
+          <KeptPlaceCards cohorts={cohorts} showCommunity={props.showCommunity} />
           <GettingStartedCard card={props.gettingStarted} />
           {isStarting && <StartCard onCreate={openCreateCommunityModal} />}
         </div>
@@ -209,8 +217,9 @@ export default function DashboardPage(props: Props) {
                     program={program}
                     reloads={['programs']}
                     showCommunity={props.showCommunity}
-                    isFirst={at === 0}
+                    isFirst={at === 0 && keptPlacesOf(cohorts).length === 0}
                     level={3}
+                    cohort={cohortOfProgram(cohorts, program.cuid)}
                   />
                 </li>
               ))}

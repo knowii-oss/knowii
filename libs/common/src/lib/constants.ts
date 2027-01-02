@@ -99,6 +99,8 @@ export const PROGRAM_URL = 'programs.show';
 export const NEW_PROGRAM_URL = 'programs.create';
 export const EDIT_PROGRAM_URL = 'programs.edit';
 export const PROGRAM_CONTINUE_URL = 'programs.continue';
+// A cohort of a program (#2063)
+export const PROGRAM_COHORT_URL = 'programs.cohort';
 // "Your programs" (#1868): what the person started, in every community
 export const MY_PROGRAMS_URL = 'my-programs.index';
 // Direct messages (#1186)
@@ -276,6 +278,8 @@ export const MAX_PLACES_PER_COHORT = 500;
 export const MAX_HOSTS_PER_COHORT = 10;
 export const MAX_DAYS_PER_COHORT = 731;
 export const MAX_COHORT_PLACES_AT_ONCE = 100;
+// How long the hosts read the steps of its people after the last day. WARNING: aligned with Constants::COHORT_DAYS_AFTER_THE_END
+export const COHORT_DAYS_AFTER_THE_END = 30;
 
 // Posts. WARNING: aligned with Constants.php and SpaceController::POSTS_PER_PAGE
 export const MIN_LENGTH_POST_TITLE = 3;

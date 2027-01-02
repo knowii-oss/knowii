@@ -63,7 +63,7 @@ export type CohortNotice = z.infer<typeof cohortNoticeSchema>;
  */
 export const cohortSeatSchema = z.object({
   state: z.enum(['none', 'kept', 'in', 'host']),
-  // The name of the person who keeps the place. Null also when their account is gone
+  // The name of the person who keeps the place. It can be null: `state` says that a place is kept
   kept_by: z.string().nullable(),
   entered_at: z.coerce.date().nullable(),
   notice_at: z.coerce.date().nullable(),

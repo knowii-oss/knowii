@@ -6,7 +6,9 @@ use App\Contracts\Programs\FollowsPrograms;
 use App\Enums\KnowiiNoAccessKind;
 use App\Enums\KnowiiPlanGate;
 use App\Enums\KnowiiProgramState;
+use App\Http\Resources\CohortResource;
 use App\Http\Resources\ProgramResource;
+use App\Models\Cohort;
 use App\Models\Community;
 use App\Models\CommunityResource;
 use App\Models\Event;
@@ -15,6 +17,7 @@ use App\Models\Program;
 use App\Models\ProgramStep;
 use App\Models\Space;
 use App\Models\User;
+use App\Support\CohortPages;
 use App\Support\CommunityRoles;
 use App\Support\NextPrograms;
 use App\Support\NoAccess;
@@ -104,6 +107,39 @@ class ProgramController extends Controller
         [$community, $reader] = self::open($request, $communitySlug, KnowiiNoAccessKind::Program);
         [$manages, $program] = self::find($reader, $community, $programSlug);
 
+        return self::page($request, $community, $reader, $program, $manages);
+    }
+
+    /**
+     * The address of a cohort (#2063, design 3.1): for a person who is in it, the page of the program with this cohort, so one of before
+     * stays in reach. For everybody else who knows of it, the page with the notice. Nobody else learns that it exists.
+     */
+    public function cohort(Request $request, string $communitySlug, string $programSlug, string $cohortSlug): InertiaResponse
+    {
+        [$community, $reader] = self::open($request, $communitySlug);
+        [$manages, $program] = self::find($reader, $community, $programSlug);
+        $cohort = CommunityRoles::withKnownReader($reader, $community, static fn (): Cohort => CohortPages::findBySlug($reader, $program, $cohortSlug));
+        if ($cohort->seat?->isIn() === true) {
+            return self::page($request, $community, $reader, $program, $manages, $cohort);
+        }
+
+        // WARNING: aligned with the props of Pages/Programs/Cohort.tsx
+        return Jetstream::inertia()->render($request, 'Programs/Cohort', [
+            ...self::shell($request, $community),
+            'program' => static fn (): ProgramResource => CommunityRoles::withKnownReader($reader, $community, static function () use ($reader, $community, $program, $manages): ProgramResource {
+                $programs = new Collection([$program]);
+                ProgramPaths::counts($reader, $programs, $manages);
+                ProgramProgress::dates($reader, $programs);
+                ProgramWayIn::loadList($reader, $community, $programs);
+
+                return $program->toResource();
+            }),
+            'cohort' => static fn (): JsonResource => $cohort->toResource(),
+        ]);
+    }
+
+    private static function page(Request $request, Community $community, User $reader, Program $program, bool $manages, ?Cohort $cohort = null): InertiaResponse
+    {
         // WARNING: aligned with the props of Pages/Programs/Show.tsx
         return Jetstream::inertia()->render($request, 'Programs/Show', [
             ...self::shell($request, $community),
@@ -120,6 +156,8 @@ class ProgramController extends Controller
 
                 return $program->toResource();
             }),
+            // The cohorts that the page shows, in its order (#2063): the one of the reader first
+            'cohorts' => static fn (): ResourceCollection => CommunityRoles::withKnownReader($reader, $community, static fn (): ResourceCollection => CohortPages::ofProgram($reader, $program, $manages, $cohort)->toResourceCollection(CohortResource::class)),
         ]);
     }
 

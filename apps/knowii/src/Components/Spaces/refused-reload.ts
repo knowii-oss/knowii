@@ -1,6 +1,8 @@
+import type { VisitOptions } from '@inertiajs/core';
 import { router } from '@inertiajs/react';
 import type { ToastMessage } from '@knowii/common';
 import { COMMUNITY_URL, HttpStatus, LONG_TOAST_LIFE } from '@knowii/common';
+import { COHORT_WORDS } from '@/Components/Programs/cohort-words';
 import { PROGRAM_WORDS } from '@/Components/Programs/program-words';
 import { isCurrentUrl } from '@/Components/ui';
 
@@ -47,6 +49,11 @@ const GONE_TEXTS = { post: POST_GONE_TEXT, event: EVENT_GONE_TEXT, page: PAGE_GO
 function placeAfter(response: RefusedAnswer, path: string, homeHref: string): { href: string; words: string } {
   const program = /^(\/community\/[^/]+)\/program\/[^/]+\/?$/.exec(path);
   if (response.status === HttpStatus.NOT_FOUND) {
+    // A place that was taken back, or a cohort that was deleted: its program is still there (#2063)
+    const programOfCohort = /^(\/community\/[^/]+\/program\/[^/]+)\/cohort\/[^/]+\/?$/.exec(path)?.[1];
+    if (programOfCohort !== undefined) {
+      return { href: programOfCohort, words: COHORT_WORDS.gone };
+    }
     if (program?.[1] !== undefined) {
       return { href: `${program[1]}/programs`, words: PROGRAM_WORDS.programGone };
     }
@@ -99,17 +106,26 @@ export function reloadWorked(): void {
   hasFailed = false;
 }
 
+interface GonePage {
+  href: string;
+  words: string;
+  showToast: (toast: ToastMessage) => void;
+  visit?: VisitOptions;
+}
+
 /**
  * The one way out of a page that is gone: the first one that knows it says why and leaves, and the ones after it do nothing. A second
- * visit would stop the first one, and the person would read two messages. The address of the page leaves the history
+ * visit would stop the first one, and the person would read two messages. The address of the page leaves the history. Also for a person
+ * whose own act takes the page away (#2063): its live event can come before the next page
  */
-export function leaveGonePage({ href, words, showToast }: { href: string; words: string; showToast: (toast: ToastMessage) => void }): void {
+export function leaveGonePage({ href, words, showToast, visit }: GonePage): void {
   if (isLeaving) {
     return;
   }
   isLeaving = true;
   showToast({ severity: 'info', summary: words, life: LONG_TOAST_LIFE });
   router.visit(href, {
+    ...visit,
     replace: true,
     // Also when the visit failed: the next refusal then tries again. A question of the page before the visit ("Keep editing")
     // stops it before it starts, so it gives no second message

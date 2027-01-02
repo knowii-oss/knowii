@@ -164,7 +164,7 @@ describe('"Your programs" (#1868)', () => {
       wait(1);
       comeBack();
       comeBack();
-      expect(router.reload).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ only: ['programs', 'communities'] }));
+      expect(router.reload).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ only: ['programs', 'communities', 'cohorts'] }));
       // Nobody asked for it: an answer that failed keeps the page
       const [options] = vi.mocked(router.reload).mock.calls[0] ?? [];
       expect(options?.onHttpException?.({} as never)).toBe(false);

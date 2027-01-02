@@ -33,6 +33,7 @@ describe('the states of a thing (#1602)', () => {
       EVENT_ANSWER_BADGES: { 'You said Yes': 'success', 'You said Replay only': 'neutral', 'You said No': 'neutral' },
       INVITE_LINK_STATE_BADGES: { Active: 'success', Off: 'neutral', Ended: 'neutral', Full: 'neutral' },
       PLAN_LIMIT_BADGES: { 'Almost full': 'warning' },
+      COHORT_BADGES: { Changed: 'warning' },
       PROGRAM_STATE_BADGES: { Draft: 'warning', Published: 'success', Archived: 'neutral' },
       RECORDING_BADGES: {
         Recorded: 'warning',

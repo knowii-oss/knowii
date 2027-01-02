@@ -414,13 +414,15 @@ test('each place takes the same number of queries for 1 program and for 10, and 
     expect($one)->toBe(['"Your programs"' => 20, 'the dashboard' => 18, 'the home' => 17])->and($with())->toBe($one);
 });
 
-test('the dashboard of a person without a start takes no query more than on an instance without programs', function () {
+test('the dashboard of a person without a start takes no query more than on an instance without programs, and one for the cohorts', function () {
     $visit = fn (): int => mineQueries(fn () => minePage(route('dashboard')));
     $visit();
     $with = $visit();
+    config()->set('features.off', ['cohorts']);
+    expect($visit())->toBe($with - 1);
     config()->set('features.off', ['programs']);
 
-    expect($visit())->toBe($with);
+    expect($visit())->toBe($with - 1);
 });
 
 test('the end of a program costs the home less than the program did', function () {

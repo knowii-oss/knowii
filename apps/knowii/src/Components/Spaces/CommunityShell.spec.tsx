@@ -25,6 +25,7 @@ const signedIn = vi.hoisted(() => ({
   user: null as { cuid: string; username?: string; show_online_status: boolean } | null,
   url: '/',
   component: '',
+  props: {},
 }));
 
 vi.mock('@inertiajs/react', () => ({
@@ -34,7 +35,7 @@ vi.mock('@inertiajs/react', () => ({
     </a>
   ),
   router: { reload: vi.fn(), visit: vi.fn(), clearHistory: vi.fn() },
-  usePage: () => ({ props: { auth: { user: signedIn.user } }, url: signedIn.url, component: signedIn.component }),
+  usePage: () => ({ props: { auth: { user: signedIn.user }, ...signedIn.props }, url: signedIn.url, component: signedIn.component }),
 }));
 
 beforeAll(() => {
@@ -290,6 +291,8 @@ const SHELL_PROPS = [
   'space',
   'programs',
   'program',
+  'cohorts',
+  'cohort',
   'canManage',
   'canManageMembers',
   'freePreviews',
@@ -442,7 +445,7 @@ describe('the links of a member above the spaces: "Messages" and "Members" (#118
 
     emitSocketEvent('community.c1', 'community.programs.changed', { community_cuid: 'c1' });
     expect(reload).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ only: ['community', 'programs', 'program', 'canManage', 'closed_gates', 'rooms'] }),
+      expect.objectContaining({ only: ['community', 'programs', 'program', 'cohorts', 'cohort', 'canManage', 'closed_gates', 'rooms'] }),
     );
 
     // A step is open or closed with its space
@@ -450,6 +453,18 @@ describe('the links of a member above the spaces: "Messages" and "Members" (#118
     expect(reload).toHaveBeenLastCalledWith(
       expect.objectContaining({ only: ['spaceGroups', 'space', 'programs', 'program', 'freePreviews'] }),
     );
+  });
+
+  it('loads the cohorts again when one of the person changed, on a page that has them (#2063)', () => {
+    const reload = vi.mocked(router.reload);
+    reload.mockClear();
+    signedIn.props = { cohorts: [] };
+    renderFor();
+    emitSocketEvent('user.u1', 'cohort.changed', { community_cuid: 'c2' });
+    expect(reload).not.toHaveBeenCalled();
+    emitSocketEvent('user.u1', 'cohort.changed', { community_cuid: 'c1' });
+    expect(reload).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ only: ['cohorts', 'cohort'] }));
+    signedIn.props = {};
   });
 
   it('loads the props of the page that follow the space tree with its own', () => {
@@ -1065,13 +1080,16 @@ describe('a reload that the server refuses (#1817)', () => {
     expect(await screen.findByText('You no longer have access to this page.')).toBeInTheDocument();
   });
 
-  it('says that the program is gone, and goes to the catalog, when the managers take it away while the member reads it (#1868)', async () => {
-    renderAt('/community/tests/program/notes-that-work');
+  it.each([
+    ['program', 'catalog', '/community/tests/program/notes-that-work', '/community/tests/programs'],
+    ['cohort', 'program', '/community/tests/program/notes-that-work/cohort/january', '/community/tests/program/notes-that-work'],
+  ])('says that the %s is gone, and goes to the %s, when it goes away while the member reads it (#1868)', async (what, _to, at, to) => {
+    renderAt(at);
     comeBack();
     act(() => void reloadAt(-1).onHttpException?.({ status: 404, data: { component: 'Error', props: { status: 404 } } }));
 
-    expect(visit).toHaveBeenCalledExactlyOnceWith('/community/tests/programs', expect.objectContaining({ replace: true }));
-    expect(await screen.findByText('This program is not here now.')).toBeInTheDocument();
+    expect(visit).toHaveBeenCalledExactlyOnceWith(to, expect.objectContaining({ replace: true }));
+    expect(await screen.findByText(`This ${what} is not here now.`)).toBeInTheDocument();
     expect(screen.queryByText('You no longer have access to this page.')).toBeNull();
   });
 

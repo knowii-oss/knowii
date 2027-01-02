@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Inertia;
 
 use App\Contracts\Communities\UpdatesGettingStarted;
 use App\Http\Resources\GettingStartedResource;
+use App\Http\Resources\UserCohortResource;
 use App\Http\Resources\UserProgramResource;
 use App\Models\User;
 use App\Support\AccountPlaces;
+use App\Support\CohortPages;
 use App\Support\GettingStarted;
 use App\Support\OwnedCommunities;
 use App\Support\PlanGate;
@@ -50,6 +52,8 @@ class DashboardController extends Controller
             // none costs no query more: the user menu asked already
             'programs' => static fn (): array => ($user = $request->user()) !== null && AccountPlaces::of($request, $user)->hasPrograms
                 ? UserPrograms::onDashboard($user)->toResourceCollection(UserProgramResource::class)->resolve($request) : [],
+            // The places that somebody keeps for the person, and the cohort of each of their programs (#2063). One query for a person without one
+            'cohorts' => static fn (): array => ($user = $request->user()) === null ? [] : CohortPages::ofPerson($user)->toResourceCollection(UserCohortResource::class)->resolve($request),
             'showCommunity' => static fn (): bool => ($user = $request->user()) !== null && AccountPlaces::of($request, $user)->communities > 1,
         ]);
     }

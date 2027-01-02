@@ -7,6 +7,7 @@ use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Models\Cohort;
 use App\Models\CommunityResource;
 use App\Models\ModerationCase;
 use App\Models\Page;
@@ -37,6 +38,7 @@ beforeEach(function () {
     $this->program = Program::factory()->published()->create(['community_id' => $this->community->id]);
     ProgramStep::factory()->inStage(ProgramStage::factory()->ofProgram($this->program)->create())->toPage($this->pages['course'])->create();
     $this->draft = Program::factory()->create(['community_id' => $this->community->id]);
+    $this->cohort = Cohort::factory()->of($this->program)->byTheDoor()->open()->create();
     $this->spaces['resources'] = $space(KnowiiSpaceType::Resources, KnowiiSpaceVisibility::Members);
     $this->spaces['chat'] = $space(KnowiiSpaceType::Chat, KnowiiSpaceVisibility::Members);
     $this->resource = CommunityResource::factory()->create(['space_id' => $this->spaces['resources']->id, 'community_id' => $this->community->id]);
@@ -63,6 +65,7 @@ function hidesAddresses(): array
         route('communities.show', $slug), route('communities.about', $slug), route('communities.settings', $slug), route('members.index', $slug), route('members.show', [...$slug, 'username' => $t->c['member']->username]),
         route('programs.index', $slug), route('programs.create', $slug),
         route('programs.show', [...$slug, 'programSlug' => $t->program->slug]), route('programs.edit', [...$slug, 'programSlug' => $t->program->slug]), route('programs.show', [...$slug, 'programSlug' => $t->draft->slug]), route('programs.continue', [...$slug, 'programSlug' => $t->program->slug]),
+        route('programs.cohort', [...$slug, 'programSlug' => $t->program->slug, 'cohortSlug' => $t->cohort->slug]),
         route('messages.index', $slug), route('lesson-comments.index', $slug), route('moderation-cases.index', $slug), route('moderation-cases.show', [...$slug, 'moderationCase' => $t->case->cuid]),
         route('resources.show', [...$in($t->spaces['resources']), 'resourceSlug' => $t->resource->slug]),
         ...array_map(static fn (Space $space): string => route('spaces.show', $in($space)), [...array_values($t->spaces), $t->space]),

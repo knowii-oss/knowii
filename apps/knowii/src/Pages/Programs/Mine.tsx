@@ -1,10 +1,11 @@
 import { useCallback, useState } from 'react';
-import type { Community, Paginated, UserProgram } from '@knowii/common';
+import type { Community, Paginated, UserCohort, UserProgram } from '@knowii/common';
 import { DASHBOARD_URL, knowiiApiClient, PROGRAMS_URL, USER_PROGRAMS_PER_PAGE, useAppData } from '@knowii/common';
 import { Link, router } from '@inertiajs/react';
 import { FaArrowRight, FaRoute } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
+import { cohortOfProgram } from '@/Components/Programs/CohortCards';
 import { countOf, PROGRAM_WORDS } from '@/Components/Programs/program-words';
 import { loadShownAgain } from '@/Components/ShownAgain/load-shown-again';
 import { useReloadAtFocus } from '@/Components/ShownAgain/use-reload-at-focus';
@@ -18,6 +19,8 @@ interface Props {
   // WARNING: aligned with MyProgramsController::index
   // The first 20: the ones that run, then the completed ones
   programs: Paginated<UserProgram>;
+  // The cohort of each program that the person does with others (#2063)
+  cohorts?: UserCohort[];
   // The account is in more than one community: each card names the community of its program
   showCommunity: boolean;
   // The communities of the person that have a program for them. Empty for a person who started one
@@ -25,13 +28,13 @@ interface Props {
 }
 
 const QUIET = { onHttpException: () => false, onNetworkError: () => false };
-const RELOADS = ['programs', 'communities'];
+const RELOADS = ['programs', 'communities', 'cohorts'];
 const isCompleted = (program: UserProgram) => program.is_here && program.completed_at !== null;
 
 /**
  * "Your programs" (#1868, design 6.4): what the person started, in every community, and one press to go on
  */
-export default function MyProgramsPage({ programs: loaded, showCommunity, communities }: Props) {
+export default function MyProgramsPage({ programs: loaded, cohorts = [], showCommunity, communities }: Props) {
   const { programs, hasMore, loading, loadMore, status } = useProgramPages(loaded);
   const running = programs.filter((program) => !isCompleted(program));
   const completed = programs.filter(isCompleted);
@@ -40,7 +43,13 @@ export default function MyProgramsPage({ programs: loaded, showCommunity, commun
     <ul aria-label={name} className="flex flex-col gap-4">
       {shown.map((program) => (
         <li key={program.cuid} data-program-row={program.cuid}>
-          <UserProgramCard program={program} reloads={RELOADS} showCommunity={showCommunity} isFirst={program === firstOpen} />
+          <UserProgramCard
+            program={program}
+            reloads={RELOADS}
+            showCommunity={showCommunity}
+            isFirst={program === firstOpen}
+            cohort={cohortOfProgram(cohorts, program.cuid)}
+          />
         </li>
       ))}
     </ul>

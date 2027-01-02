@@ -1,7 +1,8 @@
 import { useId, useState } from 'react';
-import type { Program } from '@knowii/common';
+import type { Cohort, Program } from '@knowii/common';
 import { Button, Checkbox, ConfirmDialog } from '@/Components/ui';
 import { pageTitle } from '@/page-title';
+import { COHORT_WORDS } from './cohort-words';
 import { quietButton } from './KnowAlready';
 import { PROGRAM_WORDS } from './program-words';
 import type { ProgramFollow } from './use-program-progress';
@@ -14,7 +15,7 @@ const AFTER_THE_DIALOG_MS = 300;
 /**
  * The end of the page of a started program (#1864, design 4.4): who sees the progress, and the way out
  */
-export function LeaveProgram({ program, follow }: { program: Program; follow: ProgramFollow }) {
+export function LeaveProgram({ program, follow, cohort }: { program: Program; follow: ProgramFollow; cohort?: Cohort | undefined }) {
   const id = useId();
   const [asking, setAsking] = useState(false);
   const [forget, setForget] = useState(false);
@@ -24,7 +25,7 @@ export function LeaveProgram({ program, follow }: { program: Program; follow: Pr
     <>
       {isStarted && (
         <div className="flex flex-wrap items-center justify-between gap-x-6 border-t border-border pt-4 text-sm text-muted">
-          <p>{PROGRAM_WORDS.onlyYou}</p>
+          <p>{cohort ? COHORT_WORDS.seen(cohort) : PROGRAM_WORDS.onlyYou}</p>
           <Button
             variant="ghost"
             size="sm"

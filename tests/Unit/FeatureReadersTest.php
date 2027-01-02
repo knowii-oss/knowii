@@ -78,6 +78,7 @@ test('a switch never decides who reads: only these files ask for one', function 
         // No email about a plan goes out while the plans are off (#1910)
         'app/Mail/PlanNotice.php',
         'app/Support/AccountPlaces.php',
+        'app/Support/CohortPages.php',
         // It writes the plan of a community, only where there are plans (#1910)
         'app/Support/CommunityPlan.php',
         // What the managers read about their plan (#1910)

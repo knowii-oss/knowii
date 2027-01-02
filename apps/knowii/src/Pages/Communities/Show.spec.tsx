@@ -210,6 +210,7 @@ describe('the home of a community and the "Catch up" card (#1476)', () => {
         'closed_gates',
         'runningProgram',
         'afterProgram',
+        'cohorts',
         'ownershipOffer',
       ],
     });
@@ -224,7 +225,7 @@ describe('the home of a community and the "Catch up" card (#1476)', () => {
     renderHome();
     expect(screen.getByTestId('shell')).toHaveAttribute(
       'data-tree-props',
-      'permissions,recentResources,nextEvents,nextStep,closed_gates,runningProgram,afterProgram,ownershipOffer',
+      'permissions,recentResources,nextEvents,nextStep,closed_gates,runningProgram,afterProgram,cohorts,ownershipOffer',
     );
   });
 
