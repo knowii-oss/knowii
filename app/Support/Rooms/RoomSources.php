@@ -281,7 +281,8 @@ final class RoomSources
         Cache::lock(self::key($room).':lock', self::LOCK_SECONDS)->block(self::LOCK_WAIT_SECONDS, $change);
     }
 
-    private static function most(KnowiiMediaSource $what): int
+    /** How many cameras or shared screens one room has at most */
+    public static function most(KnowiiMediaSource $what): int
     {
         return $what === KnowiiMediaSource::Screen ? self::MOST_SCREENS : RoomsSettings::maxCameras();
     }

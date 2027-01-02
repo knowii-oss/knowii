@@ -23,6 +23,7 @@ use App\Support\Rooms\RoomRounds;
 use App\Support\Rooms\RoomSessions;
 use App\Support\Rooms\RoomSize;
 use App\Support\Rooms\RoomSlots;
+use App\Support\Rooms\RoomSources;
 use App\Support\Rooms\RoomTurnedOff;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -220,8 +221,12 @@ class EventRoomResource extends AbstractKnowiiJsonResource
                 'cannot_start' => $refusal,
                 'is_empty' => $active !== null && $this->people !== null && ! Recordings::holdsSomebody($this->session, $this->people),
                 'has_no_answer' => $active?->unanswered_since !== null,
-                // Null while one runs, and before the first one. Who is not in the session does not learn that it stopped for small groups
-                'last_ended_because' => $active !== null || ($last?->stop_reason === KnowiiRecordingEnd::Groups && ! $this->isIn($reader)) ? null : $last?->stop_reason,
+                // Null while one runs, and before the first one. Who is not in the session reads the end for small groups as one by the team
+                'last_ended_because' => match (true) {
+                    $active !== null => null,
+                    $last?->stop_reason === KnowiiRecordingEnd::Groups && ! $this->isIn($reader) => KnowiiRecordingEnd::Asked,
+                    default => $last?->stop_reason,
+                },
             ] : [],
         ];
     }
@@ -242,6 +247,25 @@ class EventRoomResource extends AbstractKnowiiJsonResource
     }
 
     /**
+     * Each small group has its cameras and its shared screen. Who is not in the session reads no more of them than one room can have, and the
+     * same ones each time
+     *
+     * @param  list<MediaPerson>  $people
+     * @return array<string, list<string>> The people of each source
+     */
+    private static function shownAsOneRoom(array $people): array
+    {
+        $shown = [];
+        foreach ([KnowiiMediaSource::Camera, KnowiiMediaSource::Screen] as $source) {
+            $sending = array_column(array_filter($people, static fn (MediaPerson $person): bool => $person->track($source)?->isMuted === false), 'identity');
+            sort($sending);
+            $shown[$source->value] = array_slice($sending, 0, RoomSources::most($source));
+        }
+
+        return $shown;
+    }
+
+    /**
      * @param  list<MediaPerson>  $people
      * @return list<array{author: ?AuthorResource, runs_room: bool, microphone: bool, camera: bool, screen: bool, hand_raised_at: ?CarbonInterface, can_remove?: bool, in_other_room?: bool}>
      */
@@ -253,6 +277,7 @@ class EventRoomResource extends AbstractKnowiiJsonResource
         $removable = $canModerate && $reader instanceof User ? RoomRights::removable($reader, $event, array_map(static fn (User $there): int => $there->id, array_values($accounts->all()))) : null;
         // The room where the reader is. Who is not in the session reads everybody as without a round
         $ownRoom = array_column($people, 'room', 'identity')[$reader->cuid ?? ''] ?? $this->session?->room_name;
+        $shown = $isInRound || count(array_unique(array_column($people, 'room'))) < 2 ? null : self::shownAsOneRoom($people);
         $entries = [];
         foreach ($people as $person) {
             $user = $accounts->get($person->identity);
@@ -260,7 +285,7 @@ class EventRoomResource extends AbstractKnowiiJsonResource
                 continue;
             }
             $isElsewhere = $isInRound && $person->room !== $ownRoom;
-            $isOn = static fn (KnowiiMediaSource $source): bool => ! $isElsewhere && $person->track($source)?->isMuted === false;
+            $isOn = static fn (KnowiiMediaSource $source): bool => ! $isElsewhere && $person->track($source)?->isMuted === false && in_array($person->identity, $shown[$source->value] ?? [$person->identity], true);
             $entries[] = [
                 'author' => self::authorOf($request, $event->community_id, $user),
                 'runs_room' => Gate::forUser($user)->check('runRoom', $event),

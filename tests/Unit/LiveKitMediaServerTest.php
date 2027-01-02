@@ -153,7 +153,7 @@ test('only the named fields of an answer leave the client', function () {
             {"sid":"PA_1","identity":"p","state":"ACTIVE","joined_at":"1798459200","attributes":{"hand":"up","lk.rtc.joinRequestTime":"1798459200000"},"name":"a name","tracks":[
                 {"sid":"TR_1","source":"CAMERA","muted":true},{"sid":"TR_2","source":"SCREEN_SHARE","muted":false},{"sid":"TR_3","source":"UNKNOWN"}]},
             {"sid":"PA_2","identity":"gone","state":"DISCONNECTED"},
-            {"sid":"PA_3","identity":"seen","permission":{"can_publish":true,"can_publish_sources":["MICROPHONE","SCREEN_SHARE"]}},{"sid":"PA_4","identity":"unseen","permission":{"hidden":true}}]}'),
+            {"sid":"PA_3","identity":"seen","joined_at":"1798459200","joined_at_ms":"1798459200250","permission":{"can_publish":true,"can_publish_sources":["MICROPHONE","SCREEN_SHARE"]}},{"sid":"PA_4","identity":"unseen","permission":{"hidden":true}}]}'),
     ]);
 
     $rooms = mediaServer()->rooms();
@@ -166,6 +166,7 @@ test('only the named fields of an answer leave the client', function () {
         ->and(array_column($people, 'isHidden', 'identity'))->toBe(['p' => false, 'seen' => false, 'unseen' => true])
         ->and(MediaPerson::counted($people))->toBe(['p', 'seen'])
         ->and(array_column($people, 'sources'))->toBe([[], [KnowiiMediaSource::Microphone, KnowiiMediaSource::Screen], []])
+        ->and(array_map(static fn (MediaPerson $person): int => $person->joinedAt->getTimestampMs(), $people))->toBe([1798459200000, 1798459200250, 0])
         ->and($people[1]->maySend(KnowiiMediaSource::Camera))->toBeFalse()
         ->and($people[0]->tracks)->toHaveCount(2)
         ->and($people[0]->track(KnowiiMediaSource::Camera)?->isMuted)->toBeTrue()

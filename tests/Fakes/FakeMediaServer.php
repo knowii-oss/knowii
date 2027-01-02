@@ -342,7 +342,7 @@ final class FakeMediaServer implements MediaServer
         $this->rooms[$room]['people'][$claims->sub] = new MediaPerson(
             $claims->sub,
             'PA_'.++$this->connections,
-            CarbonImmutable::now()->startOfSecond(),
+            CarbonImmutable::now(),
             [],
             isHidden: $isRecorder,
             // The place of a recorder names none: it sends nothing

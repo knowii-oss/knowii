@@ -56,6 +56,7 @@ test('a switch never decides who reads: only these files ask for one', function 
         'app/Console/Commands/ShowPlansCommand.php',
         'app/Enums/KnowiiFeature.php',
         'app/Events/Events/RoomEnded.php',
+        'app/Events/Events/RoomGroupsChanged.php',
         'app/Events/Programs/ProgramsChanged.php',
         'app/Http/Controllers/API/AccessGroupApiController.php',
         'app/Http/Controllers/API/FeatureApiController.php',

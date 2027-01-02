@@ -27,6 +27,9 @@ final class SessionRooms
     /** `rooms:settle` has ended the room of a group by then, also when the job did not */
     private const int GONE_AFTER_SECONDS = self::STAY_SECONDS + 60;
 
+    /** The name that the room of a small group has after this one */
+    private const string NEXT_KEY = 'rooms:next:';
+
     /**
      * @param  bool  $alsoGone  The groups of every round of the session, also those whose room is gone
      * @return list<SessionRoom> The one of the session first
@@ -124,7 +127,12 @@ final class SessionRooms
             Recordings::stop($room->session, KnowiiRecordingEnd::Connection);
         }
         $row = $room->group === null ? RoomSession::query()->open()->whereKey($room->session->id) : RoomGroup::query()->whereKey($room->group->id);
-        $isMine = $row->where('room_name', $room->name())->update(['room_name' => RoomSessions::newName()]) === 1;
+        $name = RoomSessions::newName();
+        if ($room->group !== null) {
+            // First of all: after a restart of the media server everybody comes back in one moment, with the name of before in the note
+            Cache::put(self::NEXT_KEY.$room->name(), $name, RoomNote::MINUTES * 60);
+        }
+        $isMine = $row->where('room_name', $room->name())->update(['room_name' => $name]) === 1;
         $now = self::ofNow($room);
         if (! $isMine) {
             return $now;
@@ -153,6 +161,18 @@ final class SessionRooms
     {
         return RoomSession::query()->open()->where(static fn (Builder $query): Builder => $query->where('room_name', $name)
             ->orWhereIn('id', RoomGroup::query()->where('room_name', $name)->join('room_rounds', 'room_rounds.id', '=', 'room_groups.room_round_id')->select('room_rounds.room_session_id')))->first();
+    }
+
+    /** @return list<string> This name, and each one that the room got after it */
+    public static function namesOf(string $name): array
+    {
+        $names = [];
+        while (is_string($name) && ! in_array($name, $names, true)) {
+            $names[] = $name;
+            $name = Cache::get(self::NEXT_KEY.$name);
+        }
+
+        return $names;
     }
 
     /** @return list<string> Each room with a reason to be there: of the open sessions, and of their groups until some seconds after the end */

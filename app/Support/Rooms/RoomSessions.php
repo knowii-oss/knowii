@@ -317,6 +317,8 @@ final class RoomSessions
     public static function end(RoomSession $session, KnowiiRoomEndReason $reason): void
     {
         DB::transaction(static function () use ($session, $reason): void {
+            // The event before its session, as the small groups and "Record" do: the row of a recording asks for the event too
+            Event::query()->whereKey($session->event_id)->lock('for key share')->first(['id']);
             if (RoomSession::query()->open()->whereKey($session->id)->update(['ended_at' => now(), 'end_reason' => $reason]) === 0) {
                 return;
             }

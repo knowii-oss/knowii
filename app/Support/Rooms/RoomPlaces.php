@@ -93,10 +93,10 @@ final class RoomPlaces
         $token = self::tokenId($user);
         RoomRights::assertJoins($user, $event);
         $session = RoomSessions::openOf($event) ?? throw new RoomRefusedException(self::NOT_OPEN_MESSAGE);
-        $before = RoomNote::read($session)[$user->cuid] ?? null;
         $isMove = $group !== false && self::isMove($session, $user, $device);
         $room = SessionRooms::withRoom(new SessionRoom($session, RoomRounds::groupFor($user, $event, $session, $group, $isAgain)));
         $session = $room->session;
+        $last = array_key_last(RoomNote::read($session)[$user->cuid]['rooms'] ?? []);
         $people = SessionRooms::people($session);
         $there = MediaPerson::counted($people);
         $here = array_find($people, static fn (MediaPerson $person): bool => $person->identity === $user->cuid && ! $person->isHidden);
@@ -107,8 +107,8 @@ final class RoomPlaces
             throw new RoomChangedException(self::TRY_AGAIN_MESSAGE);
         }
         $id = Recordings::exist() ? self::beginAnswer($session, $user->cuid, $here?->place, $isAgain, $isRecorded, $askedAt, $isMove) : '';
-        $isSameRoom = ! $isMove || array_key_last($before['rooms'] ?? []) === $room->name();
-        $hand = RoomHands::bring($session, $user->cuid, $isSameRoom && ($isAgain || $here !== null), $here?->hand);
+        // A hand asks the people of one room
+        $hand = RoomHands::bring($session, $user->cuid, in_array($last, [null, $room->name()], true) && ($isAgain || $here !== null), $here?->hand);
         $signed = app(MediaServer::class)->signPlace(new MediaPlace($room->name(), $user->cuid, self::SOURCES, $id, $hand));
         $expiresAt = now()->addSeconds(MediaPlace::SECONDS);
 
@@ -124,7 +124,8 @@ final class RoomPlaces
         }
         RoomRights::assertJoins($user, $event);
         $open = RoomSessions::openOf($event);
-        if ($open?->room_name !== $session->room_name) {
+        // The room of the session can be made again while somebody goes to a group: that changes nothing for them
+        if ($open?->id !== $session->id || ($room->group === null && $open->room_name !== $session->room_name)) {
             if ($open === null) {
                 RoomNote::forget($session);
             }
@@ -222,15 +223,24 @@ final class RoomPlaces
         if (! self::canOpen($given)) {
             return;
         }
-        $name = array_key_last(RoomNote::read($session)[$user->cuid]['rooms'] ?? []) ?? $session->room_name;
+        $entry = RoomNote::read($session)[$user->cuid] ?? null;
+        $name = array_key_last($entry['rooms'] ?? []) ?? $session->room_name;
+        $rooms = SessionRooms::of($session);
         // The last question before the removal, which would close a connection
-        $there = array_column(array_filter(SessionRooms::connections(SessionRooms::of($session)), static fn (MediaPerson $person): bool => $person->identity === $user->cuid), 'room');
+        $there = array_column(array_filter(SessionRooms::connections($rooms), static fn (MediaPerson $person): bool => $person->identity === $user->cuid), 'room');
         if (in_array($name, $there, true)) {
             return;
         }
-        app(MediaServer::class)->removePerson($name, $user->cuid);
+        if ($there === []) {
+            // They are nowhere: a place for another room, from before, opens nothing any more either
+            self::takeOut($rooms, $user->cuid, $entry);
+            RoomNote::taken($session, [$user->cuid => $given]);
+
+            return;
+        }
         // They did not go to the small group, or not back: the place where they are stays
-        $there === [] ? RoomNote::taken($session, [$user->cuid => $given]) : RoomNote::roomEnded($session, $name, $user->cuid);
+        app(MediaServer::class)->removePerson($name, $user->cuid);
+        RoomNote::roomEnded($session, $name, $user->cuid);
     }
 
     /**
@@ -555,9 +565,9 @@ final class RoomPlaces
     }
 
     /**
-     * Whether a place that was given at this moment can still open the room
+     * Whether a place of this moment can still open the room
      */
-    private static function canOpen(float $given): bool
+    public static function canOpen(float $given): bool
     {
         return $given > self::now() - MediaPlace::OPENS_SECONDS;
     }

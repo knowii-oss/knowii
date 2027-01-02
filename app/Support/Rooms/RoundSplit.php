@@ -7,7 +7,8 @@ use Random\Randomizer;
 /**
  * Who goes in which small group (#2048, ADR 0106). The sizes differ by one at most, and nobody is alone. It avoids repeats: people who were in a
  * group together come together again only when it cannot be otherwise. It is no schedule in which everybody meets everybody: each person of a
- * session has somebody whom they do not meet, also after many rounds. Pairs: for two people, in both orders, a number.
+ * session has somebody whom they do not meet, also after many rounds, and from six people on often two: a second one only when it costs no
+ * repeat. Pairs: for two people, in both orders, a number.
  *
  * @phpstan-type Pairs array<int, array<int, int>>
  */
@@ -22,6 +23,9 @@ final readonly class RoundSplit
 
     /** How many starts a small session gets. A large one gets fewer, and has more ways to a good split */
     private const int STARTS = 240;
+
+    /** In a smaller session, two strangers for each person leave too few others */
+    private const int TWO_STRANGERS_FROM = 6;
 
     /**
      * @param  list<int>  $people
@@ -41,7 +45,20 @@ final readonly class RoundSplit
     /** @return list<list<int>> As many as asked for, the larger ones first */
     public function into(int $count): array
     {
-        $costs = $this->costs();
+        $strangers = count($this->people) < self::TWO_STRANGERS_FROM ? 1 : 2;
+        [$groups, $isPerfect] = $this->best($count, $strangers);
+        if ($isPerfect || $strangers === 1) {
+            return $groups;
+        }
+        [$others, $isPerfect] = $this->best($count, 1);
+
+        return $isPerfect ? $others : $groups;
+    }
+
+    /** @return array{list<list<int>>, bool} And whether nobody in them was together before */
+    private function best(int $count, int $strangers): array
+    {
+        $costs = $this->costs($strangers);
         $perfect = $this->together === null ? 0 : self::TOGETHER;
         $best = [];
         $least = PHP_INT_MAX;
@@ -52,14 +69,14 @@ final readonly class RoundSplit
             }
         }
 
-        return $best;
+        return [$best, $least <= $perfect];
     }
 
     /** @return Pairs */
-    private function costs(): array
+    private function costs(int $strangers): array
     {
         $costs = array_map(static fn (array $others): array => array_map(static fn (int $times): int => $times ** 2, $others), $this->met);
-        foreach ($this->strangers() as [$a, $b]) {
+        foreach ($this->strangers($strangers) as [$a, $b]) {
             $costs[$a][$b] = $costs[$b][$a] = self::APART + ($costs[$a][$b] ?? 0);
         }
         foreach ($this->apart as $a => $others) {
@@ -73,12 +90,12 @@ final readonly class RoundSplit
     }
 
     /**
-     * For each person somebody whom they do not meet in this session: first a pair that is apart already, then one that did not meet yet, in an
-     * order that is the same in each round
+     * For each person so many others whom they do not meet in this session: first a pair that is apart already, then one that did not meet
+     * yet, in an order that is the same in each round
      *
      * @return list<array{int, int}>
      */
-    private function strangers(): array
+    private function strangers(int $most): array
     {
         $pairs = [];
         foreach ($this->people as $at => $a) {
@@ -87,18 +104,22 @@ final readonly class RoundSplit
             }
         }
         sort($pairs);
-        $has = $strangers = [];
-        // Two people who have nobody yet, then the one who is left over
-        foreach ([0, 1] as $withSomebody) {
-            foreach ($pairs as [, , , $a, $b]) {
-                if (count(array_intersect_key($has, [$a => true, $b => true])) <= $withSomebody) {
-                    $has[$a] = $has[$b] = true;
-                    $strangers[] = [$a, $b];
+        $has = array_fill_keys($this->people, 0);
+        $strangers = [];
+        foreach (range(1, $most) as $wanted) {
+            // Two people who have too few yet, then the one who is left over
+            foreach ([2, 1] as $without) {
+                foreach ($pairs as [, , , $a, $b]) {
+                    if (! isset($strangers["{$a}:{$b}"]) && (int) ($has[$a] < $wanted) + (int) ($has[$b] < $wanted) >= $without) {
+                        $has[$a]++;
+                        $has[$b]++;
+                        $strangers["{$a}:{$b}"] = [$a, $b];
+                    }
                 }
             }
         }
 
-        return $strangers;
+        return array_values($strangers);
     }
 
     /** @return list<list<int>> */

@@ -48,7 +48,7 @@ final class RoomAnswers
      * @param  bool|null  $isYes  What they answered at the door. Null: nothing
      * @param  bool  $isAgain  The page came back by itself after a lost connection: the yes is still the one of before
      * @param  string|null  $there  The place that they are in the room with now
-     * @param  bool  $isMove  The same device goes to another room of the session (ADR 0106): what they said is still the one of before
+     * @param  bool  $isMove  The same device goes to another room of the session (ADR 0106): what they said on it is still the one of before
      * @return array{string, RoomAnswer|null, bool|null} The name of the new place, the answer of the one before, and what counts now
      *
      * @throws LockTimeoutException
@@ -59,13 +59,15 @@ final class RoomAnswers
         $place = Str::lower(Str::random(24));
         self::inOrder($session, $cuid, static function () use ($session, $cuid, $place, &$isYes, $isAgain, $there, $isMove, &$before): void {
             $before = self::of($session, $cuid);
-            $isYes ??= $isMove ? $before?->said() : null;
+            $numbers = $before === null ? [] : self::numbersOf($before);
+            // The place that this device had is the last one that was signed. A yes of another device is not for this one, and a no is for each
+            $mine = $isMove ? $before?->for((string) array_key_last($numbers)) : $before;
+            $isYes ??= $isMove ? $mine?->said() ?? ($before?->isYes === false ? false : null) : null;
             if ($isAgain && $before?->mayBeRepeated() !== true) {
                 // Nobody pressed anything: a no on another device, or "Take me out" (#1941), stays
                 $isYes = $isYes === true ? null : $isYes;
             }
-            $agreedAt = ($isAgain || $isMove) && $before?->mayBeRecorded() === true ? $before->agreedAt : CarbonImmutable::now();
-            $numbers = $before === null ? [] : self::numbersOf($before);
+            $agreedAt = ($isAgain || $isMove) && $mine?->mayBeRecorded() === true ? $mine->agreedAt : CarbonImmutable::now();
             // A page that comes back by itself is the same one: its connection of before is over
             $kept = $isAgain || $there === null ? null : $before?->for($there);
             self::write($session, $cuid, $isYes === true

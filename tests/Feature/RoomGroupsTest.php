@@ -1,9 +1,11 @@
 <?php
 
+use App\ApiRoutes;
 use App\Contracts\Events\DeletesEvents;
 use App\Contracts\Events\SetsEventStates;
 use App\Contracts\Rooms\MediaServer;
 use App\Enums\KnowiiMediaSource;
+use App\Enums\KnowiiRoomEndReason;
 use App\Events\Events\RoomGroupsChanged;
 use App\Exceptions\MediaServerUnavailableException;
 use App\Exceptions\PersonWithoutAnswerException;
@@ -13,7 +15,9 @@ use App\Models\Recording;
 use App\Models\RoomGroup;
 use App\Models\RoomRound;
 use App\Models\RoomSession;
+use App\Models\RoomSessionRemoval;
 use App\Models\User;
+use App\Support\Rooms\MediaPlace;
 use App\Support\Rooms\RecordingNotice;
 use App\Support\Rooms\Recordings;
 use App\Support\Rooms\RoomHands;
@@ -21,8 +25,14 @@ use App\Support\Rooms\RoomNote;
 use App\Support\Rooms\RoomPlaces;
 use App\Support\Rooms\RoomRounds;
 use App\Support\Rooms\RoomSessions;
+use App\Support\Rooms\SessionRoom;
+use App\Support\Rooms\SessionRooms;
 use App\Support\SessionChat;
+use Illuminate\Broadcasting\Broadcasters\NullBroadcaster;
+use Illuminate\Broadcasting\BroadcastException;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
@@ -148,6 +158,47 @@ test('who is not in the session reads the same with and without a round', functi
     roomCall('GET', '', 'outsider')->assertNotFound();
 })->with(['other', 'admin']);
 
+test('who is not in the session reads no more cameras and shared screens than one room can have, and the same ones each time', function () {
+    config()->set('rooms.max_cameras', 1);
+    $session = groupsSession();
+    $groups = roomGroups($session, ['a', 'b'], ['c', 'd'])->groups;
+    groupsApart('a', 'c');
+    foreach (['a', 'c'] as $at => $person) {
+        foreach ([KnowiiMediaSource::Camera, KnowiiMediaSource::Screen] as $source) {
+            roomCall('PATCH', '/place', $person, [$source === KnowiiMediaSource::Camera ? 'camera' : 'screen' => true])->assertNoContent();
+            $this->media->publish($groups[$at]->room_name, $this->c[$person]->cuid, $source);
+        }
+    }
+    $of = static fn (string $reader): array => collect(roomCall('GET', '', $reader)->json('data.people'))->flatMap(static fn (array $one): array => array_keys(array_filter(['camera '.$one['author']['cuid'] => $one['camera'], 'screen '.$one['author']['cuid'] => $one['screen']])))->sort()->values()->all();
+    $first = min($this->c['a']->cuid, $this->c['c']->cuid);
+    foreach (['other', 'admin', 'other', 'other'] as $reader) {
+        expect($of($reader))->toBe(['camera '.$first, 'screen '.$first]);
+    }
+    // Who is in a group reads the one of their own
+    expect($of('a'))->toBe(['camera '.$this->c['a']->cuid, 'screen '.$this->c['a']->cuid])->and($of('c'))->toBe(['camera '.$this->c['c']->cuid, 'screen '.$this->c['c']->cuid]);
+    // The round is over, and the people are on their way back
+    RoomRound::query()->update(['closed_at' => now()]);
+    expect($of('other'))->toBe(['camera '.$first, 'screen '.$first]);
+});
+
+test('a host whose place opens nothing any more is not in the session, and learns nothing of a round', function () {
+    $session = groupsSession();
+    $ask = fn (): array => [($answer = roomCall('POST', '/groups', 'admin', ['size' => 3, 'minutes' => 10, 'together' => ['x', 'y']]))->status(), $answer->json('message')];
+    roomCall('POST', '/place', 'admin')->assertCreated();
+    // On the way in, they are in the session
+    expect($ask()[0])->toBe(400);
+    $this->travel(MediaPlace::OPENS_SECONDS)->seconds();
+    $before = $ask();
+    roomGroups($session, ['a', 'b'], ['c', 'd']);
+    expect($ask())->toBe($before)->and($before)->toBe([422, RoomRounds::JOIN_FIRST_MESSAGE])->and(RoomNote::read($session)[$this->c['admin']->cuid]['given'])->not->toBeNull();
+    // The host was there a minute ago: their connection broke off, and they close the groups all the same
+    RoomSessions::settle($session->refresh());
+    $this->media->leave($session->room_name, $this->c['host']->cuid);
+    $this->travel(1)->minutes();
+    roomCall('DELETE', '/groups', 'host')->assertNoContent();
+    expect(RoomRound::query()->whereNull('closed_at')->exists())->toBeFalse();
+});
+
 test('a member reads their own group and no other one, and who moderates reads all', function () {
     $session = groupsSession();
     roomGroups($session, ['a', 'b'], ['c', 'd']);
@@ -250,6 +301,71 @@ test('a person is in one room: out of the older one after ten seconds, and at on
     expect(RoomNote::read($session)[$this->c['c']->cuid]['given'])->toBeNull();
 });
 
+test('a place for another room ends with the API token that got it, also when the person gave the last place back', function (bool $isBack) {
+    $session = groupsSession('host', 'b', 'c', 'd');
+    roomGroups($session, ['a', 'b'], ['c', 'd']);
+    $group = RoomGroup::query()->where('position', 1)->sole()->cuid;
+    $token = User::query()->findOrFail($this->c['a']->id)->createToken('A program', ['rooms:join', 'events:read']);
+    $ask = function (?string $group) use ($token): TestResponse {
+        app('auth')->forgetGuards();
+        $path = '/'.ApiRoutes::path(ApiRoutes::COMMUNITY_SPACE_EVENT_ROOM_PLACE, [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid, ApiRoutes::PARAM_SPACE => $this->space->cuid, ApiRoutes::PARAM_EVENT => $this->event->cuid]);
+        $answer = $this->withToken($token->plainTextToken)->postJson($path, ['device' => 'a', 'group' => $group])->assertCreated();
+        $this->flushHeaders();
+
+        return $answer;
+    };
+    if ($isBack) {
+        // They are in no room, and the place of before is for the session
+        $unused = $ask(null)->json('data.token');
+        roomCall('DELETE', '/place/unused', 'a', ['expires_at' => $ask($group)->json('data.expires_at')])->assertNoContent();
+        $this->travel(2)->seconds();
+        expect($this->media->join($unused))->toBe(401);
+        $unused = $ask(null)->json('data.token');
+    } else {
+        // The room of the session is made again, and the place of before is for a group
+        $unused = $ask($group)->json('data.token');
+        $ask(null);
+        $this->media->endRoom($session->room_name);
+        roomGoTo('host', null);
+    }
+    expect($this->media->join($unused))->toBe(101);
+    RoomSessions::settle($session->refresh());
+    expect(roomsWith('a'))->toBe([$isBack ? 0 : 1]);
+    $token->accessToken->delete();
+    RoomSessions::settle($session->refresh());
+    expect(roomsWith('a'))->toBe([]);
+})->with(['the last place came back' => true, 'the room of the session was lost' => false]);
+
+test('two devices that come in within one second: the person is where they came in last', function (int $first) {
+    $session = groupsSession();
+    roomGroups($session, ['a', 'b'], ['c', 'd']);
+    $this->travel(5)->seconds();
+    foreach ([$first, 1 - $first] as $room) {
+        $this->travel(20)->milliseconds();
+        roomGoTo('a', $room === 0 ? null : 1, ['device' => "device {$room}"]);
+    }
+    RoomSessions::settle($session->refresh());
+    expect(roomsWith('a'))->toBe([1 - $first]);
+})->with([0, 1]);
+
+test('a raised hand asks the people of one room: it does not come back from a group', function (bool $isAgain) {
+    $session = groupsSession();
+    roomGroups($session, ['a', 'b'], ['c', 'd']);
+    groupsApart('a', 'b');
+    roomCall('PATCH', '/place', 'a', ['hand' => true])->assertNoContent();
+    $room = RoomGroup::query()->where('position', 1)->sole()->room_name;
+    $hand = fn (string $room): ?int => array_column($this->media->peopleIn($room), 'hand', 'identity')[$this->c['a']->cuid];
+    // A lost connection in the group keeps it
+    $this->media->leave($room, $this->c['a']->cuid);
+    $this->media->join(roomCall('POST', '/place', 'a', ['device' => 'a', 'again' => true])->json('data.token'));
+    expect($hand($room))->not->toBeNull();
+    RoomRound::query()->update(['closed_at' => now()]);
+    $this->media->endRoom($room);
+    $this->media->join(roomCall('POST', '/place', 'a', ['device' => 'a', ...$isAgain ? ['again' => true] : ['group' => null]])->json('data.token'));
+    RoomSessions::settle($session->refresh());
+    expect($hand($session->room_name))->toBeNull();
+})->with(['the page comes back by itself' => true, 'the person goes back' => false]);
+
 test('whoever does not moderate the session any more goes out of a group of others, and not out of the session', function () {
     $session = groupsSession();
     roomGroups($session, ['a', 'b'], ['c', 'd']);
@@ -290,7 +406,7 @@ test('a new round avoids the groups of before, and two people stay apart with th
     // Four people in pairs: of each two rounds, the second one is new
     foreach (range(1, 6) as $time) {
         [[$first, $keys], [$second]] = [$open(), $open()];
-        expect($first)->not->toContain(...$second)->and(RoomRound::query()->whereNull('closed_at')->count())->toBe(1);
+        expect(array_filter($second, static fn (array $group): bool => in_array($group, $first, true)))->toBe([])->and(RoomRound::query()->whereNull('closed_at')->count())->toBe(1);
     }
     foreach (['b', 'c', 'd'] as $other) {
         DB::table('user_blocks')->delete();
@@ -385,7 +501,7 @@ test('what stops in the middle comes to one state', function () {
     groupsApart('a');
     $this->travel(2)->minutes();
     Artisan::call('rooms:settle');
-    expect($orphan)->toHaveCount(1)->and(array_column($this->media->rooms(), 'name'))->toHaveCount(3)->not->toContain(...$orphan);
+    expect($orphan)->toHaveCount(1)->and($this->media->rooms())->toHaveCount(3)->and(array_intersect(array_column($this->media->rooms(), 'name'), $orphan))->toBe([]);
     $this->travel(8)->minutes();
     Artisan::call('rooms:settle');
     expect(RoomRound::query()->whereColumn('closed_at', 'closes_at')->count())->toBe(1)->and($this->media->rooms())->toHaveCount(3);
@@ -404,6 +520,8 @@ test('what changes while the rooms are made stops the opening, and no room of it
 })->with([
     'the host does not run it any more' => [fn () => $this->event->update(['host_id' => $this->c['other']->id]), 403],
     'an account is gone' => [fn () => DB::table('users')->where('id', $this->c['d']->id)->delete(), 409],
+    'the team removes somebody' => [fn () => RoomSessionRemoval::query()->exists() || roomCall('DELETE', '/people/'.$this->c['d']->cuid, 'moderator')->assertNoContent(), 409],
+    'somebody is no member any more' => [fn () => DB::table('community_members')->where('user_id', $this->c['d']->id)->delete(), 409],
     'another host was faster' => [fn (RoomSession $session) => RoomRound::query()->exists() || roomGroups($session, ['a', 'b'], ['c', 'd']), 200],
 ]);
 
@@ -420,6 +538,34 @@ test('a media server that started again: a lost room of a group is made again, a
     expect(roomCall('POST', '/place', 'b', ['device' => 'the phone', 'again' => true])->assertCreated()->json('data'))->not->toHaveKey('group');
 });
 
+test('a lost room of a group gets its new name in the same moment as the others come back: they go to their group all the same', function () {
+    $session = groupsSession();
+    roomGroups($session, ['a', 'b'], ['c', 'd']);
+    groupsApart('a', 'b');
+    $this->media->restart();
+    $isOn = true;
+    // Our server stops between the row and the note
+    DB::listen(static function (QueryExecuted $query) use (&$isOn): void {
+        throw_if($isOn && str_starts_with($query->sql, 'update "room_groups" set "room_name"'), new RuntimeException('a stop'));
+    });
+    roomCall('POST', '/place', 'a', ['device' => 'a', 'again' => true])->assertServerError();
+    $isOn = false;
+    foreach (['b', 'a'] as $person) {
+        roomCall('POST', '/place', $person, ['device' => $person, 'again' => true])->assertCreated()->assertJsonPath('data.group.number', 1);
+    }
+});
+
+test('the room of the session is made again while a place in a group is signed: the place is good', function () {
+    $session = groupsSession();
+    roomGroups($session, ['a', 'b'], ['c', 'd']);
+    groupsWhile('signPlace', function () use ($session): void {
+        $this->media->endRoom($session->room_name);
+        SessionRooms::withRoom(new SessionRoom($session->refresh()));
+    });
+    $place = roomCall('POST', '/place', 'a', ['device' => 'a', 'group' => RoomGroup::query()->where('position', 1)->sole()->cuid])->assertCreated()->json('data.token');
+    expect($this->media->join($place))->toBe(101)->and(roomsWith('a'))->toContain(1);
+});
+
 test('the recording stops for the groups, nothing starts in a round, and each yes and no stays on the way there and back', function () {
     $this->recorder = recorderConfigured($this->media);
     $this->places = $this->numbers = new ArrayObject;
@@ -430,7 +576,8 @@ test('the recording stops for the groups, nothing starts in a round, and each ye
     recordingRuns();
     expect(recordedPeople())->toBe(['a', 'c', 'd', 'host']);
     groupsOpen(['size' => 2, 'minutes' => 10])->assertCreated()->assertJsonPath('data.recording.state', null)->assertJsonPath('data.recording.last_ended_because', 'groups');
-    expect(roomCall('GET', '', 'admin')->json('data.recording'))->toHaveKey('last_ended_because', null);
+    // Who is not in the session reads an end by the team
+    expect(roomCall('GET', '', 'admin')->json('data.recording.last_ended_because'))->toBe('asked');
     // Without an answer in the request: a move asks nothing again, also when the event announces the recording
     $this->event->update(['replay_expected' => true]);
     groupsApart('a', 'b');
@@ -444,6 +591,67 @@ test('the recording stops for the groups, nothing starts in a round, and each ye
     Event::listen(RoomGroupsChanged::class, static fn () => throw new RuntimeException('a stop'));
     groupsOpen()->assertServerError();
     expect(Recording::query()->latest('id')->firstOrFail()->stop_reason->value)->toBe('groups');
+});
+
+test('a yes on one device goes with that device to a group and back, and with no other one', function (?bool $atTheDoor, ?bool $expected) {
+    recorderConfigured($this->media);
+    $session = roomOpen();
+    $notice = ['notice_version' => RecordingNotice::version()];
+    groupsAllGo(null, 'host', 'b', 'c', 'd');
+    $ask = fn (string $device, array $more): array => roomCall('POST', '/place', 'a', ['device' => $device, ...$more])->assertCreated()->json('data');
+    $first = $ask('the laptop', ['recorded' => false, ...$notice]);
+    $this->media->join($first['token']);
+    // At the door of the second device they say this, and then yes on the first one
+    $second = $ask('the phone', $atTheDoor === null ? [] : ['recorded' => $atTheDoor, ...$notice]);
+    roomCall('PUT', '/answer', 'a', ['recorded' => true, 'place' => $first['id'], 'number' => 1, ...$notice])->assertSuccessful();
+    $this->media->leave($session->room_name, $this->c['a']->cuid);
+    $this->media->join($second['token']);
+    roomGroups($session, ['a', 'b'], ['c', 'd']);
+    foreach ([RoomGroup::query()->where('position', 1)->sole()->cuid, null] as $group) {
+        $place = $ask('the phone', ['group' => $group])['id'];
+        expect(roomCall('GET', "?place={$place}", 'a')->json('data.recording.your_answer'))->toBe($expected);
+    }
+    // What they say on this one goes with it
+    roomCall('PUT', '/answer', 'a', ['recorded' => true, 'place' => $place, 'number' => 1, ...$notice])->assertSuccessful();
+    $place = $ask('the phone', ['group' => null])['id'];
+    expect(roomCall('GET', "?place={$place}", 'a')->json('data.recording.your_answer'))->toBeTrue();
+})->with(['no' => [false, null], 'nothing' => [null, null]]);
+
+test('an error right after the opening ends no room of the open round', function () {
+    groupsSession();
+    Event::listen('eloquent.created: '.RoomRound::class, static fn () => DB::afterCommit(static fn () => throw new RuntimeException('no queue')));
+    groupsOpen()->assertServerError();
+    expect(RoomRound::query()->whereNull('closed_at')->count())->toBe(1)->and(Queue::pushed(EndRooms::class)->all())->toBe([]);
+});
+
+test('the end of a session takes the event first, as the opening of groups does', function () {
+    $session = groupsSession();
+    $order = [];
+    DB::listen(static function (QueryExecuted $query) use (&$order): void {
+        if (preg_match('/^(?:select .* from "events" .* (for (?:key share|update))|update "room_sessions" set "ended_at"|select .* from "room_sessions" .* (for update))/', $query->sql, $found) === 1) {
+            $order[] = str_contains($query->sql, '"events"') ? 'event' : 'session';
+        }
+    });
+    groupsOpen()->assertCreated();
+    expect($order)->toBe(['event', 'session']);
+    $order = [];
+    RoomSessions::end($session, KnowiiRoomEndReason::Empty);
+    expect(array_slice($order, 0, 2))->toBe(['event', 'session']);
+});
+
+test('a live message that fails keeps nobody in the failed jobs, and the round opens all the same', function () {
+    Broadcast::extend('broken', static fn () => new class extends NullBroadcaster
+    {
+        public function broadcast(array $channels, $event, array $payload = []): void
+        {
+            throw_if($event === RoomGroupsChanged::NAME, new BroadcastException('no answer'));
+        }
+    });
+    config()->set('broadcasting.connections.broken', ['driver' => 'broken']);
+    groupsSession();
+    config()->set('broadcasting.default', 'broken');
+    groupsOpen()->assertCreated();
+    expect(DB::table('failed_jobs')->count())->toBe(0);
 });
 
 test('only the pages of the people in the session hear of a round, and the message names nobody', function () {

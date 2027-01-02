@@ -101,7 +101,7 @@ final readonly class LiveKitMediaServer implements MediaServer
         $people = [];
         foreach ($this->answeredRows($this->askAbout($room, 'ListParticipants', []), 'participants') as $row) {
             $state = self::text($row, 'state');
-            $joinedAt = self::time($row, 'joined_at');
+            $joinedAt = is_numeric($row->joined_at_ms ?? null) && (int) $row->joined_at_ms > 0 ? CarbonImmutable::createFromTimestampMsUTC((int) $row->joined_at_ms) : self::time($row, 'joined_at');
             // Somebody whose connection ended is not there any more, or it broke off on the way in
             if ($state === 'DISCONNECTED' || ($state === 'JOINING' && $joinedAt->lt(now()->subSeconds(MediaPerson::COMES_IN_SECONDS)))) {
                 continue;

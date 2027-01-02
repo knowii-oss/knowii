@@ -4,6 +4,7 @@ namespace App\Events\Events;
 
 use App\Constants;
 use App\Enums\KnowiiFeature;
+use App\Jobs\Middleware\DropWhatFails;
 use App\Models\Event;
 use App\Support\Features;
 use App\Traits\LeavesOutTheSender;
@@ -51,6 +52,12 @@ class RoomGroupsChanged implements ShouldBroadcast, ShouldDispatchAfterCommit
     public function broadcastQueue(): string
     {
         return Constants::QUEUE_BROADCASTS;
+    }
+
+    /** @return list<object> No failed job keeps who was in the session */
+    public function middleware(): array
+    {
+        return [new DropWhatFails];
     }
 
     /** @return list<PrivateChannel> */

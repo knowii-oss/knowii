@@ -806,7 +806,7 @@ Each table has `id`, `cuid`, timestamps and `community_id` (cascade).
 | `room_group_people` | `room_round_id`, `room_group_id`, `user_id` (all cascade). Unique round and user. **All rows of the three tables are deleted when the session ends**, in the transaction that ends it: no later step can miss them |
 
 1. `room_group_people` says where a person belongs. Where they are, the media server says, as for the session.
-2. The rows of earlier rounds let the next split bring new people together. It avoids repeats, and it is no schedule in which everybody meets everybody: each person has somebody whom they do not meet. They go with the session, so no list says who was with whom.
+2. The rows of earlier rounds let the next split bring new people together. It avoids repeats, and it is no schedule in which everybody meets everybody: each person has somebody whom they do not meet, and from six people on often two: a second one only when it costs no repeat. They go with the session, so no list says who was with whom.
 3. No column of them is in an export: while the session runs they are a state of the room, and after it they do not exist.
 4. Every write takes the row of the session with a lock, then the round. A close is final. Before it, the last change of `closes_at` counts.
 
