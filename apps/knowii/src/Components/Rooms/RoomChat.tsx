@@ -21,6 +21,7 @@ import {
   useDiscardQuestion,
   useMediaQuery,
 } from '@/Components/ui';
+import { GROUP_WORDS } from './group-words';
 import type { Aloud } from './room-aloud';
 import { SAYS_EVERY_MS, useCalmly } from './room-aloud';
 import { ROOM_WORDS, roomTime } from './room-words';
@@ -384,10 +385,21 @@ interface RoomChatProps {
    * The connection to the room is lost. Over the pictures, the chat hides the words of the room
    */
   isAway: boolean;
+  // In a small group, everybody in the session reads what this person writes (#2049)
+  isInGroup: boolean;
   onRefused: () => void;
 }
 
-function Messages({ ids, sessionCuid, meCuid, chat, aloud, isWholeScreenShown, onRefused }: Omit<RoomChatProps, 'microphone' | 'speaker'>) {
+function Messages({
+  ids,
+  sessionCuid,
+  meCuid,
+  chat,
+  aloud,
+  isWholeScreenShown,
+  isInGroup,
+  onRefused,
+}: Omit<RoomChatProps, 'microphone' | 'speaker'>) {
   const [first, setFirst] = useState<Feed | 'failed' | null>(null);
   const [tries, setTries] = useState(0);
   const isTouch = useCoarsePointer();
@@ -493,6 +505,7 @@ function Messages({ ids, sessionCuid, meCuid, chat, aloud, isWholeScreenShown, o
         canReact
         readers={null}
         presence={NOBODY}
+        audience={isInGroup ? GROUP_WORDS.chat : undefined}
       />
     </div>
   );

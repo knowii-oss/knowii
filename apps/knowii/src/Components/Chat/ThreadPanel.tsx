@@ -8,6 +8,7 @@ import type { FollowSpace } from '@/Components/Notifications/thread-follow-words
 import { ThreadFollowControl } from '@/Components/Notifications/ThreadFollowControl';
 import type { Readers } from '@/Components/Spaces/readers';
 import { Badge, Button, cn, Drawer, EmptyState, Spinner, useCoarsePointer } from '@/Components/ui';
+import type { ChatComposerProps } from './ChatComposer';
 import { ChatComposer } from './ChatComposer';
 import { ChatEditComposer } from './ChatEditComposer';
 import type { ChatMessageItemProps } from './ChatMessageItem';
@@ -72,6 +73,7 @@ interface ThreadContentProps {
    * The text of the reply field of this thread
    */
   replyText: TypedText;
+  audience?: ChatComposerProps['audience'];
   /**
    * Why the last reply was not sent, beside its words. Absent: a message of the application says it
    */
@@ -223,6 +225,7 @@ function ThreadContent({
   canWrite,
   hasField,
   replyText,
+  audience,
   replyProblem,
   onReply,
   item,
@@ -391,6 +394,7 @@ function ThreadContent({
           onTypingChange={onTypingChange}
           onFocusLost={onFocusLost}
           onHold={(holds) => onHold('reply', holds)}
+          audience={audience}
         />
       )}
     </div>

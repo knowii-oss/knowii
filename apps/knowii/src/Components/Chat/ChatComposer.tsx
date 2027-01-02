@@ -59,7 +59,11 @@ export interface ChatComposerProps {
    * starts empty and its text goes with it
    */
   text?: TypedText | undefined;
-  submitLabel?: string;
+  submitLabel?: string | undefined;
+  /**
+   * Who reads it, where a person can expect fewer people: above the field, and on the button that sends
+   */
+  audience?: { note: string; send: string } | undefined;
   /**
    * The field edits a message: a line above it says so, with "Cancel"
    */
@@ -103,7 +107,8 @@ export function ChatComposer({
   onSend,
   onEditLast,
   text,
-  submitLabel = 'Send',
+  audience,
+  submitLabel = audience?.send ?? 'Send',
   onCancel,
   copyOnly = false,
   hidden = false,
@@ -265,7 +270,7 @@ export function ChatComposer({
       className={cn(
         '@container -m-1 flex shrink-0 flex-col p-1',
         // The line on who reads a public chat has its own room: two lines on a phone
-        isReadOutside(readers) ? 'max-h-[calc(70%+3rem)]' : 'max-h-[70%]',
+        isReadOutside(readers) || audience ? 'max-h-[calc(70%+3rem)]' : 'max-h-[70%]',
       )}
       hidden={hidden}
       // One composer, for `AudienceNotice`
@@ -276,6 +281,11 @@ export function ChatComposer({
       <label htmlFor={id} className="sr-only">
         {label}
       </label>
+      {audience && (
+        <p id={`${id}-note`} className="mb-1 rounded-lg bg-warning/15 px-3 py-1.5 text-sm font-bold">
+          {audience.note}
+        </p>
+      )}
       <AudienceNotice id={`${id}-readers`} readers={readers} hidden={!isReadOutside(readers)} className="mb-1" />
       <div
         className={cn(
@@ -314,7 +324,7 @@ export function ChatComposer({
             rows={2}
             maxLength={MAX_LENGTH_CHAT_MESSAGE}
             placeholder={placeholder}
-            aria-describedby={cn(readers && `${id}-readers`, `${id}-hint`)}
+            aria-describedby={cn(audience && `${id}-note`, readers && `${id}-readers`, `${id}-hint`)}
             onWaits={setWaits}
           />
         </div>

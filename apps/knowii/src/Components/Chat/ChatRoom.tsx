@@ -24,6 +24,7 @@ import {
 } from '@/Components/ui';
 import { focusInView } from '@/Components/ui/use-focus-after-render';
 import { RETURN_DELAY_MS } from '@/Components/ui/use-return-focus';
+import type { ChatComposerProps } from './ChatComposer';
 import { ChatComposer } from './ChatComposer';
 import { ChatEditComposer } from './ChatEditComposer';
 import { LostEdit } from './UnsentWords';
@@ -145,6 +146,7 @@ export interface ChatRoomProps {
   participants?: Author[] | undefined;
   // A member of the community of a chat space can follow, mute or stop following a thread (#1497)
   follow?: FollowSpace | undefined;
+  audience?: ChatComposerProps['audience'];
   // Why the member cannot write, shown instead of the field (a block, direct messages turned off)
   readOnlyReason?: ReactNode;
   /**
@@ -1374,6 +1376,7 @@ export function ChatRoom(props: ChatRoomProps) {
             onTypingChange={(typing) => onTypingChange('', typing)}
             onFocusLost={onFocusLostInRoom}
             onHold={isPanel ? (holds) => onHold('room', holds) : undefined}
+            audience={props.audience}
           />
         )}
       </section>
@@ -1395,6 +1398,7 @@ export function ChatRoom(props: ChatRoomProps) {
         canWrite={props.canWrite}
         hasField={hasField}
         replyText={texts.field(threadCuid)}
+        audience={props.audience}
         onReply={(body) => (threadCuid !== null ? send(body, threadCuid) : Promise.resolve(false))}
         item={{
           ...item,

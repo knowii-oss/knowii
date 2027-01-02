@@ -23,6 +23,7 @@ import {
 import { useNow } from '@/Components/Events/event-state';
 import {
   Avatar,
+  Badge,
   Button,
   ConfirmDialog,
   CountBadge,
@@ -41,6 +42,8 @@ import type { ConnectedPerson, RoomConnection } from './connection';
 import { STOPS } from './connection';
 import type { LineSays } from './line-words';
 import { DeviceControls, DeviceIcon, DeviceStates, useDevices } from './DeviceControls';
+import { GROUP_WORDS } from './group-words';
+import { BackToSession, GroupLines, GroupQuestion, GroupTime, LeaveGroupDialog, WayToGroup, useGroups } from './Groups';
 import { LeaveRoomDialog } from './LeaveRoomDialog';
 import {
   ANY_LENGTH,
@@ -67,7 +70,7 @@ import { EVENT_WORDS } from '@/Components/Events/event-words';
 import type { RaisedHand } from './RoomHands';
 import { HandCount, HandsAloud, RaisedHands, SpokeWithHand, handsOf } from './RoomHands';
 import { RoomStage, useSpeaker } from './RoomStage';
-import { useRoomKeys } from './use-room-keys';
+import { isTyping, useRoomKeys } from './use-room-keys';
 import type { RoomChoices } from './view';
 
 interface BarButtonProps extends ComponentProps<'button'> {
@@ -239,7 +242,7 @@ function useScreenStaysOn(): void {
   }, []);
 }
 
-type Panel = 'people' | 'more' | 'leave' | 'record';
+type Panel = 'people' | 'more' | 'leave' | 'record' | 'whereTo';
 
 /**
  * One panel at a time over the room. The focus comes back to the control that opened it
@@ -299,6 +302,7 @@ export function Room({ session, connection, title, endsAt, me, hostCuid, backPre
   const recording = useRecording(session.recording);
   const { mark, isCovered, isAsked, pressed } = recording;
   const noMark = useNoMark(session);
+  const { group, moving } = useGroups(session.groups);
   const line = useSyncExternalStore(session.line.subscribe, session.line.getState);
   // The people of the stage: while the own screen can be in the recording, it shows names in place of the pictures of the others (#1939)
   const shown = useMemo(
@@ -376,9 +380,21 @@ export function Room({ session, connection, title, endsAt, me, hostCuid, backPre
   useEffect(() => {
     if (backPresses !== seenPresses.current) {
       seenPresses.current = backPresses;
-      setPanel('leave');
+      setPanel(group === null ? 'leave' : 'whereTo');
     }
-  }, [backPresses, setPanel]);
+  }, [backPresses, group, setPanel]);
+
+  // Another room: the focus goes to its name. Not out of a text, where the next letter would be lost
+  const groupId = group?.id;
+  const seenGroup = useRef(groupId);
+  useEffect(() => {
+    if (groupId !== seenGroup.current) {
+      seenGroup.current = groupId;
+      if (!isTyping(document.activeElement)) {
+        document.getElementById('room-title')?.focus();
+      }
+    }
+  }, [groupId]);
 
   // The photo of a profile is a picture of the person too
   const authors = useMemo(
@@ -393,8 +409,10 @@ export function Room({ session, connection, title, endsAt, me, hostCuid, backPre
   );
   const runners = useMemo(() => new Set([...named].filter(([, one]) => one.runs_room).map(([cuid]) => cuid)), [named]);
   const canRun = room?.can_run === true;
-  const canRecord = canRun && room?.recording !== undefined;
+  const hasRecorder = canRun && room?.recording !== undefined;
   const isRecording = mark !== null;
+  // Nobody records while small groups are open: our server refuses it
+  const canRecord = hasRecorder && (isRecording || (group === null && room.groups === undefined));
   // "Record" stands beside "Not recorded yet", also on a phone. Without such a mark it is in the bar, or in "More"
   const isRecordBeside = canRecord && noMark !== null && !room.recording?.cannot_start;
   // One of the people who can record reads the reminder: the host, or the first one without the host
@@ -484,9 +502,11 @@ export function Room({ session, connection, title, endsAt, me, hostCuid, backPre
                 dir="auto"
                 className="truncate rounded-sm text-base font-extrabold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary sm:text-lg"
               >
-                {title}
+                {group === null ? title : GROUP_WORDS.name(group)}
               </DialogTitle>
-              <p className="mt-0.5 text-xs text-muted">{ROOM_WORDS.ends(roomTime(endsAt, zone))}</p>
+              <p className="mt-0.5 text-xs text-muted">
+                {group === null ? ROOM_WORDS.ends(roomTime(endsAt, zone)) : <GroupTime session={session} title={title} />}
+              </p>
             </div>
             {/* The mark keeps its words whole beside the title. With large text, it goes below, as the buttons do */}
             {isRecordBeside ? (
@@ -506,6 +526,8 @@ export function Room({ session, connection, title, endsAt, me, hostCuid, backPre
             ) : (
               !isCountedBelow && <RecordingMark session={session} onOpen={openOwn} />
             )}
+            {group !== null && <Badge>{GROUP_WORDS.notRecordedShort}</Badge>}
+            {group !== null && !isPhone && <BackToSession session={session} />}
             {canShowEverybody && !isPhone && (
               <Button variant="ghost" size="sm" className={TALL} onClick={toggleEverybody}>
                 {everybodyLabel}
@@ -529,11 +551,17 @@ export function Room({ session, connection, title, endsAt, me, hostCuid, backPre
             </Button>
           </div>
 
+          {group !== null && isPhone && (
+            <div>
+              <BackToSession session={session} />
+            </div>
+          )}
           {isCountedBelow && <RecordingMark session={session} onOpen={openOwn} className="self-center" />}
           <DeviceStates devices={session.devices} />
           {/* Never over a picture. Always in the page, so that a screen reader reads what comes */}
           <div role="status" aria-live="polite" className="flex flex-col gap-1 empty:sr-only">
-            {isAway && <Banner tone="warning">{ROOM_WORDS.again}</Banner>}
+            {isAway && moving === null && <Banner tone="warning">{ROOM_WORDS.again}</Banner>}
+            <GroupLines {...{ session, others, Banner }} me={me.cuid} />
             {line.says !== null && !(isAway && line.says !== 'all' && line.says !== 'some') && (
               <LineBanner
                 says={line.says}
@@ -568,13 +596,14 @@ export function Room({ session, connection, title, endsAt, me, hostCuid, backPre
               onRecord={() => setPanel('record')}
             />
             {speaksMuted && <Banner tone="plain">{isTouch ? ROOM_WORDS.mutedTouch : ROOM_WORDS.muted}</Banner>}
-            {others.length === 0 && !isAway && (
+            {others.length === 0 && !isAway && group === null && room?.groups === undefined && (
               <Banner tone="plain">
                 {hadOthers ? ROOM_WORDS.aloneAgain : ROOM_WORDS.alone}{' '}
                 {canRun && <span className="font-normal">{ROOM_WORDS.aloneHost}</span>}
               </Banner>
             )}
           </div>
+          <WayToGroup {...{ session, Banner }} />
           <NewMessagesAloud
             // "Each of them" says the ones of the open chat itself
             count={chat.isOpen && chat.newCount === 0 && aloud === 'number' ? null : chat.newCount}
@@ -645,6 +674,7 @@ export function Room({ session, connection, title, endsAt, me, hostCuid, backPre
               speaker !== null && (chat.place === 'over' || (isBelow && sharer !== null)) ? (authors.get(speaker)?.name ?? null) : null
             }
             isAway={isAway}
+            isInGroup={group !== null}
             onRefused={() => void session.look()}
             isWholeScreenShown={screen.step === 'on' && session.screen.isWhole()}
             sessionCuid={room.session}
@@ -745,8 +775,8 @@ export function Room({ session, connection, title, endsAt, me, hostCuid, backPre
           label={ROOM_WORDS.leave}
           look="leave"
           icon={<FaArrowRightFromBracket />}
-          {...(canRun ? { 'aria-haspopup': 'dialog' as const } : {})}
-          onClick={() => (canRun ? setPanel('leave') : void session.leave())}
+          {...(canRun || group !== null ? { 'aria-haspopup': 'dialog' as const } : {})}
+          onClick={() => (group !== null ? setPanel('whereTo') : canRun ? setPanel('leave') : void session.leave())}
         />
       </div>
 
@@ -927,6 +957,18 @@ export function Room({ session, connection, title, endsAt, me, hostCuid, backPre
         }}
       />
 
+      <GroupQuestion
+        session={session}
+        me={me.cuid}
+        waits={isAway || removing.isOpen || screen.holder !== null}
+        onOpen={() => setPanel(null)}
+      />
+      <LeaveGroupDialog
+        session={session}
+        open={panel === 'whereTo'}
+        onClose={() => setPanel(null)}
+        onLeave={() => (canRun ? setPanel('leave') : void session.leave())}
+      />
       <RecordingQuestion session={session} isMine={isMine} />
       {canRecord && <RecordDialog session={session} open={panel === 'record'} onClose={() => setPanel(null)} onStart={setIsMine} />}
 
@@ -938,7 +980,7 @@ export function Room({ session, connection, title, endsAt, me, hostCuid, backPre
         othersCount={others.length}
         isLastRunner={canRun && others.length > 0 && !hasOtherRunner}
         missing={
-          canRecord && isMissing(recording, room)
+          hasRecorder && isMissing(recording, room)
             ? room.recording?.began_before
               ? ROOM_WORDS.nothingOfThisRecorded
               : ROOM_WORDS.nothingRecorded

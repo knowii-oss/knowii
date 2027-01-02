@@ -2,6 +2,7 @@ import { vi } from 'vitest';
 import type { ApiResult, ChatMessage, EventRoom, RoomPerson, RoomRecording } from '@knowii/common';
 import { knowiiApiClient } from '@knowii/common';
 import type { MakesConnection } from '@/Components/Rooms/connection';
+import type { GroupRef } from '@/Components/Rooms/room-groups';
 import { FalseConnection, FalseMediaServer } from './false-room';
 import { EVENT_START } from './events';
 import { falseTrack } from './false-devices';
@@ -57,6 +58,8 @@ const NO_RECORDING: RoomRecording = {
   your_answer: null,
   taken_out_by_team: false,
 };
+
+type FalseGroup = GroupRef & { room: string; people: string[] };
 
 type RoomCalls = typeof knowiiApiClient.communities.events.room;
 export type GivenAnswer = Parameters<RoomCalls['answer']>[3];
@@ -135,6 +138,14 @@ export class FalseRoomApi {
    * An answer is on its way until this is done
    */
   answersAfter: Promise<void> = Promise.resolve();
+  // The open round of small groups (#2048), as our server has it
+  round: { id: string; closesAt: number; groups: FalseGroup[] } | null = null;
+  // How far the clock of our server is from the one of the page
+  clockIsOff = 0;
+  #rounds = 0;
+  // The rooms of the places of the reader, the last one at the end, and when they asked to go to another one
+  #rooms: string[] = [];
+  #moves: number[] = [];
   // The end of the last place
   #expiresAt = new Date(0);
   /**
@@ -174,9 +185,39 @@ export class FalseRoomApi {
     this.media.endRoom(name);
   }
 
-  async comesIn(cuid: string): Promise<FalseConnection> {
+  // A round: who belongs to each group
+  opensGroups(people: string[][], minutes = 10): FalseGroup[] {
+    const id = `round${(this.#rounds += 1)}`;
+    const groups = people.map((all, at) => ({ id: `${id}g${at + 1}`, number: at + 1, room: this.media.openRoom(), people: all }));
+    this.round = { id, closesAt: Date.now() + minutes * 60_000, groups };
+    return groups;
+  }
+
+  // As RoomRounds: no place leads into a group any more, and its room ends 15 seconds later
+  closesGroups(after = 15_000): void {
+    const rooms = this.round?.groups ?? [];
+    this.round = null;
+    setTimeout(() => rooms.forEach(({ room }) => this.media.endRoom(room)), after);
+  }
+
+  #openRound(): typeof this.round {
+    if (this.round !== null && Date.now() >= this.round.closesAt) {
+      this.closesGroups(Math.max(0, this.round.closesAt + 15_000 - Date.now()));
+    }
+    return this.round;
+  }
+
+  // The newest room in which this person is. Without one: the session
+  roomOf(cuid: string): string {
+    const rooms = [this.name, ...(this.round?.groups ?? []).map(({ room }) => room)].filter((room) =>
+      this.media.people(room).includes(cuid),
+    );
+    return (cuid === 'u1' ? this.#rooms.findLast((room) => rooms.includes(room)) : rooms.at(-1)) ?? rooms.at(-1) ?? this.name;
+  }
+
+  async comesIn(cuid: string, room = this.name): Promise<FalseConnection> {
     const connection = new FalseConnection(this.media);
-    await connection.connect(this.media.sign(this.name, cuid));
+    await connection.connect(this.media.sign(room, cuid));
     this.others.set(cuid, connection);
     return connection;
   }
@@ -191,9 +232,12 @@ export class FalseRoomApi {
   /**
    * The reader goes on with another device
    */
-  async goesElsewhere(): Promise<FalseConnection> {
+  async goesElsewhere(room = this.name): Promise<FalseConnection> {
     this.device = 'another device';
-    return this.comesIn('u1');
+    const other = await this.comesIn('u1', room);
+    // In another room the media server sees two people, and our server takes the first device out
+    this.#rooms.filter((one) => one !== room).forEach((one) => this.media.remove(one, 'u1'));
+    return other;
   }
 
   /**
@@ -225,7 +269,18 @@ export class FalseRoomApi {
   }
 
   answer(): EventRoom {
-    const there = this.name === '' ? [] : this.media.inRoom(this.name).map((one) => one.asPerson(false));
+    const round = this.name === '' ? null : this.#openRound();
+    const here = this.roomOf('u1');
+    const rooms = this.name === '' ? [] : [this.name, ...(round?.groups ?? []).map(({ room }) => room)];
+    const there = rooms.flatMap((room) => this.media.inRoom(room).map((one) => ({ ...one.asPerson(false), room })));
+    const isIn = there.some((one) => one.cuid === 'u1');
+    const mine = round?.groups.find(({ people }) => people.includes('u1'));
+    const groupOf = ({ id, number, people, room }: FalseGroup): NonNullable<NonNullable<EventRoom['groups']>['yours']> => ({
+      id,
+      number,
+      people: people.map((cuid) => ({ author: roomPerson(cuid).author, is_there: this.media.people(room).includes(cuid) })),
+    });
+    const at = (ms: number) => new Date(ms + this.clockIsOff);
     return {
       open: this.name !== '',
       session: this.name === '' ? null : 'cksession',
@@ -242,16 +297,29 @@ export class FalseRoomApi {
       turned_off: [],
       access_ends_at: null,
       people: this.isAnswering
-        ? there.map((one) =>
+        ? [...new Map(there.map((one) => [one.cuid, one])).values()].map((one) =>
             roomPerson(one.cuid, {
-              microphone: one.microphone,
-              camera: one.camera,
-              screen: one.screen,
-              hand_raised_at: one.hand === null ? null : new Date(one.hand),
+              microphone: one.room === here && one.microphone,
+              camera: one.room === here && one.camera,
+              screen: one.room === here && one.screen,
+              hand_raised_at: one.room !== here || one.hand === null ? null : new Date(one.hand),
+              ...(round !== null && (isIn || mine) ? { in_other_room: one.room !== here } : {}),
               ...(this.room.can_moderate ? { can_remove: this.removable.includes(one.cuid) } : {}),
             }),
           )
         : null,
+      ...(round !== null && (isIn || mine)
+        ? {
+            groups: {
+              id: round.id,
+              opened_at: at(round.closesAt - 600_000),
+              closes_at: at(round.closesAt),
+              now: at(Date.now()),
+              yours: mine ? groupOf(mine) : null,
+              ...(this.room.can_moderate ? { all: round.groups.map(groupOf) } : {}),
+            },
+          }
+        : {}),
       ...this.room,
       ...(this.room.recording === undefined ? {} : { recording: { ...this.room.recording, your_answer: this.counts } }),
     };
@@ -261,8 +329,9 @@ export class FalseRoomApi {
    * As RoomSources: one right changes, and the other one stays
    */
   #gives(cuid: string, what: 'camera' | 'screen', isOn: boolean): void {
-    const has = (one: 'camera' | 'screen') => (one === what ? isOn : this.media.rights(this.name, cuid).includes(one));
-    this.media.allow(this.name, cuid, (['camera', 'screen'] as const).filter(has));
+    const room = this.roomOf(cuid);
+    const has = (one: 'camera' | 'screen') => (one === what ? isOn : this.media.rights(room, cuid).includes(one));
+    this.media.allow(room, cuid, (['camera', 'screen'] as const).filter(has));
   }
 
   /**
@@ -283,7 +352,7 @@ export class FalseRoomApi {
     } else {
       this.hands.delete(cuid);
     }
-    this.media.hand(this.name, cuid, this.hands.get(cuid) ?? null);
+    this.media.hand(this.roomOf(cuid), cuid, this.hands.get(cuid) ?? null);
   }
 
   install(): this {
@@ -311,17 +380,30 @@ export class FalseRoomApi {
     );
     vi.spyOn(room, 'join').mockImplementation((_community, _space, _event, from) =>
       first('join', () => {
-        const { device, again, recorded, notice_version } = from;
+        const { device, again, group, recorded, notice_version } = from;
         this.joins.push(from);
+        if (group !== undefined) {
+          this.#moves = [...this.#moves.filter((at) => at > Date.now() - 60_000), Date.now()];
+          if (this.#moves.length > 30) {
+            return refused(429, 'Too many requests.');
+          }
+        }
         if (this.name === '') {
           return refused(422, 'The room is not open yet.');
         }
+        const before = this.#rooms.at(-1);
+        const wanted = this.#openRound()?.groups.find((one) => (group === undefined ? again && one.room === before : one.id === group));
+        const goes = wanted && (wanted.people.includes('u1') || this.room.can_moderate) ? wanted : undefined;
+        if (typeof group === 'string' && !again && !goes) {
+          return refused(409, 'You cannot go to this small group now. Take a place in the session.', { isRule: true });
+        }
+        const isMove = group !== undefined && this.device === device;
         const { recording } = this.room;
         const isAsked = recording !== undefined && (recording.state !== null || (recording.is_planned && !recording.is_skipped));
         if (
           recording !== undefined &&
           !again &&
-          ((isAsked && recorded === undefined) || (recorded && notice_version !== recording.notice.version))
+          ((isAsked && !isMove && recorded === undefined) || (recorded && notice_version !== recording.notice.version))
         ) {
           return refused(409, 'This session is recorded.', { isRule: true, metadata: { notice_version: recording.notice.version } });
         }
@@ -333,12 +415,15 @@ export class FalseRoomApi {
         if (!this.media.has(this.name)) {
           this.name = this.media.openRoom();
         }
+        const room = goes?.room ?? this.name;
+        this.#rooms = [...this.#rooms.filter((one) => one !== room), room];
         this.placed.add('u1');
         this.#expiresAt = new Date(Date.now() + 120_000);
         return worked({
-          ...this.media.sign(this.name, 'u1', { hand: this.hands.get('u1') ?? null }),
+          ...this.media.sign(room, 'u1', { hand: before === undefined || before === room ? (this.hands.get('u1') ?? null) : null }),
           expires_at: this.#expiresAt,
           ...(recording === undefined ? {} : { id: `p${this.joins.length}` }),
+          ...(group !== undefined || goes ? { group: goes ? { id: goes.id, number: goes.number } : null } : {}),
         });
       }),
     );
@@ -430,7 +515,8 @@ export class FalseRoomApi {
     vi.spyOn(room, 'leave').mockImplementation((_community, _space, _event, { device }) =>
       first('leave', () => {
         if (this.device === device) {
-          this.media.remove(this.name, 'u1');
+          [this.name, ...this.#rooms].forEach((one) => this.media.remove(one, 'u1'));
+          this.#rooms = [];
         }
         return worked(undefined);
       }),
@@ -438,6 +524,15 @@ export class FalseRoomApi {
     vi.spyOn(room, 'giveBack').mockImplementation((_community, _space, _event, { expires_at }) =>
       first('giveBack', () => {
         // Somebody who is there stays, on any device, and so does a newer place
+        const last = this.#rooms.at(-1) ?? this.name;
+        const isThere = (one: string) => this.media.people(one).includes('u1');
+        if (expires_at >= this.#expiresAt && !isThere(last) && isThere(this.roomOf('u1'))) {
+          // They did not go to the small group, or not back: the place where they are stays
+          this.#rooms.pop();
+          this.device = null;
+          this.media.remove(last, 'u1');
+          return worked(undefined);
+        }
         if (this.name !== '' && expires_at >= this.#expiresAt && !this.media.people(this.name).includes('u1')) {
           this.placed.delete('u1');
           this.media.remove(this.name, 'u1');

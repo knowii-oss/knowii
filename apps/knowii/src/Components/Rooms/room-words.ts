@@ -320,6 +320,7 @@ export const ROOM_WORDS = {
     not_started: 'It did not begin.',
     answer: 'Somebody took their yes back, and the recorder did not answer.',
     off: 'Recordings are switched off here.',
+    groups: 'The small groups opened.',
   } as Partial<Record<NonNullable<RoomRecording['last_ended_because']>, string>>,
 
   // Leaving

@@ -120,7 +120,7 @@ function TestSound() {
   );
 }
 
-function DeviceProblemBox({ kind, devices, isAtDoor }: { kind: RoomDeviceKind; devices: RoomDevices; isAtDoor: boolean }) {
+export function DeviceProblemBox({ kind, devices, isAtDoor }: { kind: RoomDeviceKind; devices: RoomDevices; isAtDoor: boolean }) {
   const { problem, name, asking } = useDevices(devices)[kind];
   if (problem === null) {
     return null;

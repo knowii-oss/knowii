@@ -1245,13 +1245,15 @@ export const knowiiApiClient = {
          * A place for the reader. 422 while the room is not open or is full, 409 when something changed at the same moment. `device` is a
          * word that this page made for itself. `again`: it comes back by itself after a lost connection, and gets a 409 with
          * `metadata.elsewhere` when the reader went on with another device. `recorded` is their answer about the recording. Without one, a
-         * session that is recorded gives a 409 with `metadata.notice_version`
+         * session that is recorded gives a 409 with `metadata.notice_version`. `group`: the `id` of the small group to go to, and null to go
+         * back to the session (#2048). 409 when it is closed. The person stays where they are until the new place is used. With `again` and
+         * without `group`, our server says in `group` where the person was
          */
         join: (
           communityCuid: string,
           spaceCuid: string,
           eventCuid: string,
-          from: { device: string; again?: true; recorded?: boolean; notice_version?: string },
+          from: { device: string; again?: true; group?: string | null; recorded?: boolean; notice_version?: string },
         ): Promise<ApiMetadataResult<RoomPlace>> =>
           apiMetadataRequest(
             'post',

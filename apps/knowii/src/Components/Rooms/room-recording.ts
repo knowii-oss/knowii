@@ -53,7 +53,8 @@ const runs = ({ mark, over }: Seen, { id, state }: RecordingOfRoom): boolean =>
 
 export function noMarkOf(seen: Seen, room: EventRoom | null): NoMark | null {
   const now = room?.recording;
-  if (now === undefined || runs(seen, now)) {
+  // Nobody can record while small groups are open (#2049), and nothing of a group is recorded
+  if (now === undefined || room?.groups !== undefined || runs(seen, now)) {
     return null;
   }
   if (seen.hasRun || now.began || now.began_before) {
