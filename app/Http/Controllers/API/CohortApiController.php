@@ -94,7 +94,7 @@ class CohortApiController extends Controller
     {
         $user = self::user($request);
         $cohorts = $program->cohorts()->orderBy('starts_on')->orderBy('id');
-        $page = Pagination::fromRequest($request)->apply(Gate::forUser($user)->allows('manage', [Program::class, $community]) ? $cohorts : $cohorts->knownTo($user));
+        $page = Pagination::fromRequest($request, CohortAccess::PER_PAGE)->apply(Gate::forUser($user)->allows('manage', [Program::class, $community]) ? $cohorts : $cohorts->knownTo($user));
         CohortAccess::load($user, $program, $page['items']);
 
         return self::success('Cohorts', $page['metadata'], $page['items']->toResourceCollection());
@@ -155,7 +155,7 @@ class CohortApiController extends Controller
     #[OpenApiResponse(400, self::WRONG_FIELD, type: self::MESSAGE_WITH_ERRORS)]
     #[OpenApiResponse(403, self::RUNNERS_ONLY.self::NOT_IN_THE_PLAN, type: self::PLAN_REASON)]
     #[OpenApiResponse(409, 'Somebody changed the cohort since `version_at` (`metadata.reason` is `cohort_changed`): `data` holds the cohort of now', type: 'array{message: string, metadata: array{reason: "cohort_changed"}, data: '.CohortResource::class.'}')]
-    #[OpenApiResponse(422, 'The days do not fit together (`errors.ends_on`, `errors.entry_until`)', type: self::MESSAGE_WITH_ERRORS)]
+    #[OpenApiResponse(422, 'The days do not fit together (`errors.ends_on`, `errors.entry_until`), or there are fewer places than people and kept places (`errors.places`)', type: self::MESSAGE_WITH_ERRORS)]
     final public function update(Request $request, Community $community, Program $program, Cohort $cohort): JsonResponse
     {
         $user = self::user($request);

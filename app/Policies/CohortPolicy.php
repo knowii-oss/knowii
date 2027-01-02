@@ -4,6 +4,7 @@ namespace App\Policies;
 
 use App\Models\Cohort;
 use App\Models\CohortHost;
+use App\Models\CohortMember;
 use App\Models\Program;
 use App\Models\User;
 use Illuminate\Auth\Access\HandlesAuthorization;
@@ -26,12 +27,29 @@ class CohortPolicy
     }
 
     /**
-     * Change it, open it and close it: who writes the programs, and its hosts
+     * Change it, open it and close it, keep its places and take a person out: who writes the programs, and its hosts
      */
     final public function change(User $user, Cohort $cohort): bool
     {
-        return $this->manage($user, $cohort) || ($user->can('view', $cohort->program)
-            && CohortHost::query()->where('cohort_id', $cohort->id)->where('user_id', $user->id)->exists());
+        return $this->manage($user, $cohort) || $this->lead($user, $cohort);
+    }
+
+    /**
+     * Be one of its hosts
+     */
+    final public function lead(User $user, Cohort $cohort): bool
+    {
+        return $user->can('view', $cohort->program)
+            && CohortHost::query()->where('cohort_id', $cohort->id)->where('user_id', $user->id)->exists();
+    }
+
+    /**
+     * Read who is in it (#2063): its people, its hosts and who writes the programs
+     */
+    final public function seePeople(User $user, Cohort $cohort): bool
+    {
+        return $this->change($user, $cohort) || ($user->can('view', $cohort->program)
+            && CohortMember::query()->where('cohort_id', $cohort->id)->where('user_id', $user->id)->whereNull('ended_at')->exists());
     }
 
     /**

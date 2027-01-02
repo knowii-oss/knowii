@@ -9,6 +9,8 @@ use App\Contracts\AccessGroups\SetsAccessGroupSpaceGroups;
 use App\Contracts\Auth\EndsOtherSessions;
 use App\Contracts\Auth\TakesOverUnverifiedAccounts;
 use App\Contracts\Cohorts\DeletesCohorts;
+use App\Contracts\Cohorts\EntersCohorts;
+use App\Contracts\Cohorts\KeepsCohortPlaces;
 use App\Contracts\Cohorts\SetsCohortHosts;
 use App\Contracts\Communities\DeletesCommunities;
 use App\Contracts\Communities\UpdatesCommunities;
@@ -96,13 +98,14 @@ function endsForYes(array $people = ['member']): void
 }
 
 /**
- * The space is for the group of a cohort too, and the member is its host
+ * The space is for the group of a cohort too, and the member is its host, or a person in it
  */
-function endsForCohort(): void
+function endsForCohort(bool $asHost = true): void
 {
     endsForPaid([]);
     $program = Program::factory()->published()->create(['community_id' => test()->community->id]);
-    test()->space->accessGroups()->attach(Cohort::factory()->of($program)->open()->hostedBy(test()->c['member'])->create()->accessGroup);
+    $cohort = Cohort::factory()->of($program)->open();
+    test()->space->accessGroups()->attach(($asHost ? $cohort->hostedBy(test()->c['member']) : $cohort->havingIn(test()->c['member']))->create()->accessGroup);
 }
 
 function endsGrant(string $person): AccessGroupGrant
@@ -172,6 +175,8 @@ function endsThroughLiveConnections(): array
         'a space is for a group now' => ['Actions/Spaces/UpdateSpace.php', $nothing, fn () => app(UpdatesSpaces::class)->update($owner(), test()->space, ['visibility' => 'groups', 'access_groups' => [test()->paid->cuid]]), true],
         'a host of a cohort is one no more' => ['Support/CohortHosts.php', fn () => endsForCohort(), fn () => app(SetsCohortHosts::class)->set($owner(), Cohort::query()->sole(), ['hosts' => [test()->c['admin']->cuid]]), true],
         'another host comes to a cohort' => ['Support/CohortHosts.php', fn () => endsForCohort(), fn () => app(SetsCohortHosts::class)->set($owner(), Cohort::query()->sole(), ['hosts' => [test()->c['member']->cuid, test()->c['admin']->cuid]]), false],
+        'a person leaves a cohort' => ['Support/CohortPeople.php', fn () => endsForCohort(asHost: false), fn () => app(EntersCohorts::class)->leave($member(), Cohort::query()->sole()), true],
+        'a host takes a person out of a cohort' => ['Support/CohortPeople.php', fn () => endsForCohort(asHost: false), fn () => app(KeepsCohortPlaces::class)->takeOut($owner(), Cohort::query()->sole(), test()->c['member']->cuid), true],
         'a cohort is deleted' => ['Actions/Cohorts/DeleteCohort.php', fn () => endsForCohort(), fn () => app(DeletesCohorts::class)->delete($owner(), Cohort::query()->sole()), true],
         'a community changes its visibility' => ['Actions/Communities/UpdateCommunity.php', $nothing, fn () => app(UpdatesCommunities::class)->update($owner(), test()->community, ['visibility' => 'public']), false],
         'a member blocks another one' => ['Actions/Users/BlockMember.php', $nothing, fn () => app(BlocksMembers::class)->block(test()->c['host'], $member()), false],

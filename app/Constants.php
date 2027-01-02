@@ -142,6 +142,13 @@ class Constants
 
     public const int MAX_DAYS_PER_COHORT = 731;
 
+    // Kept places in one request (#2063)
+    public const int MAX_COHORT_PLACES_AT_ONCE = 100;
+
+    // After this many days from the last day, the hosts read nothing of a person any more, and the rows of who left and of the kept places go
+    // (#2063). The notice and the privacy policies say the number, so no configuration changes it
+    public const int COHORT_DAYS_AFTER_THE_END = 30;
+
     public const int MIN_LENGTH_PROGRAM_TITLE = 3;
 
     public const int MAX_LENGTH_PROGRAM_TITLE = 100;
@@ -948,6 +955,9 @@ class Constants
     public const string WS_CHANNEL_USER_PARAM_USER_CUID = '{userCuid}';
 
     public const string WS_CHANNEL_USER = 'user.{userCuid}';
+
+    // The protocol refuses an event for more channels
+    public const int WS_MAX_CHANNELS_PER_EVENT = 100;
 
     // The chat of one session of a live event (#1935, ADR 0103). A connection that outlives the session hears nothing of the next one
     public const string WS_CHANNEL_SESSION_CHAT_PARAM_COMMUNITY_CUID = '{communityCuid}';

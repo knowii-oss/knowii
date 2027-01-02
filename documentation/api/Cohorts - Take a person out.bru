@@ -1,0 +1,19 @@
+meta {
+  name: Cohorts - Take a person out
+  type: http
+  seq: 370
+}
+
+delete {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/programs/<program cuid>/cohorts/<cohort cuid>/people/<user cuid>
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Takes a person out of a cohort (#2063). They enter again only when a host keeps a place for them. Token ability: programs:write.
+}

@@ -7,6 +7,7 @@ use App\Enums\KnowiiCohortRefusal;
 use App\Enums\KnowiiCohortState;
 use App\Models\Cohort;
 use App\Models\User;
+use App\Support\CohortPeople;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -27,8 +28,10 @@ class CloseCohort implements ClosesCohorts
                 throw KnowiiCohortRefusal::Draft->exception();
             }
             if ($stored->state === KnowiiCohortState::Open) {
+                $wasForEveryMember = $stored->isForEveryMember();
                 $stored->update(['state' => KnowiiCohortState::Closed]);
                 Log::info('Cohort closed', ['cohort' => $stored->cuid]);
+                CohortPeople::tell($stored, wasForEveryMember: $wasForEveryMember);
             }
 
             return $stored;

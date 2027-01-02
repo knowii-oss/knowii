@@ -31,11 +31,48 @@ export const COHORT_REFUSALS = [
   'cohort_changed',
   'program_not_published',
   'program_has_cohorts',
+  'cohort_closed',
+  'cohort_entry_over',
+  'cohort_full',
+  'cohort_named',
+  'taken_out',
+  'program_door',
+  'is_host',
+  'notice_changed',
 ] as const;
 export type CohortRefusal = (typeof COHORT_REFUSALS)[number];
 
 // A day of the cohort, without an hour: never a `Date`, which would be another day in another time zone
 const daySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+/**
+ * "Who sees what you do" (#2063): the text before a yes. `key` goes back with the yes, and is null when the person said yes to this text already.
+ * WARNING: aligned with CohortNotice.php
+ */
+export const cohortNoticeSchema = z.object({
+  version: z.number().int(),
+  key: z.string().nullable(),
+  title: z.string(),
+  // Each line starts with its subject
+  lines: z.array(z.object({ subject: z.string(), text: z.string() })),
+});
+export type CohortNotice = z.infer<typeof cohortNoticeSchema>;
+
+/**
+ * The current user and the cohort (#2063): in it, a host of it, a place is kept for them, or none of these. WARNING: aligned with CohortSeat.php
+ */
+export const cohortSeatSchema = z.object({
+  state: z.enum(['none', 'kept', 'in', 'host']),
+  // The name of the person who keeps the place. Null also when their account is gone
+  kept_by: z.string().nullable(),
+  entered_at: z.coerce.date().nullable(),
+  notice_at: z.coerce.date().nullable(),
+  notice_version: z.number().int().nullable(),
+  can_enter: z.boolean(),
+  // Why they cannot enter now, in the words for them
+  refusal: z.object({ reason: z.enum(COHORT_REFUSALS), message: z.string() }).nullable(),
+});
+export type CohortSeat = z.infer<typeof cohortSeatSchema>;
 
 /**
  * A cohort: one run of a program with a group of people. WARNING: aligned with CohortResource.php
@@ -51,13 +88,59 @@ export const cohortSchema = baseEntitySchema.extend({
   phase: cohortPhaseSchema,
   // Null: no limit
   places: z.number().int().nullable(),
+  places_left: z.number().int().nullable(),
+  // How many weeks in all, also before the first day
+  weeks: z.number().int(),
+  // The week of today. Null before the first day and after the last one
+  week: z.object({ number: z.number().int(), of: z.number().int(), starts_on: daySchema, ends_on: daySchema }).nullable(),
   hosts: z.array(authorSchema),
+  mine: cohortSeatSchema,
+  // For a person who can enter, and for a person who is in it
+  notice: cohortNoticeSchema.nullable(),
+  // For its people and for who runs it
+  people_count: z.number().int().optional(),
   // For its hosts and the people who write the programs only
   state: cohortStateSchema.optional(),
   entry: cohortEntrySchema.optional(),
   opened_at: z.coerce.date().nullish(),
+  kept_count: z.number().int().optional(),
 });
 export type Cohort = z.infer<typeof cohortSchema>;
+
+/**
+ * A cohort of the current user with its program and its community, for the cards (#2063). WARNING: aligned with UserCohortResource.php
+ */
+export const userCohortSchema = cohortSchema.extend({
+  program: z.object({ cuid: z.string(), title: z.string(), slug: z.string(), emoji: z.string() }),
+  community: z.object({ cuid: z.string(), name: z.string(), slug: z.string() }),
+});
+export type UserCohort = z.infer<typeof userCohortSchema>;
+
+/**
+ * Why a person is not in a cohort any more. WARNING: aligned with KnowiiCohortEnd.php
+ */
+export const cohortEndSchema = z.enum(['left', 'taken_out']);
+export type CohortEnd = z.infer<typeof cohortEndSchema>;
+
+/**
+ * A person who is in a cohort, by name only, or who was in it, with the end. WARNING: aligned with CohortMemberResource.php
+ */
+export const cohortPersonSchema = z.object({
+  person: authorSchema,
+  ended_at: z.coerce.date().optional(),
+  end_reason: cohortEndSchema.optional(),
+});
+export type CohortPerson = z.infer<typeof cohortPersonSchema>;
+
+/**
+ * A kept place, for who runs the cohort. `declined_at`: "No, thank you". WARNING: aligned with CohortPlaceResource.php
+ */
+export const cohortPlaceSchema = z.object({
+  person: authorSchema,
+  given_at: z.coerce.date(),
+  declined_at: z.coerce.date().nullable(),
+});
+export type CohortPlace = z.infer<typeof cohortPlaceSchema>;
 
 /**
  * The fields of a new cohort: the ones that are absent take their default. `hosts` are cuids of members

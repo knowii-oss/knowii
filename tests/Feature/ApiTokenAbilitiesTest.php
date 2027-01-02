@@ -200,8 +200,10 @@ test('a token reads the cohorts of a program with programs:read and writes them 
     $cohort = Cohort::factory()->create(['community_id' => $this->c['community']->id]);
     $list = ApiRoutes::path(ApiRoutes::COMMUNITY_PROGRAM_COHORTS, [ApiRoutes::PARAM_COMMUNITY => $this->c['community']->cuid, ApiRoutes::PARAM_PROGRAM => $cohort->program->cuid]);
     $one = $list.'/'.$cohort->cuid;
-    $routes = ['programs:read' => [['GET', $list], ['GET', $one]],
-        'programs:write' => [['POST', $list], ['PATCH', $one], ['PUT', $one.'/hosts'], ['POST', $one.'/open'], ['POST', $one.'/close'], ['DELETE', $one]]];
+    // A yes lets the hosts read what the person does, so a token that only reads does not say it (#2063)
+    $routes = ['programs:read' => [['GET', $list], ['GET', $one], ['GET', $one.'/people'], ['GET', '/api/v1/user/cohorts']],
+        'programs:write' => [['POST', $list], ['PATCH', $one], ['PUT', $one.'/hosts'], ['POST', $one.'/open'], ['POST', $one.'/close'], ['POST', $one.'/entry'], ['DELETE', $one.'/entry'], ['POST', $one.'/place/decline'],
+            ['POST', $one.'/places'], ['DELETE', $one.'/places/nobody'], ['DELETE', $one.'/people/nobody'], ['DELETE', $one]]];
 
     foreach (['programs:read', 'programs:write'] as $has) {
         Sanctum::actingAs($this->c['owner'], [$has, 'communities:read', 'groups:read', 'groups:write']);

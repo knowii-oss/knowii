@@ -5,6 +5,7 @@ use App\Enums\KnowiiResourceLevel;
 use App\Enums\KnowiiSpaceType;
 use App\Enums\KnowiiSpaceVisibility;
 use App\Events\AccessGroups\AccessGroupsChanged;
+use App\Events\Cohorts\CohortChanged;
 use App\Events\Communities\CommunityCreated;
 use App\Events\Communities\CommunityDeleted;
 use App\Events\Communities\CommunityUpdated;
@@ -54,6 +55,7 @@ const LIVE_UPDATE_KEYS = [
     // Cuids of the items. Never the cuid of the person who made the change
     'cuid', 'community_cuid', 'space_cuid', 'resource_cuid', 'post_cuid', 'comment_cuid', 'page_cuid', 'event_cuid',
     'message_cuid', 'parent_cuid', 'conversation_cuid', 'notification_cuid', 'import_cuid',
+    'program_cuid', 'cohort_cuid',
 ];
 
 /**
@@ -113,6 +115,7 @@ function liveUpdatesOfEachClass(): array
 
     return [
         AccessGroupsChanged::class => [AccessGroupsChanged::for($community)],
+        CohortChanged::class => [new CohortChanged([$c['member']->cuid], $community->cuid, 'cuidofaprogram', 'cuidofacohort')],
         CommunityCreated::class => [new CommunityCreated($community)],
         CommunityDeleted::class => [new CommunityDeleted($community)],
         CommunityMembersChanged::class => [CommunityMembersChanged::for($community)],
@@ -177,7 +180,7 @@ test('every live update carries identifiers only: each key is a cuid, a kind or 
             $seen++;
         }
     }
-    expect($seen)->toBe(41);
+    expect($seen)->toBe(42);
 });
 
 test('the payload is the same for every reader: it never depends on the account of the request', function () {

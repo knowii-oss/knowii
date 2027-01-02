@@ -1,0 +1,26 @@
+meta {
+  name: Cohorts - Enter
+  type: http
+  seq: 364
+}
+
+post {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/programs/<program cuid>/cohorts/<cohort cuid>/entry
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "notice_key": "<notice.key of the cohort>"
+  }
+}
+
+docs {
+  Yes, I take my place (#2063). `notice_key` is the `notice.key` of the cohort that you read: the text "Who sees what you do". A 409 has the cohort of now, and `metadata.reason`: `cohort_full`, `cohort_closed`, `cohort_ended`, `cohort_entry_over`, `cohort_named`, `taken_out`, `program_door`, `is_host` or `notice_changed`. A second yes changes nothing. Token ability: programs:write.
+}

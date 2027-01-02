@@ -1,0 +1,26 @@
+meta {
+  name: Cohorts - Keep places
+  type: http
+  seq: 368
+}
+
+post {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/programs/<program cuid>/cohorts/<cohort cuid>/places
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "people": ["<user cuid>"]
+  }
+}
+
+docs {
+  Keeps a place for 1 to 100 members (#2063), for all of them or for nobody (409 `cohort_full`, `cohort_ended`, `is_host`). For the hosts and the people who write the programs. Token ability: programs:write.
+}

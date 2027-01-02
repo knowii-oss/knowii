@@ -8,6 +8,9 @@ use App\Contracts\Retention\PrunesExpiredData;
 use App\Enums\KnowiiInvitationImportState;
 use App\Enums\KnowiiModerationCaseStatus;
 use App\Models\AccessGroupGrant;
+use App\Models\Cohort;
+use App\Models\CohortMember;
+use App\Models\CohortPlace;
 use App\Models\CommunityInvitation;
 use App\Models\EmailSuppression;
 use App\Models\Event;
@@ -28,6 +31,7 @@ use App\Support\Removals\RemovalList;
 use App\Support\Retention;
 use App\Support\Rooms\RecordingParts;
 use App\Support\TextKey;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -50,6 +54,7 @@ use Laravel\Sanctum\PersonalAccessToken;
  * - notifications (#1474): the rows that the member read, some days after they read them, and the rows that they never read,
  *   some days after they were written
  * - answers of members to events (#1515, ADR 0053), some days after the end of their event
+ * - the kept places of a cohort, and the people who left it or were taken out of it (#2063, ADR 0108), some days after its last day
  * - the records of the joins through an invite link (#1391, ADR 0062), some days after the join
  * - the reasons for access groups that ended (#1452, ADR 0088), some days after their end
  * - reports (#1394, ADR 0081): an open case whose content went, that nobody may decide or that waited too long closes,
@@ -134,6 +139,9 @@ final class PruneExpiredData implements PrunesExpiredData
                     ->toBase(),
                 $dryRun
             ),
+            // A kept place, and that a person left a cohort or was taken out (#2063): for its hosts, until the notice of the entry ends
+            'cohort_places' => $this->apply(CohortPlace::query()->whereIn('cohort_id', self::cohortsThatEnded())->toBase(), $dryRun),
+            'cohort_ends' => $this->apply(CohortMember::query()->whereNotNull('ended_at')->whereIn('cohort_id', self::cohortsThatEnded())->toBase(), $dryRun),
             // Who joined through an invite link (#1391, ADR 0062): the count of the link stays
             'invite_link_uses' => $this->apply(
                 InviteLinkUse::query()->where('created_at', '<', now()->subDays(Retention::inviteLinkUsesDays()))->toBase(),
@@ -267,6 +275,16 @@ final class PruneExpiredData implements PrunesExpiredData
     {
         return DB::connection(is_string($connection) && $connection !== '' ? $connection : null)
             ->table(is_string($table) && $table !== '' ? $table : $default);
+    }
+
+    /**
+     * The cohorts whose last day, in their own time zone, is more than the days of the notice ago
+     *
+     * @return EloquentBuilder<Cohort>
+     */
+    private static function cohortsThatEnded(): EloquentBuilder
+    {
+        return Cohort::query()->whereRaw('ends_on < (?::timestamptz AT TIME ZONE time_zone)::date - ?::int', [now(), Constants::COHORT_DAYS_AFTER_THE_END])->select('id');
     }
 
     private function apply(Builder $query, bool $dryRun): int

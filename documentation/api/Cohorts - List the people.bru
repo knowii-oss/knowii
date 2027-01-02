@@ -1,0 +1,25 @@
+meta {
+  name: Cohorts - List the people
+  type: http
+  seq: 367
+}
+
+get {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/programs/<program cuid>/cohorts/<cohort cuid>/people?state=in&limit=20&offset=0
+  body: none
+  auth: none
+}
+
+params:query {
+  state: in
+  limit: 20
+  offset: 0
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  The people of a cohort by name (#2063). `state`: `in` for its people and who runs it, `kept` for its hosts and who writes the programs, `ended` for its hosts. Token ability: programs:read.
+}

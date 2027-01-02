@@ -9,6 +9,7 @@ use App\Enums\KnowiiProgramState;
 use App\Models\Cohort;
 use App\Models\User;
 use App\Support\CohortHosts;
+use App\Support\CohortPeople;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -42,6 +43,7 @@ class OpenCohort implements OpensCohorts
 
             $stored->update(['state' => KnowiiCohortState::Open, 'opened_at' => $stored->opened_at ?? now()]);
             Log::info('Cohort opened', ['cohort' => $stored->cuid]);
+            CohortPeople::tell($stored);
 
             return $stored;
         });

@@ -275,6 +275,7 @@ export const MAX_LENGTH_COHORT_TITLE = 100;
 export const MAX_PLACES_PER_COHORT = 500;
 export const MAX_HOSTS_PER_COHORT = 10;
 export const MAX_DAYS_PER_COHORT = 731;
+export const MAX_COHORT_PLACES_AT_ONCE = 100;
 
 // Posts. WARNING: aligned with Constants.php and SpaceController::POSTS_PER_PAGE
 export const MIN_LENGTH_POST_TITLE = 3;
@@ -415,6 +416,8 @@ export const USER_RECORDING_API_PATH = `${USER_RECORDINGS_API_PATH}/{eventCuid}`
 export const USER_RECORDING_REQUESTS_API_PATH = `${USER_RECORDING_API_PATH}/requests`;
 // "Your programs" of the member, in all their communities (#1868). WARNING: aligned with ApiRoutes::USER_PROGRAMS
 export const USER_PROGRAMS_API_PATH = `${API_BASE_PATH}/user/programs`;
+// "Your cohorts" (#2063). WARNING: aligned with ApiRoutes::USER_COHORTS
+export const USER_COHORTS_API_PATH = `${API_BASE_PATH}/user/cohorts`;
 // The reports that the member sent, in all their communities (#1394, ADR 0081). WARNING: aligned with ApiRoutes::USER_REPORTS
 export const USER_REPORTS_API_PATH = `${API_BASE_PATH}/user/reports`;
 // The decisions about the content or the membership of the member (#1394, slice R2b). WARNING: aligned with ApiRoutes::USER_MODERATION_DECISIONS
@@ -743,6 +746,11 @@ export const COMMUNITY_PROGRAM_COHORT_API_PATH = `${COMMUNITY_PROGRAM_COHORTS_AP
 export const COMMUNITY_PROGRAM_COHORT_OPEN_API_PATH = `${COMMUNITY_PROGRAM_COHORT_API_PATH}/open`;
 export const COMMUNITY_PROGRAM_COHORT_CLOSE_API_PATH = `${COMMUNITY_PROGRAM_COHORT_API_PATH}/close`;
 export const COMMUNITY_PROGRAM_COHORT_HOSTS_API_PATH = `${COMMUNITY_PROGRAM_COHORT_API_PATH}/hosts`;
+// Its people (#2063)
+export const COMMUNITY_PROGRAM_COHORT_ENTRY_API_PATH = `${COMMUNITY_PROGRAM_COHORT_API_PATH}/entry`;
+export const COMMUNITY_PROGRAM_COHORT_PLACE_DECLINE_API_PATH = `${COMMUNITY_PROGRAM_COHORT_API_PATH}/place/decline`;
+export const COMMUNITY_PROGRAM_COHORT_PLACES_API_PATH = `${COMMUNITY_PROGRAM_COHORT_API_PATH}/places`;
+export const COMMUNITY_PROGRAM_COHORT_PEOPLE_API_PATH = `${COMMUNITY_PROGRAM_COHORT_API_PATH}/people`;
 // Member tags (#1389, ADR 0060). WARNING: aligned with ApiRoutes.php and Constants.php
 export const COMMUNITY_MEMBER_TAGS_API_PATH = `${COMMUNITY_API_PATH}/member-tags`;
 export const COMMUNITY_API_PARAM_MEMBER_TAG = '{memberTagCuid}';

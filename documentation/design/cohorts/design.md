@@ -1,6 +1,6 @@
 # Cohorts design for the Knowii Platform (2027-01-01)
 
-Status: Accepted (2027-01-01). Built: Co1, a cohort by the API (#2062). The rest is not built. Tracking issue: #1835. Decision record: [ADR 0108](../../adr/0108-a-cohort-is-one-run-of-a-program-with-its-hosts-and-its-spaces.md). Extends section 11 of [Programs and cohorts](../programs/design.md).
+Status: Accepted (2027-01-01). Built: Co1, a cohort by the API (#2062), and the server of Co2, the entry (#2063). Its pages and the rest are not built. Tracking issue: #1835. Decision record: [ADR 0108](../../adr/0108-a-cohort-is-one-run-of-a-program-with-its-hosts-and-its-spaces.md). Extends section 11 of [Programs and cohorts](../programs/design.md).
 
 A cohort is a group of people who do a program together. It has a start, a rhythm, live sessions, spaces of its own and an end. It works for 8 people and for 60, with one host or with several, in every community and on every self-hosted instance, also on one without live rooms.
 
@@ -142,7 +142,7 @@ One page for the hosts at the address of the cohort. Its main action is "Write t
 
 1. **A purchase** gives a kept place, like a name (#1916). The person reads the notice after the payment. A purchase of an access group comes in by the door.
 2. **To ask for a place** comes with the requests of #838, in its queue and with its words. Until then a person writes to the host.
-3. `entry_until` is the last day of the entry: 7 days after the first day at first. A named person can enter until the last day of the cohort. `closed` stops both, and an editor can change it back.
+3. `entry_until` is the last day of the entry by the door: 7 days after the first day at first. A named person can enter until the last day of the cohort. `closed` stops both, and an editor can change it back.
 4. **Full**: kept places and people together. The page says "All 12 places are taken." There is no waiting list. A kept place does not expire: the host sees it, and takes it back with one press. The person gets no message about it.
 5. A person from an older cohort is a person like the others.
 6. To name a person who is not in the community: invite them first. An invitation with a place comes later.
@@ -151,15 +151,19 @@ One page for the hosts at the address of the cohort. Its main action is "Write t
 
 It says the outcome, the dates, the time for each week, the sessions in the zone of the person, the hosts by name, and the number of places. Then **"Who sees what you do"**:
 
-> - **The hosts of this cohort** see which steps of this program you did, also before today, and the results that you send. Nobody else does.
+> - **The hosts of this cohort** see which steps of this program you did, also before today. No other member sees them.
 > - **They do not see** when you did a step, your quizzes, the pages that you open, or anything from other programs.
-> - **The people of this cohort** see your name and that you are in it.
-> - **It ends** when you leave the cohort, and 30 days after its last day.
+> - **The people of this cohort** and the people who manage the programs of this community see your name, your username and your picture, and that you are in it, also after its last day.
+> - **The hosts stop seeing your steps** when you leave the cohort, when a host takes you out, and 30 days after its last day.
+> - **When you leave** you are not in the list of its people any more. Until 30 days after its last day, the hosts still see that you left or that a host took you out, and on which day.
+> - **The hosts and the days** can change later. The page of the cohort always shows the ones of now.
+
+The server has the text (`CohortNotice`), and the page shows what the API gives. Each number of the text keeps its words for ever.
 
 "Yes, I take my place", "Not now" and, for a kept place, "No, thank you". Below: "You can also do the program alone: then only you see your progress."
 
 1. "No, thank you" gives the place back. The host reads "No, thank you", and no reason is asked. The person can enter again when the host names them again.
-2. Before the results are built, the first line ends at "before today". The text has a number, and the number is stored with the yes. A text that lets hosts read more needs a new yes: until then the hosts read what the older text says. The form of a result says at the field who reads it, so the results need no new yes.
+2. The results (Co10) are not in the text of number 1. The text has a number, and the number is stored with the yes. The API gives a key with the text, and the yes sends it back. The key has the number, the hosts, the two days and the time zone: when one of them changed since the person read it, the yes is refused with `notice_changed` and the cohort of now. Another name, other places and another entry change nothing that the text says. A text that lets hosts read more needs a new yes: until then the hosts read what the older text says. The form of a result says at the field who reads it, so the results need no new yes.
 3. When a host comes during the cohort, the people get a line: "Dana Novak is a host of January 2027 now." The names of the hosts are always on the page.
 
 ### 5.3 The transaction of an entry
@@ -167,11 +171,11 @@ It says the outcome, the dates, the time for each week, the sessions in the zone
 In this order, the same for the yes of a person, the yes after a purchase and a new yes of a person who left:
 
 1. Lock the community (shared), the account, the cohort `FOR UPDATE`, then the membership: the order of section 9.
-2. Refuse when it is a draft, ended, closed or past its entry, when the person is one of its hosts, or when the version of the notice is not the current one.
-3. Without a kept place: refuse when it is not `door`, when `ProgramDoor` refuses, or when the places are taken.
+2. Refuse when it is a draft, ended or closed, when the person is one of its hosts, or when the key of the notice is not the one of now.
+3. Without a kept place: refuse when it is not `door`, when its entry is over, when the person was taken out, when `ProgramPolicy::start` refuses, or when the places are taken. `CohortSeat` has these rules, for the page and for the yes.
 4. Write the row of `cohort_members`, and delete the kept place.
 5. Give the reason `cohort` through `AccessGroupMemberships`, with the start now and no end.
-6. Make the enrolment when there is none. The door of the program is not asked for a named person: the host let them in.
+6. Make the enrolment when there is none. The door of the program is not asked for a named person: the host let them in, also when the program is archived. It is asked at the entry only: a person who loses the group of the door later stays in the cohort.
 
 Two people and one place: the second waits for the lock and reads "All places are taken". A second press of the same person answers with the same row.
 
@@ -222,7 +226,7 @@ A cohort owns one access group. It is in no list of groups, no form of a space, 
 | "Make it longer"               | A later last day, also after the end, when the plan has cohorts. The spaces open again                                                                                                                                                               |
 | A person leaves                | The access ends, the hosts read nothing from this moment, the place is free. The marks, the results and the enrolment stay with the person, and what they wrote stays with their name. "Left" stays readable for the hosts for 30 days after the end |
 | A person is taken out          | The same. They cannot enter again alone: a host names them. They get one message, without a reason                                                                                                                                                   |
-| A person leaves the community  | `removeUser` deletes their rows of cohorts. The reasons end as today                                                                                                                                                                                 |
+| A person leaves the community  | `removeUser` deletes their rows of cohorts, but for "taken out": a new join is no way around it. The hosts do not read the name any more. The reasons end as today                                                                                   |
 | A person deletes the account   | Every row goes with the account. The hosts see one person fewer                                                                                                                                                                                      |
 | A refund (#1916)               | The place ends. The hosts read "left", never why                                                                                                                                                                                                     |
 | A host leaves or is taken away | The row and the access go. The sessions of this host go to another host of the cohort, else the managers read "January 2027 has no host" on the page of the program. Nothing stops                                                                   |
@@ -323,29 +327,32 @@ After the end, "Write in its spaces" is no for everybody, the owner too. Who man
 
 Under `/api/v1/communities/{community}/programs/{program}/cohorts`, with the scopes of the programs for a token. A token of a person never gets the progress of other people: these routes need the session of a host.
 
-| Route                                                                                                  | What                                                              | Slice |
-| ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------- | ----- |
-| `GET /`, `POST /`                                                                                      | The cohorts that the person can see. Make one                     | Co1   |
-| `GET`, `PATCH`, `DELETE /{cohort}`                                                                     | One cohort. From Co4, `DELETE` takes `spaces`: `keep` or `delete` | Co1   |
-| `POST /{cohort}/open`, `/close`                                                                        | The state                                                         | Co1   |
-| `PUT /{cohort}/hosts`                                                                                  | The hosts                                                         | Co1   |
-| `GET /{cohort}/people`, `POST /{cohort}/places`, `DELETE /{cohort}/places/{user}`                      | Who is in it, the kept places                                     | Co2   |
-| `POST /{cohort}/entry` with `notice_version`, `DELETE /{cohort}/entry`, `POST /{cohort}/place/decline` | Yes, leave, "No, thank you"                                       | Co2   |
-| `DELETE /{cohort}/people/{user}`                                                                       | Take out                                                          | Co2   |
-| `GET /{cohort}/check`, `POST /{cohort}/open-spaces`                                                    | Closed steps                                                      | Co3   |
-| `POST /{cohort}/sessions`, `POST /{cohort}/sessions/answer`, `GET /{cohort}/calendar`                  | The batch, "all of them", the file                                | Co5   |
-| `PUT /{cohort}/plan`                                                                                   | The week of each step                                             | Co6   |
-| `GET /{cohort}/progress`, `GET /{cohort}/progress/{user}`                                              | For the hosts                                                     | Co7   |
-| `POST /{cohort}/messages`, `POST /{cohort}/move` (`from_week`, `days`, `dry_run`)                      | Write to everybody, move                                          | Co8   |
-| `PUT /{cohort}/stages/{stage}/result`, `PUT /{cohort}/people/{user}/stages/{stage}/feedback`           | Results                                                           | Co10  |
+| Route                                                                                              | What                                                                                                                      | Slice |
+| -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `GET /`, `POST /`                                                                                  | The cohorts that the person can see. Make one                                                                             | Co1   |
+| `GET`, `PATCH`, `DELETE /{cohort}`                                                                 | One cohort. From Co4, `DELETE` takes `spaces`: `keep` or `delete`                                                         | Co1   |
+| `POST /{cohort}/open`, `/close`                                                                    | The state                                                                                                                 | Co1   |
+| `PUT /{cohort}/hosts`                                                                              | The hosts                                                                                                                 | Co1   |
+| `GET /{cohort}/people`, `POST /{cohort}/places`, `DELETE /{cohort}/places/{user}`                  | Who is in it, the kept places. `state` of the people: `in`, `kept` or `ended`                                             | Co2   |
+| `POST /{cohort}/entry` with `notice_key`, `DELETE /{cohort}/entry`, `POST /{cohort}/place/decline` | Yes, leave, "No, thank you"                                                                                               | Co2   |
+| `DELETE /{cohort}/people/{user}`                                                                   | Take out                                                                                                                  | Co2   |
+| `GET /api/v1/user/cohorts`                                                                         | The cohorts of the person in all their communities, and the kept places without an answer: for the home and the dashboard | Co2   |
+| `GET /{cohort}/check`, `POST /{cohort}/open-spaces`                                                | Closed steps                                                                                                              | Co3   |
+| `POST /{cohort}/sessions`, `POST /{cohort}/sessions/answer`, `GET /{cohort}/calendar`              | The batch, "all of them", the file                                                                                        | Co5   |
+| `PUT /{cohort}/plan`                                                                               | The week of each step                                                                                                     | Co6   |
+| `GET /{cohort}/progress`, `GET /{cohort}/progress/{user}`                                          | For the hosts                                                                                                             | Co7   |
+| `POST /{cohort}/messages`, `POST /{cohort}/move` (`from_week`, `days`, `dry_run`)                  | Write to everybody, move                                                                                                  | Co8   |
+| `PUT /{cohort}/stages/{stage}/result`, `PUT /{cohort}/people/{user}/stages/{stage}/feedback`       | Results                                                                                                                   | Co10  |
 
-Refusals, each with its words: 404 for who may not know of it, 403 `plan_required`, `not_available`, 409 `cohort_full`, `cohort_closed`, `cohort_ended`, `cohort_draft`, `cohort_no_host`, `cohort_changed` (with the cohort of now), `cohort_group`, `is_host`, `notice_changed` (with the new text), `program_not_published`, `program_has_cohorts`, 422 `last_day_before_session`, `too_many_messages`, `rooms_not_free` (with the free times).
+Refusals, each with its words: 404 for who may not know of it, 403 `plan_required`, `not_available`, 409 `cohort_full`, `cohort_closed`, `cohort_entry_over`, `cohort_named`, `taken_out`, `program_door`, `cohort_ended`, `cohort_draft`, `cohort_no_host`, `cohort_changed` (with the cohort of now), `cohort_group`, `is_host`, `notice_changed` (with the new text), `program_not_published`, `program_has_cohorts`, 422 `errors.places` for fewer places than people and kept places, `last_day_before_session`, `too_many_messages`, `rooms_not_free` (with the free times).
 
 `PATCH`, `plan` and `move` take `version_at`, the `updated_at` that the page knows. Two hosts at the same time: the second reads what the first one changed. Each change makes `updated_at` at least one second later, so two changes in one second are two versions. Without `version_at`, a request replaces what is stored.
 
 The days of a cohort: at most 731 in all. Without `time_zone`, a new cohort takes the zone of the person who makes it. Without `entry_until`, the entry by the door ends 7 days after the first day, and it moves with the first day. It is never after the last day. Null means the last day. Without `hosts`, the person who makes the cohort is its host. A cohort has 1 to 10 hosts when somebody names them, and can lose the last one when this person leaves.
 
 Live changes: a cohort with `door` uses the message of the programs that exists. Everything else goes to the private channel of each person in the cohort and of each host, with the cuid and no name. A page reads again what it may see. The channel of the community never says that a cohort with `named` exists.
+
+The yes, the leave and the "No, thank you" need `programs:write` from a token: a yes lets other people read what the person does, so a token that only reads does not say it. A block between two people changes nothing in the lists of a cohort, as in the member list.
 
 ## 13. The messages and the personal data
 
@@ -366,16 +373,16 @@ There is no weekly message that the platform writes by itself, and none about a 
 
 ### 13.2 The personal data
 
-| Data                                         | Who reads it                                   | Until                                                                            |
-| -------------------------------------------- | ---------------------------------------------- | -------------------------------------------------------------------------------- |
-| Being in a cohort                            | Its people, its hosts, who manages the program | The leave. After the end, with the cohort                                        |
-| The yes: its date and the number of the text | The person, in the export                      | As the row                                                                       |
-| `left`, `taken_out` and the date             | The hosts                                      | 30 days after the end of the cohort, then the row is deleted                     |
-| A kept place and "No, thank you"             | The hosts and who manages                      | 30 days after the end, then deleted                                              |
-| The steps done                               | The hosts                                      | The leave, or 30 days after the end. The marks stay with the person              |
-| A result and its answer                      | The person and the hosts                       | For the hosts as above. For the person until they delete it, or with the account |
+| Data                                         | Who reads it                                                          | Until                                                                            |
+| -------------------------------------------- | --------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Being in a cohort                            | Its people, its hosts, who manages the program                        | The leave. After the end, with the cohort                                        |
+| The yes: its date and the number of the text | The person, in the export                                             | As the row                                                                       |
+| `left`, `taken_out` and the date             | The hosts, and the person in the export                               | 30 days after the end of the cohort, then the row is deleted                     |
+| A kept place and "No, thank you"             | The hosts and who manages. The person, when the cohort is not a draft | 30 days after the end, then deleted                                              |
+| The steps done                               | The hosts                                                             | The leave, or 30 days after the end. The marks stay with the person              |
+| A result and its answer                      | The person and the hosts                                              | For the hosts as above. For the person until they delete it, or with the account |
 
-`cohorts:prune` runs each night. The export of a person has their cohorts, the yes and the results. The export of a community has the cohorts and their people, and no progress and no results.
+`retention:prune` deletes these rows each night. The export of a person has their cohorts, the yes and the results. The export of a community has the cohorts and their people, and no progress and no results.
 
 **Words for the privacy policy**, in the template and behind `{{#feature cohorts}}`: "When you enter a cohort, its hosts see which steps of its program you did and the results that you send, until you leave it or until 30 days after its last day. You say yes to this before you enter. We keep the date of your yes." The slice Co2 adds it, and Co10 adds the results.
 
@@ -426,7 +433,7 @@ Co1 alone is useful for an instance that makes its cohorts from another tool. Be
 | The rooms are not free for one of six sessions          | Nothing is made. The page names the session and the free times                                                               |
 | The last day is made earlier than the last session      | 422, with the session                                                                                                        |
 | The cohort ends while somebody writes                   | The post is refused with the words, and the text stays in the field                                                          |
-| A block between two people of a cohort                  | As everywhere: they do not see each other in the list and the spaces. A host sees both                                       |
+| A block between two people of a cohort                  | It changes nothing in the lists of the cohort, as in the member list. In the spaces, a block does what it does everywhere    |
 | Two hosts change the dates                              | The second reads what changed                                                                                                |
 | A cohort of 60 in a community of 60                     | The batch of 60 places is one action and one job for the messages                                                            |
 

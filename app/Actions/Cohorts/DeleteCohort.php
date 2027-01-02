@@ -9,6 +9,7 @@ use App\Models\Cohort;
 use App\Models\Program;
 use App\Models\User;
 use App\Support\AccessGroupMemberships;
+use App\Support\CohortPeople;
 use App\Support\LiveConnections;
 use App\Support\RightOfNow;
 use Illuminate\Support\Facades\DB;
@@ -30,6 +31,8 @@ class DeleteCohort implements DeletesCohorts
             RightOfNow::lock($user, 'manageSpaces', $community);
             $stored = CohortInputRules::lockRow($cohort);
             $people = $stored->accessGroup->members()->pluck('users.cuid')->all();
+            // While its people are known. The message goes after the commit
+            CohortPeople::tell($stored);
             // The group, its people and their reasons go with the row (the database)
             $stored->delete();
 

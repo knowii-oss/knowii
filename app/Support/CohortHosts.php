@@ -7,6 +7,8 @@ use App\Events\AccessGroups\AccessGroupsChanged;
 use App\Events\Spaces\SpaceTreeChanged;
 use App\Models\Cohort;
 use App\Models\CohortHost;
+use App\Models\CohortMember;
+use App\Models\CohortPlace;
 use App\Models\Community;
 use App\Models\User;
 use Illuminate\Validation\ValidationException;
@@ -80,6 +82,9 @@ final class CohortHosts
                 throw self::notAMember();
             }
             CohortHost::query()->create(['cohort_id' => $cohort->id, 'community_id' => $community->id, 'user_id' => $host->id, 'added_at' => now()]);
+            // A host is not one of its people, and takes no place (#2063). Their access goes on
+            CohortMember::query()->where('cohort_id', $cohort->id)->where('user_id', $host->id)->delete();
+            CohortPlace::query()->where('cohort_id', $cohort->id)->where('user_id', $host->id)->delete();
             $hasNews = $outcome === AccessGroupMemberships::ADDED || $hasNews;
         }
         $cohort->unsetRelation('hosts');
