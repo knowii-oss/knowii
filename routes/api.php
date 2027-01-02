@@ -6,6 +6,7 @@ use App\Http\Controllers\API\AccessGroupApiController;
 use App\Http\Controllers\API\CatchUpApiController;
 use App\Http\Controllers\API\ChatMessageApiController;
 use App\Http\Controllers\API\CohortApiController;
+use App\Http\Controllers\API\CohortPeopleApiController;
 use App\Http\Controllers\API\CommentApiController;
 use App\Http\Controllers\API\CommunityApiController;
 use App\Http\Controllers\API\CommunityInvitationApiController;
@@ -515,6 +516,9 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
         // "Your programs" (#1868): what the person started, in every community
         Route::get(ApiRoutes::USER_PROGRAMS, [UserProgramApiController::class, 'index'])->middleware(['feature:programs', 'ability:programs:read']);
 
+        // "Your cohorts" (#2063), in every community. Without programs there are no cohorts: the feature needs them
+        Route::get(ApiRoutes::USER_COHORTS, [CohortPeopleApiController::class, 'mine'])->middleware(['feature:cohorts', 'ability:programs:read']);
+
         // Programs (#1861, ADR 0085). scopeBindings: a program of another community gives a 404
         Route::middleware('feature:programs')->scopeBindings()->group(function () {
             Route::get(ApiRoutes::COMMUNITY_PROGRAMS, [ProgramApiController::class, 'index'])->middleware('ability:programs:read');
@@ -554,6 +558,14 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
                 Route::post(ApiRoutes::COMMUNITY_PROGRAM_COHORT_OPEN, [CohortApiController::class, 'open'])->middleware('ability:programs:write');
                 Route::post(ApiRoutes::COMMUNITY_PROGRAM_COHORT_CLOSE, [CohortApiController::class, 'close'])->middleware('ability:programs:write');
                 Route::put(ApiRoutes::COMMUNITY_PROGRAM_COHORT_HOSTS, [CohortApiController::class, 'setHosts'])->middleware('ability:programs:write');
+                Route::get(ApiRoutes::COMMUNITY_PROGRAM_COHORT_PEOPLE, [CohortPeopleApiController::class, 'index'])->middleware('ability:programs:read');
+                Route::delete(ApiRoutes::COMMUNITY_PROGRAM_COHORT_PERSON, [CohortPeopleApiController::class, 'takeOut'])->middleware('ability:programs:write');
+                Route::post(ApiRoutes::COMMUNITY_PROGRAM_COHORT_PLACES, [CohortPeopleApiController::class, 'keep'])->middleware('ability:programs:write');
+                Route::delete(ApiRoutes::COMMUNITY_PROGRAM_COHORT_PLACE, [CohortPeopleApiController::class, 'takeBack'])->middleware('ability:programs:write');
+                // The yes lets other people read what the person does, and a leave takes an access away: a token that only reads does neither
+                Route::post(ApiRoutes::COMMUNITY_PROGRAM_COHORT_ENTRY, [CohortPeopleApiController::class, 'enter'])->middleware('ability:programs:write');
+                Route::delete(ApiRoutes::COMMUNITY_PROGRAM_COHORT_ENTRY, [CohortPeopleApiController::class, 'leave'])->middleware('ability:programs:write');
+                Route::post(ApiRoutes::COMMUNITY_PROGRAM_COHORT_PLACE_DECLINE, [CohortPeopleApiController::class, 'decline'])->middleware('ability:programs:write');
             });
         });
 

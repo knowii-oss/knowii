@@ -195,6 +195,17 @@ export interface OwnershipOfferChangedPayload {
   community_cuid: string;
 }
 
+// A cohort that only its own people know of changed (#2063): each of them hears it on their own channel. Identifiers only, the page reads the
+// cohort again. An open cohort with the entry by the door sends 'community.programs.changed'. WARNING: aligned with CohortChanged.php
+export const COHORT_EVENTS = ['cohort.changed'] as const;
+export type CohortEvent = (typeof COHORT_EVENTS)[number];
+
+export interface CohortChangedPayload {
+  community_cuid: string;
+  program_cuid: string;
+  cohort_cuid: string;
+}
+
 type CommunityEvent = (typeof CommunityEvents)[keyof typeof CommunityEvents];
 type ResourceEvent = (typeof ResourceEvents)[keyof typeof ResourceEvents];
 
@@ -247,6 +258,8 @@ type EventPayloadMap = {
   [K in ReplayEvent]: ReplayChangedPayload;
 } & {
   [K in OwnershipOfferEvent]: OwnershipOfferChangedPayload;
+} & {
+  [K in CohortEvent]: CohortChangedPayload;
 };
 
 // Define the hook options with improved type safety
@@ -255,7 +268,13 @@ type ChannelEvent<ChannelType extends Channel> = ChannelType['type'] extends 'co
   : ChannelType['type'] extends 'space'
     ? SpaceChannelEvent
     : ChannelType['type'] extends 'user'
-      ? ConversationEvent | NotificationEvent | InvitationImportEvent | ModerationCaseEvent | ReplayEvent | OwnershipOfferEvent
+      ? | ConversationEvent
+        | NotificationEvent
+        | InvitationImportEvent
+        | ModerationCaseEvent
+        | ReplayEvent
+        | OwnershipOfferEvent
+        | CohortEvent
       : ChannelType['type'] extends 'session'
         ? SessionChatEvent
         : ChannelType['type'] extends 'room'

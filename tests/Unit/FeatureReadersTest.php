@@ -55,6 +55,8 @@ test('a switch never decides who reads: only these files ask for one', function 
         'app/Console/Commands/SettlePlansCommand.php',
         'app/Console/Commands/ShowPlansCommand.php',
         'app/Enums/KnowiiFeature.php',
+        // A live update only, as the one of the programs (#2063)
+        'app/Events/Cohorts/CohortChanged.php',
         'app/Events/Events/RoomEnded.php',
         'app/Events/Events/RoomGroupsChanged.php',
         'app/Events/Programs/ProgramsChanged.php',

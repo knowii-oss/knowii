@@ -1,6 +1,6 @@
 # 0108. A cohort is one run of a program, with its hosts and its spaces
 
-- Status: Accepted. Built: a cohort by the API (#2062). The entry, the pages and the spaces are not built yet
+- Status: Accepted. Built: a cohort by the API (#2062), and the entry by the API (#2063). The pages and the spaces are not built yet
 - Date: 2027-01-01
 - Issue: #1835
 - Extends: [ADR 0085](0085-a-program-points-at-its-steps-and-opens-nothing.md), points 8 and 12, and [ADR 0088](0088-each-access-keeps-its-reasons-and-one-row-says-who-is-in-a-group.md), point 1

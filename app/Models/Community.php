@@ -6,6 +6,7 @@ use App\ApiRoutes;
 use App\Contracts\Conversations\LeavesConversations;
 use App\Contracts\Notifications\PrunesNotifications;
 use App\Contracts\Notifications\TracksSpaceVisits;
+use App\Enums\KnowiiCohortEnd;
 use App\Enums\KnowiiCommunityJoinPolicy;
 use App\Enums\KnowiiCommunityVisibility;
 use App\Enums\KnowiiModeratorPermission;
@@ -29,6 +30,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Override;
@@ -579,6 +581,10 @@ class Community extends Model
             DB::table('program_marks')->where('community_id', $this->id)->where('user_id', $user->id)->delete();
             // Nor their place as a host of its cohorts (#2062): the access went with the groups above
             DB::table('cohort_hosts')->where('community_id', $this->id)->where('user_id', $user->id)->delete();
+            // Nor their place in one, kept or taken (#2063). That a host took them out stays, or a new join would be a way around it
+            DB::table('cohort_places')->where('community_id', $this->id)->where('user_id', $user->id)->delete();
+            DB::table('cohort_members')->where('community_id', $this->id)->where('user_id', $user->id)
+                ->where(static fn (QueryBuilder $row) => $row->whereNull('ended_at')->orWhere('end_reason', '!=', KnowiiCohortEnd::TakenOut->value))->delete();
             // Nor their answers to its events (#1515, ADR 0053): a member who comes back starts with none
             DB::table('event_answers')->where('community_id', $this->id)->where('user_id', $user->id)->delete();
             // Nor their notifications (#1474, ADR 0042)

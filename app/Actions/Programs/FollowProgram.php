@@ -12,9 +12,9 @@ use App\Models\ProgramMark;
 use App\Models\ProgramStage;
 use App\Models\ProgramStep;
 use App\Models\User;
-use App\Support\ProgramCompletion;
 use App\Support\ProgramLocks;
 use App\Support\ProgramPaths;
+use App\Support\StartedProgram;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -42,15 +42,7 @@ class FollowProgram implements FollowsPrograms
             $stored = ProgramLocks::program($program);
             Gate::forUser($user)->authorize('start', $stored);
 
-            ProgramEnrolment::query()->insertOrIgnore([
-                'user_id' => $user->id,
-                'community_id' => $stored->community_id,
-                'program_id' => $stored->id,
-                'started_at' => now(),
-                'last_activity_at' => now(),
-            ]);
-            // What the person did before counts at once
-            ProgramCompletion::settle($user, [$stored->id], now());
+            StartedProgram::begin($user, $stored->community_id, $stored->id);
         }, ProgramLocks::ATTEMPTS);
     }
 

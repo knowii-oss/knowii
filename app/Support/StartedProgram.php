@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * A change that a person makes in a program that they started (#1864, design 4.1): a mark on a step, on a stage or on a result.
+ * The start of a program, and a change that a person makes in a program that they started (#1864, design 4.1): a mark on a step, on a stage or on a result.
  * A person who tries the program (#1881, ProgramContext::tries) marks its free lessons and pages, and has no start.
  */
 final class StartedProgram
@@ -22,6 +22,22 @@ final class StartedProgram
     public const string START_FIRST = 'Start the program first';
 
     public const string CANNOT_START = 'You cannot start this program';
+
+    /**
+     * Write the start of a person: the button "Start", or the entry into a cohort (#2063). A start that is there stays as it is. What the
+     * person did before counts at once. The caller checks the door, and holds the person and the program (ProgramLocks)
+     */
+    public static function begin(User $user, int $communityId, int $programId): void
+    {
+        ProgramEnrolment::query()->insertOrIgnore([
+            'user_id' => $user->id,
+            'community_id' => $communityId,
+            'program_id' => $programId,
+            'started_at' => now(),
+            'last_activity_at' => now(),
+        ]);
+        ProgramCompletion::settle($user, [$programId], now());
+    }
 
     /**
      * Runs the change on the program as it is stored now, with its path for this person, when they started it

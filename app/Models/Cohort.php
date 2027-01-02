@@ -6,6 +6,7 @@ use App\Enums\KnowiiCohortEntry;
 use App\Enums\KnowiiCohortPhase;
 use App\Enums\KnowiiCohortState;
 use App\Http\Resources\CohortResource;
+use App\Support\CohortSeat;
 use App\Traits\GeneratesCuid;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
@@ -20,6 +21,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon as SupportCarbon;
 
@@ -47,6 +49,8 @@ use Illuminate\Support\Carbon as SupportCarbon;
  * @property-read Program $program
  * @property-read AccessGroup $accessGroup
  * @property-read Collection<int, User> $hosts
+ * @property-read Collection<int, CohortPlace> $placesKept
+ * @property-read Collection<int, CohortMember> $people
  *
  * @method static \Database\Factories\CohortFactory factory($count = null, $state = [])
  * @method TResource toResource<TResource of \Illuminate\Http\Resources\Json\JsonResource = \App\Http\Resources\CohortResource>(class-string<TResource>|null $resourceClass = null)
@@ -68,6 +72,9 @@ class Cohort extends Model
 
     /** Whether the reader of the answer runs the cohort: a host, or a person who writes the programs. Not a column: CohortAccess sets it */
     public bool $readerRuns = false;
+
+    /** The reader of the answer and this cohort. Not a column: CohortSeat::load() sets it */
+    public ?CohortSeat $seat = null;
 
     /**
      * @var list<string>
@@ -132,8 +139,28 @@ class Cohort extends Model
     }
 
     /**
-     * The cohorts that a member knows of who does not write the programs: the ones that they host, and the open ones that the door lets
-     * people in. A cohort for named people is not in it
+     * The kept places, also the ones with a "No, thank you"
+     *
+     * @return HasMany<CohortPlace, covariant $this>
+     */
+    final public function placesKept(): HasMany
+    {
+        return $this->hasMany(CohortPlace::class)->orderBy('id');
+    }
+
+    /**
+     * Everybody who said yes, also who is not in it any more. CohortPeople and EnterCohort are the writers
+     *
+     * @return HasMany<CohortMember, covariant $this>
+     */
+    final public function people(): HasMany
+    {
+        return $this->hasMany(CohortMember::class)->orderBy('id');
+    }
+
+    /**
+     * The cohorts that a member knows of who does not write the programs: the open ones that the door lets people in, the ones that they host or
+     * are in, and the ones with a kept place for them that they did not decline. A kept place in a draft waits for the opening
      *
      * @param  Builder<Cohort>  $cohorts
      * @return Builder<Cohort>
@@ -142,7 +169,23 @@ class Cohort extends Model
     {
         return $cohorts->where(static fn (Builder $known): Builder => $known
             ->where(static fn (Builder $open): Builder => $open->where('cohorts.state', KnowiiCohortState::Open)->where('cohorts.entry', KnowiiCohortEntry::Door))
-            ->orWhereIn('cohorts.id', CohortHost::query()->where('user_id', $member->id)->select('cohort_id')));
+            ->orWhereIn('cohorts.id', CohortHost::query()->where('user_id', $member->id)->select('cohort_id'))
+            ->orWhereIn('cohorts.id', CohortMember::query()->where('user_id', $member->id)->whereNull('ended_at')->select('cohort_id'))
+            ->orWhere(static fn (Builder $kept): Builder => $kept->where('cohorts.state', '!=', KnowiiCohortState::Draft)
+                ->whereIn('cohorts.id', CohortPlace::query()->where('user_id', $member->id)->whereNull('declined_at')->select('cohort_id'))));
+    }
+
+    final public function isDraft(): bool
+    {
+        return $this->state === KnowiiCohortState::Draft;
+    }
+
+    /**
+     * Every member of the community reads it on the page of the program
+     */
+    final public function isForEveryMember(): bool
+    {
+        return $this->state === KnowiiCohortState::Open && $this->entry === KnowiiCohortEntry::Door;
     }
 
     /**
@@ -150,7 +193,7 @@ class Cohort extends Model
      */
     final public function phase(): KnowiiCohortPhase
     {
-        $today = CarbonImmutable::now($this->time_zone)->toDateString();
+        $today = $this->today();
 
         return match (true) {
             $today < $this->starts_on->toDateString() => KnowiiCohortPhase::Coming,
@@ -162,6 +205,49 @@ class Cohort extends Model
     final public function hasEnded(): bool
     {
         return $this->phase() === KnowiiCohortPhase::Ended;
+    }
+
+    /**
+     * The last day of the entry by the door is over. Without one, it is the last day of the cohort
+     */
+    final public function entryIsOver(): bool
+    {
+        return $this->today() > ($this->entry_until ?? $this->ends_on)->toDateString();
+    }
+
+    /**
+     * How many weeks it has in all, the last one also when it is shorter. Before the first day, the page of the entry says it
+     */
+    final public function weeks(): int
+    {
+        return intdiv((int) CarbonImmutable::parse($this->starts_on->toDateString(), 'UTC')->diffInDays(CarbonImmutable::parse($this->ends_on->toDateString(), 'UTC')), 7) + 1;
+    }
+
+    /**
+     * The week of today while the cohort runs: each one starts on the day of the week of the first day. Null before and after
+     *
+     * @return ?array{number: int, of: int, starts_on: string, ends_on: string}
+     */
+    final public function week(): ?array
+    {
+        if ($this->phase() !== KnowiiCohortPhase::Running) {
+            return null;
+        }
+        // Days without an hour: a change of the clock moves nothing
+        [$first, $last, $today] = array_map(static fn (string $day): CarbonImmutable => CarbonImmutable::parse($day, 'UTC'), [$this->starts_on->toDateString(), $this->ends_on->toDateString(), $this->today()]);
+        $before = intdiv((int) $first->diffInDays($today), 7);
+
+        return [
+            'number' => $before + 1,
+            'of' => $this->weeks(),
+            'starts_on' => $first->addDays(7 * $before)->toDateString(),
+            'ends_on' => $first->addDays(7 * $before + 6)->min($last)->toDateString(),
+        ];
+    }
+
+    private function today(): string
+    {
+        return CarbonImmutable::now($this->time_zone)->toDateString();
     }
 
     /**

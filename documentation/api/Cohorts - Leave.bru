@@ -1,0 +1,19 @@
+meta {
+  name: Cohorts - Leave
+  type: http
+  seq: 365
+}
+
+delete {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/programs/<program cuid>/cohorts/<cohort cuid>/entry
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  You leave the cohort (#2063): its spaces close for you, and its hosts read only that you left. Your program goes on. Token ability: programs:write.
+}

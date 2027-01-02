@@ -15,6 +15,7 @@ use App\Enums\KnowiiFeature;
 use App\Enums\KnowiiMailKind;
 use App\Enums\KnowiiModeratorPermission;
 use App\Enums\KnowiiNotificationKind;
+use App\Events\Cohorts\CohortChanged;
 use App\Events\Events\RoomEnded;
 use App\Events\Events\RoomGroupsChanged;
 use App\Events\Programs\ProgramsChanged;
@@ -26,6 +27,8 @@ use App\Jobs\HoldFilmsBack;
 use App\Jobs\TellAboutFilms;
 use App\Mail\PlanNotice;
 use App\Models\CohortHost;
+use App\Models\CohortMember;
+use App\Models\CohortPlace;
 use App\Models\CommunityPlanGrant;
 use App\Models\MemberAlert;
 use App\Models\ProgramEnrolment;
@@ -109,6 +112,12 @@ final readonly class FeatureParts
                     ApiRoutes::COMMUNITY_PROGRAM_COHORT_OPEN,
                     ApiRoutes::COMMUNITY_PROGRAM_COHORT_CLOSE,
                     ApiRoutes::COMMUNITY_PROGRAM_COHORT_HOSTS,
+                    ApiRoutes::COMMUNITY_PROGRAM_COHORT_PEOPLE,
+                    ApiRoutes::COMMUNITY_PROGRAM_COHORT_PERSON,
+                    ApiRoutes::COMMUNITY_PROGRAM_COHORT_PLACES,
+                    ApiRoutes::COMMUNITY_PROGRAM_COHORT_PLACE,
+                    ApiRoutes::COMMUNITY_PROGRAM_COHORT_ENTRY,
+                    ApiRoutes::COMMUNITY_PROGRAM_COHORT_PLACE_DECLINE,
                 ],
                 events: [ProgramsChanged::class],
                 abilities: ['programs:read', 'programs:write'],
@@ -156,9 +165,17 @@ final readonly class FeatureParts
                     ApiRoutes::COMMUNITY_PROGRAM_COHORT_OPEN,
                     ApiRoutes::COMMUNITY_PROGRAM_COHORT_CLOSE,
                     ApiRoutes::COMMUNITY_PROGRAM_COHORT_HOSTS,
+                    ApiRoutes::COMMUNITY_PROGRAM_COHORT_PEOPLE,
+                    ApiRoutes::COMMUNITY_PROGRAM_COHORT_PERSON,
+                    ApiRoutes::COMMUNITY_PROGRAM_COHORT_PLACES,
+                    ApiRoutes::COMMUNITY_PROGRAM_COHORT_PLACE,
+                    ApiRoutes::COMMUNITY_PROGRAM_COHORT_ENTRY,
+                    ApiRoutes::COMMUNITY_PROGRAM_COHORT_PLACE_DECLINE,
+                    ApiRoutes::USER_COHORTS,
                 ],
+                events: [CohortChanged::class],
                 words: ['cohort'],
-                holdsPersonalData: static fn (): bool => CohortHost::query()->exists(),
+                holdsPersonalData: static fn (): bool => CohortHost::query()->exists() || CohortMember::query()->exists() || CohortPlace::query()->exists(),
             ),
             // Not built yet: the words find the first part that comes without its line here
             KnowiiFeature::Payments => new self(words: ['payment', 'purchase', 'affiliat']),

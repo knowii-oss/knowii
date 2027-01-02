@@ -1,0 +1,19 @@
+meta {
+  name: Cohorts - Say no to a kept place
+  type: http
+  seq: 366
+}
+
+post {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/programs/<program cuid>/cohorts/<cohort cuid>/place/decline
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  "No, thank you" to the place that a host keeps for you (#2063). The place is free again. Token ability: programs:write.
+}

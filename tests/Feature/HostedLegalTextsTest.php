@@ -1,10 +1,13 @@
 <?php
 
+use App\Constants;
 use App\Contracts\Programs\FollowsPrograms;
+use App\Models\Cohort;
 use App\Models\Community;
 use App\Models\CommunityPlanGrant;
 use App\Models\MemberAlert;
 use App\Models\Program;
+use App\Support\CohortNotice;
 use App\Support\Films\FilmsThatGo;
 use App\Support\Films\ReplayRequests;
 use App\Support\LegalPages;
@@ -632,7 +635,7 @@ test('the legal texts name the sign-in provider of the instance, and no product 
             && str_contains($html, 'when you sign in with the sign-in provider of this site (Example account), the identifier of that account')
             && ! str_contains($html, 'Knowii'.' account')));
     $this->get('/dpa')->assertInertia(fn ($page) => $page
-        ->where('updated', '2026-12-31')
+        ->where('updated', '2027-01-02')
         ->where('html', fn (string $html) => str_contains($html, 'For the accounts on this site themselves, DeveloPassion SRL is the controller')
             && ! str_contains($html, 'Knowii'.' account')));
 });
@@ -709,7 +712,7 @@ test('the legal texts and their templates tell about the emails about replies, m
     $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
         ->where('html', fn (string $html) => Str::containsAll($html, [...$sentences, $purpose])));
     $this->get('/dpa')->assertInertia(fn ($page) => $page
-        ->where('updated', '2026-12-31')
+        ->where('updated', '2027-01-02')
         ->where('html', fn (string $html) => Str::containsAll($html, [$agreement, $purpose])));
     expect(Str::containsAll((string) file_get_contents(resource_path('legal-templates/policy.md')), $sentences))->toBeTrue()
         ->and((string) file_get_contents(resource_path('legal-templates/dpa.md')))->toContain($agreement)
@@ -792,15 +795,15 @@ test('the lists of sub-processors name the emails about a decision on a report (
 })->with(['resources/legal-templates/subprocessors.example.json', 'deploy/knowii.net/legal/subprocessors.json']);
 
 test('the privacy policy and the data processing agreement tell about the programs that a person started, who reads it and how long it stays (#1864)', function () {
-    $collects = 'the programs that you started, the step that you opened last in each, the steps that you marked as done, with the dates, and the day you completed a program, which only you can read,';
+    $collects = 'the programs that you started, the step that you opened last in each, the steps that you marked as done, with the dates, and the day you completed a program, which only you can read (when you enter a cohort, its hosts see which steps you did: section 4), the cohorts that you lead or entered, with the date of your yes, and a place that a host keeps for you,';
     $keeps = 'The programs that you started, and the lessons, pages and steps that you marked as done: while you are a member of the community, or until you take them back.';
-    $processes = 'the programs that they started, the lessons, pages and steps that they marked as done,';
+    $processes = 'the programs that they started, the cohorts that they lead or entered, with the date of their yes, and the places that a host keeps for them, the lessons, pages and steps that they marked as done,';
 
     $this->get('/privacy-policy')->assertInertia(fn ($page) => $page
         ->where('updated', '2027-01-02')
         ->where('html', fn (string $html) => str_contains($html, $collects) && str_contains($html, $keeps)));
     $this->get('/dpa')->assertInertia(fn ($page) => $page
-        ->where('updated', '2026-12-31')
+        ->where('updated', '2027-01-02')
         ->where('html', fn (string $html) => str_contains($html, $processes)));
     foreach (['policy.md' => [$collects, $keeps], 'dpa.md' => [$processes]] as $file => $sentences) {
         // The templates hold the same words, in the blocks of the feature (#1908)
@@ -842,11 +845,23 @@ test('an instance without programs has no word about them in its texts, until it
 
     // The data stays when a feature goes off, and the texts tell what the instance holds
     $c = communityWithMembers();
-    app(FollowsPrograms::class)->start($c['member'], Program::factory()->published()->create(['community_id' => $c['community']->id]));
+    $program = Program::factory()->published()->create(['community_id' => $c['community']->id]);
+    app(FollowsPrograms::class)->start($c['member'], $program);
+    Cohort::factory()->of($program)->hostedBy($c['member'])->create();
     $held = $read();
     config()->set('features.off', []);
 
     expect($held)->toContain('the programs that you started,')->toBe($read());
+})->with(['resources/legal-templates', 'deploy/knowii.net/legal']);
+
+test('the privacy policy and its template say what a cohort lets its hosts read, as the notice of the entry does (#2063)', function (string $folder) {
+    $policy = LegalPages::fillPlaceholders((string) file_get_contents(base_path($folder.'/policy.md')));
+    expect($policy)->toContain('its hosts see which steps of this program you did, until you leave it or until '.Constants::COHORT_DAYS_AFTER_THE_END.' days after its last day. You say yes to this before you enter.')
+        ->toContain('a place that a host keeps for you: until '.Constants::COHORT_DAYS_AFTER_THE_END.' days after its last day.')
+        ->toContain('see your name, your username and your picture, and that you are in it, also after its last day.')
+        ->toContain('that a host took you out, with the date of your yes, because you then enter again only with a new place.')
+        ->toContain('To let the hosts of a cohort see which steps you did: your consent (art. 6(1)(a)). You take it back when you leave the cohort, and your program goes on.')
+        ->and(json_encode(CohortNotice::lines(CohortNotice::VERSION)))->toContain('which steps of this program you did')->toContain(Constants::COHORT_DAYS_AFTER_THE_END.' days after its last day');
 })->with(['resources/legal-templates', 'deploy/knowii.net/legal']);
 
 test('the privacy policy tells why you have an access group, who sees it and how long it is kept (#1452)', function () {

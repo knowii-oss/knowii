@@ -13,7 +13,22 @@ const cohort = {
   time_zone: 'Europe/Brussels',
   phase: 'coming',
   places: null,
+  places_left: null,
+  weeks: 6,
+  week: null,
   hosts: [host],
+  mine: {
+    state: 'host',
+    kept_by: null,
+    entered_at: null,
+    notice_at: null,
+    notice_version: null,
+    can_enter: false,
+    refusal: { reason: 'is_host', message: 'A host' },
+  },
+  notice: null,
+  people_count: 0,
+  kept_count: 1,
   created_at: '2027-01-21T10:00:00.000000Z',
   updated_at: '2027-01-21T10:00:00.000000Z',
   state: 'draft',
@@ -32,6 +47,8 @@ const callOf = (fetchMock: ReturnType<typeof answer>) => {
   return [options.method, fetchMock.mock.calls[0]?.[0] as string, options.body === undefined ? undefined : JSON.parse(options.body)];
 };
 
+const pagination = { limit: 20, offset: 0, previousOffset: null, nextOffset: null, currentPage: 1, pageCount: 1, totalCount: 1 };
+
 describe('the calls of the cohorts (#2062, ADR 0108)', () => {
   const { cohorts } = knowiiApiClient.communities;
   const path = '/api/v1/communities/c1/programs/p1/cohorts';
@@ -41,7 +58,6 @@ describe('the calls of the cohorts (#2062, ADR 0108)', () => {
   });
 
   it('reads a page of the list, and a cohort as a member gets it', async () => {
-    const pagination = { limit: 20, offset: 0, previousOffset: null, nextOffset: null, currentPage: 1, pageCount: 1, totalCount: 1 };
     let fetchMock = answer({ message: 'Cohorts', metadata: { pagination }, data: [cohort] });
     expect(await cohorts.list('c1', 'p1', 20, 0)).toMatchObject({ ok: true });
     expect(callOf(fetchMock)).toEqual(['GET', `${path}?limit=20&offset=0`, undefined]);
@@ -84,5 +100,73 @@ describe('the calls of the cohorts (#2062, ADR 0108)', () => {
       current: { title: 'Spring' },
     });
     expect(callOf(fetchMock)).toEqual(['PATCH', `${path}/k1`, { places: 20, version_at: '2027-01-21T10:00:00.000Z' }]);
+  });
+
+  it('says yes to the text that the person read, and gives the new text when it changed', async () => {
+    const notice = {
+      version: 1,
+      key: '1-new',
+      title: 'Who sees what you do',
+      lines: [{ subject: 'The hosts of this cohort', text: 'see it.' }],
+    };
+    const mine = { ...cohort.mine, state: 'none', can_enter: true, refusal: null };
+    let fetchMock = answer({ message: 'Read it again', metadata: { reason: 'notice_changed' }, data: { ...cohort, mine, notice } }, 409);
+    expect(await cohorts.enter('c1', 'p1', 'k1', '1-old')).toMatchObject({
+      ok: false,
+      message: 'Read it again',
+      current: { notice: { key: '1-new' } },
+    });
+    expect(callOf(fetchMock)).toEqual(['POST', `${path}/k1/entry`, { notice_key: '1-old' }]);
+
+    const at = '2027-02-10T10:00:00.000000Z';
+    fetchMock = answer({
+      message: 'In',
+      data: { ...cohort, mine: { ...mine, state: 'in', can_enter: false, entered_at: at, notice_at: at, notice_version: 1 } },
+    });
+    expect(await cohorts.enter('c1', 'p1', 'k1', '1-new')).toMatchObject({
+      ok: true,
+      data: { mine: { state: 'in', notice_at: new Date(at) } },
+    });
+  });
+
+  it.each([
+    ['leave', () => cohorts.leave('c1', 'p1', 'k1'), 'DELETE', '/entry'],
+    ['decline', () => cohorts.decline('c1', 'p1', 'k1'), 'POST', '/place/decline'],
+    ['takePlaceBack', () => cohorts.takePlaceBack('c1', 'p1', 'k1', 'u 2'), 'DELETE', '/places/u%202'],
+    ['takeOut', () => cohorts.takeOut('c1', 'p1', 'k1', 'u2'), 'DELETE', '/people/u2'],
+  ])('%s has no answer to read', async (_name, call, method, end) => {
+    const fetchMock = answer(null, 204);
+    expect(await call()).toMatchObject({ ok: true });
+    expect(callOf(fetchMock)).toEqual([method, `${path}/k1${end}`, undefined]);
+  });
+
+  it('keeps places, and reads the people, the kept places and the cohorts of the person', async () => {
+    let fetchMock = answer({ message: 'Places kept', data: cohort });
+    expect(await cohorts.keepPlaces('c1', 'p1', 'k1', ['u2'])).toMatchObject({ ok: true, data: { kept_count: 1 } });
+    expect(callOf(fetchMock)).toEqual(['POST', `${path}/k1/places`, { people: ['u2'] }]);
+
+    fetchMock = answer({ message: 'People', metadata: { pagination }, data: [{ person: host }] });
+    expect(await cohorts.people('c1', 'p1', 'k1', 'in', 20, 0)).toMatchObject({ ok: true, data: { items: [{ person: { cuid: 'u1' } }] } });
+    expect(callOf(fetchMock)).toEqual(['GET', `${path}/k1/people?state=in&limit=20&offset=0`, undefined]);
+
+    fetchMock = answer({
+      message: 'People',
+      metadata: { pagination },
+      data: [{ person: host, given_at: '2027-02-10T10:00:00Z', declined_at: null }],
+    });
+    expect(await cohorts.places('c1', 'p1', 'k1', 20, 0)).toMatchObject({ ok: true, data: { items: [{ declined_at: null }] } });
+    expect(callOf(fetchMock)).toEqual(['GET', `${path}/k1/people?state=kept&limit=20&offset=0`, undefined]);
+
+    const mine = {
+      ...cohort,
+      program: { cuid: 'p1', title: 'Notes', slug: 'notes', emoji: '' },
+      community: { cuid: 'c1', name: 'Club', slug: 'club' },
+    };
+    fetchMock = answer({ message: 'Your cohorts', metadata: { pagination }, data: [mine] });
+    expect(await knowiiApiClient.users.cohorts.list(0, 20)).toMatchObject({
+      ok: true,
+      data: { items: [{ program: { slug: 'notes' } }] },
+    });
+    expect(callOf(fetchMock)).toEqual(['GET', '/api/v1/user/cohorts?limit=20&offset=0', undefined]);
   });
 });

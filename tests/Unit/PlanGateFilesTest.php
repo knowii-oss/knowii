@@ -154,8 +154,9 @@ test('four files write the state of a program, and the one that publishes asks',
     // Every write, whatever the value is: a constant, a text, a condition or a variable
     $writes = array_filter(array_map(static fn (string $code): int => preg_match('/\bPrograms?\b|[\'"]programs[\'"]\)/', $code) === 1
         ? (int) preg_match_all('/[\'"]state[\'"]\s*(=>|\]\s*=(?!=))|->state\s*=(?!=)|setAttribute\(\s*[\'"]state|compact\([^)]*[\'"]state/', $code) : 0, planGateCode()));
-    // These only read it: the export, the answers of the API, an event in memory, and the cast of the model. The state of a cohort is another one
-    $readers = ['app/Actions/Cohorts/CreateCohort.php', 'app/Models/Cohort.php', 'app/Actions/Communities/ExportCommunity.php', 'app/Http/Resources/AccessGroupResource.php', 'app/Http/Resources/NextProgramResource.php', 'app/Http/Resources/ProgramResource.php', 'app/Models/Program.php', 'app/Support/StepsOnHold.php'];
+    // These only read it: the export, the answers of the API, an event in memory, and the cast of the model. The state of a cohort is another one,
+    // and so is the part of a list of its people
+    $readers = ['app/Actions/Cohorts/CreateCohort.php', 'app/Models/Cohort.php', 'app/Actions/Communities/ExportCommunity.php', 'app/Http/Controllers/API/CohortPeopleApiController.php', 'app/Http/Resources/AccessGroupResource.php', 'app/Http/Resources/NextProgramResource.php', 'app/Http/Resources/ProgramResource.php', 'app/Models/Program.php', 'app/Support/StepsOnHold.php'];
 
     expect($writes['app/Models/Program.php'])->toBe(1)
         ->and(array_values(array_diff(array_keys($writes), $readers)))

@@ -122,6 +122,9 @@ test('a new cohort is a draft with its defaults, and the person who makes it is 
         'cuid' => $cohort->cuid, 'title' => 'Spring 2027', 'slug' => 'spring-2027', 'starts_on' => '2027-03-01', 'ends_on' => '2027-04-11', 'entry_until' => '2027-03-08', 'time_zone' => 'Asia/Tokyo',
         'phase' => 'coming', 'places' => null, 'hosts' => [['cuid' => $this->c['owner']->cuid, 'name' => $this->c['owner']->name, 'username' => $this->c['owner']->username, 'avatar_url' => $this->c['owner']->avatar_url]],
         'created_at' => '2027-02-10T10:00:00.000000Z', 'updated_at' => '2027-02-10T10:00:00.000000Z', 'state' => 'draft', 'entry' => 'named', 'opened_at' => null,
+        // The person in it, and the places (#2063): a host takes none
+        'week' => null, 'weeks' => 6, 'places_left' => null, 'notice' => null, 'people_count' => 0, 'kept_count' => 0,
+        'mine' => ['state' => 'host', 'kept_by' => null, 'entered_at' => null, 'notice_at' => null, 'notice_version' => null, 'can_enter' => false, 'refusal' => ['reason' => 'is_host', 'message' => 'A host of this cohort takes no place in it.']],
     ])->and(AccessGroup::query()->where('cohort_id', $cohort->id)->count())->toBe(1)
         ->and(reasonsFor($cohort->accessGroup, $this->c['owner']))->toBe(['cohort']);
 

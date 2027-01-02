@@ -7,11 +7,14 @@ use App\Enums\KnowiiCohortState;
 use App\Models\AccessGroup;
 use App\Models\Cohort;
 use App\Models\CohortHost;
+use App\Models\CohortMember;
+use App\Models\CohortPlace;
 use App\Models\Community;
 use App\Models\Program;
 use App\Models\User;
 use App\Support\AccessGroupMemberships;
 use App\Support\AccessReason;
+use App\Support\CohortNotice;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Visus\Cuid2\Cuid2;
 
@@ -91,6 +94,31 @@ class CohortFactory extends Factory
             foreach ($hosts as $host) {
                 CohortHost::query()->create(['cohort_id' => $cohort->id, 'community_id' => $cohort->community_id, 'user_id' => $host->id, 'added_at' => now()]);
                 AccessGroupMemberships::give($cohort->accessGroup, $host, AccessReason::cohort($cohort->id));
+            }
+        });
+    }
+
+    /**
+     * These members said yes to it, with the access of a person who is in it
+     */
+    final public function havingIn(User ...$people): static
+    {
+        return $this->afterCreating(static function (Cohort $cohort) use ($people): void {
+            foreach ($people as $person) {
+                CohortMember::query()->create(['cohort_id' => $cohort->id, 'community_id' => $cohort->community_id, 'user_id' => $person->id, 'notice_at' => now(), 'notice_version' => CohortNotice::VERSION, 'entered_at' => now()]);
+                AccessGroupMemberships::give($cohort->accessGroup, $person, AccessReason::cohort($cohort->id));
+            }
+        });
+    }
+
+    /**
+     * A place is kept for each of these members
+     */
+    final public function keepingPlacesFor(User ...$people): static
+    {
+        return $this->afterCreating(static function (Cohort $cohort) use ($people): void {
+            foreach ($people as $person) {
+                CohortPlace::query()->create(['cohort_id' => $cohort->id, 'community_id' => $cohort->community_id, 'user_id' => $person->id, 'given_at' => now()]);
             }
         });
     }

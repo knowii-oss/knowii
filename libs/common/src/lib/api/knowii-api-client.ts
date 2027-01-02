@@ -29,6 +29,7 @@ import {
   USER_RECORDING_API_PATH,
   USER_RECORDING_REQUESTS_API_PATH,
   USER_RECORDINGS_API_PATH,
+  USER_COHORTS_API_PATH,
   USER_PROGRAMS_API_PATH,
   USER_PROGRAMS_PER_PAGE,
   CONVERSATION_API_PARAM_CONVERSATION,
@@ -103,8 +104,12 @@ import {
   COMMUNITY_API_PARAM_COHORT,
   COMMUNITY_PROGRAM_COHORT_API_PATH,
   COMMUNITY_PROGRAM_COHORT_CLOSE_API_PATH,
+  COMMUNITY_PROGRAM_COHORT_ENTRY_API_PATH,
   COMMUNITY_PROGRAM_COHORT_HOSTS_API_PATH,
   COMMUNITY_PROGRAM_COHORT_OPEN_API_PATH,
+  COMMUNITY_PROGRAM_COHORT_PEOPLE_API_PATH,
+  COMMUNITY_PROGRAM_COHORT_PLACE_DECLINE_API_PATH,
+  COMMUNITY_PROGRAM_COHORT_PLACES_API_PATH,
   COMMUNITY_PROGRAM_COHORTS_API_PATH,
   COMMUNITY_PROGRAM_STEP_MARK_API_PATH,
   COMMUNITY_PROGRAMS_API_PATH,
@@ -274,8 +279,8 @@ import {
   programTargetsSchema,
   userProgramSchema,
 } from '../types/program.schema';
-import type { Cohort, CohortChanges, CohortInput } from '../types/cohort.schema';
-import { cohortSchema } from '../types/cohort.schema';
+import type { Cohort, CohortChanges, CohortInput, CohortPerson, CohortPlace, UserCohort } from '../types/cohort.schema';
+import { cohortPersonSchema, cohortPlaceSchema, cohortSchema, userCohortSchema } from '../types/cohort.schema';
 import type { ApiMetadataResult, ApiRemovalResult, ApiReplaceResult, ApiResult, ApiTextResult } from './api-result';
 import type { TextKey } from './text-key';
 import {
@@ -2345,6 +2350,94 @@ export const knowiiApiClient = {
           couldNot('save the hosts'),
           { hosts },
         ),
+      /**
+       * Yes, with the `notice.key` of the cohort that the person read. When they cannot enter now, or when the text changed (409), `current`
+       * holds the cohort of now with the reason in `mine.refusal`, or the new `notice`
+       */
+      enter: (communityCuid: string, programCuid: string, cohortCuid: string, noticeKey: string): Promise<ApiReplaceResult<Cohort>> =>
+        apiReplaceRequest(
+          'post',
+          cohortPath(communityCuid, programCuid, cohortCuid, COMMUNITY_PROGRAM_COHORT_ENTRY_API_PATH),
+          cohortSchema,
+          couldNot('enter the cohort'),
+          { notice_key: noticeKey },
+        ),
+      leave: (communityCuid: string, programCuid: string, cohortCuid: string): Promise<ApiResult<void>> =>
+        apiRequest(
+          'delete',
+          cohortPath(communityCuid, programCuid, cohortCuid, COMMUNITY_PROGRAM_COHORT_ENTRY_API_PATH),
+          null,
+          couldNot('leave the cohort'),
+        ),
+      /**
+       * "No, thank you" to a kept place
+       */
+      decline: (communityCuid: string, programCuid: string, cohortCuid: string): Promise<ApiResult<void>> =>
+        apiRequest(
+          'post',
+          cohortPath(communityCuid, programCuid, cohortCuid, COMMUNITY_PROGRAM_COHORT_PLACE_DECLINE_API_PATH),
+          null,
+          couldNot('say no to the place'),
+        ),
+      /**
+       * A page of the people who are in it, by name; with `ended`, who left or was taken out, for its hosts
+       */
+      people: (
+        communityCuid: string,
+        programCuid: string,
+        cohortCuid: string,
+        state: 'in' | 'ended',
+        limit: number,
+        offset: number,
+      ): Promise<ApiResult<Paginated<CohortPerson>>> =>
+        apiPageRequest(
+          `${cohortPath(communityCuid, programCuid, cohortCuid, COMMUNITY_PROGRAM_COHORT_PEOPLE_API_PATH)}?state=${state}&limit=${limit}&offset=${offset}`,
+          cohortPersonSchema,
+          couldNot('load the people of the cohort'),
+        ),
+      /**
+       * A page of the kept places, by name, for who runs the cohort
+       */
+      places: (
+        communityCuid: string,
+        programCuid: string,
+        cohortCuid: string,
+        limit: number,
+        offset: number,
+      ): Promise<ApiResult<Paginated<CohortPlace>>> =>
+        apiPageRequest(
+          `${cohortPath(communityCuid, programCuid, cohortCuid, COMMUNITY_PROGRAM_COHORT_PEOPLE_API_PATH)}?state=kept&limit=${limit}&offset=${offset}`,
+          cohortPlaceSchema,
+          couldNot('load the kept places'),
+        ),
+      /**
+       * A place for each of these members, or for nobody
+       */
+      keepPlaces: (communityCuid: string, programCuid: string, cohortCuid: string, people: string[]): Promise<ApiResult<Cohort>> =>
+        apiRequest(
+          'post',
+          cohortPath(communityCuid, programCuid, cohortCuid, COMMUNITY_PROGRAM_COHORT_PLACES_API_PATH),
+          cohortSchema,
+          couldNot('keep the places'),
+          { people },
+        ),
+      takePlaceBack: (communityCuid: string, programCuid: string, cohortCuid: string, userCuid: string): Promise<ApiResult<void>> =>
+        apiRequest(
+          'delete',
+          `${cohortPath(communityCuid, programCuid, cohortCuid, COMMUNITY_PROGRAM_COHORT_PLACES_API_PATH)}/${encodeURIComponent(userCuid)}`,
+          null,
+          couldNot('take the place back'),
+        ),
+      /**
+       * The person loses the access at once, and enters again only with a kept place
+       */
+      takeOut: (communityCuid: string, programCuid: string, cohortCuid: string, userCuid: string): Promise<ApiResult<void>> =>
+        apiRequest(
+          'delete',
+          `${cohortPath(communityCuid, programCuid, cohortCuid, COMMUNITY_PROGRAM_COHORT_PEOPLE_API_PATH)}/${encodeURIComponent(userCuid)}`,
+          null,
+          couldNot('take this person out'),
+        ),
     },
     /**
      * The programs of the community (#1861, ADR 0085): the members read them, the people who manage the spaces write them
@@ -2969,6 +3062,14 @@ export const knowiiApiClient = {
     programs: {
       list: (offset: number, limit: number = USER_PROGRAMS_PER_PAGE): Promise<ApiResult<Paginated<UserProgram>>> =>
         apiPageRequest(`${USER_PROGRAMS_API_PATH}?limit=${limit}&offset=${offset}`, userProgramSchema, couldNot('load your programs')),
+    },
+    /**
+     * The cohorts that the current user is in or hosts, and the kept places without an answer, in all their communities (#2063): the ones that
+     * are over last, and in each part the one that starts first
+     */
+    cohorts: {
+      list: (offset: number, limit: number): Promise<ApiResult<Paginated<UserCohort>>> =>
+        apiPageRequest(`${USER_COHORTS_API_PATH}?limit=${limit}&offset=${offset}`, userCohortSchema, couldNot('load your cohorts')),
     },
     /**
      * The events where the current member said yes to a recording (#1941), newest first, also in a community that they left. `takeOut`

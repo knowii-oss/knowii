@@ -1,0 +1,19 @@
+meta {
+  name: Cohorts - Take a place back
+  type: http
+  seq: 369
+}
+
+delete {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/programs/<program cuid>/cohorts/<cohort cuid>/places/<user cuid>
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  Takes a kept place back (#2063). Without one, nothing changes. Token ability: programs:write.
+}

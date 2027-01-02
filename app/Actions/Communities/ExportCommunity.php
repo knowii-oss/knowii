@@ -10,6 +10,8 @@ use App\Models\AccessGroupGrant;
 use App\Models\AccessGroupRule;
 use App\Models\ChatMessage;
 use App\Models\Cohort;
+use App\Models\CohortMember;
+use App\Models\CohortPlace;
 use App\Models\Comment;
 use App\Models\Community;
 use App\Models\CommunityMember;
@@ -603,7 +605,7 @@ final class ExportCommunity implements ExportsCommunities
      */
     private function programs(Community $community): Generator
     {
-        foreach (Program::query()->where('community_id', $community->id)->with(['accessGroups', 'cohorts.hosts', 'nextLinks.nextProgram', 'stages.steps.page', 'stages.steps.space', 'stages.steps.event', 'stages.steps.communityResource'])->lazyById(self::CHUNK) as $program) {
+        foreach (Program::query()->where('community_id', $community->id)->with(['accessGroups', 'cohorts.hosts', 'cohorts.people.user', 'cohorts.placesKept.user', 'nextLinks.nextProgram', 'stages.steps.page', 'stages.steps.space', 'stages.steps.event', 'stages.steps.communityResource'])->lazyById(self::CHUNK) as $program) {
             /** @var Program $program */
             yield [
                 'cuid' => $program->cuid,
@@ -630,6 +632,9 @@ final class ExportCommunity implements ExportsCommunities
                     'time_zone' => $cohort->time_zone,
                     'places' => $cohort->places,
                     'hosts' => array_values($cohort->hosts->map(static fn (User $host): string => $host->cuid)->all()),
+                    // Who is in it, as the notice of the entry says. The date of a yes is in the export of the person only
+                    'people' => array_values($cohort->people->whereNull('ended_at')->map(static fn (CohortMember $member): string => $member->user->cuid)->all()),
+                    'kept_places' => array_values($cohort->placesKept->map(fn (CohortPlace $place): array => ['user' => $place->user->cuid, 'given_at' => $this->date($place->given_at), 'declined_at' => $this->date($place->declined_at)])->all()),
                     'opened_at' => $this->date($cohort->opened_at),
                     'created_at' => $this->date($cohort->created_at),
                     'updated_at' => $this->date($cohort->updated_at),
@@ -1109,7 +1114,7 @@ final class ExportCommunity implements ExportsCommunities
             'posts.json' => 'the posts (Markdown)',
             'comments.json' => 'the comments on posts, on resources, on events and on lessons and pages (Markdown)',
             'pages.json' => 'the pages and the lessons (Markdown)',
-            'programs.json' => 'the programs, the drafts too, with the access groups whose people can start each one by their cuid, the link for the others, the programs that come next by their cuid with the words that say for whom each one is, their cohorts (the days, the time zone, the state, the places and the cuid of each host), their stages and their steps in order: what the managers wrote, and the page, the lesson, the course or the space, the event or the resource of each step by its cuid, or its web address; never what a member did in a program',
+            'programs.json' => 'the programs, the drafts too, with the access groups whose people can start each one by their cuid, the link for the others, the programs that come next by their cuid with the words that say for whom each one is, their cohorts (the days, the time zone, the state, the places, the cuid of each host, the cuid of each person who is in it, and the kept places), their stages and their steps in order: what the managers wrote, and the page, the lesson, the course or the space, the event or the resource of each step by its cuid, or its web address; never what a member did in a program',
             'events.json' => 'the events of the events spaces, with their host and the member who created them, their description (Markdown), times, zone, meeting address, live room and place, their replay (its link, its state and the date of its publication; for a stored film its source, its size in bytes, its length in milliseconds and its file; for a film that shows a person who went out, and that is not in this export, the day on which it is deleted; never who is in it or who went out) and their notes (Markdown)',
             'chat-messages.json' => 'the messages of the chat spaces and of the live sessions (with the event)',
             'reactions.json' => 'the reactions to posts, comments and messages',

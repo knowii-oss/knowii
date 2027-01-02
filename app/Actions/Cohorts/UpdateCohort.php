@@ -4,8 +4,10 @@ namespace App\Actions\Cohorts;
 
 use App\Contracts\Cohorts\UpdatesCohorts;
 use App\Enums\KnowiiCohortState;
+use App\Exceptions\BusinessException;
 use App\Models\Cohort;
 use App\Models\User;
+use App\Support\CohortPeople;
 use App\Support\PlainText;
 use App\Support\TimeZones;
 use Carbon\CarbonImmutable;
@@ -40,6 +42,7 @@ class UpdateCohort implements UpdatesCohorts
             }
             if (array_key_exists('places', $validated)) {
                 $stored->places = $validated['places'] === null ? null : (int) $validated['places'];
+                self::ensureRoomFor(CohortPeople::taken($stored), $stored->places);
             }
             if (self::getsLonger($before, $stored)) {
                 $gate->longerCohort($user);
@@ -47,10 +50,24 @@ class UpdateCohort implements UpdatesCohorts
             if ($stored->isDirty()) {
                 $stored->save();
                 Log::info('Cohort changed', ['cohort' => $stored->cuid]);
+                CohortPeople::tell($stored, wasForEveryMember: $before->isForEveryMember());
             }
 
             return $stored;
         });
+    }
+
+    /**
+     * A smaller number of places puts nobody out, so it is not under the people and the kept places (#2063)
+     *
+     * @throws BusinessException
+     */
+    private static function ensureRoomFor(int $taken, ?int $places): void
+    {
+        if ($places !== null && $places < $taken) {
+            $message = $taken === 1 ? '1 place of this cohort is taken or kept. Choose at least 1' : "{$taken} places of this cohort are taken or kept. Choose at least {$taken}";
+            throw new BusinessException($message, errors: ['places' => [$message]]);
+        }
     }
 
     /**

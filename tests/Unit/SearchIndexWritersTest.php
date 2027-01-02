@@ -34,7 +34,6 @@ const SEARCH_NO_WRITERS = [
     'app/Actions/Notifications/LevelTwoWriter.php' => 'the lines of the notifications',
     'app/Actions/Notifications/Notify.php' => 'the lines of the notifications',
     'app/Actions/Programs/CreateProgramFromCourse.php' => 'the stages of a program',
-    'app/Actions/Programs/FollowProgram.php' => 'the progress in a program',
     'app/Actions/Programs/SaveProgramPath.php' => 'the stages and the steps of a program',
     'app/Actions/Quizzes/AttemptQuiz.php' => 'the results of a quiz',
     'app/Actions/Quizzes/SaveQuiz.php' => 'the quiz of a lesson',

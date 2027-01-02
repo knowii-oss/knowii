@@ -172,6 +172,9 @@ final class ApiRoutes
     // "Your programs" (#1868): what the member started, in all their communities
     public const USER_PROGRAMS = 'user/programs';
 
+    // "Your cohorts" (#2063): the ones that the member is in or hosts, and the kept places without an answer, in all their communities
+    public const USER_COHORTS = 'user/cohorts';
+
     // The reports that the current member sent, in all their communities (#1394, ADR 0081)
     public const USER_REPORTS = 'user/reports';
 
@@ -566,6 +569,19 @@ final class ApiRoutes
     public const COMMUNITY_PROGRAM_COHORT_CLOSE = self::COMMUNITY_PROGRAM_COHORT.'/close';
 
     public const COMMUNITY_PROGRAM_COHORT_HOSTS = self::COMMUNITY_PROGRAM_COHORT.'/hosts';
+
+    // Its people (#2063)
+    public const COMMUNITY_PROGRAM_COHORT_ENTRY = self::COMMUNITY_PROGRAM_COHORT.'/entry';
+
+    public const COMMUNITY_PROGRAM_COHORT_PLACE_DECLINE = self::COMMUNITY_PROGRAM_COHORT.'/place/decline';
+
+    public const COMMUNITY_PROGRAM_COHORT_PLACES = self::COMMUNITY_PROGRAM_COHORT.'/places';
+
+    public const COMMUNITY_PROGRAM_COHORT_PLACE = self::COMMUNITY_PROGRAM_COHORT_PLACES.'/{'.self::PARAM_USER_CUID.'}';
+
+    public const COMMUNITY_PROGRAM_COHORT_PEOPLE = self::COMMUNITY_PROGRAM_COHORT.'/people';
+
+    public const COMMUNITY_PROGRAM_COHORT_PERSON = self::COMMUNITY_PROGRAM_COHORT_PEOPLE.'/{'.self::PARAM_USER_CUID.'}';
 
     // Invite links (#1391, ADR 0062): the routes of the managers, then the routes of the person who opens a link
     public const COMMUNITY_INVITE_LINKS = self::COMMUNITY.'/invite-links';
