@@ -14,6 +14,7 @@ use App\Http\Resources\MemberWithRoleResource;
 use App\Http\Resources\NewestPostResource;
 use App\Http\Resources\NextProgramResource;
 use App\Http\Resources\OwnershipOfferResource;
+use App\Http\Resources\UserCohortResource;
 use App\Http\Resources\UserProgramResource;
 use App\Models\Community;
 use App\Models\ModerationCase;
@@ -23,6 +24,7 @@ use App\Models\SpaceGroup;
 use App\Models\User;
 use App\Support\AccessReasonFor;
 use App\Support\AuthorLinks;
+use App\Support\CohortPages;
 use App\Support\CommunityMemberQuery;
 use App\Support\CommunityNextStep;
 use App\Support\CommunityRoles;
@@ -136,6 +138,8 @@ class CommunityController extends Controller
 
             // The program that the member goes on with, or null (#1864): their own progress. A closure, as the card before
             'runningProgram' => static fn (): ?UserProgramResource => ($program = $card()['running'] ?? null) === null ? null : UserProgramResource::make($program),
+            // The places that somebody keeps for the member here, and the cohort of each of their programs (#2063)
+            'cohorts' => static fn (): array => ($user = $request->user()) === null ? [] : CohortPages::ofPerson($user, $community)->toResourceCollection(UserCohortResource::class)->resolve($request),
             // When none runs: the program that the member completed, and the one that comes next, or the others that they can start (#1868), or null
             'afterProgram' => static fn (): ?array => ($after = $card()['after'] ?? null) === null ? null : [
                 'completed' => $after['completed']->only(['cuid', 'title']),

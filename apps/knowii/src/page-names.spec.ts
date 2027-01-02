@@ -207,6 +207,9 @@ const OF_A_COMMUNITY: Record<string, Record<string, string>> = {
   'LessonComments/Index': { '${WORDS.title} - ${community.name}': 'Lesson comments - [community]' },
   'Programs/Index': { '${PROGRAM_WORDS.title} - ${community.name}': 'Programs - [community]' },
   'Programs/Show': { '${program.title} - ${PROGRAM_WORDS.title} - ${community.name}': '[program] - Programs - [community]' },
+  'Programs/Cohort': {
+    '${cohort.title} - ${program.title} - ${PROGRAM_WORDS.title} - ${community.name}': '[cohort] - [program] - Programs - [community]',
+  },
   'Programs/Edit': { '${title} - ${community.name}': 'New program, or Edit: [program] - [community]' },
 };
 const OF_A_SPACE: Record<string, Record<string, string>> = {

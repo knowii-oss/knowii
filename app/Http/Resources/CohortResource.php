@@ -46,7 +46,7 @@ class CohortResource extends AbstractKnowiiJsonResource
             'updated_at' => $this->updated_at,
             'mine' => [
                 'state' => $seat->state ?? CohortSeat::NONE,
-                // The name of who keeps the place. Null: nobody, or the account is gone
+                // The name of who keeps the place. It can be null: `state` says that a place is kept
                 'kept_by' => $seat?->keptBy,
                 'entered_at' => $seat?->enteredAt,
                 'notice_at' => $seat?->noticeAt,

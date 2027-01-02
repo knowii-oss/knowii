@@ -798,7 +798,7 @@ A program is a path of a community to one outcome ([ADR 0085](../adr/0085-a-prog
 
 ### Cohorts
 
-A cohort is one run of a program with a group of people ([ADR 0108](../adr/0108-a-cohort-is-one-run-of-a-program-with-its-hosts-and-its-spaces.md), #2062, #2063). Four tables: `cohorts`, `cohort_hosts`, `cohort_places` and `cohort_members`. `access_groups.cohort_id` names the one group of a cohort, and `access_group_grants.cohort_id` the cohort of a reason `cohort`. So far it is an API without a page.
+A cohort is one run of a program with a group of people ([ADR 0108](../adr/0108-a-cohort-is-one-run-of-a-program-with-its-hosts-and-its-spaces.md), #2062, #2063). Four tables: `cohorts`, `cohort_hosts`, `cohort_places` and `cohort_members`. `access_groups.cohort_id` names the one group of a cohort, and `access_group_grants.cohort_id` the cohort of a reason `cohort`. So far only the API makes and changes one.
 
 1. `App\Support\CohortAccess::bindRoute` is the binding of `{cohort}`: one that the reader does not know of answers as one that does not exist. `Cohort::scopeKnownTo` is the rule, for the list and for `CohortPolicy::view`: the hosts, the people who are in it, the people with a kept place once it is no draft any more, and every member for an open cohort with the `entry` `door`. Who writes the programs sees them all.
 2. `Cohort::phase()` says `coming`, `running` or `ended`. It compares today in the time zone of the cohort with the two days, and no job writes it. It never makes a midnight, because a change of the clock can leave a day without one.
@@ -812,6 +812,7 @@ A cohort is one run of a program with a group of people ([ADR 0108](../adr/0108-
 10. `CohortSeat::load` says for one person and any number of cohorts if they are in, if a place is kept, how many places are left and why they cannot enter. It is one query. The answer of the API and the entry ask the same rules, and the entry asks them under its locks (`CohortPeople::lock`).
 11. `CohortPeople::tell` sends the live change. An open cohort with the `entry` `door` uses `ProgramsChanged`. Each other one sends `CohortChanged` on the private channel of each of its people, at most 100 in one event.
 12. `retention:prune` deletes the kept places and the ended rows 30 days after the last day. The number is in the notice and in the privacy policy, so it is a constant (`COHORT_DAYS_AFTER_THE_END`) and not a setting.
+13. `CohortPages` is the one place that chooses the cohorts of a page and their order (#2063): the page of a program, and the cards of a person. Of several cohorts of one person in one program it takes the one that runs, else the next one, else the last one that ended. The page of a program asks at most 4 queries more for them.
 
 ### Member tags
 

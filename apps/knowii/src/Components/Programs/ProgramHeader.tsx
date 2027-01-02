@@ -1,7 +1,9 @@
-import type { Community, Program } from '@knowii/common';
+import type { Cohort, Community, Program } from '@knowii/common';
 import { EDIT_PROGRAM_URL, PROGRAMS_URL } from '@knowii/common';
 import { FaCircleInfo } from 'react-icons/fa6';
 import { Badge, buttonClasses, cn, LinkButton } from '@/Components/ui';
+import { CohortNow, ownCohortOf } from './CohortNow';
+import { CohortOffer } from './CohortCards';
 import { PROGRAM_STATE_BADGES } from './program-state-badges';
 import { firstOpenStep, goneStepsOf, isOverFor, pathOf, stepHost, stagesWithResults } from './program-steps';
 import { PROGRAM_WORDS, timeText } from './program-words';
@@ -29,6 +31,8 @@ export interface ProgramHeaderProps {
    * What the person does with the program (#1864). Without it, the page is only to read: the editor shows the start all the same
    */
   follow?: ProgramFollow | undefined;
+  /** In the order of the page (#2063): the action is a part of the one that the person is in */
+  cohorts?: Cohort[];
 }
 
 /**
@@ -36,12 +40,43 @@ export interface ProgramHeaderProps {
  * first, in this order. The rest of the text comes after the action. On a phone, the title comes before the line of the team
  * (#1873).
  */
-export function ProgramHeader({ community, program, titleId, titleAs: Title = 'h1', follow }: ProgramHeaderProps) {
+export function ProgramHeader({ community, program, titleId, titleAs: Title = 'h1', follow, cohorts = [] }: ProgramHeaderProps) {
+  const cohort = ownCohortOf(cohorts);
   const closed = program.counts.closed ?? 0;
   const isCompleted = Boolean(program.progress?.completed_at);
   const isStarted = Boolean(program.progress?.started_at);
   // Nobody new starts it: nothing on the page asks for it
   const isOver = isOverFor(program);
+  // A cohort that they can enter comes before a start alone
+  const comesFirst = !isStarted && cohort === undefined;
+  const firstToEnter = comesFirst ? cohorts.find(({ mine }) => mine.can_enter) : undefined;
+  const action = isOver ? (
+    <LinkButton
+      href={route(PROGRAMS_URL, { communitySlug: community.slug })}
+      variant="secondary"
+      className="touch-target w-full @md:w-auto @md:self-start"
+    >
+      {PROGRAM_WORDS.otherPrograms}
+    </LinkButton>
+  ) : program.way_in ? (
+    <OutsideAction community={community} program={program} wayIn={program.way_in} />
+  ) : isStarted || program.can_start === true ? (
+    <div data-program-action="">
+      {follow ? (
+        <ProgramAction community={community} program={program} follow={follow} cohort={cohort} isBeside={firstToEnter !== undefined} />
+      ) : (
+        <BeforeStart community={community} program={program} />
+      )}
+    </div>
+  ) : (
+    <FirstAction community={community} program={program} />
+  );
+  const offers = cohorts.map(
+    (one) =>
+      one !== cohort && (
+        <CohortOffer key={one.cuid} community={community} program={program} cohort={one} isMain={one === firstToEnter && !program.way_in} />
+      ),
+  );
   return (
     <header className="flex flex-col gap-6">
       <TeamLine community={community} program={program} />
@@ -93,27 +128,11 @@ export function ProgramHeader({ community, program, titleId, titleAs: Title = 'h
           {PROGRAM_WORDS.archivedNote}
         </p>
       )}
-      {isOver ? (
-        <LinkButton
-          href={route(PROGRAMS_URL, { communitySlug: community.slug })}
-          variant="secondary"
-          className="touch-target w-full @md:w-auto @md:self-start"
-        >
-          {PROGRAM_WORDS.otherPrograms}
-        </LinkButton>
-      ) : program.way_in ? (
-        <OutsideAction community={community} program={program} wayIn={program.way_in} />
-      ) : isStarted || program.can_start === true ? (
-        <div data-program-action="">
-          {follow ? (
-            <ProgramAction community={community} program={program} follow={follow} />
-          ) : (
-            <BeforeStart community={community} program={program} />
-          )}
-        </div>
-      ) : (
-        <FirstAction community={community} program={program} />
-      )}
+      {comesFirst && offers}
+      <CohortNow cohort={cohort} isCompleted={isCompleted}>
+        {action}
+      </CohortNow>
+      {!comesFirst && offers}
       {program.description && !isCompleted && (
         <p dir="auto" className="wrap-break-word whitespace-pre-line">
           {program.description}

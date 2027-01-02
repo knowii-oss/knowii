@@ -1,6 +1,6 @@
 # Cohorts design for the Knowii Platform (2027-01-01)
 
-Status: Accepted (2027-01-01). Built: Co1, a cohort by the API (#2062), and the server of Co2, the entry (#2063). Its pages and the rest are not built. Tracking issue: #1835. Decision record: [ADR 0108](../../adr/0108-a-cohort-is-one-run-of-a-program-with-its-hosts-and-its-spaces.md). Extends section 11 of [Programs and cohorts](../programs/design.md).
+Status: Accepted (2027-01-01). Built: Co1, a cohort by the API (#2062), and Co2, the entry, with its pages (#2063). The rest is not built. Tracking issue: #1835. Decision record: [ADR 0108](../../adr/0108-a-cohort-is-one-run-of-a-program-with-its-hosts-and-its-spaces.md). Extends section 11 of [Programs and cohorts](../programs/design.md).
 
 A cohort is a group of people who do a program together. It has a start, a rhythm, live sessions, spaces of its own and an end. It works for 8 people and for 60, with one host or with several, in every community and on every self-hosted instance, also on one without live rooms.
 

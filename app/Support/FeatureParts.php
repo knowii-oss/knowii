@@ -88,7 +88,7 @@ final readonly class FeatureParts
         return match ($feature) {
             // Programs (#1861, ADR 0085)
             KnowiiFeature::Programs => new self(
-                pages: ['my-programs.index', 'programs.index', 'programs.create', 'programs.show', 'programs.edit', 'programs.continue'],
+                pages: ['my-programs.index', 'programs.index', 'programs.create', 'programs.show', 'programs.edit', 'programs.continue', 'programs.cohort'],
                 apiPaths: [
                     ApiRoutes::USER_PROGRAMS,
                     ApiRoutes::COMMUNITY_PROGRAMS,
@@ -159,6 +159,7 @@ final readonly class FeatureParts
             ),
             // The cohorts of a program (#2062, ADR 0108). They use the abilities of the programs
             KnowiiFeature::Cohorts => new self(
+                pages: ['programs.cohort'],
                 apiPaths: [
                     ApiRoutes::COMMUNITY_PROGRAM_COHORTS,
                     ApiRoutes::COMMUNITY_PROGRAM_COHORT,

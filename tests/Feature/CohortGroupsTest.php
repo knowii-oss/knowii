@@ -73,7 +73,7 @@ test('no page and no answer of the API names the group of a cohort', function (s
     $import = cohortGroupsImport();
     $values = [
         'community' => $this->community->cuid, 'communitySlug' => $this->community->slug, 'accessGroup' => $this->club->cuid, 'spaceGroup' => $this->spaceGroup->cuid, 'space' => $this->space->cuid,
-        'lockedSpace' => $this->space->cuid, 'spaceSlug' => $this->space->slug, 'program' => $this->program->cuid, 'programSlug' => $this->program->slug, 'cohort' => $this->cohort->cuid, 'inviteLink' => $this->link->cuid,
+        'lockedSpace' => $this->space->cuid, 'spaceSlug' => $this->space->slug, 'program' => $this->program->cuid, 'programSlug' => $this->program->slug, 'cohort' => $this->cohort->cuid, 'cohortSlug' => $this->cohort->slug, 'inviteLink' => $this->link->cuid,
         'invitationImport' => $import->cuid, 'importCuid' => $import->cuid, 'memberTag' => $this->tag->cuid, 'username' => $this->c['member']->username,
     ];
     $read = $names = $unknown = $odd = [];

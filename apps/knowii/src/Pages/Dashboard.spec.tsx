@@ -105,7 +105,9 @@ describe('The start page', () => {
 
     const fromHistory = vi.spyOn(history, 'cameFromHistory').mockReturnValue(true);
     render(page);
-    expect(router.reload).toHaveBeenCalledExactlyOnceWith({ only: ['communities', 'showCommunity', 'gettingStarted', 'programs'] });
+    expect(router.reload).toHaveBeenCalledExactlyOnceWith({
+      only: ['communities', 'showCommunity', 'gettingStarted', 'programs', 'cohorts'],
+    });
     fromHistory.mockRestore();
   });
 
@@ -124,7 +126,7 @@ describe('The start page', () => {
     vi.advanceTimersByTime(10_000);
     comeBack();
     comeBack();
-    expect(router.reload).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ only: ['programs'] }));
+    expect(router.reload).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ only: ['programs', 'cohorts'] }));
     vi.useRealTimers();
   });
 

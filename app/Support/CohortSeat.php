@@ -34,7 +34,7 @@ final readonly class CohortSeat
 
     /**
      * @param  self::IN|self::HOST|self::KEPT|self::NONE  $state
-     * @param  ?string  $keptBy  The name of the person who keeps the place
+     * @param  ?string  $keptBy  The name of the person who keeps the place, when this person gets it
      * @param  int  $people  How many people are in it
      * @param  int  $kept  How many places are kept for people who did not answer
      * @param  ?KnowiiCohortRefusal  $refusal  Why the person cannot enter now. Null: they can, or they are in it
@@ -128,7 +128,8 @@ final readonly class CohortSeat
         $rows = DB::table('cohorts')->whereIn('cohorts.id', $cohortIds)
             ->leftJoin('cohort_members as mine', static fn (JoinClause $join) => $join->on('mine.cohort_id', 'cohorts.id')->where('mine.user_id', $person->id))
             ->leftJoin('cohort_places as place', static fn (JoinClause $join) => $join->on('place.cohort_id', 'cohorts.id')->where('place.user_id', $person->id)->whereNull('place.declined_at'))
-            ->leftJoin('users as giver', 'giver.id', 'place.given_by_id')
+            ->leftJoin('users as giver', static fn (JoinClause $join) => $join->on('giver.id', 'place.given_by_id')
+                ->whereNotExists(DB::table('user_blocks')->where('blocker_id', $person->id)->whereColumn('blocked_id', 'giver.id')))
             ->select(['cohorts.id', 'mine.entered_at', 'mine.notice_at', 'mine.notice_version', 'mine.end_reason', 'giver.name as kept_by'])
             ->selectRaw('place.id IS NOT NULL AS is_kept')
             ->selectSub(self::count(CohortMember::query()->whereNull('ended_at')->toBase()), 'people')

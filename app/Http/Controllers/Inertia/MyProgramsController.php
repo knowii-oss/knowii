@@ -2,13 +2,16 @@
 
 namespace App\Http\Controllers\Inertia;
 
+use App\Http\Resources\UserCohortResource;
 use App\Http\Resources\UserProgramResource;
 use App\Models\User;
 use App\Support\AccountPlaces;
+use App\Support\CohortPages;
 use App\Support\Pagination;
 use App\Support\UserPrograms;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Http\Resources\Json\ResourceCollection;
 use Illuminate\Routing\Controller;
 use Inertia\Response;
 use Laravel\Jetstream\Jetstream;
@@ -35,6 +38,8 @@ class MyProgramsController extends Controller
                     'pagination' => $page['metadata']['pagination'],
                 ];
             },
+            // The line of the cohort in the card of its program (#2063)
+            'cohorts' => static fn (): ResourceCollection => CohortPages::ofPerson($user)->toResourceCollection(UserCohortResource::class),
             // The name of the community on each program, for a person who is in several
             'showCommunity' => static fn (): bool => AccountPlaces::of($request, $user)->communities > 1,
             'communities' => static fn (): array => AccountPlaces::of($request, $user)->hasPrograms ? [] : UserPrograms::placesToStart($user),

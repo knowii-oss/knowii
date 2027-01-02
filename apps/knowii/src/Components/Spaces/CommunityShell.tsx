@@ -51,6 +51,9 @@ const SHELL_PROPS = [
   'space',
   'programs',
   'program',
+  // The cohorts of a program, and the one of a page (#2063)
+  'cohorts',
+  'cohort',
   'canManage',
   'canManageMembers',
   'freePreviews',
@@ -139,7 +142,7 @@ export function CommunityShell({
   // when its row says public
   const markPublicSpaces = isMember && community.visibility !== 'personal';
   const showsOnlineStatus = user?.show_online_status !== false;
-  const { url: pageUrl, component } = usePage();
+  const { url: pageUrl, component, props: pageProps } = usePage();
   const messagesHref = route(MESSAGES_URL, { communitySlug: community.slug });
   const onMessagesPage = isCurrentUrl(messagesHref, pageUrl, 'prefix');
   // The programs (#1862): the entry is marked on the catalog and on the page of each program ("/program/...")
@@ -310,8 +313,20 @@ export function CommunityShell({
   useSocket({
     channel,
     event: 'community.programs.changed',
-    callback: () => reloadProps(['community', 'programs', 'program', 'canManage', 'closed_gates', 'rooms']),
+    callback: () => reloadProps(['community', 'programs', 'program', 'cohorts', 'cohort', 'canManage', 'closed_gates', 'rooms']),
     enabled: isMember,
+  });
+
+  // A cohort of the person changed (#2063): its days, its hosts, its places, or that they are in it. Nobody else hears it
+  useSocket({
+    channel: userChannel,
+    event: 'cohort.changed',
+    callback: (_event, payload) => {
+      if (payload.community_cuid === community.cuid) {
+        reloadProps(['cohorts', 'cohort']);
+      }
+    },
+    enabled: isMember && (pageProps['cohorts'] !== undefined || pageProps['cohort'] !== undefined),
   });
 
   // The access of the member may have changed while no event could come: the server ends the live connection of an

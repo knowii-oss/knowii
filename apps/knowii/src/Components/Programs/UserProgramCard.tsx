@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, router } from '@inertiajs/react';
-import type { ProgramStep, UserProgram } from '@knowii/common';
+import type { Cohort, ProgramStep, UserProgram } from '@knowii/common';
 import { HttpStatus, knowiiApiClient, PROGRAM_URL, useAppData } from '@knowii/common';
 import { FaCircleCheck, FaCircleInfo } from 'react-icons/fa6';
 import { Button, Checkbox, cn, ConfirmDialog, focusInView, useFocusAfterRender } from '@/Components/ui';
 import { pageTitle } from '@/page-title';
+import { COHORT_WORDS } from './cohort-words';
 import { ContinueButton, NextLine } from './ContinueButton';
 import { isOutdated, leftProgram, leftToast, markRefusalToast, showRefusal } from './mark-refusal';
 import { EventLine } from './NextEvent';
@@ -29,6 +30,8 @@ export interface UserProgramCardProps {
    */
   isFirst?: boolean;
   level?: 2 | 3;
+  /** The cohort of the person in this program (#2063): one line more, and no count until it is over */
+  cohort?: Cohort | undefined;
 }
 
 const card = '@container flex rounded-xl border border-border bg-surface p-5';
@@ -41,7 +44,7 @@ export function UserProgramCard({ program, ...rest }: UserProgramCardProps) {
   return program.is_here ? <Here program={program} {...rest} /> : <Gone program={program} {...rest} />;
 }
 
-const Community = ({ name }: { name: string }) => (
+export const CommunityLine = ({ name }: { name: string }) => (
   <p className="text-sm wrap-break-word text-muted">
     <span className="sr-only">In </span>
     <span dir="auto">{name}</span>
@@ -54,8 +57,10 @@ function Here({
   showCommunity = false,
   isFirst = false,
   level = 2,
+  cohort,
 }: Omit<UserProgramCardProps, 'program'> & { program: HereProgram }) {
   const id = useId();
+  const showsBar = program.completed_at === null && (cohort === undefined || cohort.phase === 'ended');
   const { showToast } = useAppData();
   const focusAfterRender = useFocusAfterRender();
   const [opened, setOpened] = useState<string | null>(null);
@@ -116,7 +121,8 @@ function Here({
               </span>
             </Link>
           </Title>
-          {showCommunity && <Community name={community.name} />}
+          {showCommunity && <CommunityLine name={community.name} />}
+          {cohort && <p className="text-muted wrap-anywhere">{COHORT_WORDS.line(cohort)}</p>}
           {program.archived && (
             <p className="mt-1 flex items-start gap-2 text-sm">
               <FaCircleInfo aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted" />
@@ -143,7 +149,7 @@ function Here({
         </div>
         {(completedAt === null || fresh > 0) && (
           <div className="flex flex-col gap-4 @xl:flex-row @xl:items-center @xl:justify-between">
-            {completedAt === null ? <ProgramProgressBar done={program.done} total={program.steps} /> : <span />}
+            {showsBar ? <ProgramProgressBar done={program.done} total={program.steps} /> : <span />}
             {next !== null && !waits && (
               <ContinueButton
                 community={community}
@@ -209,7 +215,7 @@ function Gone({
           <p id={id} className="font-bold">
             {PROGRAM_WORDS.programGone}
           </p>
-          {showCommunity && <Community name={program.community.name} />}
+          {showCommunity && <CommunityLine name={program.community.name} />}
           <p className="text-sm text-muted">{PROGRAM_WORDS.startedOn(startedOn)}</p>
         </div>
         <Button variant="secondary" className="touch-target" aria-describedby={id} onClick={() => setAsking(true)}>
