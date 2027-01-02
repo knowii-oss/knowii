@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { router } from '@inertiajs/react';
 import type { Author, Cohort, CohortCheck, CohortSeat } from '@knowii/common';
@@ -110,10 +110,10 @@ describe('a new cohort (#2064)', () => {
     await write('Weeks', '2');
     expect(screen.getByText('The last day is Sunday 17 January.')).toBeVisible();
     await userEvent.click(await screen.findByRole('checkbox', { name: 'Open Note basics for this cohort' }));
-    // The host takes no place, so they are not in the list
+    // The host takes no place: the list says who they are, and they are not to choose
     await choose(ANA);
     await choose(BEA);
-    expect(screen.queryByRole('checkbox', { name: /^Mo/ })).toBeNull();
+    expect(screen.getByRole('checkbox', { name: /^Mo @mo Host$/ })).toBeDisabled();
     // A person who becomes a host after their name was chosen takes no place either
     await press('Change the hosts');
     await userEvent.click(await within(screen.getByRole('group', { name: 'Hosts' })).findByRole('checkbox', { name: /^Bea/ }));
@@ -167,6 +167,70 @@ describe('a new cohort (#2064)', () => {
     expect(keepPlaces).toHaveBeenLastCalledWith('c1', 'p1', 'h7', ['ana']);
     await waitFor(() => expect(screen.queryByText('The cohort is made, but not everything worked')).toBeNull());
   });
+
+  it('asks before the words go, and is sent one time for two presses', async () => {
+    const asks = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    const create = vi.spyOn(api, 'create').mockReturnValue(new Promise(() => undefined));
+    const { container } = render(form());
+    expect(asks()).toBe(false);
+    await write('Name', 'Spring');
+    expect(asks()).toBe(true);
+    const sent = container.querySelector('form') as HTMLFormElement;
+    fireEvent.submit(sent);
+    fireEvent.submit(sent);
+    expect(create).toHaveBeenCalledOnce();
+  });
+
+  it('needs a host, and says on its page that a space did not open', async () => {
+    const create = vi.spyOn(api, 'create').mockResolvedValue(worked(hosted({ ...draft, cuid: 'h6' })));
+    vi.spyOn(api, 'openSpaces').mockResolvedValue(refused(409));
+    const { unmount } = render(form());
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Open Note basics for this cohort' }));
+    await press('Change the hosts');
+    await press('Remove Mo');
+    await press('Make the cohort');
+    expect(await screen.findByText('A cohort needs at least one host.')).toBeVisible();
+    expect(create).not.toHaveBeenCalled();
+    await userEvent.click(await within(screen.getByRole('group', { name: 'Hosts' })).findByRole('checkbox', { name: /^Mo/ }));
+    await press('Make the cohort');
+    unmount();
+    render(host(hosted({ ...draft, cuid: 'h6' })));
+    expect(screen.getByText('The words of the server.')).toBeVisible();
+  });
+
+  it('leaves a person where they are who went to another page before the answer, and says what came of it', async () => {
+    let answer: (result: never) => void = () => undefined;
+    vi.spyOn(api, 'create').mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    const openSpaces = vi.spyOn(api, 'keepPlaces').mockResolvedValue(worked(hosted(draft)));
+    const { rerender } = render(form());
+    const slow = async (result: never) => {
+      rerender(form());
+      await choose(ANA);
+      await press('Make the cohort');
+      rerender(here(<p>Another page</p>));
+      await act(async () => answer(result));
+    };
+    await slow(worked(hosted({ ...draft, title: 'Spring' })));
+    expect(await screen.findByText(/Spring.* is made\.$/)).toBeInTheDocument();
+    expect(openSpaces).toHaveBeenCalledExactlyOnceWith('c1', 'p1', 'h1', ['ana']);
+    openSpaces.mockResolvedValue(refused(409));
+    await slow(worked(hosted({ ...draft, cuid: 'h8' })));
+    expect(await screen.findByText('The cohort is made, but not everything worked')).toBeInTheDocument();
+    await slow(refused(409));
+    expect(await screen.findByText('The words of the server.')).toBeInTheDocument();
+    expect(router.visit).not.toHaveBeenCalled();
+  });
+
+  it('says how many members have a name, and how to find the others', async () => {
+    vi.mocked(knowiiApiClient.communities.members.list).mockResolvedValue(
+      worked({ items: [ME, ANA, BEA], pagination: { nextOffset: 3, totalCount: 40 } }),
+    );
+    render(form());
+    expect(await screen.findByText('Type a name to find the others.')).toBeVisible();
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search a member' }), 'a');
+    expect(await screen.findByText('40 members found')).toHaveAttribute('role', 'status');
+    expect(screen.getByText('Type more of the name to find the others.')).toBeVisible();
+  });
 });
 
 it('keeps what a person changed in the settings while another person saves, and says what the other one changed', async () => {
@@ -190,7 +254,98 @@ it('keeps what a person changed in the settings while another person saves, and 
   expect(update).toHaveBeenLastCalledWith('c1', 'p1', 'h1', { title: 'Spring', version_at: now.updated_at });
 });
 
+describe('a person who manages the programs and is in the cohort (#2064)', () => {
+  const both = hosted({}, { state: 'in' });
+  const hosts = '/programs.cohort.host/tests/notes-that-work/january';
+
+  it('has one way from the program to the page of the hosts, and a way back', () => {
+    const { rerender } = render(here(<ProgramPage {...of} cohorts={[both]} />));
+    expect(screen.getByRole('link', { name: 'Manage this cohort' })).toHaveAttribute('href', hosts);
+    rerender(here(<ProgramPage {...of} cohorts={[cohortOf({}, { state: 'in' })]} />));
+    expect(screen.queryByRole('link', { name: 'Manage this cohort' })).toBeNull();
+    rerender(host(both));
+    expect(screen.getByText('You are in this cohort too.')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Open the program' })).toHaveAttribute(
+      'href',
+      '/programs.cohort/tests/notes-that-work/january',
+    );
+    rerender(host(hosted()));
+    expect(screen.queryByText('You are in this cohort too.')).toBeNull();
+  });
+
+  it('comes back to the page of the hosts from the settings', async () => {
+    vi.spyOn(api, 'update').mockResolvedValue(worked(both));
+    render(form(both));
+    expect(screen.getByRole('link', { name: 'Cancel' })).toHaveAttribute('href', hosts);
+    await write('Name', 'Spring');
+    await press('Save');
+    expect(router.visit).toHaveBeenCalledExactlyOnceWith(hosts, expect.objectContaining({ replace: true }));
+  });
+});
+
+it('lists the cohorts that are over, closed at first, and only when the server gives some (#2064)', async () => {
+  const over = { phase: 'ended', week: null, starts_on: '2026-10-05', ends_on: '2026-11-15' } as const;
+  const cohortsOver = [
+    hosted({ ...over, cuid: 'h2', title: 'Autumn', slug: 'autumn', people_count: 12 }, { state: 'none' }),
+    hosted({ ...over, cuid: 'h3', title: 'Winter', slug: 'winter' }, { state: 'in' }),
+  ];
+  const { rerender } = render(here(<ProgramPage {...of} cohortsOver={cohortsOver} />));
+  const title = screen.getByText('Cohorts that are over (2)');
+  expect(title.closest('details')).not.toHaveAttribute('open');
+  await userEvent.click(title);
+  expect(title.closest('details')).toHaveAttribute('open');
+  expect(screen.getByRole('link', { name: 'Autumn' })).toHaveAttribute('href', '/programs.cohort/tests/notes-that-work/autumn');
+  expect(screen.getByRole('link', { name: 'Winter' })).toHaveAttribute('href', '/programs.cohort.host/tests/notes-that-work/winter');
+  expect(screen.getByText(/5 October 2026 to .*15 November 2026\. 12 people are in it\./)).toBeVisible();
+  rerender(here(<ProgramPage {...of} />));
+  expect(screen.queryByText(/^Cohorts that are over/)).toBeNull();
+});
+
 describe('the page of a host (#2064)', () => {
+  it('says beside a name who is in, has a place or is a host, and lets nobody choose them', async () => {
+    const cy = { cuid: 'cy', name: 'Cy', username: 'cy' };
+    const di = { cuid: 'di', name: 'Di', username: 'di' };
+    vi.mocked(knowiiApiClient.communities.members.list).mockResolvedValue(listOf([ME, ANA, BEA, cy, di]));
+    vi.mocked(api.people).mockResolvedValue(listOf([{ person: BEA }]));
+    const keptOf = (person: Author, declined: Date | null = null) => ({ person, given_at: new Date('2027-01-02'), declined_at: declined });
+    vi.mocked(api.places).mockResolvedValue(listOf([keptOf(ANA), keptOf(di, new Date('2027-01-02'))]));
+    const keepPlaces = vi.spyOn(api, 'keepPlaces').mockResolvedValue(worked(hosted({ kept_count: 2 })));
+    render(host(hosted()));
+    await press('Add people');
+    for (const name of ['Mo @mo Host', 'Ana @ana Has a place already', 'Bea @bea In it already']) {
+      expect(await screen.findByRole('checkbox', { name })).toBeDisabled();
+    }
+    // Who said no can be asked again
+    expect(screen.getByRole('checkbox', { name: 'Di @di' })).toBeEnabled();
+    const shown = ['me', 'ana', 'bea', 'cy', 'di'];
+    expect(api.people).toHaveBeenLastCalledWith('c1', 'p1', 'h1', 'in', 5, 0, shown);
+    expect(api.places).toHaveBeenLastCalledWith('c1', 'p1', 'h1', 5, 0, shown);
+    await choose(cy);
+    await inDialog('Keep a place');
+    expect(keepPlaces).toHaveBeenCalledExactlyOnceWith('c1', 'p1', 'h1', ['cy']);
+  });
+
+  it('offers nobody when it cannot say who has a place, and says why', async () => {
+    render(host(hosted()));
+    await screen.findByText('Kept places');
+    vi.mocked(api.places).mockResolvedValue(refused(500));
+    await press('Add people');
+    expect(await within(screen.getByRole('dialog')).findByText('The words of the server.')).toBeVisible();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+  });
+
+  it('puts a late answer on its own page only', async () => {
+    let answer: (result: never) => void = () => undefined;
+    vi.spyOn(api, 'close').mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    const { rerender } = render(host(hosted()));
+    await more();
+    await press('Close the entry');
+    rerender(host(hosted({ cuid: 'h9', title: 'Another one' })));
+    await act(async () => answer(worked(hosted({ state: 'closed' }))));
+    expect(await screen.findByText('The entry is closed.')).toBeInTheDocument();
+    expect(router.replaceProp).not.toHaveBeenCalled();
+  });
+
   it('opens a draft only after the question, which says how many people get a message', async () => {
     const opened = hosted({ kept_count: 2, people_count: 0 });
     const open = vi.spyOn(api, 'open').mockResolvedValue(worked(opened));
@@ -204,6 +359,12 @@ describe('the page of a host (#2064)', () => {
     rerender(host(opened));
     expect(screen.queryByText(/^Nobody knows of it yet\./)).toBeNull();
     await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus());
+  });
+
+  it('has no opening for a draft whose last day is over, and says what to do', () => {
+    render(host(hosted({ ...draft, phase: 'ended' })));
+    expect(screen.getByText('Its last day is over, so it cannot open. Change the days first.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Open the cohort' })).toBeNull();
   });
 
   it('has who can open a closed space for its people, and stops nothing', async () => {

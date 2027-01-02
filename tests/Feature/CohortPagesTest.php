@@ -173,6 +173,67 @@ test('the settings of a cohort are for its hosts and for who writes the programs
     cohortPage('owner', 'programs.cohort.edit', ['cohortSlug' => 'no-such-cohort'])->assertNotFound();
 });
 
+test('each page of a cohort is for the people who may read it, whoever asks', function (string $who, array $pages) {
+    $this->community->update(['moderator_permissions' => [...$this->community->moderatorPermissions(), 'manage_spaces' => $who === 'moderator with the right']]);
+    $this->c['moderator with the right'] = $this->c['moderator'];
+    $this->c['manager in it'] = $this->c['admin'];
+    $cohort = pageCohort('Now', '2027-02-01', '2027-03-15', [], [$this->c['in'], ...($who === 'manager in it' ? [$this->c['admin']] : [])]);
+    $cohort->placesKept()->create(['cohort_id' => $cohort->id, 'community_id' => $this->community->id, 'user_id' => $this->c['kept']->id, 'given_by_id' => $this->c['host']->id, 'given_at' => now()]);
+    $asked = [];
+    foreach (['programs.cohort', 'programs.cohort.host', 'programs.cohort.edit', 'programs.cohort.create'] as $route) {
+        $answer = cohortPage($who, $route, $route === 'programs.cohort.create' ? [] : ['cohortSlug' => $cohort->slug]);
+        $asked[] = $answer->status() === 200 ? $answer->json('component').match ($answer->json('props.canManage')) {
+            true => ', all', false => '', default => ''
+        } : $answer->status();
+    }
+    expect($asked)->toBe($pages);
+})->with([
+    'the owner' => ['owner', ['Programs/Cohort, all', 'Programs/Cohort, all', 'Programs/CohortForm', 'Programs/CohortForm']],
+    'an admin' => ['admin', ['Programs/Cohort, all', 'Programs/Cohort, all', 'Programs/CohortForm', 'Programs/CohortForm']],
+    'an admin who is in it' => ['manager in it', ['Programs/Show', 'Programs/Cohort, all', 'Programs/CohortForm', 'Programs/CohortForm']],
+    'a moderator with the right' => ['moderator with the right', ['Programs/Cohort, all', 'Programs/Cohort, all', 'Programs/CohortForm', 'Programs/CohortForm']],
+    'a moderator without it' => ['moderator', [404, 404, 404, 403]],
+    'a host who is a member' => ['host', ['Programs/Cohort', 'Programs/Cohort', 'Programs/CohortForm', 403]],
+    'a person who is in it' => ['in', ['Programs/Show', 403, 403, 403]],
+    'a person with a kept place' => ['kept', ['Programs/Cohort', 403, 403, 403]],
+    'a member' => ['member', [404, 404, 404, 403]],
+    'a person of another community' => ['outsider', [403, 403, 403, 403]],
+]);
+
+test('the cohorts that are over are there for who runs them, the last one first, and for nobody else', function () {
+    $ended = ['entry' => 'door'];
+    pageCohort('Long ago', '2026-10-01', '2026-11-01', $ended, [$this->c['in'], $this->c['admin']]);
+    pageCohort('Over', '2026-12-01', '2027-02-09', $ended, [$this->c['in']]);
+    pageCohort('Last day', '2026-12-01', '2027-02-10', $ended, [$this->c['in']]);
+    Cohort::factory()->of($this->program)->open()->keepingPlacesFor($this->c['kept'])->create(['title' => 'Of another host', 'starts_on' => '2026-12-20', 'ends_on' => '2027-01-10']);
+    $over = fn (string $who): array => array_column(cohortPage($who, 'programs.show')->assertOk()->json('props.cohortsOver'), 'title');
+    foreach (['owner', 'admin'] as $who) {
+        expect($over($who))->toBe(['Over', 'Of another host', 'Long ago'], $who);
+    }
+    expect($over('host'))->toBe(['Over', 'Long ago']);
+    foreach (['in', 'kept', 'member', 'moderator'] as $who) {
+        expect($over($who))->toBe([], $who);
+    }
+    // The page says where each one leads: a person who was in it has another address for the page of its hosts
+    expect(array_column(array_column(cohortPage('admin', 'programs.show')->json('props.cohortsOver'), 'mine'), 'state'))->toBe(['none', 'none', 'in']);
+    config()->set('features.off', ['cohorts']);
+    expect($over('owner'))->toBe([]);
+});
+
+test('the page of the program has no cohort that the reader does not know of', function () {
+    // A place in a draft is one that nobody told them of
+    Cohort::factory()->of($this->program)->hostedBy($this->c['host'])->keepingPlacesFor($this->c['kept'])->create(['title' => 'A draft', 'state' => 'draft', 'starts_on' => '2027-03-01', 'ends_on' => '2027-04-01']);
+    pageCohort('By name', '2027-03-02', '2027-04-02', ['entry' => 'named']);
+    pageCohort('By the door', '2027-03-03', '2027-04-03', ['entry' => 'door']);
+    $shown = fn (string $who): array => array_column(cohortPage($who, 'programs.show')->assertOk()->json('props.cohorts'), 'title');
+    foreach (['member', 'moderator', 'kept'] as $who) {
+        expect($shown($who))->toBe(['By the door'], $who);
+    }
+    foreach (['owner', 'admin', 'host'] as $who) {
+        expect($shown($who))->toEqualCanonicalizing(['By the door', 'A draft', 'By name']);
+    }
+});
+
 test('the page of the program asks at most 4 queries more, for 8 and for 60 people', function (string $who) {
     $ask = function () use ($who): int {
         // The first page of a process reads things that no later one reads

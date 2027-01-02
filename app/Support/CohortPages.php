@@ -6,6 +6,7 @@ use App\Enums\KnowiiCohortPhase;
 use App\Enums\KnowiiCohortRefusal;
 use App\Enums\KnowiiFeature;
 use App\Models\Cohort;
+use App\Models\CohortHost;
 use App\Models\CohortMember;
 use App\Models\Community;
 use App\Models\Program;
@@ -48,6 +49,27 @@ final class CohortPages
             ->sortBy(static fn (Cohort $cohort): array => [$cohort->seat?->canEnter() === true ? 0 : 1, self::ORDER[$cohort->seat->state ?? CohortSeat::NONE]]);
 
         return ($mine === null ? $others : $others->prepend($mine))->values();
+    }
+
+    /**
+     * The ones that are over, for who runs them (#2064): all of them for who writes the programs, and for a host the ones that they host. The
+     * last one that ended comes first. Nobody else gets one: a person who was in it has it on the page of the program
+     *
+     * @return Collection<int, Cohort>
+     */
+    public static function over(User $reader, Program $program, bool $manages): Collection
+    {
+        if (! Features::exists(KnowiiFeature::Cohorts)) {
+            return new Collection;
+        }
+        $cohorts = $program->cohorts()->unless($manages, static fn (Builder $all): Builder => $all->whereIn('id', CohortHost::query()->where('user_id', $reader->id)->select('cohort_id')))
+            ->whereRaw('ends_on < (?::timestamptz AT TIME ZONE cohorts.time_zone)::date', [now()])
+            ->orderByDesc('ends_on')->orderByDesc('id')->get();
+        if ($cohorts->isNotEmpty()) {
+            CohortAccess::load($reader, $program, $cohorts);
+        }
+
+        return $cohorts;
     }
 
     /**

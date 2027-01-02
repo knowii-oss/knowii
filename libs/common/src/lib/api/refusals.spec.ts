@@ -26,6 +26,7 @@ function functionsOf(part: object, path = ''): [string, ClientFunction][] {
 const SUBJECT = { communityCuid: 'c', spaceCuid: 's', postCuid: 'p' };
 const FILE = new File(['a'], 'a.csv');
 const ARGUMENTS: Record<string, unknown[]> = {
+  'communities.cohorts.places': ['x', 'x', 'x', 20, 0, ['x']],
   'communities.delete': [{ community: { cuid: 'c' }, name: 'A' }],
   'communities.comments.list': [SUBJECT, 0],
   'communities.comments.pageOf': [SUBJECT, 'x'],

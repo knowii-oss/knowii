@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import type { Author } from '@knowii/common';
+import type { MemberChoiceProps } from '@/Components/Members/MemberChoice';
 import { MemberChoice } from '@/Components/Members/MemberChoice';
 import { Button, Dialog, DialogCloseButton } from '@/Components/ui';
 
-export interface MembersDialogProps {
+export interface MembersDialogProps extends Pick<MemberChoiceProps, 'taken' | 'askTaken'> {
   open: boolean;
   onClose: () => void;
   onGone?: () => void;
@@ -14,7 +15,6 @@ export interface MembersDialogProps {
   label: (count: number) => string;
   /** Who is chosen when it opens */
   start: Author[];
-  excludeCuids?: readonly string[];
   max: number;
   saveLabel: (count: number) => string;
   /** A text is the reason of a refusal: the window stays open with every name */

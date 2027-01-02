@@ -292,6 +292,7 @@ const SHELL_PROPS = [
   'programs',
   'program',
   'cohorts',
+  'cohortsOver',
   'cohort',
   'canManage',
   'canMakeCohort',
@@ -447,7 +448,18 @@ describe('the links of a member above the spaces: "Messages" and "Members" (#118
     emitSocketEvent('community.c1', 'community.programs.changed', { community_cuid: 'c1' });
     expect(reload).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
-        only: ['community', 'programs', 'program', 'cohorts', 'cohort', 'canManage', 'canMakeCohort', 'closed_gates', 'rooms'],
+        only: [
+          'community',
+          'programs',
+          'program',
+          'cohorts',
+          'cohortsOver',
+          'cohort',
+          'canManage',
+          'canMakeCohort',
+          'closed_gates',
+          'rooms',
+        ],
       }),
     );
 
@@ -466,7 +478,7 @@ describe('the links of a member above the spaces: "Messages" and "Members" (#118
     emitSocketEvent('user.u1', 'cohort.changed', { community_cuid: 'c2' });
     expect(reload).not.toHaveBeenCalled();
     emitSocketEvent('user.u1', 'cohort.changed', { community_cuid: 'c1' });
-    expect(reload).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ only: ['cohorts', 'cohort'] }));
+    expect(reload).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ only: ['cohorts', 'cohortsOver', 'cohort'] }));
     signedIn.props = {};
   });
 
@@ -1086,6 +1098,7 @@ describe('a reload that the server refuses (#1817)', () => {
   it.each([
     ['program', 'catalog', '/community/tests/program/notes-that-work', '/community/tests/programs'],
     ['cohort', 'program', '/community/tests/program/notes-that-work/cohort/january', '/community/tests/program/notes-that-work'],
+    ['cohort', 'program', '/community/tests/program/notes-that-work/cohort/january/host', '/community/tests/program/notes-that-work'],
   ])('says that the %s is gone, and goes to the %s, when it goes away while the member reads it (#1868)', async (what, _to, at, to) => {
     renderAt(at);
     comeBack();

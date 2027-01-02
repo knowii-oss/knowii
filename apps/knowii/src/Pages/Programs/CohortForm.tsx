@@ -1,10 +1,11 @@
 import type { Author, ClosedGates, Cohort, Community, NavigationSpaceGroup, Program } from '@knowii/common';
-import { COMMUNITY_URL, PROGRAM_COHORT_URL, PROGRAMS_URL, useTypedPage } from '@knowii/common';
+import { COMMUNITY_URL, PROGRAMS_URL, useTypedPage } from '@knowii/common';
 import { FaRoute } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import { PlanRefusal } from '@/Components/Communities/PlanRefusal';
 import { COHORT_HOST_WORDS } from '@/Components/Programs/cohort-host-words';
+import { cohortHref } from '@/Components/Programs/cohort-href';
 import { COHORT_WORDS } from '@/Components/Programs/cohort-words';
 import { CohortForm } from '@/Components/Programs/CohortForm';
 import { programCrumb } from '@/Components/Programs/program-crumb';
@@ -32,7 +33,6 @@ export default function CohortFormPage({ community, spaceGroups, program, cohort
     avatar_url: user?.avatar_url ?? null,
   };
   const title = cohort === null ? COHORT_HOST_WORDS.newCohort : COHORT_HOST_WORDS.settings;
-  const of = { communitySlug: community.slug, programSlug: program.slug };
   return (
     <AppLayout
       browserPageTitle={`${cohort === null ? title : `${title}: ${cohort.title}`} - ${program.title} - ${community.name}`}
@@ -40,7 +40,7 @@ export default function CohortFormPage({ community, spaceGroups, program, cohort
         { label: community.name, href: route(COMMUNITY_URL, { communitySlug: community.slug }) },
         { label: PROGRAM_WORDS.title, href: route(PROGRAMS_URL, { communitySlug: community.slug }), icon: <FaRoute aria-hidden="true" /> },
         programCrumb(community, program),
-        ...(cohort === null ? [] : [{ label: cohort.title, href: route(PROGRAM_COHORT_URL, { ...of, cohortSlug: cohort.slug }) }]),
+        ...(cohort === null ? [] : [{ label: cohort.title, href: cohortHref(community, program, cohort) }]),
         { label: title },
       ]}
       breadcrumbHome={breadcrumbHome()}

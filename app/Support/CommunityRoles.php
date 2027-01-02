@@ -124,6 +124,16 @@ final class CommunityRoles
     }
 
     /**
+     * The roles of a membership row that have this right, for a list of its people: the rule of `allows` beside the owner, who has no row
+     *
+     * @return list<KnowiiCommunityMemberRole>
+     */
+    public static function rolesWith(Community $community, KnowiiModeratorPermission $permission): array
+    {
+        return [KnowiiCommunityMemberRole::Admin, ...($community->moderatorsCan($permission) ? [KnowiiCommunityMemberRole::Moderator] : [])];
+    }
+
+    /**
      * Whether a member has this role: the known one inside a callback of `withKnownAdmins`, else the one of the database
      */
     public static function has(User $user, Community $community, KnowiiCommunityMemberRole $role): bool

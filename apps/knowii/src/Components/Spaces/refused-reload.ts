@@ -50,7 +50,7 @@ function placeAfter(response: RefusedAnswer, path: string, homeHref: string): { 
   const program = /^(\/community\/[^/]+)\/program\/[^/]+(?:\/cohorts\/new)?\/?$/.exec(path);
   if (response.status === HttpStatus.NOT_FOUND) {
     // A place that was taken back, or a cohort that was deleted: its program is still there (#2063)
-    const programOfCohort = /^(\/community\/[^/]+\/program\/[^/]+)\/cohort\/[^/]+(?:\/edit)?\/?$/.exec(path)?.[1];
+    const programOfCohort = /^(\/community\/[^/]+\/program\/[^/]+)\/cohort\/[^/]+(?:\/(?:edit|host))?\/?$/.exec(path)?.[1];
     if (programOfCohort !== undefined) {
       return { href: programOfCohort, words: COHORT_WORDS.gone };
     }

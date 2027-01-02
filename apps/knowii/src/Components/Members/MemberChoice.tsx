@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import type { Author } from '@knowii/common';
 import { knowiiApiClient } from '@knowii/common';
 import { FaXmark } from 'react-icons/fa6';
-import { Avatar, Checkbox, InputError, TextInput, useFocusAfterRender } from '@/Components/ui';
+import { Avatar, Checkbox, cn, InputError, TextInput, useFocusAfterRender } from '@/Components/ui';
 
 const SHOWN = 6;
 const SEARCH_DELAY_MS = 150;
@@ -13,14 +13,17 @@ const WORDS = {
   chosen: 'Chosen',
   remove: (name: string) => `Remove ${name}`,
   found: (count: number) => (count === 0 ? 'No member has this name.' : count === 1 ? '1 member found' : `${count} members found`),
-  more: 'Type a name to find the others.',
+  more: (query: string) => (query === '' ? 'Type a name to find the others.' : 'Type more of the name to find the others.'),
   atMost: (most: number) => `${most} people at most.`,
 } as const;
 
 interface Answer {
   query: string;
   people: Author[];
-  hasMore: boolean;
+  /** How many there are, also the ones that do not show */
+  total: number;
+  /** What `askTaken` said about the ones that show */
+  taken?: ReadonlyMap<string, string>;
   error?: string | undefined;
 }
 
@@ -30,8 +33,10 @@ export interface MemberChoiceProps {
   communityCuid: string;
   value: Author[];
   onChange: (members: Author[]) => void;
-  /** Never offered */
-  excludeCuids?: readonly string[];
+  /** One or two words about a member who is not to choose: they show, so who searches them learns why */
+  taken?: ((cuid: string) => string | undefined) | undefined;
+  /** The same for what the page does not know: asked about the members that show. A text is the reason of a refusal */
+  askTaken?: ((cuids: string[]) => Promise<ReadonlyMap<string, string> | string>) | undefined;
   max: number;
   error?: string | undefined;
 }
@@ -41,25 +46,32 @@ export interface MemberChoiceProps {
  * in the page and not over it, so a phone with its keyboard open shows both. A press with the pointer leaves the focus in the field, with its
  * text selected: the next name replaces it. `MemberPicker` is the one for a few people in a small place, as a new conversation
  */
-export function MemberChoice({ label, hint, communityCuid, value, onChange, excludeCuids = [], max, error }: MemberChoiceProps) {
+export function MemberChoice({ label, hint, communityCuid, value, onChange, taken, askTaken, max, error }: MemberChoiceProps) {
   const id = useId();
   const field = useRef<HTMLInputElement>(null);
   const focusAfterRender = useFocusAfterRender();
   const [query, setQuery] = useState('');
   const [answer, setAnswer] = useState<Answer | null>(null);
   const wanted = query.trim();
-  const limit = SHOWN + excludeCuids.length;
+  const read = useEffectEvent(async (): Promise<Answer> => {
+    const result = await knowiiApiClient.communities.members.list(communityCuid, SHOWN, 0, wanted);
+    const nobody = { query: wanted, people: [], total: 0 };
+    if (!result.ok) {
+      return { ...nobody, error: result.message };
+    }
+    const { items: people, pagination } = result.data;
+    const words = people.length === 0 ? undefined : await askTaken?.(people.map(({ cuid }) => cuid));
+    return typeof words === 'string'
+      ? { ...nobody, error: words }
+      : { query: wanted, people, total: pagination.totalCount, ...(words && { taken: words }) };
+  });
   useEffect(() => {
     let isHere = true;
     const timer = setTimeout(
       () =>
-        void knowiiApiClient.communities.members.list(communityCuid, limit, 0, wanted).then((result) => {
+        void read().then((next) => {
           if (isHere) {
-            setAnswer(
-              result.ok
-                ? { query: wanted, people: result.data.items, hasMore: result.data.pagination.nextOffset !== null }
-                : { query: wanted, people: [], hasMore: false, error: result.message },
-            );
+            setAnswer(next);
           }
         }),
       wanted === '' ? 0 : SEARCH_DELAY_MS,
@@ -68,10 +80,10 @@ export function MemberChoice({ label, hint, communityCuid, value, onChange, excl
       isHere = false;
       clearTimeout(timer);
     };
-  }, [communityCuid, wanted, limit]);
+  }, [communityCuid, wanted]);
 
   const isChosen = (cuid: string) => value.some((member) => member.cuid === cuid);
-  const rows = (answer?.people ?? []).filter(({ cuid }) => !excludeCuids.includes(cuid)).slice(0, SHOWN);
+  const rows = (answer?.people ?? []).map((member) => ({ ...member, word: taken?.(member.cuid) ?? answer?.taken?.get(member.cuid) }));
   const isFull = value.length >= max;
   const describedBy = [hint ? `${id}-hint` : '', error ? `${id}-error` : ''].join(' ').trim() || undefined;
   return (
@@ -121,16 +133,19 @@ export function MemberChoice({ label, hint, communityCuid, value, onChange, excl
       />
       <InputError id={`${id}-error`} message={error ?? answer?.error} />
       <ul className="flex flex-col">
-        {rows.map(({ cuid, name, username, avatar_url: picture }) => (
+        {rows.map(({ cuid, name, username, avatar_url: picture, word }) => (
           <li key={cuid}>
             <label
-              className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md py-1 hover:bg-overlay/5"
+              className={cn(
+                'flex min-h-11 items-center gap-3 rounded-md py-1',
+                word === undefined ? 'cursor-pointer hover:bg-overlay/5' : 'text-muted',
+              )}
               // The keyboard of a phone stays open, for the next name
               onMouseDown={(event) => document.activeElement === field.current && event.preventDefault()}
             >
               <Checkbox
                 checked={isChosen(cuid)}
-                disabled={isFull && !isChosen(cuid)}
+                disabled={(isFull || word !== undefined) && !isChosen(cuid)}
                 onChange={(event) => {
                   onChange(
                     event.target.checked
@@ -144,16 +159,19 @@ export function MemberChoice({ label, hint, communityCuid, value, onChange, excl
               />
               <Avatar name={name} imageUrl={picture ?? null} size="sm" />
               <span className="min-w-0 wrap-anywhere">
-                <span dir="auto">{name}</span> <span className="text-sm text-muted">@{username}</span>
+                <span dir="auto">{name}</span> <span className="text-sm text-muted">@{username}</span>{' '}
+                {word !== undefined && <span className="block text-sm font-bold">{word}</span>}
               </span>
             </label>
           </li>
         ))}
       </ul>
-      {answer?.hasMore === true && wanted === '' && <p className="text-sm text-muted">{WORDS.more}</p>}
+      {answer !== null && answer.query === wanted && answer.total > rows.length && (
+        <p className="text-sm text-muted">{WORDS.more(wanted)}</p>
+      )}
       {/* Always in the page: a screen reader hears one time who a name finds */}
       <p role="status" className={rows.length > 0 && !isFull ? 'sr-only' : 'text-sm text-muted empty:hidden'}>
-        {isFull ? WORDS.atMost(max) : wanted !== '' && answer?.query === wanted && answer.error === undefined && WORDS.found(rows.length)}
+        {isFull ? WORDS.atMost(max) : wanted !== '' && answer?.query === wanted && answer.error === undefined && WORDS.found(answer.total)}
       </p>
     </fieldset>
   );
