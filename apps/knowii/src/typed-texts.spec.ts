@@ -32,6 +32,21 @@ describe('typedText (#1582)', () => {
     expect(text.changed()).toBe(false);
     expect(listener).toHaveBeenCalledOnce();
   });
+
+  it.each([
+    ['a field that is empty again', '', ' '],
+    ['a reply with the name only', '@ada ', '@ada'],
+  ])('has another key after %s, and keeps it when a word changes or when the words are on their way (#1981)', (_name, start, empty) => {
+    const text = typedText(start);
+    const { key } = text;
+    text.set(`${start}yes`);
+    text.set(`${start}yes, and more`);
+    text.reset();
+    expect(text.key).toBe(key);
+
+    text.set(empty);
+    expect(text.key).not.toBe(key);
+  });
 });
 
 const place = (cuid: string, communityCuid = 'garden', spaceCuid: string | null = cuid): TextPlace => ({

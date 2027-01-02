@@ -1085,7 +1085,7 @@ class AppServiceProvider extends ServiceProvider
                 /** @var Schema $string */
                 $string = Schema::fromType(new StringType);
                 $operation->addParameters([Parameter::make(TextKey::HEADER, 'header')->setSchema($string)->description('A key that you make for each text (1 to '.TextKey::MAX_LENGTH.' letters, digits or signs, without a space; a UUID for example). When the answer gets lost, send the same text with the same key again: the answer is the item of the first try, as it is now, and nothing is saved again. A try that failed does not use the key. A key counts for '.TextKey::HOURS.' hours and for your account. Without it, each request saves a new item')]);
-                $operation->addResponse(OpenApiResponse::make(409)->setDescription('The key was used for another text, or its item is gone. Nothing was saved. `metadata.saved_cuid` is the item of the first try, when it is there. Use a new key to save this text too'));
+                $operation->addResponse(OpenApiResponse::make(409)->setDescription('The key was used for another text, or its item is gone. Nothing was saved. `metadata.saved_cuid` is the cuid that the first try gave, when the item is there and you can read it. Use a new key to save this text too'));
             }
             $method = strtoupper($operation->method);
             $request = Request::create('/'.$routeInfo->route->uri(), $method);

@@ -17,15 +17,27 @@ export interface TypedText {
    */
   reset: () => void;
   /**
-   * For each try to send it as a new message or comment (#1981)
+   * For each try to send it as a new message or comment (#1981). Another one once the member emptied the field: what they write then is
+   * another text. A try that runs keeps its own
    */
-  key: TextKey;
+  readonly key: TextKey;
+  /**
+   * For a field that holds its words alone while they are on their way: it says what it has now. `set` does it too
+   */
+  endKeyWhenEmpty: (now: string) => void;
 }
 
 export function typedText(start = ''): TypedText {
   let text = start;
+  let key: TextKey = { value: '' };
   const listeners = new Set<() => void>();
-  const set = (next: string) => {
+  const endKeyWhenEmpty = (now: string) => {
+    // The name at the start of a reply is no word of the member
+    if (now.trim() === '' || now.trim() === start.trim()) {
+      key = { value: '' };
+    }
+  };
+  const show = (next: string) => {
     if (next !== text) {
       text = next;
       listeners.forEach((listener) => listener());
@@ -33,14 +45,20 @@ export function typedText(start = ''): TypedText {
   };
   return {
     get: () => text,
-    set,
+    set: (next) => {
+      endKeyWhenEmpty(next);
+      show(next);
+    },
     subscribe: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
     changed: () => text !== start,
-    reset: () => set(start),
-    key: { value: '' },
+    reset: () => show(start),
+    get key() {
+      return key;
+    },
+    endKeyWhenEmpty,
   };
 }
 

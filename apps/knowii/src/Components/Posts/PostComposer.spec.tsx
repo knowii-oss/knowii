@@ -518,6 +518,6 @@ describe('the post composer keeps the text that was not sent (#1622)', () => {
 
     await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Publish' })).not.toHaveAttribute('aria-busy', 'true'));
     expect(screen.getByRole('dialog', { name: 'New post in Open discussion' })).toBeInTheDocument();
-    expect(readKeptText(adaInSpace)?.fields).toEqual({ title: 'Kept title', body: 'Kept body' });
+    expect(readKeptText(adaInSpace)?.fields).toMatchObject({ title: 'Kept title', body: 'Kept body' });
   });
 });

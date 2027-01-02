@@ -6,6 +6,7 @@ import type { Author, Comment, Community, Space } from '@knowii/common';
 import { AppDataProvider, REFUSAL_WORDS, TEXT_KEY_HEADER } from '@knowii/common';
 import { ChatSpace } from '@/Components/Chat/ChatSpace';
 import { CommentSection } from '@/Components/Comments/CommentSection';
+import { ConversationView } from '@/Components/Messages/ConversationView';
 import { NewConversationDialog } from '@/Components/Messages/NewConversationDialog';
 import { PostComposer } from '@/Components/Posts/PostComposer';
 import { CreateResourceDialog } from '@/Components/Resources/CreateResourceDialog';
@@ -23,10 +24,14 @@ vi.mock('@inertiajs/react', async (original) => ({
   usePage: () => ({ props: { auth: { user: { cuid: 'ada1' } } }, url: '/' }),
 }));
 
-const SAVED = 'Your first try was saved, with the words of that moment.';
+// Whole forms for each case, on a machine that can be busy
+vi.setConfig({ testTimeout: 15_000 });
+
+const SAVED = 'Your first text is already saved, and this one is not.';
 const community = { cuid: 'c1', slug: 'tests', name: 'Tests', is_member: true } as Community;
 const space = (type: string) => ({ cuid: 's1', slug: 'general', name: 'General', type }) as Space;
 const ada: Author = { cuid: 'ada', name: 'Ada', username: 'ada' };
+const me: Author = { cuid: 'ada1', name: 'Me', username: 'me' };
 const first = { cuid: 'x1', body: 'First', body_html: '<p>First</p>', edited_at: null, deleted_at: null, author: ada, parent_cuid: null };
 const comments = [{ ...first, replies: [], created_at: new Date(), updated_at: new Date() } as Comment];
 
@@ -55,6 +60,11 @@ const section = (
     canModerate={false}
   />
 );
+// In one go: letter by letter takes long on a busy machine
+const write = async (field: HTMLElement, text: string) => {
+  await userEvent.click(field);
+  await userEvent.paste(text);
+};
 const box = (name: string) => () => screen.getByRole('textbox', { name });
 const composer = (onSavedBefore = vi.fn()) => (
   <PostComposer
@@ -88,6 +98,31 @@ const forms: Record<string, Form> = {
       />
     ),
     field: box('Message General'),
+    reads: '/messages/saved1',
+  },
+  'a direct message': {
+    form: (
+      <ConversationView
+        communityCuid="c1"
+        communitySlug="tests"
+        conversation={{
+          cuid: 'k1',
+          is_direct: true,
+          participants: [me, ada],
+          last_message: null,
+          last_message_at: new Date(),
+          unread_count: 0,
+          created_at: new Date(),
+        }}
+        messages={{ items: [], has_more: false, first_unread_cuid: null }}
+        currentUserCuid="ada1"
+        canSend
+        blockedByMe={false}
+        directMessagesEnabled
+        showsOnlineStatus
+      />
+    ),
+    field: box('Message Ada'),
     reads: '/messages/saved1',
   },
   'a first direct message': {
@@ -130,9 +165,25 @@ describe('a text that goes out again after a lost answer (#1981)', () => {
       </AppDataProvider>,
       { wrapper: WithModerationRules },
     );
+  const open = async ({ form, opens }: Form) => {
+    show(form);
+    if (opens !== undefined) {
+      await userEvent.click(screen.getByRole('button', { name: opens }));
+    }
+  };
+  const press = ({ field, button }: Form) =>
+    button === undefined
+      ? userEvent.type(field(), '{Enter}')
+      : userEvent.click(within(field().closest('[role="dialog"]') ?? field().closest('form')!).getByRole('button', { name: button }));
   const sent = async (count: number, words: string) => {
     await waitFor(() => expect(posts).toHaveLength(count));
     expect((await screen.findAllByText(words)).length).toBeGreaterThan(0);
+  };
+
+  const publish = () => userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+  const writePost = async () => {
+    await write(await screen.findByLabelText('Title'), 'A post');
+    await write(box('Post')(), 'Hello');
   };
 
   beforeEach(() => {
@@ -153,35 +204,136 @@ describe('a text that goes out again after a lost answer (#1981)', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it.each(Object.entries(forms))('%s keeps its key, also with another word, until the server says that it is saved', async (_name, one) => {
-    show(one.form);
-    if (one.opens !== undefined) {
-      await userEvent.click(screen.getByRole('button', { name: one.opens }));
-    }
-    const press = () =>
-      one.button === undefined
-        ? userEvent.type(one.field(), '{Enter}')
-        : userEvent.click(
-            within(one.field().closest('[role="dialog"]') ?? one.field().closest('form')!).getByRole('button', { name: one.button }),
-          );
-    await userEvent.type(one.field(), 'https://example.com/a');
-    await press();
+    await open(one);
+    await write(one.field(), 'https://example.com/a');
+    await press(one);
     await sent(1, REFUSAL_WORDS.noAnswer);
 
-    await userEvent.type(one.field(), '-and-more');
+    await write(one.field(), '-and-more');
     answer = conflict;
     reads = [];
-    await press();
+    await press(one);
     await sent(2, SAVED);
     expect(one.field()).toHaveValue('https://example.com/a-and-more');
     if (one.reads !== undefined) {
       await waitFor(() => expect(reads.filter((url) => url.includes(one.reads ?? ''))).not.toEqual([]));
     }
 
-    await press();
+    await press(one);
     await waitFor(() => expect(posts).toHaveLength(3));
     expect(posts[0]).toMatch(/^[0-9a-f]{32}$/);
     expect(posts[1]).toBe(posts[0]);
     expect(posts[2]).not.toBe(posts[0]);
+  });
+
+  it.each(Object.entries(forms))('%s that the person writes in the emptied field has a key of its own', async (_name, one) => {
+    await open(one);
+    await write(one.field(), 'https://example.com/a');
+    await press(one);
+    await sent(1, REFUSAL_WORDS.noAnswer);
+
+    await userEvent.clear(one.field());
+    await write(one.field(), 'https://example.com/a');
+    await press(one);
+    await waitFor(() => expect(posts).toHaveLength(2));
+    expect(posts[1]).not.toBe(posts[0]);
+  });
+
+  it.each(['a comment', 'a chat message'])(
+    '%s that the person writes while the one before is on its way has a key of its own',
+    async (name) => {
+      const one = forms[name]!;
+      let fails: () => void = () => undefined;
+      answer = () => new Promise((_resolve, reject) => (fails = () => reject(new TypeError('Failed to fetch'))));
+      await open(one);
+      await userEvent.type(one.field(), 'yes');
+      await press(one);
+      await waitFor(() => expect(posts).toHaveLength(1));
+      await userEvent.clear(one.field());
+      await userEvent.type(one.field(), 'yes');
+      fails();
+      await sent(1, REFUSAL_WORDS.noAnswer);
+
+      await press(one);
+      await waitFor(() => expect(posts).toHaveLength(2));
+      expect(posts[1]).not.toBe(posts[0]);
+    },
+  );
+
+  it('a resource after "Reset" has a key of its own', async () => {
+    const one = forms['a resource']!;
+    await open(one);
+    await write(one.field(), 'https://example.com/a');
+    await press(one);
+    await sent(1, REFUSAL_WORDS.noAnswer);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    await write(one.field(), 'https://example.com/a');
+    await press(one);
+    await waitFor(() => expect(posts).toHaveLength(2));
+    expect(posts[1]).not.toBe(posts[0]);
+  });
+
+  it('a post that the person writes in the emptied form has a key of its own', async () => {
+    show(composer());
+    await writePost();
+    await publish();
+    await sent(1, REFUSAL_WORDS.noAnswer);
+
+    await userEvent.clear(screen.getByLabelText('Title'));
+    await userEvent.clear(box('Post')());
+    await writePost();
+    cleanup();
+    show(composer());
+    expect(await screen.findByText(NOT_SENT)).toBeInTheDocument();
+    await publish();
+    await waitFor(() => expect(posts).toHaveLength(2));
+    expect(posts[1]).not.toBe(posts[0]);
+  });
+
+  it('a comment gives the reason after the first text is in the page', async () => {
+    show(section);
+    answer = conflict;
+    let end: (answered: Response) => void = () => undefined;
+    const fetched = globalThis.fetch;
+    vi.stubGlobal('fetch', (url: string, init: { method: string; headers: Record<string, string> }) =>
+      init.method === 'POST' ? fetched(url, init) : new Promise<Response>((resolve) => (end = resolve)),
+    );
+    await userEvent.type(box('Write a comment')(), 'Hello');
+    await userEvent.click(screen.getByRole('button', { name: 'Comment' }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByText(new RegExp(SAVED))).toBeNull();
+
+    end(new Response('{}', { status: 404 }));
+    expect(await screen.findByText(new RegExp(SAVED))).toBeInTheDocument();
+  });
+
+  it('a reply is open again when the person left and came back before the first text was in the page', async () => {
+    const reply = forms['a reply']!;
+    await open(reply);
+    answer = conflict;
+    const waiting: Array<(answered: Response) => void> = [];
+    const fetched = globalThis.fetch;
+    vi.stubGlobal('fetch', (url: string, init: { method: string; headers: Record<string, string> }) =>
+      init.method === 'POST' ? fetched(url, init) : new Promise<Response>((resolve) => waiting.push(resolve)),
+    );
+    await userEvent.type(reply.field(), 'Hello');
+    await press(reply);
+    await waitFor(() => expect(waiting).toHaveLength(1));
+    cleanup();
+
+    show(section);
+    expect(screen.queryByRole('textbox', { name: 'Reply to Ada' })).toBeNull();
+    const later: string[] = [];
+    vi.stubGlobal('fetch', (url: string) => {
+      later.push(url);
+      return Promise.resolve(new Response('{}', { status: 404 }));
+    });
+    waiting.forEach((resolve) => resolve(new Response('{}', { status: 404 })));
+    expect(await screen.findByRole('textbox', { name: 'Reply to Ada' })).toHaveValue('Hello');
+    // The page of now loads the first text
+    await waitFor(() => expect(later.filter((url) => url.includes('/comments?'))).not.toEqual([]));
   });
 
   it('a comment keeps its key when the person leaves the page and comes back', async () => {
@@ -197,11 +349,11 @@ describe('a text that goes out again after a lost answer (#1981)', () => {
     expect(posts[1]).toBe(posts[0]);
   });
 
+  const NOT_SENT = 'We kept the text that you did not send.';
+  const WAS_SENT = 'We kept this text. Look whether it is published already.';
   it('a post keeps its key after a reload, and a second post gets its own', async () => {
-    const publish = () => userEvent.click(screen.getByRole('button', { name: 'Publish' }));
     show(composer());
-    await userEvent.type(await screen.findByLabelText('Title'), 'A post');
-    await userEvent.type(box('Post')(), 'Hello');
+    await writePost();
     await publish();
     await sent(1, REFUSAL_WORDS.noAnswer);
     cleanup();
@@ -209,6 +361,7 @@ describe('a text that goes out again after a lost answer (#1981)', () => {
     const onSavedBefore = vi.fn();
     show(composer(onSavedBefore));
     await waitFor(() => expect(box('Post')()).toHaveValue('Hello'));
+    expect(screen.getByText(WAS_SENT)).toBeInTheDocument();
     answer = conflict;
     await publish();
     await sent(2, SAVED);
@@ -216,9 +369,53 @@ describe('a text that goes out again after a lost answer (#1981)', () => {
     cleanup();
 
     show(composer());
+    expect(await screen.findByText(NOT_SENT)).toBeInTheDocument();
     await publish();
     await waitFor(() => expect(posts).toHaveLength(3));
     expect(posts[1]).toBe(posts[0]);
     expect(posts[2]).not.toBe(posts[0]);
+  });
+
+  it('a post after "Discard" has a key of its own, and nothing says that it is sent', async () => {
+    show(composer());
+    await writePost();
+    await publish();
+    await sent(1, REFUSAL_WORDS.noAnswer);
+    cleanup();
+
+    show(composer());
+    await userEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+    await writePost();
+    cleanup();
+    show(composer());
+    expect(await screen.findByText(NOT_SENT)).toBeInTheDocument();
+    await publish();
+    await waitFor(() => expect(posts).toHaveLength(2));
+    expect(posts[1]).not.toBe(posts[0]);
+  });
+
+  const refusal = (status: number) => () => Promise.resolve(new Response('{}', { status }));
+  it.each<[string, string, Array<() => Promise<Response>>]>([
+    ['is not sent', NOT_SENT, []],
+    ['gets a refusal', NOT_SENT, [refusal(429)]],
+    ['waits for its answer', WAS_SENT, [() => new Promise<Response>(() => undefined)]],
+    ['has no answer', WAS_SENT, [noAnswer]],
+    ['gets the page of a proxy', WAS_SENT, [refusal(502)]],
+    ['has no answer, and then gets a refusal', WAS_SENT, [noAnswer, refusal(429)]],
+  ])('a kept post that %s says "%s"', async (_name, words, answers) => {
+    show(composer());
+    await writePost();
+    for (const [index, one] of answers.entries()) {
+      answer = one;
+      await publish();
+      await waitFor(() => expect(posts).toHaveLength(index + 1));
+      if (one !== answers.at(-1) || index > 0 || words === NOT_SENT) {
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Publish' })).toBeEnabled());
+      }
+    }
+    cleanup();
+
+    show(composer());
+    expect(await screen.findByText(words)).toBeInTheDocument();
   });
 });

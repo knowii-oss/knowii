@@ -1,6 +1,7 @@
 <?php
 
 use App\Contracts\Chat\CreatesChatMessages;
+use App\Contracts\Comments\DeletesComments;
 use App\Contracts\Notifications\Notifies;
 use App\Contracts\Posts\CreatesPosts;
 use App\Contracts\Posts\DeletesPosts;
@@ -8,6 +9,7 @@ use App\Contracts\Retention\PrunesExpiredData;
 use App\Enums\KnowiiEventState;
 use App\Enums\KnowiiSpacePostingPolicy;
 use App\Enums\KnowiiSpaceType;
+use App\Enums\KnowiiSpaceVisibility;
 use App\Exceptions\ConflictException;
 use App\Models\ChatMessage;
 use App\Models\Comment;
@@ -128,11 +130,11 @@ test('the same key gives the first result, saves nothing and tells nobody again,
         ->and($second->json('data'))->toEqual($first->json('data'))
         ->and($count())->toBe($before + 1);
 
-    $saved = $model::query()->orderByDesc('id')->firstOrFail();
     textKeySend($path, $other)->assertConflict()
         ->assertJsonPath('message', TextKey::OTHER_TEXT_MESSAGE)
         ->assertJsonPath('category', 'business')
-        ->assertJsonPath('metadata.saved_cuid', $saved->cuid);
+        // The item that the route gives: a first direct message gives its conversation
+        ->assertJsonPath('metadata.saved_cuid', $first->json('data.cuid'));
     expect($count())->toBe($before + 1);
 
     textKeySend($path, $other, 'key-2')->assertCreated();
@@ -165,7 +167,7 @@ test('the same key in another place is another text, and the answer does not nam
     textKeySend(textKeyPath(textKeySpace(KnowiiSpaceType::Chat), 'messages'), ['body' => 'Hello'])->assertCreated();
 
     textKeySend(textKeyPath(textKeySpace(KnowiiSpaceType::Chat), 'messages'), ['body' => 'Hello'])
-        ->assertConflict()->assertJsonPath('message', TextKey::OTHER_TEXT_MESSAGE)->assertJsonPath('metadata', null);
+        ->assertConflict()->assertJsonPath('message', TextKey::GONE_MESSAGE)->assertJsonPath('metadata', null);
     expect(ChatMessage::query()->count())->toBe(1);
 });
 
@@ -217,8 +219,40 @@ test('a second try asks for the right again, and no text comes back without it',
         Comment::factory()->create(['post_id' => $post->id, 'community_id' => $space->community_id, 'author_id' => test()->c['owner']->id]);
         app(DeletesPosts::class)->delete(test()->c['member'], $post);
     }, 409],
+    'the person has no access to the space any more' => [fn (Space $space) => $space->update(['visibility' => KnowiiSpaceVisibility::Groups]), 403],
+    'the team deleted the post' => [fn (Space $space, Post $post) => app(DeletesPosts::class)->delete(test()->c['moderator'], $post, ['ground' => 'policy_spam']), 409],
     'the post is in another space now' => [fn (Space $space, Post $post) => $post->update(['space_id' => textKeySpace(KnowiiSpaceType::Discussion)->id]), 409],
 ]);
+
+test('a comment that the team deleted does not come back, and the next one is saved', function (bool $hasReply) {
+    $space = textKeySpace(KnowiiSpaceType::Discussion);
+    $post = Post::factory()->create(['space_id' => $space->id, 'community_id' => $space->community_id]);
+    $path = textKeyPath($space, "posts/{$post->cuid}/comments");
+    $comment = Comment::query()->where('cuid', textKeySend($path, ['body' => 'Hello'])->json('data.cuid'))->firstOrFail();
+    if ($hasReply) {
+        Comment::factory()->create(['post_id' => $post->id, 'community_id' => $space->community_id, 'author_id' => $this->c['owner']->id, 'parent_id' => $comment->id]);
+    }
+    app(DeletesComments::class)->delete($this->c['moderator'], $comment, ['ground' => 'policy_spam']);
+
+    foreach (['Hello', 'Other words'] as $body) {
+        textKeySend($path, ['body' => $body])->assertConflict()->assertJsonPath('message', TextKey::GONE_MESSAGE)->assertJsonPath('metadata', null);
+    }
+    textKeySend($path, ['body' => 'Hello'], 'key-2')->assertCreated();
+})->with(['alone' => false, 'with a reply' => true]);
+
+test('a second try of a message is no line of the log, and no second message', function () {
+    $lines = entCaptureLogs();
+    $path = '/api/v1/communities/'.$this->c['community']->cuid.'/conversations';
+    $text = ['participant_cuids' => [$this->c['moderator']->cuid], 'body' => 'Hello'];
+    $conversation = textKeySend($path, $text)->assertCreated()->json('data.cuid');
+    textKeySend($path, $text)->assertCreated();
+    textKeySend("{$path}/{$conversation}/messages", ['body' => 'And you?'], 'key-2')->assertCreated();
+    textKeySend("{$path}/{$conversation}/messages", ['body' => 'And you?'], 'key-2')->assertCreated();
+
+    $said = static fn (string $words): int => count(array_filter($lines->getArrayCopy(), static fn (string $line): bool => str_starts_with($line, $words)));
+    expect($said('Conversation started'))->toBe(1)->and($said('Direct message sent'))->toBe(1)
+        ->and(ChatMessage::query()->count())->toBe(2);
+});
 
 test('a group that the person left gives nothing back', function () {
     $path = '/api/v1/communities/'.$this->c['community']->cuid.'/conversations';
@@ -227,7 +261,7 @@ test('a group that the person left gives nothing back', function () {
     Conversation::query()->where('cuid', $cuid)->firstOrFail()->participants()->detach($this->c['member']->id);
 
     textKeySend($path, $text)->assertConflict()->assertJsonPath('message', TextKey::GONE_MESSAGE);
-    textKeySend($path, [...$text, 'body' => 'Other'])->assertConflict()->assertJsonPath('metadata', null);
+    textKeySend($path, [...$text, 'body' => 'Other'])->assertConflict()->assertJsonPath('message', TextKey::GONE_MESSAGE)->assertJsonPath('metadata', null);
 });
 
 test('a key ends after a day, and its line goes', function () {

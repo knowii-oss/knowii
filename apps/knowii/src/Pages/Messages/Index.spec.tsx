@@ -125,6 +125,26 @@ describe('the Messages page, "Send a message" from a member page (#1466)', () =>
     expect(search).not.toHaveBeenCalled();
   });
 
+  it('loads the list again when the server has the message of an earlier try, and keeps the words (#1981)', async () => {
+    vi.spyOn(knowiiApiClient.communities.conversations, 'start').mockResolvedValue({
+      ok: false,
+      status: 409,
+      message: 'Saved before',
+      errors: {},
+      savedCuid: 'd1',
+    });
+    renderPage(quinn);
+    const field = await screen.findByRole('textbox', { name: 'Message' });
+    await userEvent.type(field, 'Hello');
+    vi.mocked(router.reload).mockClear();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    await waitFor(() => expect(router.reload).toHaveBeenCalledExactlyOnceWith({ only: ['conversations', 'community', 'conversation'] }));
+    expect(field).toHaveValue('Hello');
+    expect(router.visit).not.toHaveBeenCalled();
+  });
+
   it('opens nothing without a recipient', async () => {
     const search = vi.spyOn(knowiiApiClient.communities.members, 'search');
     renderPage(null);

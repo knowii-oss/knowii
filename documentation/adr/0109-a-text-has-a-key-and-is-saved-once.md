@@ -18,7 +18,7 @@ The server must then know whether a request is a new text or a second try of the
 4. **A second try has the rules of a first one:** the sign-in, the limits, the validation and the rights come before the key. A key gives no right, and the key of one person says nothing about the one of another person.
 5. **The keys are in a table, `sent_texts`, and not in the cache.** The line of a key is written in the transaction that saves the text, so both are there or none. A try that failed leaves its key free. Of two tries at the same moment, the second one waits for the end of the first one.
 6. **A line holds no words:** a code (HMAC) of the key, a code of the text with its place, the `cuid` of the item and the time. A key counts for 24 hours, and `retention:prune` deletes its line each day. The line goes with the account.
-7. **The page ends a key when it knows the result:** the text is saved, or the answer is a 409. After every other answer the key stays, also when the person changes a word. It lives in the same place as its text, so a post that the browser keeps has its key after a reload.
+7. **The page ends a key when it knows the result:** the text is saved, or the answer is a 409. After every other answer the key stays, also when the person changes a word. A person who empties the field, or discards the text, writes another text after that, with another key. It lives in the same place as its text, so a post that the browser keeps has its key after a reload.
 8. **One place on each side.** `App\Support\TextKey` on the server, `apiTextRequest()` on the page. A new route that saves a text of a person takes a `TextKey`, and `TextKeyTest` has the list of these routes.
 
 ## Consequences

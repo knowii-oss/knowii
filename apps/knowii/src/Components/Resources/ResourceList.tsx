@@ -219,6 +219,13 @@ export function ResourceList({ community, space, initialResources, canContribute
           readers={readersOf(community, space)}
           onClose={() => setDialogOpen(false)}
           onResourceCreated={addResource}
+          onSavedBefore={(cuid) =>
+            void knowiiApiClient.resources.get(community.cuid, space.cuid, cuid).then((result) => {
+              if (result.ok) {
+                addResource(result.data);
+              }
+            })
+          }
         />
       )}
     </section>

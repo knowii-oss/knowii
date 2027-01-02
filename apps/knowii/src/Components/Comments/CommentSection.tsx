@@ -770,8 +770,13 @@ export function CommentSection(props: CommentSectionProps) {
         // The comment is gone, also when no live update said so. Its words need a place when another form is open by now
         void bringWordsBack();
       } else if (result.savedCuid !== undefined) {
-        // The first words are saved: the person sees them beside the ones that stay in the field (#1981)
-        void reload();
+        // The first words are saved: the person sees them beside the ones that stay in the field (#1981). Before the reason: a comment
+        // that comes above the form would push it out of the window
+        await reload();
+        if (!mounted.current) {
+          // The person left while the comments loaded
+          texts.answeredAway();
+        }
       }
       return notSaved(result);
     }

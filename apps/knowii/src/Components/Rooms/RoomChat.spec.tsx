@@ -446,6 +446,9 @@ describe('the chat of a live room (#1935)', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     expect(said()).toContain('Sent');
     expect(within(log()).getByText('My question')).toBeVisible();
+    // A second try of the same text (#1981)
+    const [first, second] = vi.mocked(api.create).mock.calls;
+    expect(second?.[2]).toBe(first?.[2]);
   });
 
   it.each([

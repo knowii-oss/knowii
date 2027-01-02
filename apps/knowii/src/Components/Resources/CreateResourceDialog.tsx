@@ -51,13 +51,25 @@ interface CreateResourceDialogProps {
   readers: Readers | null;
   onClose: () => void;
   onResourceCreated: (newResource: CommunityResource) => void;
+  /**
+   * An earlier try is saved with other words (#1981): its cuid. The form stays open
+   */
+  onSavedBefore?: (resourceCuid: string) => void;
 }
 
 /**
  * Add a web article to a resources space. The server fetches the page (title, description, cover image, readable
  * content), which takes a few seconds (#1131). "Keep only the link" (#1294) adds it without any request to the site.
  */
-export function CreateResourceDialog({ open, communityCuid, space, readers, onClose, onResourceCreated }: CreateResourceDialogProps) {
+export function CreateResourceDialog({
+  open,
+  communityCuid,
+  space,
+  readers,
+  onClose,
+  onResourceCreated,
+  onSavedBefore,
+}: CreateResourceDialogProps) {
   const { showToast } = useAppData();
   const form = useForm<NewCommunityResource>({
     resolver: zodResolver(newCommunityResourceSchema),
@@ -95,6 +107,9 @@ export function CreateResourceDialog({ open, communityCuid, space, readers, onCl
       return;
     }
 
+    if (result.savedCuid !== undefined) {
+      onSavedBefore?.(result.savedCuid);
+    }
     // Validation errors go next to their field; business errors (video URL, duplicate) in the toast
     const beside = refusalBesideFields(result, ['url', 'name', 'type', 'level', 'description'], form.setError);
     refused();
@@ -149,6 +164,13 @@ export function CreateResourceDialog({ open, communityCuid, space, readers, onCl
                 type="url"
                 wrapperClassName="mt-1"
                 {...field}
+                onChange={(event) => {
+                  field.onChange(event);
+                  if (event.target.value.trim() === '') {
+                    // What the person adds after that is another resource
+                    startTextKey(key);
+                  }
+                }}
                 autoFocus
                 required
                 placeholder="https://"

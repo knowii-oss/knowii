@@ -336,6 +336,8 @@ describe('the list of the lesson comments for the team (#1440)', () => {
         expect.anything(),
       );
       expect(create).toHaveBeenCalledTimes(2);
+      // The same words, so the same key (#1981)
+      expect(create.mock.calls[1]?.[2]).toBe(create.mock.calls[0]?.[2]);
       await screen.findByText('Comment posted');
       await waitFor(() => expect(within(row('q1')).getByText('Not in this list any more.').closest('[data-end]')).toHaveFocus());
     },
