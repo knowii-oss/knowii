@@ -20,8 +20,10 @@ final class SpaceAccessGroups
      */
     public static function sync(Space $space, ?array $groupCuids): void
     {
+        // The group of a cohort is in no list, so no list and no other visibility takes it away (#2062, #2064)
+        $ofCohorts = $space->accessGroups()->whereNotNull('cohort_id')->pluck('access_groups.id')->all();
         if ($space->visibility !== KnowiiSpaceVisibility::Groups) {
-            $space->accessGroups()->detach();
+            $space->accessGroups()->sync($ofCohorts);
 
             return;
         }
@@ -42,8 +44,6 @@ final class SpaceAccessGroups
             // Never trust a cuid from the client: the groups must belong to the community of the space
             throw ValidationException::withMessages(['access_groups' => 'An access group does not exist in this community']);
         }
-        // The group of a cohort is in no list, so no list takes it away (#2062)
-        $ofCohorts = $space->accessGroups()->whereNotNull('cohort_id')->pluck('access_groups.id')->all();
         if ($ids === [] && $ofCohorts === [] && ! self::spaceGroupHasAccessGroups($space)) {
             throw ValidationException::withMessages(['access_groups' => 'Choose at least one access group']);
         }

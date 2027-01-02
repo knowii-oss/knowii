@@ -8,6 +8,8 @@ import {
   MODERATION_CASE_URL,
   PAGE_URL,
   POST_URL,
+  PROGRAM_COHORT_URL,
+  PROGRAM_URL,
   RESOURCE_URL,
   SPACE_URL,
   USER_PROFILE_URL,
@@ -89,6 +91,7 @@ export const messageInAddress = (): string | null => itemInAddress(messageAnchor
  * 14. a message of a session of an event (#1935): the event page with `#message-{cuid}`, also for a reply
  * 15. a replay that the person went out of (#1941): "Recordings" in their profile, which needs no space. Whoever was taken out reads it on
  *     the page of the event, when they can open it
+ * 16. a cohort (#2064): its page, or the page of its program for a person who was taken out. It needs no space
  *
  * A new lesson (#1475) opens its page. A line that bundles several new lessons opens the course.
  *
@@ -124,6 +127,10 @@ export function notificationHref(
   if (target.ownership_offer_cuid) {
     const settings = route(COMMUNITY_SETTINGS_URL, { communitySlug: community.slug });
     return notification.kind === 'ownership_received' ? settings : `${settings}#${OWNER_SECTION_ID}`;
+  }
+  if (target.program_slug) {
+    const program = { communitySlug: community.slug, programSlug: target.program_slug };
+    return target.cohort_slug ? route(PROGRAM_COHORT_URL, { ...program, cohortSlug: target.cohort_slug }) : route(PROGRAM_URL, program);
   }
   if (target.access_group_cuid) {
     return `${route(COMMUNITY_ABOUT_URL, { communitySlug: community.slug })}#${YOUR_ACCESS_ANCHOR}`;

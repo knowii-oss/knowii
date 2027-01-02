@@ -330,6 +330,31 @@ describe('notificationSentence (#1484)', () => {
     expect(notificationSchema.parse(resource).target).not.toHaveProperty('member_alert_cuid');
   });
 
+  it.each([
+    ['cohort_place', 'has_place', 'A place in a cohort is kept for you', 'A host keeps a place for you in this cohort.'],
+    ['cohort_host', 'in_cohort', 'Your cohort has a new host', 'You are in this cohort, so you are told who sees what you do.'],
+    ['cohort_taken_out', 'was_in_cohort', 'You are not in a cohort any more', 'You were in this cohort, and a host took you out of it.'],
+  ])('has the words of the server for %s, and only such a line has its program (#2064)', (kind, reason, words, why) => {
+    const target = { ...resource.target, program_slug: 'basics', cohort_slug: 'january' };
+    const line = notificationSchema.parse({
+      ...resource,
+      kind,
+      level: 1,
+      reason,
+      message: 'The words',
+      actor: null,
+      actors: [],
+      space: null,
+      target,
+    });
+
+    expect(notificationSentence(line)).toBe('The words');
+    expect(notificationSentence({ ...line, message: null })).toBe(words);
+    expect(notificationReasonSentence(line)).toContain(why);
+    expect(line.target).toMatchObject({ program_slug: 'basics', cohort_slug: 'january' });
+    expect(notificationSchema.parse(resource).target).not.toHaveProperty('program_slug');
+  });
+
   it('has the words of the server for a question about a new owner without an answer (#1910)', () => {
     const line = notificationSchema.parse({
       ...resource,

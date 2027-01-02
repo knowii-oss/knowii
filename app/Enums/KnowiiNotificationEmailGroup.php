@@ -16,6 +16,8 @@ enum KnowiiNotificationEmailGroup: string
     case Events = 'events';
     // A community that the person manages is nearly full or full (#1910): only on an instance with plans
     case MemberPlaces = 'member_places';
+    // The cohorts of the person (#2064): only for who is in one, or has a kept place
+    case Cohorts = 'cohorts';
 
     /**
      * The groups in the order of the enum, each one once: one list of groups has one kind and one stop link

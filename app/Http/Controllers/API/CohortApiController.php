@@ -154,7 +154,7 @@ class CohortApiController extends Controller
     #[BodyParameter('version_at', description: self::VERSION_AT, required: false, type: 'string', example: '2027-02-01T10:00:00.000000Z')]
     #[OpenApiResponse(400, self::WRONG_FIELD, type: self::MESSAGE_WITH_ERRORS)]
     #[OpenApiResponse(403, self::RUNNERS_ONLY.self::NOT_IN_THE_PLAN, type: self::PLAN_REASON)]
-    #[OpenApiResponse(409, 'Somebody changed the cohort since `version_at` (`metadata.reason` is `cohort_changed`): `data` holds the cohort of now', type: 'array{message: string, metadata: array{reason: "cohort_changed"}, data: '.CohortResource::class.'}')]
+    #[OpenApiResponse(409, 'Somebody changed the cohort since `version_at` (`metadata.reason` is `cohort_changed`), or it is one by the door that opens a space that you cannot open (`cohort_spaces`): `data` holds the cohort of now', type: 'array{message: string, metadata: array{reason: "cohort_changed"|"cohort_spaces"}, data: '.CohortResource::class.'}')]
     #[OpenApiResponse(422, 'The days do not fit together (`errors.ends_on`, `errors.entry_until`), or there are fewer places than people and kept places (`errors.places`)', type: self::MESSAGE_WITH_ERRORS)]
     final public function update(Request $request, Community $community, Program $program, Cohort $cohort): JsonResponse
     {
@@ -183,13 +183,14 @@ class CohortApiController extends Controller
     }
 
     /**
-     * Open a cohort: a draft, or one that is closed. For its hosts and for the people who write the programs. A second request changes nothing.
+     * Open a cohort: a draft, or one that is closed. For its hosts and for the people who write the programs. Each person with a kept place gets one
+     * message now, and an email. A second request changes nothing.
      * A cohort that is open goes on to the last day that it has, also when the plan of the community has no cohorts any more.
      *
      * @throws AuthenticationException
      */
     #[OpenApiResponse(403, self::RUNNERS_ONLY.self::NOT_IN_THE_PLAN, type: self::PLAN_REASON)]
-    #[OpenApiResponse(409, 'The state refuses it. `metadata.reason` says why: `cohort_ended` (the last day is over), `program_not_published` or `cohort_no_host`', type: self::REFUSAL)]
+    #[OpenApiResponse(409, 'The state refuses it. `metadata.reason` says why: `cohort_ended` (the last day is over), `program_not_published`, `cohort_no_host` or `cohort_spaces` (it opens a space that you cannot open)', type: self::REFUSAL)]
     final public function open(Request $request, Community $community, Program $program, Cohort $cohort): JsonResponse
     {
         $user = self::user($request);
@@ -214,10 +215,12 @@ class CohortApiController extends Controller
 
     /**
      * Name the hosts of a cohort: the whole list. For the people who write the programs, so a host names nobody. A person who is not in the list
-     * any more has no right on the cohort from now on.
+     * any more has no right on the cohort from now on. The people who are in it get a message with the name of each new host, one time in 14 days
+     * for the same host.
      *
      * @throws AuthenticationException
      */
+    #[OpenApiResponse(409, 'The cohort opens a space that you cannot open, so you name no new host (`metadata.reason` is `cohort_spaces`)', type: self::REFUSAL)]
     #[BodyParameter('hosts', description: self::HOSTS, required: true, type: 'list<string>', example: ['tz4a98xxat96iws9zmbrgj3a'])]
     #[OpenApiResponse(400, 'The list is empty or too long, or one of the people is not a member of the community (`errors.hosts`)', type: self::MESSAGE_WITH_ERRORS)]
     #[OpenApiResponse(403, self::WRITERS_ONLY, type: self::MESSAGE)]

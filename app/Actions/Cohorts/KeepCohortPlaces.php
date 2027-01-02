@@ -13,7 +13,9 @@ use App\Models\CommunityMember;
 use App\Models\User;
 use App\Support\AccessGroupMemberships;
 use App\Support\CohortHosts;
+use App\Support\CohortMessages;
 use App\Support\CohortPeople;
+use App\Support\CohortSpaces;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -67,6 +69,7 @@ class KeepCohortPlaces implements KeepsCohortPlaces
                 throw KnowiiCohortRefusal::Full->exception(self::NOT_ENOUGH_PLACES);
             }
             if ($new !== []) {
+                CohortSpaces::ensureCanGive($user, $stored);
                 CohortPlace::query()->upsert(
                     array_map(static fn (int $id): array => ['cohort_id' => $stored->id, 'community_id' => $stored->community_id, 'user_id' => $id, 'given_by_id' => $user->id, 'given_at' => now(), 'declined_at' => null], $new),
                     ['cohort_id', 'user_id'],
@@ -74,6 +77,7 @@ class KeepCohortPlaces implements KeepsCohortPlaces
                 );
                 Log::info('Places of a cohort kept', ['cohort' => $stored->cuid, 'places' => count($new)]);
                 CohortPeople::tell($stored);
+                CohortMessages::places($stored, $new);
             }
 
             return $stored;
@@ -85,6 +89,7 @@ class KeepCohortPlaces implements KeepsCohortPlaces
         self::change($user, $cohort, $userCuid, static function (Cohort $stored, int $userId): void {
             if (CohortPlace::query()->where('cohort_id', $stored->id)->where('user_id', $userId)->delete() > 0) {
                 Log::info('A place of a cohort taken back', ['cohort' => $stored->cuid]);
+                CohortMessages::placeTakenBack($stored, $userId);
                 // In a draft, the person did not know of the place
                 CohortPeople::tell($stored, $stored->isDraft() ? [] : [$userId]);
             }
@@ -92,14 +97,17 @@ class KeepCohortPlaces implements KeepsCohortPlaces
     }
 
     /**
-     * The person cannot enter again by themself: the row says it, also after they left the community (Community::removeUser)
+     * The person cannot enter again by themself: the row says it, also after they left the community (Community::removeUser). One who left
+     * before is not taken out, and the answer says so
      */
     final public function takeOut(User $user, Cohort $cohort, string $userCuid): void
     {
         self::change($user, $cohort, $userCuid, static function (Cohort $stored, int $userId): void {
-            if (CohortPeople::end($stored, $userId, KnowiiCohortEnd::TakenOut)) {
-                Log::info('A person taken out of a cohort', ['cohort' => $stored->cuid]);
+            if (! CohortPeople::end($stored, $userId, KnowiiCohortEnd::TakenOut)) {
+                throw KnowiiCohortRefusal::NotInCohort->exception();
             }
+            CohortMessages::takenOut($stored, $userId);
+            Log::info('A person taken out of a cohort', ['cohort' => $stored->cuid]);
         });
     }
 
@@ -114,9 +122,7 @@ class KeepCohortPlaces implements KeepsCohortPlaces
             // An account that is not there gets the answer of one that has nothing in this cohort
             $userId = User::query()->where('cuid', $userCuid)->first(['id'])?->id;
             $stored = CohortPeople::lock($user, $cohort, 'change', $userId === null ? [] : [$userId]);
-            if ($userId !== null) {
-                $act($stored, $userId);
-            }
+            $act($stored, $userId ?? 0);
         }, AccessGroupMemberships::ATTEMPTS);
     }
 

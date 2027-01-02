@@ -18,29 +18,34 @@ use Illuminate\Support\Facades\Schema;
 
 const ACCESS_DATES_MIGRATION = 'migrations/2026_12_31_200000_add_the_length_and_the_reminder_of_an_access.php';
 
-/** The migration after it changes the same check: it goes back first, and comes again last */
-const AFTER_THE_ACCESS_DATES = 'migrations/2027_01_10_100000_tell_the_managers_about_the_members.php';
+/** The migrations after it change the same check: they go back first, and come again last */
+const AFTER_THE_ACCESS_DATES = [
+    'migrations/2027_01_10_100000_tell_the_managers_about_the_members.php',
+    'migrations/2027_01_14_100000_tell_the_owner_about_a_question_without_an_answer.php',
+    'migrations/2027_01_25_100000_tell_the_people_of_a_cohort.php',
+];
 
 beforeEach(function () {
     $this->c = communityWithMembers();
     $this->club = AccessGroup::query()->create(['community_id' => $this->c['community']->id, 'name' => 'Qxdates Club']);
     AccessGroupMemberships::give($this->club, $this->c['member'], AccessReason::manual($this->c['owner']->id));
-    $this->migration = new class(require database_path(ACCESS_DATES_MIGRATION), require database_path(AFTER_THE_ACCESS_DATES), require database_path('migrations/2027_01_14_100000_tell_the_owner_about_a_question_without_an_answer.php'))
+    $this->migration = new class(array_map(static fn (string $file): object => require database_path($file), [ACCESS_DATES_MIGRATION, ...AFTER_THE_ACCESS_DATES]))
     {
-        public function __construct(public readonly object $dates, public readonly object $last, public readonly object $newest) {}
+        /** @param  list<object>  $migrations  The oldest one first */
+        public function __construct(private readonly array $migrations) {}
 
         public function up(): void
         {
-            $this->dates->up();
-            $this->last->up();
-            $this->newest->up();
+            foreach ($this->migrations as $migration) {
+                $migration->up();
+            }
         }
 
         public function down(): void
         {
-            $this->newest->down();
-            $this->last->down();
-            $this->dates->down();
+            foreach (array_reverse($this->migrations) as $migration) {
+                $migration->down();
+            }
         }
     };
 });
@@ -112,7 +117,7 @@ test('a line about an access has the reason as its one item, comes once, and goe
 
 test('the check of the one item counts every column of a notification that points to an item', function () {
     // Where and for whom a line is, never what it is about
-    $around = ['user_id', 'actor_id', 'community_id', 'space_id'];
+    $around = ['user_id', 'actor_id', 'cohort_host_id', 'community_id', 'space_id'];
     $keys = DB::table('pg_constraint')->join('pg_attribute', static fn ($join) => $join->on('attrelid', '=', 'conrelid')->whereRaw('attnum = ANY (conkey)'))
         ->whereRaw("conrelid = 'notifications'::regclass AND contype = 'f'")->orderBy('attname')->pluck('attname')->all();
     $check = DB::table('pg_constraint')->where('conname', 'notifications_one_item')->selectRaw('pg_get_constraintdef(oid) as definition')->value('definition');

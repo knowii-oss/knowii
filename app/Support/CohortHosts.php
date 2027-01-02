@@ -88,6 +88,8 @@ final class CohortHosts
             $hasNews = $outcome === AccessGroupMemberships::ADDED || $hasNews;
         }
         $cohort->unsetRelation('hosts');
+        CohortMessages::settle($cohort, $added);
+        CohortMessages::hosts($cohort, $added);
 
         if ($hasNews) {
             AccessGroupsChanged::dispatch($community->cuid);

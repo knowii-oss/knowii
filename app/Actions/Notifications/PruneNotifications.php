@@ -82,6 +82,9 @@ final class PruneNotifications implements PrunesNotifications
             // The lines that also hold items of other members stay with them
             NotificationEvents::changed(NotificationLines::keepWithoutBlocked($blocker, $blocked), isNews: false);
 
+            // A kept place stays (#2064): its line names nobody then. toBase: the date of the line orders the list
+            Notification::query()->where('user_id', $blocker->id)->where('kind', KnowiiNotificationKind::CohortPlace->value)->where('actor_id', $blocked->id)->toBase()->update(['actor_id' => null]);
+
             // "Caused": the last author of the row, or the author of its item (the first comment that the member did not read)
             return $this->delete(Notification::query()->where('user_id', $blocker->id)->where(function (Builder $query) use ($blocked): void {
                 $query->where('actor_id', $blocked->id)

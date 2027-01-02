@@ -1,6 +1,6 @@
 # Cohorts design for the Knowii Platform (2027-01-01)
 
-Status: Accepted (2027-01-01). Built: Co1, a cohort by the API (#2062), and Co2, the entry, with its pages (#2063). The rest is not built. Tracking issue: #1835. Decision record: [ADR 0108](../../adr/0108-a-cohort-is-one-run-of-a-program-with-its-hosts-and-its-spaces.md). Extends section 11 of [Programs and cohorts](../programs/design.md).
+Status: Accepted (2027-01-01). Built: Co1, a cohort by the API (#2062), and Co2, the entry, with its pages (#2063). Built of Co3 (#2064): its server, with the messages, the closed steps and "Open these spaces". The pages of the host and the rest are not built. Tracking issue: #1835. Decision record: [ADR 0108](../../adr/0108-a-cohort-is-one-run-of-a-program-with-its-hosts-and-its-spaces.md). Extends section 11 of [Programs and cohorts](../programs/design.md).
 
 A cohort is a group of people who do a program together. It has a start, a rhythm, live sessions, spaces of its own and an end. It works for 8 people and for 60, with one host or with several, in every community and on every self-hosted instance, also on one without live rooms.
 
@@ -143,7 +143,7 @@ One page for the hosts at the address of the cohort. Its main action is "Write t
 1. **A purchase** gives a kept place, like a name (#1916). The person reads the notice after the payment. A purchase of an access group comes in by the door.
 2. **To ask for a place** comes with the requests of #838, in its queue and with its words. Until then a person writes to the host.
 3. `entry_until` is the last day of the entry by the door: 7 days after the first day at first. A named person can enter until the last day of the cohort. `closed` stops both, and an editor can change it back.
-4. **Full**: kept places and people together. The page says "All 12 places are taken." There is no waiting list. A kept place does not expire: the host sees it, and takes it back with one press. The person gets no message about it.
+4. **Full**: kept places and people together. The page says "All 12 places are taken." There is no waiting list. A kept place does not expire: the host sees it, and takes it back with one press. The person gets no message about it. The same place, kept again, is the same message: one line and one email.
 5. A person from an older cohort is a person like the others.
 6. To name a person who is not in the community: invite them first. An invitation with a place comes later.
 
@@ -162,9 +162,9 @@ The server has the text (`CohortNotice`), and the page shows what the API gives.
 
 "Yes, I take my place", "Not now" and, for a kept place, "No, thank you". Below: "You can also do the program alone: then only you see your progress."
 
-1. "No, thank you" gives the place back. The host reads "No, thank you", and no reason is asked. The person can enter again when the host names them again.
+1. "No, thank you" gives the place back. The host reads "No, thank you", and no reason is asked. The person can enter again when the host names them again. They read that on the page, and get at most one line and one email about a place in the same cohort in 14 days.
 2. The results (Co10) are not in the text of number 1. The text has a number, and the number is stored with the yes. The API gives a key with the text, and the yes sends it back. The key has the number, the hosts, the two days and the time zone: when one of them changed since the person read it, the yes is refused with `notice_changed` and the cohort of now. Another name, other places and another entry change nothing that the text says. A text that lets hosts read more needs a new yes: until then the hosts read what the older text says. The form of a result says at the field who reads it, so the results need no new yes.
-3. When a host comes during the cohort, the people get a line: "Dana Novak is a host of January 2027 now." The names of the hosts are always on the page.
+3. When a host comes during the cohort, the people get a line: "Dana Novak is a host of January 2027 now, and sees which steps of its program you did." The same host who goes and comes back is one line and one email in 14 days. The names of the hosts are always on the page.
 
 ### 5.3 The transaction of an entry
 
@@ -201,6 +201,8 @@ A cohort owns one access group. It is in no list of groups, no form of a space, 
 ### 6.3 Closed steps
 
 "Open these spaces for this cohort" adds the group of the cohort to the closed spaces that the program points at. Only who can manage the access groups can do it, and the others read whom to ask. These spaces are not in `cohort_spaces`: they do not close at the end, and they stay readable for its people. A delete of the cohort takes the group away, and so this access.
+
+Who lets a person in gives only what they can open themself: a person who cannot open one of these spaces names no host, keeps no place, and opens neither the cohort nor its door (`cohort_spaces`).
 
 ### 6.4 The sessions
 
@@ -344,7 +346,7 @@ Under `/api/v1/communities/{community}/programs/{program}/cohorts`, with the sco
 | `POST /{cohort}/messages`, `POST /{cohort}/move` (`from_week`, `days`, `dry_run`)                  | Write to everybody, move                                                                                                  | Co8   |
 | `PUT /{cohort}/stages/{stage}/result`, `PUT /{cohort}/people/{user}/stages/{stage}/feedback`       | Results                                                                                                                   | Co10  |
 
-Refusals, each with its words: 404 for who may not know of it, 403 `plan_required`, `not_available`, 409 `cohort_full`, `cohort_closed`, `cohort_entry_over`, `cohort_named`, `taken_out`, `program_door`, `cohort_ended`, `cohort_draft`, `cohort_no_host`, `cohort_changed` (with the cohort of now), `cohort_group`, `is_host`, `notice_changed` (with the new text), `program_not_published`, `program_has_cohorts`, 422 `errors.places` for fewer places than people and kept places, `last_day_before_session`, `too_many_messages`, `rooms_not_free` (with the free times).
+Refusals, each with its words: 404 for who may not know of it, 403 `plan_required`, `not_available`, 409 `cohort_full`, `cohort_closed`, `cohort_entry_over`, `cohort_named`, `taken_out`, `not_in_cohort` (there is nobody to take out), `cohort_spaces`, `program_door`, `cohort_ended`, `cohort_draft`, `cohort_no_host`, `cohort_changed` (with the cohort of now), `cohort_group`, `is_host`, `notice_changed` (with the new text), `program_not_published`, `program_has_cohorts`, 422 `errors.places` for fewer places than people and kept places, `last_day_before_session`, `too_many_messages`, `rooms_not_free` (with the free times).
 
 `PATCH`, `plan` and `move` take `version_at`, the `updated_at` that the page knows. Two hosts at the same time: the second reads what the first one changed. Each change makes `updated_at` at least one second later, so two changes in one second are two versions. Without `version_at`, a request replaces what is stored.
 
@@ -360,11 +362,11 @@ The yes, the leave and the "No, thank you" need `programs:write` from a token: a
 
 | Kind               | To                                                                | When                                                                                                                   | Level | Email                                                                                    |
 | ------------------ | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ----- | ---------------------------------------------------------------------------------------- |
-| `cohort_place`     | The named person                                                  | The cohort opens, or the name is added to an open one                                                                  | 1     | Yes                                                                                      |
+| `cohort_place`     | The named person. The line can come without a name                | The cohort opens, or the name is added to an open one. One time in 14 days                                             | 1     | Yes                                                                                      |
 | `cohort_starts`    | The people                                                        | 08:00 in their zone, the day before. Not for who said "I come" to a session in the next 48 hours: the reminder says it | 1     | Yes                                                                                      |
 | `cohort_message`   | The people                                                        | The host writes to everybody                                                                                           | 1     | Yes                                                                                      |
 | `cohort_changed`   | The people                                                        | Moved, longer, ended early or cancelled. One for each action                                                           | 1     | Yes, outside of the budget when a session in the next 7 days changes, as `event_changed` |
-| `cohort_host`      | The people                                                        | A host comes after the entry of the first person. It cannot be turned off                                              | 1     | In the budget                                                                            |
+| `cohort_host`      | The people                                                        | A host comes after the entry of the first person. It cannot be turned off. One time in 14 days for the same host       | 1     | In the budget                                                                            |
 | `cohort_result`    | The hosts, in one line for the cohort. The person, for the answer | A result, an answer                                                                                                    | 2     | In the summary                                                                           |
 | `cohort_taken_out` | The person                                                        | Taken out                                                                                                              | 1     | No                                                                                       |
 | `cohort_no_host`   | Who manages the program                                           | The last host is gone                                                                                                  | 1     | Yes                                                                                      |

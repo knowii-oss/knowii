@@ -724,8 +724,9 @@ test('the message goes with its community, and its line with it', function () {
 test('the way back and the way forward give the same tables, and a second run changes nothing', function () {
     membersUntil(8);
     $migration = require database_path('migrations/2027_01_10_100000_tell_the_managers_about_the_members.php');
-    // The one after it, which adds an item to the lines
+    // The ones after it, which add an item to the lines
     $next = require database_path('migrations/2027_01_14_100000_tell_the_owner_about_a_question_without_an_answer.php');
+    $last = require database_path('migrations/2027_01_25_100000_tell_the_people_of_a_cohort.php');
     $shape = static fn (): array => [
         ...DB::table('information_schema.columns')->whereIn('table_name', ['member_alerts', 'notifications'])->orderBy('table_name')->orderBy('column_name')->get()
             ->map(static fn (object $column): string => "$column->table_name.$column->column_name $column->data_type $column->is_nullable $column->column_default")->all(),
@@ -741,6 +742,7 @@ test('the way back and the way forward give the same tables, and a second run ch
     $line = Notification::factory()->create(['user_id' => $this->owner->id]);
     expect(MailDelivery::query()->count())->toBe(3);
 
+    $last->down();
     $next->down();
     $migration->down();
     expect(Schema::hasTable('member_alerts'))->toBeFalse()->and(Schema::hasColumn('notifications', 'member_alert_id'))->toBeFalse()
@@ -752,9 +754,11 @@ test('the way back and the way forward give the same tables, and a second run ch
     expect(DB::table('pg_constraint')->where('conname', 'notifications_one_item')->value('convalidated'))->toBeTrue();
     $migration->up();
     $next->up();
+    $last->up();
     expect($shape())->toBe($before);
     $migration->up();
     $next->up();
+    $last->up();
     expect($shape())->toBe($before)->and(implode("\n", $before))->not->toContain('NOT VALID')
         // The lines of the other kinds are not in this index
         ->and((string) DB::table('pg_indexes')->where('indexname', 'notifications_member_alert_unique')->value('indexdef'))->toEndWith('WHERE (member_alert_id IS NOT NULL)');

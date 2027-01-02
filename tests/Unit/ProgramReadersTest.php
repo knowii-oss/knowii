@@ -49,6 +49,8 @@ test('only these classes read the steps of a program', function () {
         'app/Contracts/Programs/FollowsPrograms.php',
         // The address of the step that "Continue" opens
         'app/Http/Controllers/Inertia/ProgramController.php',
+        // The steps of the program that are closed for a cohort, for who makes it (#2064)
+        'app/Http/Resources/CohortCheckResource.php',
         'app/Http/Resources/ProgramStageResource.php',
         'app/Http/Resources/ProgramStepResource.php',
         'app/Http/Resources/UserProgramResource.php',
@@ -56,6 +58,9 @@ test('only these classes read the steps of a program', function () {
         'app/Models/ProgramMark.php',
         'app/Models/ProgramStage.php',
         'app/Models/ProgramStep.php',
+        'app/Support/CohortCheck.php',
+        // The spaces that the program points at (#2064)
+        'app/Support/CohortSpaces.php',
         'app/Support/DoableItems.php',
         // For whom the steps of a path are closed
         'app/Support/ProgramCheck.php',

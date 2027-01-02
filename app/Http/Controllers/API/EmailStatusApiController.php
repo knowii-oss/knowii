@@ -25,7 +25,7 @@ class EmailStatusApiController extends Controller
      * `complaint`, `soft_bounces` (3 in a row) or `provider_list`, null when not suppressed. `since`: when it stopped.
      * `address_hint`: the address of the account. `email_choices`: each group with its state (`default`, or `off` when
      * the member stopped it). The group `member_places` is there only for the owner and the admins of a shared community, on an
-     * instance with plans. 1 or 2 soft bounces show as not suppressed.
+     * instance with plans, and `cohorts` only for a person with a cohort. 1 or 2 soft bounces show as not suppressed.
      *
      * @throws AuthenticationException
      */

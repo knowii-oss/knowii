@@ -5,6 +5,7 @@ import { FaEllipsis, FaFlag, FaHardDrive, FaKey, FaRegCalendar, FaUserGroup } fr
 import type { Notification } from '@knowii/common';
 import {
   ACCESS_KINDS,
+  COHORT_KINDS,
   EVENT_ANSWER_KINDS,
   formatFullDateTime,
   isolate,
@@ -87,6 +88,8 @@ export function NotificationLine(props: NotificationLineProps) {
   const isAboutEvent = EVENT_ANSWER_KINDS.includes(notification.kind) || notification.kind === 'event_recording' || isAboutOwnReplay;
   const isAboutMembers = notification.kind === 'member_places';
   const isAboutOwner = notification.kind === 'ownership_unanswered' || notification.kind === 'ownership_received';
+  // With the person who keeps the place, the line shows their picture (#2064)
+  const isAboutCohort = COHORT_KINDS.includes(notification.kind) && avatar === null;
   const mark = isAboutReport
     ? 'report'
     : isAboutStorage
@@ -95,7 +98,7 @@ export function NotificationLine(props: NotificationLineProps) {
         ? 'access'
         : isAboutEvent
           ? 'event'
-          : isAboutMembers
+          : isAboutMembers || isAboutCohort
             ? 'members'
             : null;
   const thread = threadOf(notification);

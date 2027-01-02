@@ -3,11 +3,13 @@
 namespace App\Actions\Cohorts;
 
 use App\Contracts\Cohorts\UpdatesCohorts;
+use App\Enums\KnowiiCohortEntry;
 use App\Enums\KnowiiCohortState;
 use App\Exceptions\BusinessException;
 use App\Models\Cohort;
 use App\Models\User;
 use App\Support\CohortPeople;
+use App\Support\CohortSpaces;
 use App\Support\PlainText;
 use App\Support\TimeZones;
 use Carbon\CarbonImmutable;
@@ -43,6 +45,10 @@ class UpdateCohort implements UpdatesCohorts
             if (array_key_exists('places', $validated)) {
                 $stored->places = $validated['places'] === null ? null : (int) $validated['places'];
                 self::ensureRoomFor(CohortPeople::taken($stored), $stored->places);
+            }
+            // A door that opens or changes lets people in. Another title does not
+            if ($stored->entry === KnowiiCohortEntry::Door && array_diff_key($stored->getDirty(), ['title' => 1, 'slug' => 1]) !== []) {
+                CohortSpaces::ensureCanGive($user, $stored);
             }
             if (self::getsLonger($before, $stored)) {
                 $gate->longerCohort($user);

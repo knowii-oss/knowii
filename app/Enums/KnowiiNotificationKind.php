@@ -67,6 +67,12 @@ enum KnowiiNotificationKind: string
     case ReplayGone = 'replay_gone';
     // The people who run the event, or the operator, took the person out of its replay (#1941)
     case ReplayOut = 'replay_out';
+    // A place in a cohort is kept for the person (#2064, ADR 0108)
+    case CohortPlace = 'cohort_place';
+    // A host came after the person entered the cohort: they read what the person did in the program (#2064). No choice turns it off
+    case CohortHost = 'cohort_host';
+    // A host took the person out of the cohort (#2064)
+    case CohortTakenOut = 'cohort_taken_out';
 
     /**
      * 0 Account, 1 Needs you, 2 Following, 3 Around you (design 2.1).
@@ -75,7 +81,8 @@ enum KnowiiNotificationKind: string
     {
         return match ($this) {
             self::ModerationDecision, self::ReportResult, self::Storage, self::ReplayGone, self::ReplayOut => 0,
-            self::PostComment, self::CommentReply, self::Mention, self::EventComment, self::LessonComment, self::EventChanged, self::EventReminder24h, self::EventReminder1h, self::EventReplay, self::ReportNew, self::AccessEndsSoon, self::AccessEnded, self::MemberPlaces, self::OwnershipUnanswered, self::OwnershipReceived, self::EventRecording => 1,
+            self::PostComment, self::CommentReply, self::Mention, self::EventComment, self::LessonComment, self::EventChanged, self::EventReminder24h, self::EventReminder1h, self::EventReplay, self::ReportNew, self::AccessEndsSoon, self::AccessEnded, self::MemberPlaces, self::OwnershipUnanswered, self::OwnershipReceived, self::EventRecording,
+            self::CohortPlace, self::CohortHost, self::CohortTakenOut => 1,
             self::ThreadComment, self::ThreadReply, self::SpacePost, self::SpaceChat, self::LessonNew, self::EventNew, self::EventReplayYes => 2,
         };
     }
@@ -88,7 +95,8 @@ enum KnowiiNotificationKind: string
      * level 0 have no group: their email is account mail, which no choice turns off (App\Mail\AccountNotice). A new report has
      * none either: its email goes at once and has no switch of its own. The same for the reminder of the end of an access (#1452). A
      * community that is nearly full or full (#1910) has an email with a group, which goes at once: no line waits for the planner.
-     * The lines about a replay that has a last day (#1941) have one that goes at once and has no switch.
+     * The lines about a replay that has a last day (#1941) have one that goes at once and has no switch. The ones about a cohort (#2064)
+     * have one that goes at once, with the group `cohorts` (CohortMessages).
      */
     final public function emailGroup(): ?KnowiiNotificationEmailGroup
     {
@@ -164,6 +172,8 @@ enum KnowiiNotificationKind: string
             self::ReportNew => 'moderation:read',
             // The one of the page "Storage", of the page "Plan" and of the settings, which the line opens
             self::Storage, self::MemberPlaces, self::OwnershipUnanswered, self::OwnershipReceived => 'communities:read',
+            // The one of the cohort and of the program, which the line opens
+            self::CohortPlace, self::CohortHost, self::CohortTakenOut => 'programs:read',
             self::PostComment, self::CommentReply, self::Mention, self::ThreadComment, self::ThreadReply, self::SpacePost, self::SpaceChat,
             self::LessonNew, self::EventNew, self::EventComment, self::LessonComment, self::EventChanged, self::EventReminder24h, self::EventReminder1h,
             self::EventReplay, self::EventReplayYes, self::EventRecording, self::ReplayGone, self::ReplayOut, self::AccessEndsSoon, self::AccessEnded => null,
@@ -195,6 +205,9 @@ enum KnowiiNotificationKind: string
             self::AccessEndsSoon, self::AccessEnded => KnowiiNotificationReason::HasAccess,
             self::EventRecording => KnowiiNotificationReason::RunsEvent,
             self::ReplayGone, self::ReplayOut => KnowiiNotificationReason::WentOut,
+            self::CohortPlace => KnowiiNotificationReason::HasPlace,
+            self::CohortHost => KnowiiNotificationReason::InCohort,
+            self::CohortTakenOut => KnowiiNotificationReason::WasInCohort,
         };
     }
 

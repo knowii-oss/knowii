@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Constants;
 use App\Enums\KnowiiCohortEntry;
 use App\Enums\KnowiiCohortPhase;
 use App\Enums\KnowiiCohortState;
@@ -205,6 +206,14 @@ class Cohort extends Model
     final public function hasEnded(): bool
     {
         return $this->phase() === KnowiiCohortPhase::Ended;
+    }
+
+    /**
+     * The hosts do not see the steps of its people any more: the days of the notice after the last day are over
+     */
+    final public function isOverForItsHosts(): bool
+    {
+        return $this->today() > $this->ends_on->addDays(Constants::COHORT_DAYS_AFTER_THE_END)->toDateString();
     }
 
     /**

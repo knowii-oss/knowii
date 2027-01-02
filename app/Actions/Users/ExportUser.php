@@ -781,7 +781,7 @@ final class ExportUser implements ExportsUsers
     private function notifications(User $user): Generator
     {
         $reports = Report::query()->where('reporter_id', $user->id)->get(['id', 'cuid', 'moderation_case_id'])->keyBy('moderation_case_id');
-        foreach (Notification::query()->where('user_id', $user->id)->with(['post:id,cuid', 'comment:id,cuid', 'chatMessage:id,cuid', 'event:id,cuid', 'moderationCase:id,cuid', 'storageAlert', 'accessGroupGrant:id,access_group_id', 'accessGroupGrant.accessGroup:id,cuid', 'memberAlert'])->lazyById(self::CHUNK) as $notification) {
+        foreach (Notification::query()->where('user_id', $user->id)->with(['post:id,cuid', 'comment:id,cuid', 'chatMessage:id,cuid', 'event:id,cuid', 'moderationCase:id,cuid', 'storageAlert', 'accessGroupGrant:id,access_group_id', 'accessGroupGrant.accessGroup:id,cuid', 'memberAlert', 'cohort:id,cuid'])->lazyById(self::CHUNK) as $notification) {
             yield [
                 'cuid' => $notification->cuid,
                 'kind' => $notification->kind->value,
@@ -797,6 +797,8 @@ final class ExportUser implements ExportsUsers
                 'storage' => $notification->storageAlert?->only(['percent', 'used_bytes', 'limit_bytes']),
                 // How many members the community had when the person was told that it is nearly full or full (#1910). Only such a line has it
                 ...$notification->memberAlert === null ? [] : ['member_places' => $notification->memberAlert->only(['percent', 'used', 'most'])],
+                // The cohort of a line about one (#2064). Only such a line has it
+                ...$notification->cohort === null ? [] : ['cohort' => $notification->cohort->cuid],
                 'seen_at' => $this->date($notification->seen_at),
                 'read_at' => $this->date($notification->read_at),
                 'created_at' => $this->date($notification->created_at),

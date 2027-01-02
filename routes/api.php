@@ -7,6 +7,7 @@ use App\Http\Controllers\API\CatchUpApiController;
 use App\Http\Controllers\API\ChatMessageApiController;
 use App\Http\Controllers\API\CohortApiController;
 use App\Http\Controllers\API\CohortPeopleApiController;
+use App\Http\Controllers\API\CohortSpacesApiController;
 use App\Http\Controllers\API\CommentApiController;
 use App\Http\Controllers\API\CommunityApiController;
 use App\Http\Controllers\API\CommunityInvitationApiController;
@@ -552,6 +553,10 @@ Route::prefix(ApiRoutes::VERSION)->group(function () {
             Route::middleware('feature:cohorts')->group(function () {
                 Route::get(ApiRoutes::COMMUNITY_PROGRAM_COHORTS, [CohortApiController::class, 'index'])->middleware('ability:programs:read');
                 Route::post(ApiRoutes::COMMUNITY_PROGRAM_COHORTS, [CohortApiController::class, 'store'])->middleware('ability:programs:write');
+                // Before the route of one cohort: `check` is not a cuid
+                Route::get(ApiRoutes::COMMUNITY_PROGRAM_COHORTS_CHECK, [CohortSpacesApiController::class, 'checkNew'])->middleware(['ability:programs:write', 'ability:groups:read']);
+                Route::get(ApiRoutes::COMMUNITY_PROGRAM_COHORT_CHECK, [CohortSpacesApiController::class, 'check'])->middleware(['ability:programs:write', 'ability:groups:read']);
+                Route::post(ApiRoutes::COMMUNITY_PROGRAM_COHORT_OPEN_SPACES, [CohortSpacesApiController::class, 'open'])->middleware(['ability:programs:write', 'ability:groups:write']);
                 Route::get(ApiRoutes::COMMUNITY_PROGRAM_COHORT, [CohortApiController::class, 'show'])->middleware('ability:programs:read');
                 Route::patch(ApiRoutes::COMMUNITY_PROGRAM_COHORT, [CohortApiController::class, 'update'])->middleware('ability:programs:write');
                 Route::delete(ApiRoutes::COMMUNITY_PROGRAM_COHORT, [CohortApiController::class, 'destroy'])->middleware('ability:programs:write');

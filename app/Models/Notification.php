@@ -43,6 +43,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property ?int $access_group_grant_id The reason of a line about the end of an access (#1452)
  * @property ?int $member_alert_id The message of a line about a community that is nearly full or full (#1910)
  * @property ?int $ownership_offer_id The question of a line about a new owner (#1910)
+ * @property ?int $cohort_id The cohort of a line about one (#2064)
+ * @property ?int $cohort_host_id The host whom a line of the kind `cohort_host` is about (#2064). Null when their account is gone
  * @property ?KnowiiEventChange $event_change What a line of the kind `event_changed` says (#1482); null for the other kinds
  * @property string $dedupe_key
  * @property ?Carbon $seen_at
@@ -64,6 +66,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property-read ?AccessGroupGrant $accessGroupGrant
  * @property-read ?MemberAlert $memberAlert
  * @property-read ?OwnershipOffer $ownershipOffer
+ * @property-read ?Cohort $cohort
+ * @property-read ?User $cohortHost
  * @property-read Collection<int, User> $bundledActors The authors that a bundled row names (set by the list, not stored)
  * @property-read int $others_count The authors that a bundled row does not name (set by the list, not stored)
  * @property-read int $items_count The live posts, comments, replies or lessons that a bundled row holds (set by the list, not stored)
@@ -140,6 +144,8 @@ class Notification extends Model
         'access_group_grant_id',
         'member_alert_id',
         'ownership_offer_id',
+        'cohort_id',
+        'cohort_host_id',
         'event_change',
         'dedupe_key',
         'seen_at',
@@ -166,6 +172,8 @@ class Notification extends Model
         'access_group_grant_id',
         'member_alert_id',
         'ownership_offer_id',
+        'cohort_id',
+        'cohort_host_id',
         'dedupe_key',
         'unseen_since',
     ];
@@ -313,6 +321,24 @@ class Notification extends Model
     }
 
     /**
+     * The item of a line about a cohort (#2064): App\Support\CohortMessages gives its words
+     *
+     * @return BelongsTo<Cohort, covariant $this>
+     */
+    final public function cohort(): BelongsTo
+    {
+        return $this->belongsTo(Cohort::class);
+    }
+
+    /**
+     * @return BelongsTo<User, covariant $this>
+     */
+    final public function cohortHost(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cohort_host_id');
+    }
+
+    /**
      * The rows that the credential of the member reads: a kind that needs a second ability (KnowiiNotificationKind::ability())
      * shows only to a token that has it
      *
@@ -327,14 +353,21 @@ class Notification extends Model
     }
 
     /**
-     * The rows of the levels that the bell and the list show, "Needs you": level 0 and level 1 (design 2.1)
+     * The rows of the levels that the bell and the list show, "Needs you": level 0 and level 1 (design 2.1). The one about a kept place is there
+     * while a host keeps it, and the one about a host of a cohort while the person is in it (#2064)
      *
      * @param  Builder<Notification>  $query
      * @return Builder<Notification>
      */
     final public function scopeNeedingYou(Builder $query): Builder
     {
-        return $query->whereIn('kind', [...KnowiiNotificationKind::valuesOfLevel(0), ...KnowiiNotificationKind::valuesOfLevel(1)]);
+        $place = CohortPlace::query()->whereNull('declined_at')->whereColumn('cohort_places.cohort_id', 'notifications.cohort_id')->whereColumn('cohort_places.user_id', 'notifications.user_id');
+        $member = CohortMember::query()->whereNull('ended_at')->whereColumn('cohort_members.cohort_id', 'notifications.cohort_id')->whereColumn('cohort_members.user_id', 'notifications.user_id');
+
+        return $query->whereIn('kind', [...KnowiiNotificationKind::valuesOfLevel(0), ...KnowiiNotificationKind::valuesOfLevel(1)])
+            ->where(static fn (Builder $lines): Builder => $lines->whereNotIn('kind', [KnowiiNotificationKind::CohortPlace, KnowiiNotificationKind::CohortHost])
+                ->orWhere(static fn (Builder $line): Builder => $line->where('kind', KnowiiNotificationKind::CohortPlace)->whereExists($place))
+                ->orWhere(static fn (Builder $line): Builder => $line->where('kind', KnowiiNotificationKind::CohortHost)->whereExists($member)));
     }
 
     /**

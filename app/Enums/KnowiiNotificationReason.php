@@ -46,4 +46,10 @@ enum KnowiiNotificationReason: string
     case RunsEvent = 'runs_event';
     // They said yes to a recording, and went out of its replay later (#1941)
     case WentOut = 'went_out';
+    // A place in the cohort is kept for you (#2064)
+    case HasPlace = 'has_place';
+    // You are in the cohort (#2064)
+    case InCohort = 'in_cohort';
+    // You were in the cohort (#2064)
+    case WasInCohort = 'was_in_cohort';
 }

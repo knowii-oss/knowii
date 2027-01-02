@@ -59,7 +59,9 @@ class NotificationApiController extends Controller
      * film is deleted, and a person whom the team took out gets `replay_out` at once: level 0, `message` is its whole text, also after they left the community. `in_the_replay`
      * says whether you are in the replay that an `event_replay` or an `event_replay_yes` is about, null when the server does not know it. A member whose access to a group ends gets `access_ends_soon` some
      * days before, and `access_ended` when the end came (#1452): `access` holds the group and `ends_at`, null for the other
-     * kinds. Each notification holds `reason`, a code that the client turns into the sentence "Why did I get this?"
+     * kinds. A person with a kept place in an open cohort gets `cohort_place`, its people get `cohort_host` for a host who came after them, and a person
+     * who was taken out gets `cohort_taken_out` (#2064): level 1, `message` is the whole text, `target.program_slug` is there on these kinds only,
+     * with `target.cohort_slug` for the page of the cohort, and a token needs `programs:read` too. `actor` can be null on a `cohort_place`. Each notification holds `reason`, a code that the client turns into the sentence "Why did I get this?"
      * (`wrote_post`, `wrote_comment`, `mentioned`, `follows_thread`, `space_everything`, `started_course`, `hosts_event`,
      * `answered_event`, `said_yes`, `asked_replay`, `decision_about_you`, `sent_report`, `moderates_community`,
      * `manages_community`, `has_access`, `runs_event`, `went_out`), the `follow_reason` of a thread that the member follows (`wrote`, `replied`,

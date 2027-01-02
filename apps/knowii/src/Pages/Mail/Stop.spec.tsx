@@ -75,6 +75,7 @@ describe('the stop page of a notification email (#1478)', () => {
     expect(MAIL_STOP_WORDS.undoneTitle(['weekly_summary'])).toBe('The stop of the weekly summary is undone.');
     expect(emailGroupNames(['events'])).toBe('events');
     expect(emailGroupNames(['member_places'])).toBe('places for members');
+    expect(emailGroupNames(['cohorts'])).toBe('cohorts');
   });
 
   it('confirm: one heading, the title of the browser, the text and one button; nothing is sent before the press', () => {

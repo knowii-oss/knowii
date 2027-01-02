@@ -27,6 +27,8 @@ enum KnowiiCohortRefusal: string
     case ProgramDoor = 'program_door';
     case IsHost = 'is_host';
     case NoticeChanged = 'notice_changed';
+    case Spaces = 'cohort_spaces';
+    case NotInCohort = 'not_in_cohort';
 
     public function words(): string
     {
@@ -46,6 +48,8 @@ enum KnowiiCohortRefusal: string
             self::ProgramDoor => 'You cannot start the program of this cohort, so you cannot enter it by yourself. A host can keep a place for you.',
             self::IsHost => 'A host of this cohort takes no place in it.',
             self::NoticeChanged => 'The hosts, the days or the text about who sees what you do changed since you opened this page. Read it again, then say yes.',
+            self::Spaces => 'This cohort opens a space that you cannot open, so you cannot let people in. Ask the owner or an admin of the community to do it.',
+            self::NotInCohort => 'This person is not in the cohort now, so you took nobody out.',
         };
     }
 

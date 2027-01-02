@@ -51,7 +51,7 @@ final class NotificationBundles
      */
     public static function attach(User $user, Collection $rows): void
     {
-        $rows->loadMissing(['community', 'space', 'actor', 'post', 'page', 'event', 'moderationCase.community', 'moderationCase.space', 'storageAlert', 'comment.post', 'comment.communityResource', 'comment.event', 'comment.page', 'chatMessage.parent', 'chatMessage.event', 'accessGroupGrant.accessGroup', 'memberAlert', 'ownershipOffer.member', 'ownershipOffer.owner']);
+        $rows->loadMissing(['community', 'space', 'actor', 'post', 'page', 'event', 'moderationCase.community', 'moderationCase.space', 'storageAlert', 'comment.post', 'comment.communityResource', 'comment.event', 'comment.page', 'chatMessage.parent', 'chatMessage.event', 'accessGroupGrant.accessGroup', 'memberAlert', 'ownershipOffer.member', 'ownershipOffer.owner', 'cohort.program', 'cohort.hosts', 'cohortHost']);
         FilmMessages::load($rows);
         $ofReplays = $rows->filter(static fn (Notification $row): bool => in_array($row->kind, [KnowiiNotificationKind::EventReplay, KnowiiNotificationKind::EventReplayYes], true));
         $parts = $ofReplays->isEmpty() ? [] : OwnRecordings::partsIn($user, new Collection($ofReplays->map(static fn (Notification $row): ?Event => $row->event)->filter()->unique('id')->all()));

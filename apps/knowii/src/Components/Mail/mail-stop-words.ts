@@ -16,6 +16,8 @@ const EMAIL_GROUP_PARTS = {
   events: ['events'],
   // The managers of a community that is nearly full or full (#1910)
   member_places: ['places for members'],
+  // The people of a cohort, and the ones with a kept place (#2064)
+  cohorts: ['cohorts'],
 } as const satisfies Record<NotificationEmailGroup, readonly string[]>;
 
 /**

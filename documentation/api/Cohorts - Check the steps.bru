@@ -1,0 +1,19 @@
+meta {
+  name: Cohorts - Check the steps
+  type: http
+  seq: 372
+}
+
+get {
+  url: {{BASE_URL}}/api/v1/communities/nswswk8w8wso0ko8owwk8k0w/programs/<program cuid>/cohorts/<cohort cuid>/check
+  body: none
+  auth: none
+}
+
+headers {
+  Accept: application/json
+}
+
+docs {
+  The steps of the program that this cohort does not open (#2064): `closed` by space, `drafts`, and `unknown` for the steps that you cannot open, with `openers`, the people who can open a space for it. It changes nothing and stops nothing. For its hosts and the people who write the programs. Token abilities: programs:write and groups:read.
+}

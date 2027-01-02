@@ -193,6 +193,19 @@ describe('notificationHref (#1484)', () => {
     expect(threadOf(line)).toBeNull();
   });
 
+  it('opens the page of a cohort, and the program for a person who was taken out, without a space (#2064)', () => {
+    const place = makeNotification('a', {
+      kind: 'cohort_place',
+      space: null,
+      target: { ...NO_TARGET, program_slug: 'basics', cohort_slug: 'january' },
+    });
+    const out = makeNotification('a', { kind: 'cohort_taken_out', space: null, target: { ...NO_TARGET, program_slug: 'basics' } });
+
+    expect(notificationHref(place, route)).toBe('/programs.cohort/knowii/basics/january');
+    expect(notificationHref(out, route)).toBe('/programs.show/knowii/basics');
+    expect(threadOf(place)).toBeNull();
+  });
+
   it('opens "Transfer the ownership" of the settings for a question without an answer, without a space (#1910)', () => {
     const line = makeNotification('a', { kind: 'ownership_unanswered', space: null, target: { ...NO_TARGET, ownership_offer_cuid: 'q1' } });
 

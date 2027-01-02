@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Contracts\Comments\HoldsComments;
 use App\Models\ChatMessage;
+use App\Models\Cohort;
 use App\Models\Comment;
 use App\Models\Community;
 use App\Models\Conversation;
@@ -84,6 +85,14 @@ final class ItemAddress
     public static function ofOwnAccess(Community $community): string
     {
         return route('communities.about', ['communitySlug' => $community->slug]).'#your-access-title';
+    }
+
+    /**
+     * The page of a cohort (#2063): the one with the notice, or its program for a person who is in it. WARNING: aligned with notificationHref()
+     */
+    public static function ofCohort(Cohort $cohort): string
+    {
+        return route('programs.cohort', ['communitySlug' => $cohort->community->slug, 'programSlug' => $cohort->program->slug, 'cohortSlug' => $cohort->slug]);
     }
 
     /**

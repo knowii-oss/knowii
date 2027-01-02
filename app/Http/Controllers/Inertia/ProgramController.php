@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Inertia;
 
 use App\Contracts\Programs\FollowsPrograms;
+use App\Enums\KnowiiFeature;
 use App\Enums\KnowiiNoAccessKind;
 use App\Enums\KnowiiPlanGate;
 use App\Enums\KnowiiProgramState;
@@ -19,6 +20,7 @@ use App\Models\Space;
 use App\Models\User;
 use App\Support\CohortPages;
 use App\Support\CommunityRoles;
+use App\Support\Features;
 use App\Support\NextPrograms;
 use App\Support\NoAccess;
 use App\Support\PlanGate;
@@ -158,6 +160,8 @@ class ProgramController extends Controller
             }),
             // The cohorts that the page shows, in its order (#2063): the one of the reader first
             'cohorts' => static fn (): ResourceCollection => CommunityRoles::withKnownReader($reader, $community, static fn (): ResourceCollection => CohortPages::ofProgram($reader, $program, $manages, $cohort)->toResourceCollection(CohortResource::class)),
+            // "New cohort" (#2064)
+            ...($manages && Features::exists(KnowiiFeature::Cohorts) ? PlanGate::closed($community, $reader, KnowiiPlanGate::Cohorts) : []),
         ]);
     }
 

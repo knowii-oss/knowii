@@ -155,6 +155,7 @@ test('what the email leaves out has its number, and the stop link of each group 
         ->and(array_map(NotificationMailWords::stopGroup(...), KnowiiNotificationEmailGroup::cases()))->toBe([
             'Stop emails about replies and mentions', 'Stop emails about direct messages', 'Stop emails about important news',
             'Stop emails about the weekly summary', 'Stop emails about events', 'Stop emails about places for members',
+            'Stop emails about cohorts',
         ]);
 });
 
