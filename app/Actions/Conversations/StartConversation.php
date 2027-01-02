@@ -54,13 +54,15 @@ class StartConversation implements StartsConversations
         $direct = count($others) === 1 ? $others[0] : null;
         $otherIds = array_map(static fn (User $other): int => $other->id, $others);
 
-        $conversation = DB::transaction(function () use ($user, $community, $others, $otherIds, $direct, $validated, $key) {
+        $isSecondTry = false;
+        $conversation = DB::transaction(function () use ($user, $community, $others, $otherIds, $direct, $validated, $key, &$isSecondTry) {
             ChatWrites::hold($user, $community->id, null, $otherIds);
             self::stillMembers($user, $community, $others);
             // The conversation of the first message of an earlier try, while the person is in it
             $first = $key?->first($user, $community, ChatMessage::query()->with('conversation')
-                ->whereIn('conversation_id', $user->conversations()->where('conversations.community_id', $community->id)->select('conversations.id')), $validated);
-            if ($first?->conversation !== null) {
+                ->whereIn('conversation_id', $user->conversations()->where('conversations.community_id', $community->id)->select('conversations.id')), $validated, static fn (ChatMessage $message): ?string => $message->conversation?->cuid);
+            $isSecondTry = $first?->conversation !== null;
+            if ($isSecondTry) {
                 return $first->conversation;
             }
 
@@ -82,7 +84,9 @@ class StartConversation implements StartsConversations
             return $conversation;
         }, ChatWrites::ATTEMPTS);
 
-        Log::info('Conversation started', ['conversation' => $conversation->cuid, 'participants' => count($others) + 1]);
+        if (! $isSecondTry) {
+            Log::info('Conversation started', ['conversation' => $conversation->cuid, 'participants' => count($others) + 1]);
+        }
 
         return $conversation;
     }

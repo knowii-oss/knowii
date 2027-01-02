@@ -74,6 +74,20 @@ function apiHolds(...items: CommunityResource[]) {
   });
 }
 
+// Adds a link, and the first try of it is saved with other words (#1981)
+async function addAgain() {
+  vi.spyOn(knowiiApiClient.resources, 'create').mockResolvedValue({
+    ok: false,
+    status: 409,
+    message: 'Saved before',
+    errors: {},
+    savedCuid: 'r9',
+  });
+  await userEvent.click(screen.getByRole('button', { name: 'Add a resource' }));
+  await userEvent.type(await screen.findByLabelText('Link'), 'https://example.com/a');
+  await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+}
+
 function page(items: CommunityResource[], nextOffset: number | null = null): Paginated<CommunityResource> {
   return {
     items,
@@ -119,6 +133,23 @@ describe('ResourceList', () => {
     expect(text).toHaveAccessibleDescription('Only members with access to this space can read this.');
     rerender(list('public'));
     expect(text).toHaveAccessibleDescription('Anyone on the internet can read this, with your name.');
+  });
+
+  it('shows the resource that an earlier try saved, once, behind the form that stays open (#1981)', async () => {
+    const get = apiHolds(resource('r9', 'The first one'));
+    renderList([resource('a', 'Smart notes')], true);
+
+    await addAgain();
+
+    expect(await screen.findByRole('link', { name: /^The first one/, hidden: true })).toBeInTheDocument();
+    expect(get).toHaveBeenCalledExactlyOnceWith('c1', 's1', 'r9');
+    expect(screen.getByText('2 resources')).toBeInTheDocument();
+    expect(screen.getByLabelText('Link')).toHaveValue('https://example.com/a');
+    act(() => emitSocketEvent(CHANNEL, 'community.resource.created', ids('r9')));
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+    expect(screen.getAllByRole('link', { name: /^The first one/, hidden: true })).toHaveLength(1);
+    expect(screen.getByText('2 resources')).toBeInTheDocument();
+    vi.restoreAllMocks();
   });
 
   it('never links to a URL that is not http or https', () => {

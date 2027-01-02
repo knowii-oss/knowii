@@ -399,7 +399,7 @@ A post, a comment, a chat message, a direct message and a resource can come with
 3. The rules, the limits and the rights apply to each try, before `first()`. A person who lost the access gets the refusal of a first try.
 4. The line of the key is stored with the text, or not at all. So a try that failed leaves nothing, and the next one is a first try. A second try that comes while the first one runs waits for it: the index of `sent_texts` holds it.
 5. What follows a new text (events, notifications, the work of the queue) follows `wasRecentlyCreated` only.
-6. The same key with other words, or in another place, is a 409 with `metadata.saved_cuid` when the person can read that item there. The same key for a text that is gone is a 409 too. The key of another person is a new key.
+6. The same key with other words, or in another place, is a 409. `metadata.saved_cuid` names what the first try gave, when the person can read it there. When they cannot, or when it is gone, the 409 says that it is not here. The key of another person is a new key.
 7. A key counts for 24 hours, and `retention:prune` deletes its line. The line holds codes (HMAC) of the key and of the text, and no words. It goes with the account.
 8. The key costs one statement for each text. Without the header, each try is a new text.
 

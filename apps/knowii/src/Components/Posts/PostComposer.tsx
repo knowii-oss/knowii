@@ -107,6 +107,8 @@ export function PostComposer({
   const { load: loadKeptText, change: keepText } = kept;
   // Kept with the text: a try after a reload, or in another tab, is a try of the same post (#1981)
   const [key] = useState({ value: '' });
+  // A try with this key had no answer, so the post can be there already. Kept with the text too
+  const [wasSent, setWasSent] = useState(false);
   const notifyNow = notifyNowChoice ?? kept.restored?.['notify_now'] === true;
 
   useEffect(() => {
@@ -116,6 +118,7 @@ export function PostComposer({
     form.reset({ title: post?.title ?? '', body: post?.body ?? '' });
     const fields = loadKeptText();
     startTextKey(key, text(fields?.['key']));
+    setWasSent(fields?.['was_sent'] === true);
     if (fields) {
       // The start of the form stays the default: the kept text counts as a change, and a close asks first (#1563)
       form.reset({ title: text(fields['title']), body: text(fields['body']) }, { keepDefaultValues: true });
@@ -123,10 +126,15 @@ export function PostComposer({
   }, [open, post, form, loadKeptText, key]);
 
   // Only what the person types is kept (the fields call it after their change): a reset of the form is not a change
-  const keepForm = (notify = notifyNow) => {
+  const keepForm = (notify = notifyNow, sent = wasSent) => {
     const { title, body } = form.getValues();
     const isEmpty = title.trim() === '' && body.trim() === '';
-    keepText({ title, body, notify_now: notify, ...(isEmpty ? {} : { key: textKeyNow(key) }) });
+    if (isEmpty) {
+      // What the person writes after that is another post
+      startTextKey(key);
+      setWasSent(false);
+    }
+    keepText({ title, body, notify_now: notify, ...(isEmpty ? {} : { key: textKeyNow(key), ...(sent && { was_sent: true }) }) });
   };
 
   const changeNotifyNow = (checked: boolean) => {
@@ -157,12 +165,18 @@ export function PostComposer({
     kept.remove();
     form.reset({ title: '', body: '' });
     startTextKey(key);
+    setWasSent(false);
     setNotifyNow(null);
   };
 
   const { fields, refused } = useFocusOnRefusal<HTMLFormElement>();
 
   const onSubmit = form.handleSubmit(async (data) => {
+    if (!post) {
+      // Before the answer: the page can close while the post is on its way
+      keepForm(notifyNow, true);
+      kept.flush();
+    }
     const result: ApiTextResult<Post> = post
       ? await knowiiApiClient.communities.posts.update(communityCuid, spaceCuid, post.cuid, data)
       : await knowiiApiClient.communities.posts.create(
@@ -179,9 +193,13 @@ export function PostComposer({
       close();
       return;
     }
-    if (!post && result.status === HttpStatus.CONFLICT) {
-      // The next press sends a second post, with a key of its own
-      keepForm();
+    // Not when the page went away: the person can write in the next one by now
+    if (!post && fields.current !== null) {
+      // After a 409, the next press sends a second post, with a key of its own. Another refusal says nothing about an earlier try
+      const isRefusal = result.status >= HttpStatus.BAD_REQUEST && result.status < HttpStatus.INTERNAL_SERVER_ERROR;
+      const canBeThere = !isRefusal || (wasSent && result.status !== HttpStatus.CONFLICT);
+      setWasSent(canBeThere);
+      keepForm(notifyNow, canBeThere);
       if (result.savedCuid !== undefined) {
         onSavedBefore?.(result.savedCuid);
       }
@@ -226,7 +244,7 @@ export function PostComposer({
         noValidate
         className="flex flex-col gap-4"
       >
-        <KeptTextNotice state={kept.state} changedAt={kept.changedAt} onDiscard={discardKeptText} />
+        <KeptTextNotice state={kept.state} changedAt={kept.changedAt} wasSent={wasSent} onDiscard={discardKeptText} />
         <div>
           <InputLabel htmlFor="post-title">Title</InputLabel>
           <Controller

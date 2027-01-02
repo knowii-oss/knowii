@@ -14,6 +14,10 @@ export interface KeptTextNoticeProps {
    */
   noun?: string;
   /**
+   * The text went out, and no answer came: it can be there already (#1981)
+   */
+  wasSent?: boolean;
+  /**
    * "Use my text", for the state "changed" (an edit)
    */
   onUse?: (() => void) | undefined;
@@ -25,7 +29,7 @@ export interface KeptTextNoticeProps {
  * reader reads it when the dialog opens, without an alert and without taking the focus. The handlers of the buttons
  * move the focus into the form: the line goes away after them.
  */
-export function KeptTextNotice({ state, changedAt, noun = 'page', onUse, onDiscard }: KeptTextNoticeProps) {
+export function KeptTextNotice({ state, changedAt, noun = 'page', wasSent = false, onUse, onDiscard }: KeptTextNoticeProps) {
   const zone = useAccountTimeZone();
   if (state === 'none') {
     return null;
@@ -33,7 +37,9 @@ export function KeptTextNotice({ state, changedAt, noun = 'page', onUse, onDisca
   const asks = state === 'changed' && onUse !== undefined;
   const text =
     state === 'kept' || changedAt === null
-      ? 'We kept the text that you did not send.'
+      ? wasSent
+        ? 'We kept this text. Look whether it is published already.'
+        : 'We kept the text that you did not send.'
       : `You have unsent text from ${formatFullDateTime(new Date(changedAt), zone)}. The ${noun} changed after that.`;
 
   return (

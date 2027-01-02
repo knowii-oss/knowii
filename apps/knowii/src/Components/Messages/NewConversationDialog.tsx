@@ -6,6 +6,7 @@ import {
   MAX_CONVERSATION_PARTICIPANTS,
   MAX_LENGTH_CHAT_MESSAGE,
   newConversationFormSchema,
+  startTextKey,
   useAppData,
 } from '@knowii/common';
 import { FaPaperPlane } from 'react-icons/fa6';
@@ -35,6 +36,10 @@ export interface NewConversationDialogProps {
   initialMembers?: Author[];
   onClose: () => void;
   onStarted: (conversation: Conversation) => void;
+  /**
+   * An earlier try is saved with other words or for other people (#1981). The form stays open
+   */
+  onSavedBefore?: () => void;
 }
 
 /**
@@ -48,6 +53,7 @@ export function NewConversationDialog({
   initialMembers,
   onClose,
   onStarted,
+  onSavedBefore,
 }: NewConversationDialogProps) {
   const { showToast } = useAppData();
   // The parent gives the dialog a new key each time it opens: the state starts again from these values
@@ -82,6 +88,9 @@ export function NewConversationDialog({
     const result = await knowiiApiClient.communities.conversations.start(communityCuid, parsed.data, key);
     setSending(false);
     if (!result.ok) {
+      if (result.savedCuid !== undefined) {
+        onSavedBefore?.();
+      }
       const atFields: typeof errors = {};
       const beside = wordsBesideFields(result, (field, text) => {
         // "participant_cuids.0" is one of the people
@@ -167,7 +176,13 @@ export function NewConversationDialog({
           <MarkdownEditor
             id="new-conversation-body"
             value={body}
-            onChange={setBody}
+            onChange={(next) => {
+              setBody(next);
+              if (next.trim() === '') {
+                // What the person writes after that is another message
+                startTextKey(key);
+              }
+            }}
             renderPreview={renderPreview}
             mentions={mentions}
             images={images}

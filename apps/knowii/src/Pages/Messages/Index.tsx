@@ -257,6 +257,7 @@ export default function MessagesPage(props: Props) {
           currentUserCuid={currentUserCuid}
           initialMembers={initialMembers}
           onClose={() => setDialogOpen(false)}
+          onSavedBefore={reloadList}
           onStarted={(started) => {
             setDialogOpen(false);
             router.visit(route(CONVERSATION_URL, { communitySlug: community.slug, conversationCuid: started.cuid }));

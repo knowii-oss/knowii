@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Contracts\Comments\HoldsComments;
 use App\Exceptions\ConflictException;
 use App\Models\User;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -34,9 +35,9 @@ final readonly class TextKey
     /**
      * The first text is there, and this one has other words
      */
-    public const string OTHER_TEXT_MESSAGE = 'Your first try was saved, with the words of that moment. Change it there, or press again to add this text too.';
+    public const string OTHER_TEXT_MESSAGE = 'Your first text is already saved, and this one is not. Edit the saved one, or send this one again to add it too.';
 
-    public const string GONE_MESSAGE = 'Your first try was saved, and it is not here any more. Press again to add this text.';
+    public const string GONE_MESSAGE = 'Your first text was saved, and it is not here any more. Send this one again to add it.';
 
     /**
      * @param  ?string  $key  Null: the request has no key, and each try is a new text
@@ -70,11 +71,12 @@ final readonly class TextKey
      * @param  Model|HoldsComments  $place  Where the text goes
      * @param  Builder<T>|Relation<T, covariant Model, *>  $there  The items of this place that the person can read
      * @param  array<array-key, array<array-key, string>|bool|string|null>  $text  The input after its validation
+     * @param  ?Closure(T): ?string  $named  The cuid that the refusal gives. Null: the one of the item
      * @return ?T
      *
      * @throws ConflictException The key belongs to another text, or its item is gone
      */
-    public function first(User $user, Model|HoldsComments $place, Builder|Relation $there, array $text): ?Model
+    public function first(User $user, Model|HoldsComments $place, Builder|Relation $there, array $text, ?Closure $named = null): ?Model
     {
         if ($this->key === null) {
             return null;
@@ -97,11 +99,14 @@ final readonly class TextKey
         $item = $there->where('cuid', $line->item_cuid)->first();
         // A delete can leave a marker without its text
         $isThere = $item !== null && ($item->getAttributes()['deleted_at'] ?? null) === null;
+        if (! $isThere) {
+            throw new ConflictException(self::GONE_MESSAGE);
+        }
         if (! hash_equals($line->text, $code)) {
-            throw new ConflictException(self::OTHER_TEXT_MESSAGE, metadata: $isThere ? ['saved_cuid' => $line->item_cuid] : null);
+            throw new ConflictException(self::OTHER_TEXT_MESSAGE, metadata: ['saved_cuid' => $named === null ? $line->item_cuid : $named($item)]);
         }
 
-        return $isThere ? $item : throw new ConflictException(self::GONE_MESSAGE);
+        return $item;
     }
 
     /**

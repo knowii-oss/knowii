@@ -229,6 +229,9 @@ export function CommentForm({
   const change = (next: string, show: (next: string) => void) => {
     const before = form.getValues('body');
     show(next);
+    if (isOnItsWay.current) {
+      typed.endKeyWhenEmpty(next);
+    }
     // The field can be gone (an image was on its way): never over what the person wrote since then
     if (!isOnItsWay.current && (root.current !== null || typed.get() === before)) {
       typed.set(next);

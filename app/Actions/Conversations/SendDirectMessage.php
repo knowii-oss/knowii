@@ -42,7 +42,10 @@ class SendDirectMessage implements SendsDirectMessages
                 ?? self::write($user, $conversation, $validated['body'], array_values(array_diff($people, [$user->id])), $key?->cuid);
         }, ChatWrites::ATTEMPTS);
 
-        Log::info('Direct message sent', ['conversation' => $conversation->cuid, 'message' => $message->cuid]);
+        // A second try: the message is there since the first one
+        if ($message->wasRecentlyCreated) {
+            Log::info('Direct message sent', ['conversation' => $conversation->cuid, 'message' => $message->cuid]);
+        }
 
         return $message;
     }
