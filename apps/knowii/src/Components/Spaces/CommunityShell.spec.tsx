@@ -294,6 +294,7 @@ const SHELL_PROPS = [
   'cohorts',
   'cohort',
   'canManage',
+  'canMakeCohort',
   'canManageMembers',
   'freePreviews',
   'closed_gates',
@@ -445,7 +446,9 @@ describe('the links of a member above the spaces: "Messages" and "Members" (#118
 
     emitSocketEvent('community.c1', 'community.programs.changed', { community_cuid: 'c1' });
     expect(reload).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ only: ['community', 'programs', 'program', 'cohorts', 'cohort', 'canManage', 'closed_gates', 'rooms'] }),
+      expect.objectContaining({
+        only: ['community', 'programs', 'program', 'cohorts', 'cohort', 'canManage', 'canMakeCohort', 'closed_gates', 'rooms'],
+      }),
     );
 
     // A step is open or closed with its space

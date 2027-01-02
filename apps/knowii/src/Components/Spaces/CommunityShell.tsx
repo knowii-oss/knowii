@@ -55,6 +55,7 @@ const SHELL_PROPS = [
   'cohorts',
   'cohort',
   'canManage',
+  'canMakeCohort',
   'canManageMembers',
   'freePreviews',
   'closed_gates',
@@ -313,7 +314,8 @@ export function CommunityShell({
   useSocket({
     channel,
     event: 'community.programs.changed',
-    callback: () => reloadProps(['community', 'programs', 'program', 'cohorts', 'cohort', 'canManage', 'closed_gates', 'rooms']),
+    callback: () =>
+      reloadProps(['community', 'programs', 'program', 'cohorts', 'cohort', 'canManage', 'canMakeCohort', 'closed_gates', 'rooms']),
     enabled: isMember,
   });
 

@@ -34,6 +34,7 @@ describe('the states of a thing (#1602)', () => {
       INVITE_LINK_STATE_BADGES: { Active: 'success', Off: 'neutral', Ended: 'neutral', Full: 'neutral' },
       PLAN_LIMIT_BADGES: { 'Almost full': 'warning' },
       COHORT_BADGES: { Changed: 'warning' },
+      COHORT_STATE_BADGES: { Draft: 'warning', Open: 'success', 'Entry closed': 'neutral', Ended: 'neutral' },
       PROGRAM_STATE_BADGES: { Draft: 'warning', Published: 'success', Archived: 'neutral' },
       RECORDING_BADGES: {
         Recorded: 'warning',

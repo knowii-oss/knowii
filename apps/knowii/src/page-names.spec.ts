@@ -210,6 +210,10 @@ const OF_A_COMMUNITY: Record<string, Record<string, string>> = {
   'Programs/Cohort': {
     '${cohort.title} - ${program.title} - ${PROGRAM_WORDS.title} - ${community.name}': '[cohort] - [program] - Programs - [community]',
   },
+  'Programs/CohortForm': {
+    '${cohort === null ? title : `${title}: ${cohort.title}`} - ${program.title} - ${community.name}':
+      'New cohort, or Settings of the cohort: [cohort] - [program] - [community]',
+  },
   'Programs/Edit': { '${title} - ${community.name}': 'New program, or Edit: [program] - [community]' },
 };
 const OF_A_SPACE: Record<string, Record<string, string>> = {

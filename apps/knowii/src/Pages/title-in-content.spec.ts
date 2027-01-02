@@ -32,6 +32,7 @@ const PAGES: Record<string, boolean> = {
   'Profile/Notifications': true,
   'Profile/Show': true,
   'Programs/Cohort': true,
+  'Programs/CohortForm': true,
   'Programs/Edit': true,
   'Programs/Index': true,
   'Programs/Mine': true,

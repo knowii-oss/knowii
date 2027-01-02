@@ -28,7 +28,8 @@ export const COHORT_WORDS = {
   keeps: (by: string | null) => (by === null ? 'A host keeps a place for you' : sentence`${by} keeps a place for you`),
   of: (program: string) => sentence`a cohort of ${program}`,
   seeWhat: 'See what it is',
-  open: 'Open the cohort',
+  // Not "open": that is what a host does with a draft
+  open: 'Go to the cohort',
   ofCohort: (cohort: string) => sentence`: ${cohort}`,
   line: ({ title, phase, week, starts_on: from, ends_on: to }: Cohort) =>
     week !== null
@@ -50,7 +51,7 @@ export const COHORT_WORDS = {
   peopleLoad: 'Loading the people',
   peopleNotLoaded: 'The people of this cohort did not load.',
   hostsTitle: (count: number) => (count === 1 ? 'Host' : 'Hosts'),
-  inIt: (count: number) => `${people(count)} ${count === 1 ? 'is' : 'are'} in it.`,
+  inIt: (count: number) => (count === 0 ? 'Nobody is in it.' : `${people(count)} ${count === 1 ? 'is' : 'are'} in it.`),
   saidYes: (day: string) => `You said yes to this on ${day}.`,
   seen: ({ title, phase }: Cohort) =>
     phase === 'ended'
@@ -67,7 +68,7 @@ export const COHORT_WORDS = {
     closed: 'It is closed: nobody new can enter it.',
   } satisfies Record<NonNullable<Cohort['state']>, string>,
   counts: (isIn: number, kept: number) =>
-    `${COHORT_WORDS.inIt(isIn)}${kept === 0 ? '' : ` ${kept === 1 ? '1 more place is' : `${kept} more places are`} kept.`}`,
+    `${COHORT_WORDS.inIt(isIn)}${kept === 0 ? '' : ` ${kept} ${isIn === 0 ? '' : 'more '}${kept === 1 ? 'place is' : 'places are'} kept.`}`,
   free: (places: number, left: number) => `${left} of ${places === 1 ? '1 place' : `${places} places`} ${left === 1 ? 'is' : 'are'} free.`,
   // The page with the notice
   aCohortOf: (program: string) => sentence`A cohort of ${program}`,

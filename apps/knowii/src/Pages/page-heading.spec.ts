@@ -18,6 +18,7 @@ const pages = Object.entries(sources).filter(([file]) => file.startsWith('./') &
  */
 const TITLED = [
   'PageHeading',
+  'CohortHost',
   'AuthenticationCard',
   'NoAccessPanel',
   'SpaceHeader',

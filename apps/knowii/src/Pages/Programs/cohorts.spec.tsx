@@ -3,13 +3,14 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { router } from '@inertiajs/react';
-import type { Cohort, CohortSeat, Program, UserCohort } from '@knowii/common';
+import type { Cohort, CohortSeat, Program } from '@knowii/common';
 import { AppDataProvider, knowiiApiClient } from '@knowii/common';
 import { changesOf } from '@/Components/Programs/cohort-changes';
 import { KeptPlaceCards } from '@/Components/Programs/CohortCards';
 import { PROGRAM_WORDS } from '@/Components/Programs/program-words';
 import { UserProgramCard } from '@/Components/Programs/UserProgramCard';
 import { AccountTimeZoneProvider, Toaster } from '@/Components/ui';
+import { cohortOf, day, lines } from '@/test-utils/cohorts';
 import { followedOf, programOf, PROGRAM_COMMUNITY, programStepOf, userProgramOf } from '@/test-utils/programs';
 import { sentenceText } from '@/test-utils/sentence-text';
 import CohortPage from './Cohort';
@@ -45,24 +46,6 @@ beforeAll(() => {
 });
 beforeEach(() => vi.clearAllMocks());
 
-const day = new Date('2026-12-20T10:00:00Z');
-const nothing = { kept_by: null, entered_at: null, notice_at: null, notice_version: null, refusal: null } as const;
-const lines = ['The hosts', 'They do not see', 'The people', 'It ends', 'When you leave', 'The days'].map((subject) => ({
-  subject,
-  text: 'and more.',
-}));
-// A cohort that runs, as a person gets it who can enter it
-const cohortOf = (changes: Partial<Cohort> = {}, mine: Partial<CohortSeat> = { can_enter: true }): UserCohort => ({
-  ...{ cuid: 'h1', slug: 'january', title: 'January 2027', created_at: day, updated_at: day, time_zone: 'Europe/Brussels' },
-  ...{ starts_on: '2027-01-04', ends_on: '2027-02-14', entry_until: null, phase: 'running', places: 2, places_left: 1, weeks: 6 },
-  week: { number: 3, of: 6, starts_on: '2027-01-18', ends_on: '2027-01-24' },
-  hosts: [{ cuid: 'u9', name: 'Lise', username: 'lise' }],
-  notice: { version: 1, key: 'k1', title: 'Who sees what you do', lines },
-  program: userProgramOf(),
-  community: { cuid: 'c1', name: 'Tests', slug: 'tests' },
-  ...changes,
-  mine: { state: 'none', can_enter: false, ...nothing, ...mine },
-});
 const isIn: Partial<CohortSeat> = { state: 'in', notice_at: day, entered_at: day };
 const isKept: Partial<CohortSeat> = { state: 'kept', kept_by: 'Lise', can_enter: true };
 const isFull: Partial<CohortSeat> = { refusal: { reason: 'cohort_full', message: 'The words of the server.' } };
@@ -76,7 +59,7 @@ const here = (page: React.ReactNode) => (
     <Toaster />
   </AppDataProvider>
 );
-const notice = (cohort: Cohort) => here(<CohortPage {...of} program={PROGRAM} cohort={cohort} />);
+const notice = (cohort: Cohort) => here(<CohortPage {...of} program={PROGRAM} cohort={cohort} canManage={false} />);
 const page = (cohorts: Cohort[], program: Program = PROGRAM) => here(<ProgramPage {...of} program={program} cohorts={cohorts} />);
 const button = (name: string) => screen.getByRole('button', { name });
 const link = (name: string | RegExp) => screen.getByRole('link', { name });
@@ -129,15 +112,9 @@ describe('the page with the notice (#2063)', () => {
     expect(screen.getByText(/You can also do the program alone/)).toBeVisible();
   });
 
-  it('says how long it is before the first day, and shows its state and its people to who runs it', () => {
-    vi.spyOn(api, 'people').mockResolvedValue(refused(500));
-    const draft = { state: 'draft', phase: 'coming', week: null, notice: null, people_count: 0, kept_count: 1 } as const;
-    render(notice(cohortOf(draft, { refusal: { reason: 'cohort_draft', message: 'The words of the server.' } })));
+  it('says how long it is before the first day', () => {
+    render(notice(cohortOf({ phase: 'coming', week: null })));
     expect(screen.getByText(/^Monday 4 January to Sunday 14 February, six weeks$/)).toBeVisible();
-    expect(screen.getByText(/^It is a draft/)).toBeVisible();
-    expect(screen.getByText(/^0 people are in it\. 1 more place is kept\. 2 at most$/)).toBeVisible();
-    expect(screen.getByRole('heading', { level: 2, name: 'People' })).toBeVisible();
-    expect(screen.queryByText('The words of the server.')).toBeNull();
   });
 
   it('takes a no for a kept place, looks again when the cohort is gone, and keeps the page after another failure', async () => {

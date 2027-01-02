@@ -16,6 +16,10 @@ export interface OfCohortProps {
   cohort: Cohort;
 }
 
+/** The days of a cohort are in its own zone. Under the layout, which knows the time zone of the account */
+export const ZoneOfDays = ({ zone }: { zone: string }) =>
+  useAccountTimeZone() !== zone && <span className="block text-sm text-muted">{COHORT_WORDS.zone(zone)}</span>;
+
 /** The one that the person is in: the server puts it first */
 export const ownCohortOf = (cohorts: Cohort[]): Cohort | undefined => (cohorts[0]?.mine.state === 'in' ? cohorts[0] : undefined);
 

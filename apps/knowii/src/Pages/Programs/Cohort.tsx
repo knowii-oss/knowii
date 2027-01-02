@@ -9,13 +9,15 @@ import { breadcrumbHome } from '@/Components/BreadcrumbHome';
 import { changesOf } from '@/Components/Programs/cohort-changes';
 import { COHORT_BADGES } from '@/Components/Programs/cohort-state-badges';
 import { COHORT_WORDS } from '@/Components/Programs/cohort-words';
-import { CohortNoticeText } from '@/Components/Programs/CohortNow';
-import { CohortPeople, NameList } from '@/Components/Programs/CohortPeople';
+import { CohortHost } from '@/Components/Programs/CohortHost';
+import { CohortNoticeText, ZoneOfDays } from '@/Components/Programs/CohortNow';
+import { NameList } from '@/Components/Programs/CohortPeople';
 import { programCrumb } from '@/Components/Programs/program-crumb';
 import { PROGRAM_WORDS } from '@/Components/Programs/program-words';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
 import { answersOfReload, leaveGonePage } from '@/Components/Spaces/refused-reload';
-import { Badge, Button, Callout, Card, focusWentAway, LinkButton, PageHeading, useAccountTimeZone } from '@/Components/ui';
+import { pageTitle } from '@/page-title';
+import { Badge, Button, Callout, Card, focusWentAway, LinkButton, PageHeading, useFocusAfterRender } from '@/Components/ui';
 
 interface Props {
   // WARNING: aligned with ProgramController::cohort()
@@ -23,6 +25,8 @@ interface Props {
   spaceGroups: NavigationSpaceGroup[];
   program: Program;
   cohort: Cohort;
+  /** They write the programs of the community: they choose the hosts, and delete a cohort */
+  canManage: boolean;
 }
 
 /** The page with the notice (#2063, design 5.2). Who is in the cohort gets the page of the program at this address */
@@ -30,15 +34,13 @@ export default function CohortPage(props: Props) {
   return <TheCohort key={props.cohort.cuid} {...props} />;
 }
 
-// Under the layout, which knows the time zone of the account
-const ZoneOfDays = ({ zone }: { zone: string }) =>
-  useAccountTimeZone() !== zone && <span className="block text-sm text-muted">{COHORT_WORDS.zone(zone)}</span>;
-
-function TheCohort({ community, spaceGroups, program, cohort }: Props) {
+function TheCohort({ community, spaceGroups, program, cohort, canManage }: Props) {
   const ids = useId();
   const { showToast } = useAppData();
   const [busy, setBusy] = useState<'yes' | 'no' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Who runs it reads the notice only when they ask for it: a place is kept for them too, or everybody can enter
+  const [readsNotice, setReadsNotice] = useState(false);
   // The cohort whose notice the person read first: what changed since then is next to the yes
   const [read, setRead] = useState(cohort);
   if (read.notice === null && cohort.notice !== null) {
@@ -47,11 +49,11 @@ function TheCohort({ community, spaceGroups, program, cohort }: Props) {
   const changes = changesOf(read, cohort);
   const { mine, notice, week, places, places_left: left, state } = cohort;
   const isKept = mine.state === 'kept';
-  const isHost = mine.state === 'host';
   // Also the owner, who can be none of its hosts
   const runs = state !== undefined;
   const isStarted = Boolean(program.progress?.started_at);
   const canDoAlone = isStarted || program.can_start === true;
+  const focusAfterRender = useFocusAfterRender();
   const api = knowiiApiClient.communities.cohorts;
   const of = { communitySlug: community.slug, programSlug: program.slug };
   const programHref = route(PROGRAM_URL, of);
@@ -108,15 +110,40 @@ function TheCohort({ community, spaceGroups, program, cohort }: Props) {
       ? []
       : [mine.can_enter && !isKept && left !== null ? COHORT_WORDS.free(places, left) : COHORT_WORDS.atMost(places)]),
   ];
+  const path = [
+    { label: community.name, href: homeHref },
+    { label: PROGRAM_WORDS.title, href: route(PROGRAMS_URL, { communitySlug: community.slug }), icon: <FaRoute aria-hidden="true" /> },
+    programCrumb(community, program),
+    { label: cohort.title },
+  ];
+  if (runs && !(readsNotice && mine.can_enter)) {
+    return (
+      <AppLayout
+        browserPageTitle={`${cohort.title} - ${program.title} - ${PROGRAM_WORDS.title} - ${community.name}`}
+        breadcrumbItems={path}
+        breadcrumbHome={breadcrumbHome()}
+        titleInContent
+      >
+        <CommunityShell community={community} spaceGroups={spaceGroups}>
+          <CohortHost
+            community={community}
+            spaceGroups={spaceGroups}
+            program={program}
+            cohort={cohort}
+            canManage={canManage}
+            onReadNotice={() => {
+              setReadsNotice(true);
+              focusAfterRender(pageTitle);
+            }}
+          />
+        </CommunityShell>
+      </AppLayout>
+    );
+  }
   return (
     <AppLayout
       browserPageTitle={`${cohort.title} - ${program.title} - ${PROGRAM_WORDS.title} - ${community.name}`}
-      breadcrumbItems={[
-        { label: community.name, href: homeHref },
-        { label: PROGRAM_WORDS.title, href: route(PROGRAMS_URL, { communitySlug: community.slug }), icon: <FaRoute aria-hidden="true" /> },
-        programCrumb(community, program),
-        { label: cohort.title },
-      ]}
+      breadcrumbItems={path}
       breadcrumbHome={breadcrumbHome()}
       titleInContent
     >
@@ -134,10 +161,7 @@ function TheCohort({ community, spaceGroups, program, cohort }: Props) {
             )}
           </header>
           <Card as="div" className="flex flex-col gap-4 p-4 sm:p-5">
-            {(isKept || isHost) && (
-              <p className="font-bold wrap-anywhere">{isHost ? COHORT_WORDS.youHost : COHORT_WORDS.keeps(mine.kept_by)}</p>
-            )}
-            {runs && <p>{COHORT_WORDS.states[state]}</p>}
+            {isKept && <p className="font-bold wrap-anywhere">{COHORT_WORDS.keeps(mine.kept_by)}</p>}
             <dl className="flex flex-col gap-4">
               {fact(
                 COHORT_WORDS.when,
@@ -158,7 +182,6 @@ function TheCohort({ community, spaceGroups, program, cohort }: Props) {
               {people.length > 0 && fact(COHORT_WORDS.people, people.join(' '))}
             </dl>
           </Card>
-          {runs && <CohortPeople community={community} program={program} cohort={cohort} titleAs="h2" />}
           {notice !== null && (
             <section aria-labelledby={`${ids}-notice`} className="flex flex-col gap-3">
               <h2 id={`${ids}-notice`} className="flex flex-wrap items-center gap-2 text-xl font-extrabold">
@@ -180,8 +203,7 @@ function TheCohort({ community, spaceGroups, program, cohort }: Props) {
                   <p>{COHORT_WORDS.readAgain}</p>
                 </Callout>
               ) : (
-                // Who runs it reads its state above
-                mine.refusal !== null && !isHost && (state ?? 'open') === 'open' && <p className="font-bold">{mine.refusal.message}</p>
+                mine.refusal !== null && <p className="font-bold">{mine.refusal.message}</p>
               )}
             </div>
             <div ref={actions} className="flex flex-wrap gap-2">
