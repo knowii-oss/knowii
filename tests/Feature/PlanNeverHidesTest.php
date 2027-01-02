@@ -66,6 +66,7 @@ function hidesAddresses(): array
         route('programs.index', $slug), route('programs.create', $slug),
         route('programs.show', [...$slug, 'programSlug' => $t->program->slug]), route('programs.edit', [...$slug, 'programSlug' => $t->program->slug]), route('programs.show', [...$slug, 'programSlug' => $t->draft->slug]), route('programs.continue', [...$slug, 'programSlug' => $t->program->slug]),
         route('programs.cohort', [...$slug, 'programSlug' => $t->program->slug, 'cohortSlug' => $t->cohort->slug]),
+        route('programs.cohort.host', [...$slug, 'programSlug' => $t->program->slug, 'cohortSlug' => $t->cohort->slug]),
         route('programs.cohort.create', [...$slug, 'programSlug' => $t->program->slug]), route('programs.cohort.edit', [...$slug, 'programSlug' => $t->program->slug, 'cohortSlug' => $t->cohort->slug]),
         route('messages.index', $slug), route('lesson-comments.index', $slug), route('moderation-cases.index', $slug), route('moderation-cases.show', [...$slug, 'moderationCase' => $t->case->cuid]),
         route('resources.show', [...$in($t->spaces['resources']), 'resourceSlug' => $t->resource->slug]),

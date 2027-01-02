@@ -409,6 +409,8 @@ export type ReactionTarget =
   // A direct message (#1186)
   | { communityCuid: string; conversationCuid: string; messageCuid: string; commentCuid?: undefined };
 
+const amongQuery = (cuids?: string[]): string => (cuids === undefined ? '' : `&people=${cuids.map(encodeURIComponent).join(',')}`);
+
 const spaceGroupPath = (communityCuid: string, spaceGroupCuid: string, path = COMMUNITY_SPACE_GROUP_API_PATH) =>
   apiPath(path, { [SPACE_API_PARAM_COMMUNITY]: communityCuid, [SPACE_API_PARAM_SPACE_GROUP]: spaceGroupCuid });
 const spacePath = (communityCuid: string, spaceCuid: string) =>
@@ -2406,7 +2408,8 @@ export const knowiiApiClient = {
           couldNot('say no to the place'),
         ),
       /**
-       * A page of the people who are in it, by name; with `ended`, who left or was taken out, for its hosts
+       * A page of the people who are in it, by name; with `ended`, who left or was taken out, for its hosts. With `among`, only who of them is
+       * in that list
        */
       people: (
         communityCuid: string,
@@ -2415,9 +2418,10 @@ export const knowiiApiClient = {
         state: 'in' | 'ended',
         limit: number,
         offset: number,
+        among?: string[],
       ): Promise<ApiResult<Paginated<CohortPerson>>> =>
         apiPageRequest(
-          `${cohortPath(communityCuid, programCuid, cohortCuid, COMMUNITY_PROGRAM_COHORT_PEOPLE_API_PATH)}?state=${state}&limit=${limit}&offset=${offset}`,
+          `${cohortPath(communityCuid, programCuid, cohortCuid, COMMUNITY_PROGRAM_COHORT_PEOPLE_API_PATH)}?state=${state}&limit=${limit}&offset=${offset}${amongQuery(among)}`,
           cohortPersonSchema,
           couldNot('load the people of the cohort'),
         ),
@@ -2430,9 +2434,10 @@ export const knowiiApiClient = {
         cohortCuid: string,
         limit: number,
         offset: number,
+        among?: string[],
       ): Promise<ApiResult<Paginated<CohortPlace>>> =>
         apiPageRequest(
-          `${cohortPath(communityCuid, programCuid, cohortCuid, COMMUNITY_PROGRAM_COHORT_PEOPLE_API_PATH)}?state=kept&limit=${limit}&offset=${offset}`,
+          `${cohortPath(communityCuid, programCuid, cohortCuid, COMMUNITY_PROGRAM_COHORT_PEOPLE_API_PATH)}?state=kept&limit=${limit}&offset=${offset}${amongQuery(among)}`,
           cohortPlaceSchema,
           couldNot('load the kept places'),
         ),

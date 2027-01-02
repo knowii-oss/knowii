@@ -48,12 +48,25 @@ describe('the form of a cohort (#2064)', () => {
     expect(Object.keys(errorsOf(fields))).toEqual(['title', 'weeks', 'places']);
     expect(Object.keys(errorsOf(fieldsOf({ starts_on: '', title: 'A' }, blank)))).toEqual(['starts_on']);
     expect(errorsOf(fieldsOf({}, blank))).toEqual({});
+    // Two years at most, as the server says
+    expect(errorsOf(fieldsOf({ weeks: '104' }, blank))).toEqual({});
+    expect(errorsOf(fieldsOf({ weeks: '105' }, blank))).toEqual({ weeks: 'Write a number of weeks, from 1 to 104.' });
   });
 
   it('tells what another person changed, with what it was', () => {
     const before = cohortOf({ entry: 'named' });
     expect(changedByOthers(before, { ...before, places: 9, people_count: 4 })).toEqual(['Places: 9. Before: 2.']);
   });
+});
+
+it('says how many people get a message, and what goes with a cohort, as it is', () => {
+  const opens = (kept: number, entry: 'named' | 'door') =>
+    COHORT_HOST_WORDS.openText(cohortOf({ kept_count: kept, people_count: 5, entry }));
+  expect(opens(0, 'named')).toBe('You named nobody, so nobody gets a message.');
+  expect(opens(1, 'named')).toBe('The person whom you named gets a message and an email now.');
+  expect(opens(2, 'door')).toMatch(/^The 2 people whom you named get .* now\. Everybody who can start the program finds it/);
+  expect(COHORT_HOST_WORDS.deleteText(0, 0)).toBe('Nobody is in it. Nobody gets a message.');
+  expect(COHORT_HOST_WORDS.deleteText(1, 2)).toMatch(/^The 1 person in it can .* 2 kept places go too\. Nobody gets a message\.$/);
 });
 
 it('blames nobody in the words of a host, and says the words of the server for a space that they cannot open', () => {

@@ -4,6 +4,8 @@ import { FaCircleInfo } from 'react-icons/fa6';
 import { Badge, buttonClasses, cn, LinkButton } from '@/Components/ui';
 import { CohortNow, ownCohortOf } from './CohortNow';
 import { CohortOffer } from './CohortCards';
+import { cohortHref } from './cohort-href';
+import { COHORT_HOST_WORDS } from './cohort-host-words';
 import { PROGRAM_STATE_BADGES } from './program-state-badges';
 import { firstOpenStep, goneStepsOf, isOverFor, pathOf, stepHost, stagesWithResults } from './program-steps';
 import { PROGRAM_WORDS, timeText } from './program-words';
@@ -131,6 +133,12 @@ export function ProgramHeader({ community, program, titleId, titleAs: Title = 'h
       {comesFirst && offers}
       <CohortNow cohort={cohort} isCompleted={isCompleted}>
         {action}
+        {/* Who is in it and runs it (#2064): the server gives the state to them only */}
+        {cohort?.state !== undefined && (
+          <LinkButton variant="secondary" className="self-start" href={cohortHref(community, program, cohort)}>
+            {COHORT_HOST_WORDS.manage}
+          </LinkButton>
+        )}
       </CohortNow>
       {!comesFirst && offers}
       {program.description && !isCompleted && (

@@ -137,6 +137,8 @@ Route::middleware([
         Route::get('/community/{communitySlug}/program/{programSlug}/continue', [ProgramController::class, 'continue'])->name('programs.continue');
         // A cohort of it (#2063): the page with the notice, or the page of the program for a person who is in it
         Route::get('/community/{communitySlug}/program/{programSlug}/cohort/{cohortSlug}', [ProgramController::class, 'cohort'])->middleware('feature:cohorts')->name('programs.cohort');
+        // The page of its hosts (#2064), also for one who is in it
+        Route::get('/community/{communitySlug}/program/{programSlug}/cohort/{cohortSlug}/host', [ProgramController::class, 'cohortHost'])->middleware('feature:cohorts')->name('programs.cohort.host');
         // Its form (#2064): a new one, and its settings
         Route::get('/community/{communitySlug}/program/{programSlug}/cohorts/new', [ProgramController::class, 'createCohort'])->middleware('feature:cohorts')->name('programs.cohort.create');
         Route::get('/community/{communitySlug}/program/{programSlug}/cohort/{cohortSlug}/edit', [ProgramController::class, 'editCohort'])->middleware('feature:cohorts')->name('programs.cohort.edit');

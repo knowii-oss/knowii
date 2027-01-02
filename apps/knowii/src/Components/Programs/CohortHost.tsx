@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Author, NavigationSpaceGroup, Program } from '@knowii/common';
-import { EDIT_COHORT_URL, knowiiApiClient, MAX_COHORT_PLACES_AT_ONCE } from '@knowii/common';
+import { EDIT_COHORT_URL, knowiiApiClient, MAX_COHORT_PLACES_AT_ONCE, PROGRAM_COHORT_URL } from '@knowii/common';
 import {
   Badge,
   Button,
@@ -59,7 +59,8 @@ export function CohortHost({ community, program, cohort, spaceGroups, canManage,
   const canLetIn = steps.check?.can_let_people_in !== false;
   const at = [community.cuid, program.cuid, cohort.cuid] as const;
   const of = { community, program, cohort };
-  const editHref = route(EDIT_COHORT_URL, { communitySlug: community.slug, programSlug: program.slug, cohortSlug: cohort.slug });
+  const address = { communitySlug: community.slug, programSlug: program.slug, cohortSlug: cohort.slug };
+  const editHref = route(EDIT_COHORT_URL, address);
   const api = knowiiApiClient.communities.cohorts;
 
   const open = async () => {
@@ -70,6 +71,21 @@ export function CohortHost({ community, program, cohort, spaceGroups, canManage,
     setIsOpening(false);
     show(result.data, WORDS.isOpen);
     return undefined;
+  };
+  // The server says it about the names that show: a cohort can have hundreds of people
+  const askTaken = async (cuids: string[]) => {
+    const [inIt, withPlace] = await Promise.all([
+      api.people(...at, 'in', cuids.length, 0, cuids),
+      api.places(...at, cuids.length, 0, cuids),
+    ]);
+    if (!inIt.ok || !withPlace.ok) {
+      return inIt.ok ? withPlace.message : inIt.message;
+    }
+    return new Map<string, string>([
+      ...inIt.data.items.map(({ person }) => [person.cuid, WORDS.taken.in] as const),
+      // Who said no can be asked again
+      ...withPlace.data.items.flatMap((place) => (place.declined_at === null ? [[place.person.cuid, WORDS.taken.kept] as const] : [])),
+    ]);
   };
   const keep = async (people: Author[]) => {
     const result = await api.keepPlaces(
@@ -102,6 +118,14 @@ export function CohortHost({ community, program, cohort, spaceGroups, canManage,
           {isOver ? COHORT_WORDS.inIt(isIn) : COHORT_WORDS.counts(isIn, kept)}
           {!isOver && places !== null && left !== null && ` ${COHORT_WORDS.free(places, left)}`}
         </p>
+        {mine.state === 'in' && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <p>{WORDS.youAreIn}</p>
+            <LinkButton size="sm" variant="secondary" className="touch-target" href={route(PROGRAM_COHORT_URL, address)}>
+              {COHORT_WORDS.openProgram}
+            </LinkButton>
+          </div>
+        )}
         {mine.can_enter && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <p>{mine.state === 'kept' ? <>{COHORT_WORDS.keeps(mine.kept_by)}.</> : WORDS.youCanEnter}</p>
@@ -171,7 +195,8 @@ export function CohortHost({ community, program, cohort, spaceGroups, canManage,
         description={WORDS.addText[state]}
         label={WORDS.nameThem}
         start={unfinished?.people ?? []}
-        excludeCuids={cohort.hosts.map(({ cuid }) => cuid)}
+        taken={(cuid) => (cohort.hosts.some((host) => host.cuid === cuid) ? WORDS.taken.host : undefined)}
+        askTaken={askTaken}
         max={MAX_COHORT_PLACES_AT_ONCE}
         saveLabel={WORDS.keepPlaces}
         onSave={keep}

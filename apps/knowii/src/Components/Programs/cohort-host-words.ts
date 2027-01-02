@@ -22,6 +22,8 @@ export const COHORT_HOST_WORDS = {
   cohorts: 'Cohorts',
   about: 'A cohort is a group that does this program together, from a first day to a last day. Its hosts see which steps each person did.',
   newCohort: 'New cohort',
+  manage: 'Manage this cohort',
+  over: (count: number) => `Cohorts that are over (${count})`,
   // The form
   settings: 'Settings of the cohort',
   intro: 'Nobody knows of it before you open it. You can change everything later.',
@@ -52,6 +54,7 @@ export const COHORT_HOST_WORDS = {
   save: 'Save',
   cancel: 'Cancel',
   saved: 'The settings are saved.',
+  made: (title: string) => `${isolate(title)} is made.`,
   errors: {
     title: 'Give the cohort a name.',
     firstDay: 'Choose the first day.',
@@ -135,6 +138,8 @@ export const COHORT_HOST_WORDS = {
     open: 'Each new person gets a message and an email now.',
     closed: 'The entry is closed: they get the message when you open it again.',
   } satisfies Record<NonNullable<Cohort['state']>, string>,
+  // Beside a person whom nobody has to name
+  taken: { in: 'In it already', kept: 'Has a place already', host: 'Host' },
   keepPlaces: (count: number) => (count < 2 ? 'Keep a place' : `Keep ${count} places`),
   placesKept: (count: number) => (count === 1 ? 'The place is kept.' : 'The places are kept.'),
   kept: 'Kept places',
@@ -160,6 +165,7 @@ export const COHORT_HOST_WORDS = {
     left: (day: string) => `Left on ${day}`,
     taken_out: (day: string) => `A host took them out on ${day}`,
   },
+  youAreIn: 'You are in this cohort too.',
   youCanEnter: 'You can take a place in this cohort too.',
   // More
   entry: 'The entry',

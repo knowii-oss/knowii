@@ -53,6 +53,7 @@ const SHELL_PROPS = [
   'program',
   // The cohorts of a program, and the one of a page (#2063)
   'cohorts',
+  'cohortsOver',
   'cohort',
   'canManage',
   'canMakeCohort',
@@ -315,17 +316,28 @@ export function CommunityShell({
     channel,
     event: 'community.programs.changed',
     callback: () =>
-      reloadProps(['community', 'programs', 'program', 'cohorts', 'cohort', 'canManage', 'canMakeCohort', 'closed_gates', 'rooms']),
+      reloadProps([
+        'community',
+        'programs',
+        'program',
+        'cohorts',
+        'cohortsOver',
+        'cohort',
+        'canManage',
+        'canMakeCohort',
+        'closed_gates',
+        'rooms',
+      ]),
     enabled: isMember,
   });
 
-  // A cohort of the person changed (#2063): its days, its hosts, its places, or that they are in it. Nobody else hears it
+  // A cohort of the person changed (#2063): its days, its hosts, its places, or that they are in it. Who writes the programs hears of each one
   useSocket({
     channel: userChannel,
     event: 'cohort.changed',
     callback: (_event, payload) => {
       if (payload.community_cuid === community.cuid) {
-        reloadProps(['cohorts', 'cohort']);
+        reloadProps(['cohorts', 'cohortsOver', 'cohort']);
       }
     },
     enabled: isMember && (pageProps['cohorts'] !== undefined || pageProps['cohort'] !== undefined),

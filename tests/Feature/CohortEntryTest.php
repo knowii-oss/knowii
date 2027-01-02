@@ -630,6 +630,22 @@ test('the exports have the people of a cohort, and for a person their yes, their
         ->and(array_column($json(app(ExportsUsers::class)->export($this->c['kept']), 'activity.json')['cohort_places'], 'cohort'))->toBe([$this->cohort->cuid]);
 });
 
+test('a list of people says who of these members is in it, with a right that stays the one of the list', function () {
+    runningCohort();
+    $this->cohort->placesKept()->create(['community_id' => $this->community->id, 'user_id' => $this->c['moderator']->id, 'given_by_id' => $this->c['host']->id, 'given_at' => now()]);
+    $ask = fn (string $state, array $names, string $who = 'host'): TestResponse => entryCall($who, 'GET', "/people?state={$state}&people=".implode(',', array_map(fn (string $name): string => $this->c[$name]->cuid ?? $name, $names)));
+    $names = fn (TestResponse $answer): array => array_column(array_column($answer->assertOk()->json('data'), 'person'), 'cuid');
+    expect($names($ask('in', ['member', 'in', 'kept', 'host'])))->toBe([$this->c['in']->cuid])
+        ->and($names($ask('kept', ['member', 'in', 'kept', 'host'], 'owner')))->toBe([$this->c['kept']->cuid])
+        ->and($names($ask('in', ['member'])))->toBe([]);
+    // No name is a mistake of the caller, and never the whole list
+    entryCall('host', 'GET', '/people?people=')->assertStatus(400);
+    $ask('kept', ['kept'], 'in')->assertForbidden();
+    $ask('ended', ['in'], 'owner')->assertForbidden();
+    $ask('in', array_fill(0, 101, 'in'))->assertStatus(400)->assertJsonStructure(['errors' => ['people']]);
+    entryCall('host', 'GET', '/people?people[]='.$this->c['in']->cuid)->assertOk()->assertJsonCount(1, 'data');
+});
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Live changes
 // ---------------------------------------------------------------------------------------------------------------------
@@ -649,7 +665,8 @@ test('a cohort for named people tells its own people of each change, and never t
     Event::assertNotDispatched(ProgramsChanged::class);
     Event::assertDispatchedTimes(CohortChanged::class, 1);
     Event::assertDispatched(CohortChanged::class, function (CohortChanged $event) use ($hear): bool {
-        expect($event->userCuids)->toEqualCanonicalizing(array_map(fn (string $name): string => $this->c[$name]->cuid, $hear))
+        // Who writes the programs reads every cohort, so they hear of each one
+        expect($event->userCuids)->toEqualCanonicalizing(array_map(fn (string $name): string => $this->c[$name]->cuid, array_values(array_unique([...$hear, 'owner', 'admin']))))
             ->and($event->broadcastWith())->toBe(['community_cuid' => $this->community->cuid, 'program_cuid' => $this->program->cuid, 'cohort_cuid' => $this->cohort->cuid])
             ->and(array_map(strval(...), $event->broadcastOn()))->toBe(array_map(static fn (string $cuid): string => "private-user.{$cuid}", $event->userCuids));
 
@@ -672,7 +689,7 @@ test('the open is told to who has a kept place, and a yes tells the open pages t
     runningCohort(byTheDoor: false, fields: ['state' => 'draft']);
     Event::fake([CohortChanged::class, AccessGroupsChanged::class, SpaceTreeChanged::class]);
     entryCall('host', 'POST', '/open')->assertOk();
-    expect(Event::dispatched(CohortChanged::class)->sole()[0]->userCuids)->toEqualCanonicalizing([$this->c['host']->cuid, $this->c['in']->cuid, $this->c['kept']->cuid]);
+    expect(Event::dispatched(CohortChanged::class)->sole()[0]->userCuids)->toEqualCanonicalizing([$this->c['host']->cuid, $this->c['in']->cuid, $this->c['kept']->cuid, $this->c['owner']->cuid, $this->c['admin']->cuid]);
     Event::assertNotDispatched(SpaceTreeChanged::class);
 
     saysYes('kept')->assertOk();
@@ -684,7 +701,7 @@ test('a place that is taken back in a draft is not told to the person: they did 
     runningCohort(byTheDoor: false, fields: ['state' => 'draft']);
     Event::fake([CohortChanged::class]);
     entryCall('host', 'DELETE', '/places/'.$this->c['kept']->cuid)->assertNoContent();
-    expect(Event::dispatched(CohortChanged::class)->sole()[0]->userCuids)->toEqualCanonicalizing([$this->c['host']->cuid, $this->c['in']->cuid]);
+    expect(Event::dispatched(CohortChanged::class)->sole()[0]->userCuids)->toEqualCanonicalizing([$this->c['host']->cuid, $this->c['in']->cuid, $this->c['owner']->cuid, $this->c['admin']->cuid]);
 });
 
 test('a change of a draft is not told to who has a kept place, and who declined hears nothing more', function (string $state, bool $isDeclined) {
@@ -692,7 +709,7 @@ test('a change of a draft is not told to who has a kept place, and who declined 
     ! $isDeclined || $this->cohort->placesKept()->update(['declined_at' => now()]);
     Event::fake([CohortChanged::class]);
     entryCall('host', 'PATCH', '', ['title' => 'Autumn'])->assertOk();
-    expect(Event::dispatched(CohortChanged::class)->sole()[0]->userCuids)->toEqualCanonicalizing([$this->c['host']->cuid, $this->c['in']->cuid]);
+    expect(Event::dispatched(CohortChanged::class)->sole()[0]->userCuids)->toEqualCanonicalizing([$this->c['host']->cuid, $this->c['in']->cuid, $this->c['owner']->cuid, $this->c['admin']->cuid]);
 })->with(['a draft' => ['draft', false], 'a declined place' => ['open', true]]);
 
 test('a cohort by the door tells every member, also when it stops to be one, and a large one tells its people in parts', function () {
@@ -707,5 +724,18 @@ test('a cohort by the door tells every member, also when it stops to be one, and
     CohortPlace::query()->insert($people->map(fn (User $person): array => ['cohort_id' => $this->cohort->id, 'community_id' => $this->community->id, 'user_id' => $person->id, 'given_at' => now()])->all());
     entryCall('host', 'PATCH', '', ['title' => 'Autumn'])->assertOk();
     $told = Event::dispatched(CohortChanged::class)->map(static fn (array $of): array => $of[0]->userCuids);
-    expect($told->map(count(...))->all())->toBe([100, 3])->and($told->flatten()->unique())->toHaveCount(103);
+    expect($told->map(count(...))->all())->toBe([100, 5])->and($told->flatten()->unique())->toHaveCount(105);
 });
+
+test('of the team, who writes the programs hears of a cohort for named people, and no other one', function (bool $moderatorsWrite, string $state) {
+    $this->community->update(['moderator_permissions' => [...$this->community->moderatorPermissions(), 'manage_spaces' => $moderatorsWrite]]);
+    runningCohort(byTheDoor: false, fields: ['state' => $state]);
+    Event::fake([CohortChanged::class]);
+    entryCall('host', 'PATCH', '', ['title' => 'Autumn'])->assertOk();
+    $told = Event::dispatched(CohortChanged::class)->sole()[0]->userCuids;
+    foreach (['owner', 'admin', 'moderator', 'member', 'outsider'] as $who) {
+        $person = User::query()->findOrFail($this->c[$who]->id);
+        expect(in_array($person->cuid, $told, true))->toBe($person->can('view', $this->cohort->fresh()), $who);
+    }
+    expect(in_array($this->c['moderator']->cuid, $told, true))->toBe($moderatorsWrite);
+})->with([true, false])->with(['draft', 'open']);

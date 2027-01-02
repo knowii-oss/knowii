@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Constants;
 use App\Enums\KnowiiCohortEnd;
+use App\Enums\KnowiiModeratorPermission;
 use App\Events\AccessGroups\AccessGroupsChanged;
 use App\Events\Cohorts\CohortChanged;
 use App\Events\Programs\ProgramsChanged;
@@ -12,6 +13,7 @@ use App\Models\Cohort;
 use App\Models\CohortHost;
 use App\Models\CohortMember;
 use App\Models\CohortPlace;
+use App\Models\CommunityMember;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -89,7 +91,8 @@ final class CohortPeople
 
     /**
      * The open pages of the people who may know that this cohort changed. An open one with the entry by the door is on a page of every member, so
-     * it takes the message of the programs. Each other one is told to its own people, each on their own channel: nobody else learns that it exists
+     * it takes the message of the programs. Each other one is told to its own people and to who writes the programs, who read every cohort: each on
+     * their own channel, so nobody else learns that it exists
      *
      * @param  list<int>  $also  A person who is not in it any more, and read it until now
      */
@@ -101,7 +104,9 @@ final class CohortPeople
             return;
         }
 
-        $people = User::query()->whereKey($also)
+        $community = $cohort->community;
+        $people = User::query()->whereKey([...$also, $community->owner_id])
+            ->orWhereIn('id', CommunityMember::query()->where('community_id', $community->id)->whereIn('role', CommunityRoles::rolesWith($community, KnowiiModeratorPermission::ManageSpaces))->select('user_id'))
             ->orWhereIn('id', CohortHost::query()->where('cohort_id', $cohort->id)->select('user_id'))
             ->orWhereIn('id', CohortMember::query()->where('cohort_id', $cohort->id)->whereNull('ended_at')->select('user_id'))
             // A person with a kept place knows nothing of a draft
@@ -109,7 +114,7 @@ final class CohortPeople
             ->pluck('cuid');
         /** @var list<string> $cuids */
         foreach ($people->chunk(Constants::WS_MAX_CHANNELS_PER_EVENT) as $cuids) {
-            CohortChanged::dispatch(array_values(collect($cuids)->all()), $cohort->community->cuid, $cohort->program->cuid, $cohort->cuid);
+            CohortChanged::dispatch(array_values(collect($cuids)->all()), $community->cuid, $cohort->program->cuid, $cohort->cuid);
         }
     }
 }

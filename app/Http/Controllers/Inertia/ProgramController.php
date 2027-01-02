@@ -125,6 +125,25 @@ class ProgramController extends Controller
             return self::page($request, $community, $reader, $program, $manages, $cohort);
         }
 
+        return self::cohortPage($request, $community, $reader, $program, $manages, $cohort);
+    }
+
+    /**
+     * The page of the hosts (#2064) at an address of its own: a person who is in the cohort and writes the programs gets the page of the program at
+     * the other one
+     */
+    public function cohortHost(Request $request, string $communitySlug, string $programSlug, string $cohortSlug): InertiaResponse
+    {
+        [$community, $reader] = self::open($request, $communitySlug);
+        [$manages, $program] = self::find($reader, $community, $programSlug);
+        $cohort = CommunityRoles::withKnownReader($reader, $community, static fn (): Cohort => CohortPages::findBySlug($reader, $program, $cohortSlug));
+        Gate::forUser($reader)->authorize('change', $cohort);
+
+        return self::cohortPage($request, $community, $reader, $program, $manages, $cohort);
+    }
+
+    private static function cohortPage(Request $request, Community $community, User $reader, Program $program, bool $manages, Cohort $cohort): InertiaResponse
+    {
         // WARNING: aligned with the props of Pages/Programs/Cohort.tsx
         return Jetstream::inertia()->render($request, 'Programs/Cohort', [
             ...self::shell($request, $community),
@@ -211,6 +230,8 @@ class ProgramController extends Controller
             }),
             // The cohorts that the page shows, in its order (#2063): the one of the reader first
             'cohorts' => static fn (): ResourceCollection => CommunityRoles::withKnownReader($reader, $community, static fn (): ResourceCollection => CohortPages::ofProgram($reader, $program, $manages, $cohort)->toResourceCollection(CohortResource::class)),
+            // The ones that are over (#2064), for who runs them
+            'cohortsOver' => static fn (): ResourceCollection => CommunityRoles::withKnownReader($reader, $community, static fn (): ResourceCollection => CohortPages::over($reader, $program, $manages)->toResourceCollection(CohortResource::class)),
             // "New cohort" (#2064): the plan of the community can still close it, and says so
             'canMakeCohort' => $manages && $program->state === KnowiiProgramState::Published && Features::exists(KnowiiFeature::Cohorts),
             ...($manages && Features::exists(KnowiiFeature::Cohorts) ? PlanGate::closed($community, $reader, KnowiiPlanGate::Cohorts) : []),

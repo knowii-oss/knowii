@@ -101,6 +101,8 @@ export const EDIT_PROGRAM_URL = 'programs.edit';
 export const PROGRAM_CONTINUE_URL = 'programs.continue';
 // A cohort of a program (#2063)
 export const PROGRAM_COHORT_URL = 'programs.cohort';
+// For who writes the programs and is in the cohort: the address above gives them the page of the program (#2064)
+export const COHORT_HOST_URL = 'programs.cohort.host';
 export const NEW_COHORT_URL = 'programs.cohort.create';
 export const EDIT_COHORT_URL = 'programs.cohort.edit';
 // "Your programs" (#1868): what the person started, in every community

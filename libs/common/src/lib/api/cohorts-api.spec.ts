@@ -180,6 +180,14 @@ describe('the calls of the cohorts (#2062, ADR 0108)', () => {
     expect(await cohorts.places('c1', 'p1', 'k1', 20, 0)).toMatchObject({ ok: true, data: { items: [{ declined_at: null }] } });
     expect(callOf(fetchMock)).toEqual(['GET', `${path}/k1/people?state=kept&limit=20&offset=0`, undefined]);
 
+    // Who of a few members is in a list
+    fetchMock = answer({ message: 'People', metadata: { pagination }, data: [] });
+    await cohorts.people('c1', 'p1', 'k1', 'in', 2, 0, ['u1', 'u 2']);
+    expect(callOf(fetchMock)[1]).toBe(`${path}/k1/people?state=in&limit=2&offset=0&people=u1,u%202`);
+    fetchMock = answer({ message: 'People', metadata: { pagination }, data: [] });
+    await cohorts.places('c1', 'p1', 'k1', 1, 0, ['u1']);
+    expect(callOf(fetchMock)[1]).toBe(`${path}/k1/people?state=kept&limit=1&offset=0&people=u1`);
+
     const mine = {
       ...cohort,
       program: { cuid: 'p1', title: 'Notes', slug: 'notes', emoji: '' },

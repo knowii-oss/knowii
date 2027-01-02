@@ -7,7 +7,6 @@ import {
   MAX_COHORT_PLACES_AT_ONCE,
   MAX_HOSTS_PER_COHORT,
   MAX_LENGTH_COHORT_TITLE,
-  PROGRAM_COHORT_URL,
   PROGRAM_URL,
   timeZoneOptions,
   useAppData,
@@ -35,10 +34,12 @@ import { StepsToOpen } from './ClosedSteps';
 import type { CohortDraft, CohortErrors, CohortFields } from './cohort-form';
 import { blankCohort, changedByOthers, changeDraft, errorsOf, fieldsOf, MAX_WEEKS, requestOf } from './cohort-form';
 import { COHORT_HOST_WORDS as WORDS } from './cohort-host-words';
+import { cohortHref } from './cohort-href';
 import { keepUnfinished } from './cohort-unfinished';
 import { COHORT_WORDS } from './cohort-words';
 import { CohortPart } from './CohortPart';
 import { NameList } from './CohortPeople';
+import { useIsHere } from './use-is-here';
 
 export interface CohortFormProps {
   community: Pick<Community, 'cuid' | 'slug'>;
@@ -61,6 +62,7 @@ export function CohortForm({ community, program, cohort, me, spaceGroups }: Coho
   const id = useId();
   const { showToast } = useAppData();
   const focusAfterRender = useFocusAfterRender();
+  const isHere = useIsHere();
   const zone = useAccountTimeZone() ?? browserTimeZone() ?? 'UTC';
   const [blank] = useState(() => blankCohort(zone));
   const stored = cohort ?? blank;
@@ -91,12 +93,12 @@ export function CohortForm({ community, program, cohort, me, spaceGroups }: Coho
   const zones = useMemo(() => timeZoneOptions([zone, stored.time_zone]), [zone, stored.time_zone]);
   const pinned = useMemo(() => [zone], [zone]);
   const of = { communitySlug: community.slug, programSlug: program.slug };
-  const hrefOf = (slug: string) => route(PROGRAM_COHORT_URL, { ...of, cohortSlug: slug });
+  const hrefOf = (one: Cohort) => cohortHref(community, program, one);
   const others = read === null || cohort === null ? [] : changedByOthers(read, cohort);
 
   const api = knowiiApiClient.communities.cohorts;
   // The cohort is there from now on. What does not work after it does not take it back: its page says it
-  const finish = async (made: Cohort) => {
+  const finish = async (made: Cohort): Promise<boolean> => {
     const at = [community.cuid, program.cuid, made.cuid] as const;
     const opened = spaces.length === 0 ? null : await api.openSpaces(...at, spaces);
     const kept =
@@ -110,6 +112,7 @@ export function CohortForm({ community, program, cohort, me, spaceGroups }: Coho
     if (messages.length > 0) {
       keepUnfinished(made.cuid, { messages: [...new Set(messages)], people: kept?.ok === false ? named : [] });
     }
+    return messages.length === 0;
   };
   const save = async () => {
     const wrong: CohortErrors = { ...errorsOf(fields), ...(isNew && hosts.length === 0 ? { hosts: WORDS.errors.hosts } : {}) };
@@ -121,7 +124,7 @@ export function CohortForm({ community, program, cohort, me, spaceGroups }: Coho
       return;
     }
     if (!isNew && Object.keys(draft).length === 0) {
-      leaveWithoutQuestion(hrefOf(cohort.slug));
+      leaveWithoutQuestion(hrefOf(cohort));
       return;
     }
     setBusy(true);
@@ -130,12 +133,23 @@ export function CohortForm({ community, program, cohort, me, spaceGroups }: Coho
       ? await api.create(community.cuid, program.cuid, { ...(input as CohortInput), hosts: hosts.map(({ cuid }) => cuid) })
       : await api.update(community.cuid, program.cuid, cohort.cuid, { ...input, version_at: versionOf(cohort) });
     if (result.ok) {
-      if (isNew) {
-        await finish(result.data as Cohort);
-      } else {
+      const isWhole = !isNew || (await finish(result.data));
+      if (!isNew) {
         showToast({ severity: 'success', summary: WORDS.saved });
+      } else if (!isHere()) {
+        showToast(
+          isWhole ? { severity: 'success', summary: WORDS.made(result.data.title) } : { severity: 'warn', summary: WORDS.madeNotAll },
+        );
       }
-      leaveWithoutQuestion(hrefOf(result.data.slug), { replace: true, onFinish: () => setBusy(false) });
+      // The person went to another page before the answer: they stay there
+      if (!isHere()) {
+        return;
+      }
+      leaveWithoutQuestion(hrefOf(result.data), { replace: true, onFinish: () => setBusy(false) });
+      return;
+    }
+    if (!isHere()) {
+      showToast({ severity: 'error', summary: result.message });
       return;
     }
     setBusy(false);
@@ -248,7 +262,7 @@ export function CohortForm({ community, program, cohort, me, spaceGroups }: Coho
                 communityCuid={community.cuid}
                 value={named}
                 onChange={setPeople}
-                excludeCuids={hosts.map(({ cuid }) => cuid)}
+                taken={(cuid) => (hosts.some((host) => host.cuid === cuid) ? WORDS.taken.host : undefined)}
                 max={MAX_COHORT_PLACES_AT_ONCE}
               />
               {choosesHosts ? (
@@ -307,7 +321,7 @@ export function CohortForm({ community, program, cohort, me, spaceGroups }: Coho
             <Button type="submit" size="lg" loading={busy}>
               {isNew ? WORDS.make : WORDS.save}
             </Button>
-            <LinkButton size="lg" variant="ghost" href={isNew ? route(PROGRAM_URL, of) : hrefOf(cohort.slug)}>
+            <LinkButton size="lg" variant="ghost" href={isNew ? route(PROGRAM_URL, of) : hrefOf(cohort)}>
               {WORDS.cancel}
             </LinkButton>
           </div>

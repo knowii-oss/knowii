@@ -135,19 +135,27 @@ class CohortPeopleApiController extends Controller
     /**
      * List the people of a cohort, by name. `state` says which ones: `in` (the default) for its people, its hosts and who writes the programs;
      * `kept` for its hosts and who writes the programs, with the "No, thank you" in `declined_at`; `ended`, who left and who was taken out, for its
-     * hosts only, with the day and the reason of the end. Never what a person did in the program.
+     * hosts only, with the day and the reason of the end. With `people`, only who of them is in that list. Never what a person did in the program.
      *
      * @throws AuthenticationException
      */
     #[QueryParameter('state', description: 'Which people: `in`, `kept` or `ended`', type: '"in"|"kept"|"ended"', example: 'in')]
+    #[QueryParameter('people', description: 'Only these members: their cuids, comma separated, '.Constants::PAGINATION_MAX_LIMIT.' at most', type: 'string', example: 'tz4a98xxat96iws9zmbrgj3a')]
     #[QueryParameter('limit', description: 'Number of people (default 20, maximum 100)', type: 'int', example: 20)]
     #[QueryParameter('offset', description: 'Number of people to skip (default 0)', type: 'int', example: 0)]
-    #[OpenApiResponse(400, 'A `state` that does not exist (`errors.state`)', type: self::MESSAGE_WITH_ERRORS)]
+    #[OpenApiResponse(400, 'A `state` that does not exist (`errors.state`), or more than '.Constants::PAGINATION_MAX_LIMIT.' people (`errors.people`)', type: self::MESSAGE_WITH_ERRORS)]
     #[OpenApiResponse(403, 'You may not read this list, or the token has no ability `programs:read`', type: self::MESSAGE)]
     final public function index(Request $request, Community $community, Program $program, Cohort $cohort): JsonResponse
     {
         $user = self::user($request);
-        $list = Validator::make($request->query(), ['state' => ['sometimes', 'string', Rule::in([self::LIST_IN, self::LIST_KEPT, self::LIST_ENDED])]])->validate()['state'] ?? self::LIST_IN;
+        $asked = $request->query('people');
+        /** @var array{state?: string, people?: list<string>} $query */
+        $query = Validator::make([...$request->query(), ...(is_string($asked) ? ['people' => explode(',', $asked)] : [])], [
+            'state' => ['sometimes', 'string', Rule::in([self::LIST_IN, self::LIST_KEPT, self::LIST_ENDED])],
+            'people' => ['sometimes', 'array', 'list', 'max:'.Constants::PAGINATION_MAX_LIMIT],
+            'people.*' => ['string'],
+        ])->validate();
+        $list = $query['state'] ?? self::LIST_IN;
         Gate::forUser($user)->authorize(match ($list) {
             self::LIST_KEPT => 'change',
             self::LIST_ENDED => 'lead',
@@ -155,9 +163,11 @@ class CohortPeopleApiController extends Controller
         }, $cohort);
 
         $pagination = Pagination::fromRequest($request, CohortAccess::PER_PAGE);
+        $only = $query['people'] ?? null;
+        $among = static fn (Builder $all): Builder => $all->whereIn('user_id', User::query()->whereIn('cuid', $only ?? [])->select('id'));
         $page = $list === self::LIST_KEPT
-            ? $pagination->apply(CohortPlace::query()->where('cohort_id', $cohort->id)->with('user')->orderBy(self::nameOf('cohort_places'))->orderBy('user_id'))
-            : $pagination->apply(CohortMember::query()->where('cohort_id', $cohort->id)->with('user')->orderBy(self::nameOf('cohort_members'))->orderBy('user_id')
+            ? $pagination->apply(CohortPlace::query()->where('cohort_id', $cohort->id)->when($only !== null, $among)->with('user')->orderBy(self::nameOf('cohort_places'))->orderBy('user_id'))
+            : $pagination->apply(CohortMember::query()->where('cohort_id', $cohort->id)->when($only !== null, $among)->with('user')->orderBy(self::nameOf('cohort_members'))->orderBy('user_id')
                 ->when($list === self::LIST_IN, static fn (Builder $in): Builder => $in->whereNull('ended_at'))
                 // Who was taken out and left the community is not named. The owner has no row as a member
                 ->when($list === self::LIST_ENDED, static fn (Builder $ended): Builder => $ended->whereNotNull('ended_at')

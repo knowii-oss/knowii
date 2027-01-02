@@ -389,6 +389,7 @@ function noAccessDoorAddresses(): array
         'the members' => route('members.index', $community),
         'a cohort of nothing' => route('programs.cohort', [...$community, 'programSlug' => 'no-such-program', 'cohortSlug' => 'no-such-cohort']),
         'the form of a cohort' => route('programs.cohort.create', [...$community, 'programSlug' => $test->programs['published']->slug]),
+        'the page of the hosts of nothing' => route('programs.cohort.host', [...$community, 'programSlug' => 'no-such-program', 'cohortSlug' => 'no-such-cohort']),
         'the settings of a cohort of nothing' => route('programs.cohort.edit', [...$community, 'programSlug' => 'no-such-program', 'cohortSlug' => 'no-such-cohort']),
         'the search' => route('search.index', $community),
         'the programs' => route('programs.index', $community),
