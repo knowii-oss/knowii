@@ -346,6 +346,7 @@ export class RoomSession extends Watched<RoomSessionState> {
         this.#dropScreen();
       },
       isOver: (because) => this.#end(because),
+      stoodStill: () => this.groups.getState().group !== null && void this.look(),
       comesIn: (connection, group) => this.#comesBack(connection, group),
     });
     this.groups = new RoomGroups({
@@ -355,6 +356,11 @@ export class RoomSession extends Watched<RoomSessionState> {
       devices: this.devices,
       recording: this.recording,
       connection,
+      isAway: () => this.getState().isAway,
+      settles: () =>
+        ROOM_DEVICE_KINDS.filter((kind) => this.#awayTimers[kind] !== undefined).forEach((kind) =>
+          this.devices.turnOff(kind, { keepsOpen: true, isChoice: false }),
+        ),
       look: this.look,
       says: (words) => this.say(words),
       goesOnWith: (next, id) => {
@@ -366,6 +372,9 @@ export class RoomSession extends Watched<RoomSessionState> {
         this.recording.takesPlace(id);
         this.#hand = null;
         this.#lowersHand = false;
+        // They can be connected again since less than a second (`#speaksAgain`)
+        this.#isQuiet = false;
+        this.devices.hush(false);
         this.#goesOnWith(next, {});
       },
       isOver: () => {
@@ -707,7 +716,7 @@ export class RoomSession extends Watched<RoomSessionState> {
     this.#isLeaving = false;
     this.#place = null;
     this.#return.starts();
-    const words = this.groups.isIn(came.group);
+    const words = to !== null && came.group === null ? this.groups.isInstead() : this.groups.isIn(came.group);
     this.#goesOnWith(connection, { step: 'in' });
     if (came.isLate || words !== null) {
       this.say(words ?? ROOM_WORDS.microphoneTurnedOff);
@@ -805,6 +814,7 @@ export class RoomSession extends Watched<RoomSessionState> {
     this.screen.endsWhatEnded();
     this.#noticeLater();
     void this.#speaksAgain(connection, words);
+    this.groups.isConnected();
     return true;
   }
 

@@ -41,8 +41,9 @@ export interface RoomGroupsState {
 }
 
 /**
- * `connection`: null when this person is not in the room, or the page is "Connecting again". `goesOnWith`: this one is the room from now on,
- * and the one of before closes. `id` is the name of the place, for an answer about the recording. `isOver`: the time of the groups is over
+ * `connection`: null when this person is not in the room, or the page is "Connecting again" (`isAway`). `settles`: what the team turned off
+ * a moment ago is off from now on. `goesOnWith`: this one is the room from now on, and the one of before closes. `id` is the name of the
+ * place, for an answer about the recording. `isOver`: the time of the groups is over
  */
 export interface RoomGroupsWorld {
   ids: RoomIds;
@@ -51,6 +52,8 @@ export interface RoomGroupsWorld {
   devices: RoomDevices;
   recording: RoomRecording;
   connection: () => RoomConnection | null;
+  isAway: () => boolean;
+  settles: () => void;
   look: () => Promise<EventRoom | null>;
   says: (words: string) => void;
   goesOnWith: (connection: RoomConnection, id: string | undefined) => void;
@@ -73,6 +76,8 @@ export class RoomGroups extends Watched<RoomGroupsState> {
   #endTimer: ReturnType<typeof setTimeout> | undefined;
   // The camera was on in the session, before the group
   #hadCamera = false;
+  // Pressed while the page is "Connecting again". Undefined: nothing was
+  #pressed: GroupRef | null | undefined;
 
   constructor(world: RoomGroupsWorld) {
     super(IN_SESSION);
@@ -82,7 +87,11 @@ export class RoomGroups extends Watched<RoomGroupsState> {
   readonly msLeft = (): number => (this.#endsAt === null ? 0 : Math.max(0, this.#endsAt - performance.now()));
 
   readonly hears = ({ groups, people }: Pick<EventRoom, 'groups' | 'people'>): void => {
-    if (groups !== undefined) {
+    const { group } = this.getState();
+    if (groups !== undefined && group !== null && ![groups.yours, ...(groups.all ?? [])].some((one) => one?.id === group.id)) {
+      // Another round is open since: the time of this group is over
+      this.#endsAt = performance.now();
+    } else if (groups !== undefined) {
       this.#endsAt = performance.now() + groups.closes_at.getTime() - groups.now.getTime();
     } else if (people !== null) {
       this.#endsAt = null;
@@ -123,8 +132,19 @@ export class RoomGroups extends Watched<RoomGroupsState> {
 
   readonly goTo = async (to: GroupRef | null): Promise<void> => {
     const { group, moving } = this.getState();
-    if (this.#world.connection() === null || moving !== null || to?.id === group?.id) {
+    if (moving !== null || to?.id === group?.id) {
       return;
+    }
+    if (this.#world.connection() === null) {
+      if (this.#world.isAway()) {
+        this.#pressed = to;
+        this.set({ moving: { to, isLate: false }, notMoved: null });
+        this.#waitsForEnd();
+      }
+      return;
+    }
+    if (group === null) {
+      this.#hadCamera = this.#world.devices.getState().camera.on;
     }
     const move = {};
     this.#move = move;
@@ -202,15 +222,16 @@ export class RoomGroups extends Watched<RoomGroupsState> {
       ...(to === null ? { again: true as const } : {}),
       ...this.#world.recording.answer(),
     });
-    this.#place = place.ok ? place.data : this.#place;
     if (!goesOn()) {
-      this.#givesBack();
+      this.#givesBack(place.ok ? place.data : null);
     } else if (!place.ok) {
       return this.#isRefused(place, to);
     } else {
+      this.#place = place.data;
       await connection.connect(place.data);
       if (goesOn()) {
         this.#move = this.#coming = this.#place = null;
+        this.#world.settles();
         const words = this.isIn(to);
         this.#world.goesOnWith(connection, place.data.id);
         if (words !== null) {
@@ -248,8 +269,8 @@ export class RoomGroups extends Watched<RoomGroupsState> {
         // A picture that was for some people is not for all of them
         this.#turnsOff('camera');
       }
-    } else if (isNew && group === null) {
-      this.#hadCamera = camera.on && this.#world.connection() !== null;
+    } else if (isNew && group === null && this.#world.connection() !== null) {
+      this.#hadCamera = camera.on;
     }
     this.set({ group: to, moving: null, notMoved: null, isOver: false });
     this.#waitsForEnd();
@@ -257,6 +278,26 @@ export class RoomGroups extends Watched<RoomGroupsState> {
       return null;
     }
     return to === null ? GROUP_WORDS.isBack : GROUP_WORDS.inGroup(to, this.#world.devices.getState().microphone.on);
+  };
+
+  /**
+   * At the door, this person chose what goes into the group, and it closed meanwhile: not for everybody in the session. Returns what they read
+   */
+  readonly isInstead = (): string => {
+    this.#turnsOff('microphone');
+    this.#turnsOff('camera');
+    return GROUP_WORDS.isBack;
+  };
+
+  /**
+   * They are connected again: what they pressed meanwhile comes now
+   */
+  readonly isConnected = (): void => {
+    const to = this.#pressed;
+    this.#pressed = undefined;
+    if (to !== undefined) {
+      void this.goTo(to);
+    }
   };
 
   #turnsOff(kind: 'microphone' | 'camera'): void {
@@ -296,9 +337,13 @@ export class RoomGroups extends Watched<RoomGroupsState> {
 
   async #stopsWay(): Promise<void> {
     this.#move = null;
+    this.#pressed = undefined;
     this.#wake?.();
+    // The next way can have a place of its own before this connection is closed
+    const place = this.#place;
+    this.#place = null;
     await this.#closes();
-    this.#givesBack();
+    this.#givesBack(place);
   }
 
   async #closes(): Promise<void> {
@@ -307,10 +352,9 @@ export class RoomGroups extends Watched<RoomGroupsState> {
     await coming?.close().catch(() => undefined);
   }
 
-  #givesBack(): void {
-    if (this.#place !== null) {
-      const { expires_at } = this.#place;
-      this.#place = null;
+  #givesBack(place: RoomPlace | null): void {
+    if (place !== null) {
+      const { expires_at } = place;
       void knowiiApiClient.communities.events.room.giveBack(...this.#world.ids, { expires_at });
     }
   }

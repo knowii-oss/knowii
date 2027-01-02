@@ -54,6 +54,8 @@ export function Door({ session, me, hostName, endsAt }: DoorProps) {
   const notice = session.recording.isAskedAtDoor() ? session.recording.notice() : null;
   // The page was loaded again while small groups are open: their own one has a place for them (#2049)
   const group = isFresh ? (room?.groups?.yours ?? null) : null;
+  // With the two answers, the person says first where they go
+  const [staysInSession, setStaysInSession] = useState(false);
   const { microphone, camera } = devices;
   const joinsWith = microphone.on ? (camera.on ? 'both' : 'microphone') : camera.on ? 'camera' : 'none';
 
@@ -131,15 +133,22 @@ export function Door({ session, me, hostName, endsAt }: DoorProps) {
           {notice !== null ? (
             <>
               {(isElsewhere || group) && !isJoining && (
-                <p className="text-sm">{group ? GROUP_WORDS.comeBack(group) : ROOM_WORDS.moveHere}:</p>
+                <p role={group ? 'status' : undefined} className="text-sm">
+                  {group ? (staysInSession ? GROUP_WORDS.back : GROUP_WORDS.comeBack(group)) : ROOM_WORDS.moveHere}:
+                </p>
               )}
               <TwoAnswers
                 yes={ROOM_WORDS.joinRecorded}
                 no={ROOM_WORDS.joinNotRecorded}
                 loading={isJoining}
-                onSay={(said) => void session.join(said, group)}
+                onSay={(said) => void session.join(said, staysInSession ? null : group)}
               />
               <p className="text-sm">{notice.no}</p>
+              {group && !isJoining && (
+                <Button variant="secondary" fullWidth className="h-11" onClick={() => setStaysInSession(!staysInSession)}>
+                  {staysInSession ? GROUP_WORDS.comeBack(group) : GROUP_WORDS.back}
+                </Button>
+              )}
             </>
           ) : (
             <>

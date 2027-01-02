@@ -76,6 +76,10 @@ export interface ReturnWorld {
   isLong: () => void;
   isOver: (because: ClosedBecause) => void;
   /**
+   * The clock of the page can have stood still too, and the small groups close by it
+   */
+  stoodStill: () => void;
+  /**
    * A new connection is there, in the small group `group` or in the session (null, #2049). False: it went away again, and the next try comes
    */
   comesIn: (connection: RoomConnection, group: GroupRef | null) => Promise<boolean>;
@@ -128,6 +132,7 @@ export class RoomReturn {
     const now = Date.now();
     if (now - this.#alive > STOOD_STILL_MS) {
       this.#stoodStill = { from: this.#alive, until: now };
+      this.#world.stoodStill();
     }
     this.#alive = now;
     this.looksAtClock();

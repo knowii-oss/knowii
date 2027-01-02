@@ -148,13 +148,16 @@ export function GroupLines({ session, me, others, Banner }: GroupLinesProps) {
   const cuids = others.map((one) => one.cuid).join(' ');
   const [seen, setSeen] = useState({ id, cuids, hadOthers: others.length > 0 });
   const [came, setCame] = useState<{ cuid: string } | null>(null);
+  const runs = (cuid: string) => session.getState().named.get(cuid)?.runs_room === true;
   if (seen.id !== id || seen.cuids !== cuids) {
     const before = seen.cuids.split(' ');
-    const next = others.find((one) => !before.includes(one.cuid));
+    const news = others.filter((one) => !before.includes(one.cuid));
+    const next = news.find((one) => runs(one.cuid)) ?? news[0];
     setSeen({ id, cuids, hadOthers: others.length > 0 || (seen.id === id && seen.hadOthers) });
     if (seen.id !== id) {
       setCame(null);
-    } else if (id !== null && next !== undefined) {
+    } else if (id !== null && next !== undefined && (came === null || !runs(came.cuid) || runs(next.cuid))) {
+      // Who runs the session stays on the page for their time, whoever comes after them
       setCame({ cuid: next.cuid });
     }
   }
@@ -205,9 +208,7 @@ export function GroupLines({ session, me, others, Banner }: GroupLinesProps) {
       )}
       {isLastMinute && moving === null && <Banner tone="warning">{GROUP_WORDS.oneMinute}</Banner>}
       {came !== null && (
-        <Banner tone="plain">
-          {(session.getState().named.get(came.cuid)?.runs_room ? GROUP_WORDS.hostCameIn : GROUP_WORDS.cameIn)(session.nameOf(came.cuid))}
-        </Banner>
+        <Banner tone="plain">{(runs(came.cuid) ? GROUP_WORDS.hostCameIn : GROUP_WORDS.cameIn)(session.nameOf(came.cuid))}</Banner>
       )}
       {group !== null && others.length === 0 && moving === null && !isOver && !isLastMinute && (
         <Banner tone="plain">{!seen.hadOthers && awaited.length > 0 ? GROUP_WORDS.firstThere(awaited) : GROUP_WORDS.alone}</Banner>

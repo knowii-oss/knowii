@@ -363,6 +363,7 @@ describe('the calls of events (#1514, ADR 0053)', () => {
             camera: false,
             screen: false,
             hand_raised_at: '2026-11-18T16:21:00.042000Z',
+            in_other_room: true,
             can_remove: false,
           },
         ],
@@ -373,7 +374,7 @@ describe('the calls of events (#1514, ADR 0053)', () => {
       let fetchMock = answer({ message: 'Room', data: room });
       const read = await client.get('c1', 's1', 'e1');
       expect(read.ok && read.data.opened_at).toBeInstanceOf(Date);
-      expect(read.ok && read.data.people?.[0]?.can_remove).toBe(false);
+      expect(read.ok && read.data.people?.[0]).toMatchObject({ can_remove: false, in_other_room: true });
       expect(read.ok && read.data.groups).toMatchObject({ now: new Date('2026-11-18T16:31:00Z'), yours: { number: 2 } });
       expect(callOf(fetchMock)).toMatchObject({ url: base, options: { method: 'GET' } });
       fetchMock = answer({ message: 'Room', data: room });
