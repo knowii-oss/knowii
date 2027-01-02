@@ -47,10 +47,10 @@ const GONE_TEXTS = { post: POST_GONE_TEXT, event: EVENT_GONE_TEXT, page: PAGE_GO
  * home of the community and not to their space, because the space can be gone with them
  */
 function placeAfter(response: RefusedAnswer, path: string, homeHref: string): { href: string; words: string } {
-  const program = /^(\/community\/[^/]+)\/program\/[^/]+\/?$/.exec(path);
+  const program = /^(\/community\/[^/]+)\/program\/[^/]+(?:\/cohorts\/new)?\/?$/.exec(path);
   if (response.status === HttpStatus.NOT_FOUND) {
     // A place that was taken back, or a cohort that was deleted: its program is still there (#2063)
-    const programOfCohort = /^(\/community\/[^/]+\/program\/[^/]+)\/cohort\/[^/]+\/?$/.exec(path)?.[1];
+    const programOfCohort = /^(\/community\/[^/]+\/program\/[^/]+)\/cohort\/[^/]+(?:\/edit)?\/?$/.exec(path)?.[1];
     if (programOfCohort !== undefined) {
       return { href: programOfCohort, words: COHORT_WORDS.gone };
     }

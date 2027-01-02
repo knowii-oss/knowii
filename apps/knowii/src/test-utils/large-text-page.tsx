@@ -16,12 +16,13 @@ import type {
   Page,
   RoomRecording,
 } from '@knowii/common';
-import { AppDataProvider, useAppData } from '@knowii/common';
+import { AppDataProvider, knowiiApiClient, useAppData } from '@knowii/common';
 import { ApplicationToolkitProvider } from '@/Components/ApplicationToolkit';
 import AuthenticationCard from '@/Components/AuthenticationCard';
 import { OwnershipOfferCard } from '@/Components/Communities/OwnershipOfferCard';
 import { MemberIdentity } from '@/Components/Members/MemberIdentity';
 import { LessonQuiz } from '@/Components/SpacePages/LessonQuiz';
+import { MembersDialog } from '@/Components/Programs/MembersDialog';
 import { SaveBar } from '@/Components/Programs/SaveBar';
 import { ResourceCard } from '@/Components/Resources/ResourceCard';
 import { PageRows } from '@/Components/SpacePages/PageRows';
@@ -368,6 +369,24 @@ const CASES: Record<string, Case> = {
         <MarkdownContent html={`<p>One word: <a href="/post">${longWord}</a></p>`} />
       </>,
     ),
+  },
+  'the window that chooses members': {
+    show: async (render) => {
+      const items = [me, { ...me, cuid: 'u2', name: 'Maximiliana Montgomery', username: 'maximiliana-montgomery' }];
+      const data = { items, pagination: { totalCount: 2, limit: 7, currentOffset: 0, nextOffset: null, previousOffset: null } };
+      knowiiApiClient.communities.members.list = () => Promise.resolve({ ok: true, message: '', data } as never);
+      render(
+        <MembersDialog
+          {...{ open: true, communityCuid: 'c1', title: 'Add people', max: 5, start: items }}
+          description="Each new person gets a message and an email now."
+          onClose={() => undefined}
+          label={(count) => `Name people (${count})`}
+          saveLabel={(count) => `Keep ${count} places`}
+          onSave={() => Promise.resolve(undefined)}
+        />,
+      );
+      await wait(600);
+    },
   },
   'the bar that saves a program': {
     show: onAPage(

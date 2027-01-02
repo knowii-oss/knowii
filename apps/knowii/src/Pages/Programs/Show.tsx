@@ -1,10 +1,13 @@
 import { useId } from 'react';
-import type { Cohort, Community, NavigationSpaceGroup, Program } from '@knowii/common';
-import { COMMUNITY_URL, PROGRAMS_URL } from '@knowii/common';
-import { FaRoute } from 'react-icons/fa6';
+import type { ClosedGates, Cohort, Community, NavigationSpaceGroup, Program } from '@knowii/common';
+import { COMMUNITY_URL, NEW_COHORT_URL, PROGRAMS_URL } from '@knowii/common';
+import { FaPlus, FaRoute } from 'react-icons/fa6';
 import AppLayout from '@/Layouts/AppLayout';
 import { breadcrumbHome } from '@/Components/BreadcrumbHome';
+import { PlanRefusal } from '@/Components/Communities/PlanRefusal';
+import { COHORT_HOST_WORDS } from '@/Components/Programs/cohort-host-words';
 import { CohortAbout, LeaveCohort, ownCohortOf } from '@/Components/Programs/CohortNow';
+import { CohortPart } from '@/Components/Programs/CohortPart';
 import { FoldedNextPrograms } from '@/Components/Programs/NextPrograms';
 import { LeaveProgram } from '@/Components/Programs/LeaveProgram';
 import { hasStages, isOverFor, nextStepOf, shownSteps } from '@/Components/Programs/program-steps';
@@ -14,6 +17,7 @@ import { ProgramStages } from '@/Components/Programs/ProgramStages';
 import { ProgramSteps } from '@/Components/Programs/ProgramSteps';
 import { useProgramProgress } from '@/Components/Programs/use-program-progress';
 import { CommunityShell } from '@/Components/Spaces/CommunityShell';
+import { LinkButton } from '@/Components/ui';
 
 interface Props {
   // WARNING: aligned with ProgramController::show()
@@ -25,6 +29,9 @@ interface Props {
   program: Program;
   /** In the order of the page (#2063): the one that the person is in comes first */
   cohorts?: Cohort[];
+  /** They write the programs, and this one is published (#2064) */
+  canMakeCohort?: boolean;
+  closed_gates?: ClosedGates;
 }
 
 /**
@@ -36,7 +43,7 @@ export default function ProgramPage({ program: loaded, ...props }: Props) {
   return <TheProgram key={loaded.cuid} program={loaded} {...props} />;
 }
 
-function TheProgram({ community, spaceGroups, program: loaded, cohorts = [] }: Props) {
+function TheProgram({ community, spaceGroups, program: loaded, cohorts = [], canMakeCohort = false, closed_gates: closed }: Props) {
   const { program, follow } = useProgramProgress(community, loaded);
   const titleId = useId();
   const mine = ownCohortOf(cohorts);
@@ -64,6 +71,23 @@ function TheProgram({ community, spaceGroups, program: loaded, cohorts = [] }: P
       <CommunityShell community={community} spaceGroups={spaceGroups}>
         <article aria-labelledby={titleId} className="readable-width flex flex-col gap-10">
           <ProgramHeader community={community} program={program} titleId={titleId} follow={follow} cohorts={cohorts} />
+          {canMakeCohort && (
+            <CohortPart title={COHORT_HOST_WORDS.cohorts}>
+              <p>{COHORT_HOST_WORDS.about}</p>
+              {closed?.cohorts ? (
+                <PlanRefusal notice={closed.cohorts} />
+              ) : (
+                <div>
+                  <LinkButton
+                    variant="secondary"
+                    href={route(NEW_COHORT_URL, { communitySlug: community.slug, programSlug: program.slug })}
+                  >
+                    <FaPlus aria-hidden="true" /> {COHORT_HOST_WORDS.newCohort}
+                  </LinkButton>
+                </div>
+              )}
+            </CohortPart>
+          )}
           {mine && <CohortAbout key={mine.cuid} community={community} program={program} cohort={mine} />}
           {/* The facts say that a draft has no steps yet */}
           {hasStages(program) ? (

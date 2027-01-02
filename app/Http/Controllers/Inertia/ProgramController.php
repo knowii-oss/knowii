@@ -128,16 +128,67 @@ class ProgramController extends Controller
         // WARNING: aligned with the props of Pages/Programs/Cohort.tsx
         return Jetstream::inertia()->render($request, 'Programs/Cohort', [
             ...self::shell($request, $community),
-            'program' => static fn (): ProgramResource => CommunityRoles::withKnownReader($reader, $community, static function () use ($reader, $community, $program, $manages): ProgramResource {
-                $programs = new Collection([$program]);
-                ProgramPaths::counts($reader, $programs, $manages);
-                ProgramProgress::dates($reader, $programs);
-                ProgramWayIn::loadList($reader, $community, $programs);
-
-                return $program->toResource();
-            }),
+            'program' => self::withoutSteps($reader, $community, $program, $manages),
             'cohort' => static fn (): JsonResource => $cohort->toResource(),
+            // Who names the hosts and deletes it (#2064): a host who does not write the programs does not
+            'canManage' => $manages,
         ]);
+    }
+
+    /**
+     * "New cohort" (#2064, design 4.1): the form with nothing in it, for the people who write the programs. Nothing is stored before "Make the
+     * cohort", which is the API. Only a published program has one.
+     */
+    public function createCohort(Request $request, string $communitySlug, string $programSlug): InertiaResponse|RedirectResponse
+    {
+        [$community, $reader] = self::open($request, $communitySlug);
+        [$manages, $program] = self::find($reader, $community, $programSlug);
+        Gate::forUser($reader)->authorize('manage', [Program::class, $community]);
+        if ($program->state !== KnowiiProgramState::Published) {
+            return redirect()->route('programs.show', ['communitySlug' => $community->slug, 'programSlug' => $program->slug], Response::HTTP_SEE_OTHER);
+        }
+
+        return self::cohortForm($request, $community, self::withoutSteps($reader, $community, $program, $manages), null, PlanGate::closed($community, $reader, KnowiiPlanGate::Cohorts));
+    }
+
+    /**
+     * The settings of a cohort in the same form, for its hosts and the people who write the programs
+     */
+    public function editCohort(Request $request, string $communitySlug, string $programSlug, string $cohortSlug): InertiaResponse
+    {
+        [$community, $reader] = self::open($request, $communitySlug);
+        [$manages, $program] = self::find($reader, $community, $programSlug);
+        $cohort = CommunityRoles::withKnownReader($reader, $community, static fn (): Cohort => CohortPages::findBySlug($reader, $program, $cohortSlug));
+        Gate::forUser($reader)->authorize('change', $cohort);
+
+        return self::cohortForm($request, $community, self::withoutSteps($reader, $community, $program, $manages), $cohort);
+    }
+
+    /**
+     * @param  Closure(): ProgramResource  $program
+     * @param  array{closed_gates?: Closure}  $closed  What the plan of the community does not give (#1910)
+     */
+    private static function cohortForm(Request $request, Community $community, Closure $program, ?Cohort $cohort, array $closed = []): InertiaResponse
+    {
+        // WARNING: aligned with the props of Pages/Programs/CohortForm.tsx
+        return Jetstream::inertia()->render($request, 'Programs/CohortForm', [...self::shell($request, $community), ...$closed, 'program' => $program, 'cohort' => static fn (): ?JsonResource => $cohort?->toResource()]);
+    }
+
+    /**
+     * The program with its numbers and the dates of the reader, for a page that does not show the path
+     *
+     * @return Closure(): ProgramResource
+     */
+    private static function withoutSteps(User $reader, Community $community, Program $program, bool $manages): Closure
+    {
+        return static fn (): ProgramResource => CommunityRoles::withKnownReader($reader, $community, static function () use ($reader, $community, $program, $manages): ProgramResource {
+            $programs = new Collection([$program]);
+            ProgramPaths::counts($reader, $programs, $manages);
+            ProgramProgress::dates($reader, $programs);
+            ProgramWayIn::loadList($reader, $community, $programs);
+
+            return $program->toResource();
+        });
     }
 
     private static function page(Request $request, Community $community, User $reader, Program $program, bool $manages, ?Cohort $cohort = null): InertiaResponse
@@ -160,7 +211,8 @@ class ProgramController extends Controller
             }),
             // The cohorts that the page shows, in its order (#2063): the one of the reader first
             'cohorts' => static fn (): ResourceCollection => CommunityRoles::withKnownReader($reader, $community, static fn (): ResourceCollection => CohortPages::ofProgram($reader, $program, $manages, $cohort)->toResourceCollection(CohortResource::class)),
-            // "New cohort" (#2064)
+            // "New cohort" (#2064): the plan of the community can still close it, and says so
+            'canMakeCohort' => $manages && $program->state === KnowiiProgramState::Published && Features::exists(KnowiiFeature::Cohorts),
             ...($manages && Features::exists(KnowiiFeature::Cohorts) ? PlanGate::closed($community, $reader, KnowiiPlanGate::Cohorts) : []),
         ]);
     }

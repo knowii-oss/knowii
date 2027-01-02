@@ -141,6 +141,38 @@ test('the cards are the kept places first, then one cohort for each program of t
         ->and(cohortsOn('host', 'communities.show'))->toBe([]);
 });
 
+test('the form of a new cohort is for who writes the programs, and for a published program', function () {
+    $new = fn (string $who): TestResponse => cohortPage($who, 'programs.cohort.create');
+    $new('owner')->assertOk()->assertJsonPath('component', 'Programs/CohortForm')->assertJsonPath('props.cohort', null)->assertJsonPath('props.program.cuid', $this->program->cuid);
+    pageCohort('Now', '2027-02-01', '2027-03-15', ['entry' => 'door'], [$this->c['in']]);
+    foreach (['host', 'in', 'member', 'outsider'] as $who) {
+        $new($who)->assertForbidden();
+    }
+    // The page of the program says who gets the button. No other page works it out
+    $button = fn (string $who): ?bool => cohortPage($who, 'programs.show')->assertOk()->json('props.canMakeCohort');
+    expect($button('owner'))->toBeTrue()->and($button('host'))->toBeFalse()->and($button('member'))->toBeFalse();
+    $this->program->update(['state' => 'archived']);
+    expect($button('owner'))->toBeFalse();
+    $new('owner')->assertRedirect(route('programs.show', ['communitySlug' => $this->community->slug, 'programSlug' => $this->program->slug]))->assertStatus(303);
+
+    config()->set('features.off', ['cohorts']);
+    $this->program->update(['state' => 'published']);
+    expect($button('owner'))->toBeFalse();
+    $new('owner')->assertNotFound();
+});
+
+test('the settings of a cohort are for its hosts and for who writes the programs, and only the second ones manage it', function () {
+    $cohort = pageCohort('Now', '2027-02-01', '2027-03-15', [], [$this->c['in']]);
+    $address = ['cohortSlug' => $cohort->slug];
+    foreach (['owner' => true, 'host' => false] as $who => $manages) {
+        cohortPage($who, 'programs.cohort.edit', $address)->assertOk()->assertJsonPath('component', 'Programs/CohortForm')->assertJsonPath('props.cohort.cuid', $cohort->cuid)->assertJsonPath('props.cohort.state', 'open');
+        cohortPage($who, 'programs.cohort', $address)->assertOk()->assertJsonPath('props.canManage', $manages);
+    }
+    cohortPage('in', 'programs.cohort.edit', $address)->assertForbidden();
+    cohortPage('member', 'programs.cohort.edit', $address)->assertNotFound();
+    cohortPage('owner', 'programs.cohort.edit', ['cohortSlug' => 'no-such-cohort'])->assertNotFound();
+});
+
 test('the page of the program asks at most 4 queries more, for 8 and for 60 people', function (string $who) {
     $ask = function () use ($who): int {
         // The first page of a process reads things that no later one reads
